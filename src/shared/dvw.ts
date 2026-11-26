@@ -262,10 +262,18 @@ export function displayName(players: Record<string, Player>, side: Side, jersey:
   return clash && p.firstName ? `${p.lastName} ${p.firstName.charAt(0)}.` : p.lastName || p.firstName
 }
 
-// DataVolley writes dd/mm/yyyy.
-function parseDate(s: string | undefined): string | null {
-  const m = (s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
-  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null
+// DataVolley writes dd/mm/yyyy, but some files carry mm/dd/yyyy (the scouting computer's way of
+// writing dates): a second number over 12 can only be the day. When both could be either, dd/mm.
+// yyyy/mm/dd (or with dashes) is read as it stands.
+export function parseDate(s: string | undefined): string | null {
+  const t = (s || '').trim(), pad = (n: string) => n.padStart(2, '0')
+  const iso = t.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/)
+  if (iso) return +iso[2] >= 1 && +iso[2] <= 12 && +iso[3] >= 1 && +iso[3] <= 31 ? `${iso[1]}-${pad(iso[2])}-${pad(iso[3])}` : null
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (!m) return null
+  const [a, b] = [+m[1], +m[2]]
+  const [day, month] = b > 12 && a <= 12 ? [m[2], m[1]] : [m[1], m[2]]
+  return +month >= 1 && +month <= 12 && +day >= 1 && +day <= 31 ? `${m[3]}-${pad(month)}-${pad(day)}` : null
 }
 
 function zone(ch: string): number | null {

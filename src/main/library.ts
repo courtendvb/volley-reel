@@ -14,7 +14,7 @@ import { decodeScout } from '../shared/scoutText'
 
 import { rosterOf, type RosterPlayer } from '../shared/packMaker'
 import { LOCAL_PACK, PACK_ID, PACK_PHOTO, isFor, localEntry, localName, readManifest, type PackInfo, type PackManifest, type PhotoTarget } from '../shared/pack'
-import { VIDEO_EXTENSIONS, matchDate, pairFiles, type DvwInfo } from '../shared/pairing'
+import { VIDEO_EXTENSIONS, matchDate, pairFiles, repairedDate, type DvwInfo } from '../shared/pairing'
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
@@ -388,7 +388,7 @@ export class Library {
       try {
         const { data: m, fromBackup } = await readJSON<Match>(join(dir, 'matches', f))
         if (fromBackup) lib.notices.push(t('試合「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', m.name))
-        lib.matches.set(m.id, m)
+        lib.matches.set(m.id, repairedDate(m))
       } catch {
         lib.notices.push(t('試合のファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }

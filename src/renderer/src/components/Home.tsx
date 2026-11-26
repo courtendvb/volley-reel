@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newestFirst } from '../../../shared/matchOrder'
 import type { LibraryInfo, Match, MissingPart, RecentProject } from '../../../shared/types'
 import { MatchCells } from './MatchPicker'
@@ -68,18 +68,62 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
         </div>
         <AccountNote what="newProject" />
         <h3 className="muted small-head">{t('最近のプロジェクト')}</h3>
-        {recent.length ? recent.map(r => (
+        {recent.length ? <RecentList recent={recent} busy={busy} onOpen={onOpenProject} onDelete={onDeleteProject} />
+          : <p className="muted">{t('まだありません')}</p>}
+      </section>
+    </main>
+  )
+}
+
+// Recent projects, in pages rather than a scroll: as many rows as the panel's height holds,
+// with ‹ › to turn. The page size follows the window as it is resized.
+function RecentList({ recent, busy, onOpen, onDelete }: { recent: RecentProject[]; busy: boolean; onOpen: (path: string) => void; onDelete: (r: RecentProject) => void }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [perPage, setPerPage] = useState(8)
+  const [page, setPage] = useState(0)
+
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const fit = () => {
+      const row = box.querySelector<HTMLElement>('.recent-row')
+      if (!row) return
+      const gap = parseFloat(getComputedStyle(row).marginBottom || '0')
+      const pitch = row.offsetHeight + gap // the last row's bottom margin may hang past the box
+      if (pitch > 0) setPerPage(Math.max(1, Math.floor((box.clientHeight + gap) / pitch)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [recent.length > 0])
+
+  const pages = Math.max(1, Math.ceil(recent.length / perPage))
+  const at = Math.min(page, pages - 1) // a deletion or a taller window can leave fewer pages
+  const shown = recent.slice(at * perPage, at * perPage + perPage)
+
+  return (
+    <>
+      <div className="recent-list" ref={boxRef}>
+        {shown.map(r => (
           <div key={r.path} className="recent-row">
-            <button className="recent" onClick={() => onOpenProject(r.path)} title={r.path}>
+            <button className="recent" onClick={() => onOpen(r.path)} title={r.path}>
               <b>{r.name}</b>
               {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
               <span className="muted">{r.path}</span>
             </button>
-            <button className="small" disabled={busy} onClick={() => onDeleteProject(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
+            <button className="small" disabled={busy} onClick={() => onDelete(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
           </div>
-        )) : <p className="muted">{t('まだありません')}</p>}
-      </section>
-    </main>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="recent-pager">
+          <button className="small" disabled={at === 0} onClick={() => setPage(at - 1)} aria-label={t('前のページ')}>‹</button>
+          <span className="muted">{at + 1} / {pages}</span>
+          <button className="small" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} aria-label={t('次のページ')}>›</button>
+        </div>
+      )}
+    </>
   )
 }
 

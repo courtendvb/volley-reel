@@ -1519,6 +1519,8 @@ export const ES: Record<string, string> = {
   "レセプション評価別の攻撃 — {0}": "Ataque por recepción — {0}",
   "レシーバー別 — {0}": "Por receptor — {0}",
   "アタッカー別（レセプションからの最初の攻撃）— {0}": "Por atacante (el primer ataque tras la recepción) — {0}",
+  "切り返し（トランジション）": "Transición",
+  "切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。": "La transición son todos los ataques que no vienen de una recepción (defensa, balón libre, etc.).",
   "回数": "Rachas",
   "最長": "Más larga",
   "点数": "Puntos",

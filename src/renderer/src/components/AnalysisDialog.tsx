@@ -110,20 +110,26 @@ function SideOut({ list, team }: { list: ReportMatch[]; team: string }) {
 const attackCells = (a: AttackCount): Cell[] => [a.att, a.kill, a.err, a.blo, percent(a.kill, a.att), efficiency(a)]
 function RecAttack({ list, team }: { list: ReportMatch[]; team: string }) {
   const r = useMemo(() => recAttackReport(list), [list])
+  const internal = useInternal() // ポジティブアタック: the team's own, for an account allowed it
+  const posTitle = t('ポジティブアタック（+）: 決まらなかったがつないだ攻撃')
+  const posCols: Col[] = internal ? [{ head: t('ポジティブ'), title: posTitle }, { head: t('ポジ率'), cls: 'pct', title: posTitle }] : []
+  const posCells = (a: AttackCount): Cell[] => internal ? [a.pos, percent(a.pos, a.att)] : []
   const cols: Col[] = [
     { head: t('本数') }, { head: t('割合'), cls: 'pct' }, { head: 'SO%', cls: 'key' },
     { head: t('打数') }, { head: t('決定') }, { head: t('ミス') }, { head: t('被ブロック') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key', title: t('（決定 − ミス − 被ブロック）÷ 打数') },
+    ...posCols,
   ]
   const byGrade = (lines: Record<Grade, RecGradeLine>) => {
-    const sum: RecGradeLine = { n: 0, won: 0, attack: { att: 0, kill: 0, err: 0, blo: 0 } }
-    for (const g of GRADES) { sum.n += lines[g].n; sum.won += lines[g].won; for (const k of ['att', 'kill', 'err', 'blo'] as const) sum.attack[k] += lines[g].attack[k] }
-    const line = (label: string, x: RecGradeLine): Line => ({ label, cells: [x.n, percent(x.n, sum.n), percent(x.won, x.n), ...attackCells(x.attack)] })
+    const sum: RecGradeLine = { n: 0, won: 0, attack: { att: 0, kill: 0, err: 0, blo: 0, pos: 0 } }
+    for (const g of GRADES) { sum.n += lines[g].n; sum.won += lines[g].won; for (const k of ['att', 'kill', 'err', 'blo', 'pos'] as const) sum.attack[k] += lines[g].attack[k] }
+    const line = (label: string, x: RecGradeLine): Line => ({ label, cells: [x.n, percent(x.n, sum.n), percent(x.won, x.n), ...attackCells(x.attack), ...posCells(x.attack)] })
     return { rows: GRADES.map(g => line(g, lines[g])), total: line('TOTAL', sum) }
   }
   const recCols: Col[] = [{ head: t('本数') }, ...GRADES.map(g => ({ head: g })), { head: '#+%', cls: 'pct', title: t('# と + の割合') }, { head: 'SO%', cls: 'key' }]
-  const groups = [...ATTACK_GRADES.map(g => ({ head: g, span: 3 })), { head: t('合計'), span: 3 }]
-  const atkCols: Col[] = groups.flatMap(() => [{ head: t('打数') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key' }])
-  const three = (a: AttackCount): Cell[] => [a.att, percent(a.kill, a.att), efficiency(a)]
+  const span = 3 + (internal ? 1 : 0)
+  const groups = [...ATTACK_GRADES.map(g => ({ head: g, span })), { head: t('合計'), span }, { head: t('切り返し（トランジション）'), span }]
+  const atkCols: Col[] = groups.flatMap(() => [{ head: t('打数') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key' }, ...(internal ? [{ head: t('ポジ率'), cls: 'pct', title: posTitle }] : [])])
+  const three = (a: AttackCount): Cell[] => [a.att, percent(a.kill, a.att), efficiency(a), ...(internal ? [percent(a.pos, a.att)] : [])]
   const sides = [[team, r.team], [t('相手チーム'), r.opponents]] as const
   return (
     <>
@@ -133,8 +139,9 @@ function RecAttack({ list, team }: { list: ReportMatch[]; team: string }) {
       <Table caption={t('レシーバー別 — {0}', team)} cols={recCols}
         rows={r.receivers.map(x => ({ label: x.name, cells: [x.n, ...GRADES.map(g => x.grades[g]), percent(x.grades['#'] + x.grades['+'], x.n), percent(x.won, x.n)] }))} />
       <Table caption={t('アタッカー別（レセプションからの最初の攻撃）— {0}', team)} groups={groups} cols={atkCols}
-        rows={r.attackers.map(x => ({ label: x.name, cells: [...ATTACK_GRADES.flatMap(g => three(x.grades[g])), ...three(x.all)] }))} />
+        rows={r.attackers.map(x => ({ label: x.name, cells: [...ATTACK_GRADES.flatMap(g => three(x.grades[g])), ...three(x.all), ...three(x.trans)] }))} />
       <p className="hint">{t('攻撃は、レセプションのあと自チームが最初に打ったアタック（ツーアタックを含む）。効果率は（決定 − ミス − 被ブロック）÷ 打数。SO% は相手のサーブをレセプションしたラリーのうち取った割合。選手の表は対象チームだけ（全試合の合計）。アタッカー別はレセプションの評価ごと（/ と = のあとはレセプションからの攻撃がない）')}</p>
+      <p className="hint">{t('切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。')}{internal && ` ${t('ポジ率は、打数のうち + （ポジティブ）だった割合。')}`}</p>
     </>
   )
 }

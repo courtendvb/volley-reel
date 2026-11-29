@@ -1523,6 +1523,8 @@ export const EN: Record<string, string> = {
   "レセプション評価別の攻撃 — {0}": "Attack by reception — {0}",
   "レシーバー別 — {0}": "By receiver — {0}",
   "アタッカー別（レセプションからの最初の攻撃）— {0}": "By attacker (the first attack after reception) — {0}",
+  "切り返し（トランジション）": "Transition",
+  "切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。": "Transition is all the attacks hit from anything but a reception (digs, free balls and so on).",
   "回数": "Runs",
   "最長": "Longest",
   "点数": "Points",

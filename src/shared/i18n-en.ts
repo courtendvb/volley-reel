@@ -640,6 +640,7 @@ export const EN: Record<string, string> = {
   "フォルダを選ぶと、動画と DVW を日付とチームコードで組にします": "Choose folders and videos are paired with DVW files by date and team codes",
   "フォルダから一括取り込み": "Import from folders",
   "1試合を取り込む": "Import one match",
+  "前回選んだフォルダをもう一度調べ、増えた試合を取り込みます（フォルダは選びなおしません）": "Scan the folders you picked last time again and import the new matches (no need to pick them again)",
   "まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。": "No matches yet. Use “Import from folders” and choose folders with videos and DVW files.",
   "プロジェクト": "Projects",
   "先に倉庫に試合を入れてください": "Add matches to the library first",

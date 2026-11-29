@@ -207,11 +207,15 @@ function registerIpc(): void {
     return library.info()
   })
 
-  ipcMain.handle('library:scan', async () => {
+  // again: scan the folders picked last time, without asking (new matches dropped in since).
+  ipcMain.handle('library:scan', async (_e, again?: boolean) => {
     const l = lib()
     mayImport(1) // before the folders are picked, when not even one more would go in
+    const kept = again ? (readSettings().scanFolders ?? []).filter(f => existsSync(f)) : []
+    if (kept.length) return l.scan(kept)
     const r = await dialog.showOpenDialog(win!, { title: t('動画と DVW があるフォルダを選択（複数可）'), properties: ['openDirectory', 'multiSelections'] })
     if (r.canceled || !r.filePaths.length) return null
+    saveSettings({ scanFolders: r.filePaths })
     return l.scan(r.filePaths)
   })
 

@@ -637,6 +637,7 @@ export const ES: Record<string, string> = {
   "フォルダを選ぶと、動画と DVW を日付とチームコードで組にします": "Elige carpetas y los videos se emparejan con los archivos DVW por fecha y códigos de equipo",
   "フォルダから一括取り込み": "Importar desde carpetas",
   "1試合を取り込む": "Importar un partido",
+  "前回選んだフォルダをもう一度調べ、増えた試合を取り込みます（フォルダは選びなおしません）": "Explora de nuevo las carpetas elegidas la última vez e importa los partidos nuevos (sin volver a elegirlas)",
   "まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。": "Aún no hay partidos. Usa “Importar desde carpetas” y elige carpetas con videos y archivos DVW.",
   "プロジェクト": "Proyectos",
   "先に倉庫に試合を入れてください": "Primero agrega partidos a la biblioteca",

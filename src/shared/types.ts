@@ -226,7 +226,7 @@ export interface Api {
   deleteProject(path: string): Promise<RecentProject[]> // the folder to the trash; the recent list as it is now
   scoutTimes(ids: string[]): Promise<Record<string, number | null>> // when each match's scout file was last written (null: not there)
   relocateMatch(id: string, part: MissingPart, replace?: boolean): Promise<{ library: LibraryInfo; project: ProjectInfo | null; note: string } | null> // choose where the moved file is now (replace: another scout file in place of one still there)
-  scanFolders(): Promise<ScanResult | null> // pick folders, propose DVW ↔ video pairs
+  scanFolders(again?: boolean): Promise<ScanResult | null> // pick folders (again: the ones picked last time), propose DVW ↔ video pairs
   importPairs(pairs: { dvwPath: string; video: string }[]): Promise<{ imported: Match[]; failed: { dvwPath: string; message: string }[] }>
   recentProjects(): Promise<RecentProject[]>
   pickCompareVideo(): Promise<CompareFile | null> // a video file for one side of a comparison (no DVW needed)

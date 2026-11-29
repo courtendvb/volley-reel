@@ -174,7 +174,7 @@ export function useProjectFlow(h: Host) {
     setLibrary(await api.getLibrary()); setRecent(await api.recentProjects())
   }
   const chooseLibrary = () => guard(async () => { const l = await api.chooseLibrary(); if (l) { setLibrary(l); setProject(null) } })
-  const scanFolders = () => guard(async () => { const r = await api.scanFolders(); if (r) setScan(r) })
+  const scanFolders = (again?: boolean) => guard(async () => { const r = await api.scanFolders(again); if (r) setScan(r) })
   const importPairs = (pairs: { dvwPath: string; video: string }[]) => guard(async () => {
     setScan(null)
     const r = await api.importPairs(pairs)

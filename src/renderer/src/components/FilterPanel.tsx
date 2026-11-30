@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballName, hitName, skillName, tempoName } from '../../../shared/labels'
-import { EMPTY_FILTER, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
+import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
 import type { ClipMode, RangeDefaults } from '../../../shared/reel'
 import { CheckPicker } from './CheckPicker'
 import { ZoneCourts } from './ZoneCourts'
@@ -24,7 +24,7 @@ interface Props {
   teamFilterLimited: boolean // some plays in scope have no known team (all-home input)
   dirUnknown: number // plays in scope whose way on screen isn't known (no fitted court)
   onAddAll: () => void
-  saved: SavedFilter[] // the project's saved conditions
+  saved: SavedFilter[] // the saved conditions: those without players are every project's, the others this project's
   onSaved: (list: SavedFilter[]) => void
 }
 
@@ -191,6 +191,7 @@ function Near({ f, set, which, label, title }: { f: PlayFilter; set: (p: Partial
 
 // Saved conditions: click one to put it back (it lights while the conditions are the same),
 // right-click to remove it. Saving under a name already used replaces those conditions.
+// Conditions without players are shared by every project; those naming players are this project's (dashed).
 function SavedRow({ filter, onChange, saved, onSaved }: { filter: PlayFilter; onChange: (f: PlayFilter) => void; saved: SavedFilter[]; onSaved: (list: SavedFilter[]) => void }) {
   const [naming, setNaming] = useState<string | null>(null)
   const empty = sameFilter(filter, EMPTY_FILTER)
@@ -207,12 +208,14 @@ function SavedRow({ filter, onChange, saved, onSaved }: { filter: PlayFilter; on
       <span className="field-label">{t('保存条件')}</span>
       <div className="chips">
         {saved.map(s => (
-          <button key={s.id} className={`chip${sameFilter(filter, s.filter) ? ' on' : ''}`} aria-pressed={sameFilter(filter, s.filter)}
-            title={t('クリックでこの条件にする（右クリックで外す）')} onClick={() => onChange(s.filter)}
+          <button key={s.id} className={`chip${namesPlayers(s.filter) ? ' project-only' : ''}${sameFilter(filter, s.filter) ? ' on' : ''}`} aria-pressed={sameFilter(filter, s.filter)}
+            title={namesPlayers(s.filter)
+              ? t('選手を含む条件なので、このプロジェクトだけに保存しています。クリックでこの条件にする（右クリックで外す）')
+              : t('全プロジェクト共通の条件です。クリックでこの条件にする（右クリックで外すと、すべてのプロジェクトから外れます）')} onClick={() => onChange(s.filter)}
             onContextMenu={e => { e.preventDefault(); onSaved(saved.filter(x => x !== s)) }}>{s.name}</button>
         ))}
         {naming === null
-          ? <button className="chip" onClick={() => setNaming('')} disabled={empty} title={empty ? t('条件を選んでから保存してください') : t('今の条件に名前を付けて保存')}>{t('＋ 今の条件を保存')}</button>
+          ? <button className="chip" onClick={() => setNaming('')} disabled={empty} title={empty ? t('条件を選んでから保存してください') : t('今の条件に名前を付けて保存（選手を含まない条件は全プロジェクト共通、含む条件はこのプロジェクトだけ）')}>{t('＋ 今の条件を保存')}</button>
           : <input className="saved-filter-name" autoFocus value={naming} placeholder={t('条件の名前')} aria-label={t('条件の名前')}
               onChange={e => setNaming(e.target.value)} onBlur={save}
               onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') save(); if (e.key === 'Escape') setNaming(null) }} />}

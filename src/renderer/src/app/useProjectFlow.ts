@@ -225,10 +225,11 @@ export function useProjectFlow(h: Host) {
     const ours = project?.settings.ourTeamCodes ?? []
     return [...map.values()].sort((a, b) => Number(ours.includes(a.code)) - Number(ours.includes(b.code)) || a.code.localeCompare(b.code))
   }, [project])
-  const saveSettings = async (s: ProjectSettings, merge = true) => {
+  // quiet: not a step to undo (it follows from a change that is one).
+  const saveSettings = async (s: ProjectSettings, merge = true, quiet = false) => {
     const prev = latest.current.settings
     const change = prev ? settingsChange(prev, s) : {}
-    if (Object.keys(change).length) record({ kind: 'settings', value: change }, merge)
+    if (Object.keys(change).length && !quiet) record({ kind: 'settings', value: change }, merge)
     setProject(await api.saveSettings(s))
   }
 

@@ -5,15 +5,17 @@ import { POINT_SCALE, cleanLineColors, cleanPointScale, type ChartLineColors } f
 import { LineColors } from './LineColors'
 import { HEADLINE_SIZE, type HeadlineStyle } from '../../../shared/annotation'
 import type { ProjectSettings } from '../../../shared/types'
-import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, type StrikeHeights } from '../../../shared/court'
+import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
 import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMode } from '../appearance'
 import { AddonPacks } from './AddonPacks'
 import { TeamLogos } from './TeamLogos'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
 import { IS_MAC, keyName } from '../../../shared/keys'
 import { FONTS } from '../fonts'
-import { SET_STOP_MAX_SEC, arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec, setSetStopRecs, setSetStopSec, setStopRecs, setStopSec } from '../keys'
+import { SET_STOP_MAX_SEC, arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec, setSetStopLook, setSetStopRecs, setSetStopSec, setStopLook, setStopRecs, setStopSec, type SetStopLook } from '../keys'
 import { FREEZE_RECEPTION_CHOICES } from '../../../shared/courtFollow'
+import type { SharedGroup, SharedSettings } from '../../../shared/sharedSettings'
+import { ScopeChoice } from './ScopeChoice'
 
 const api = window.api
 
@@ -21,6 +23,7 @@ const api = window.api
 
 interface Props {
   settings: ProjectSettings
+  shared: SharedSettings // the library's shared settings, for a group set back to them
   teams: { code: string; name: string }[] // the teams in the project's matches, opponents first
   teamColors: Record<string, string> // the library's, by team code
   onTeamColors: (c: Record<string, string>) => void
@@ -38,7 +41,7 @@ const MANUAL_CHAPTERS: [string, string][] = [
   ['10-export.html', '10. 書き出しの詳細'], ['11-help.html', '11. 困ったとき'],
 ]
 
-export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSave, onClose, onLanguage }: Props) {
+export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage }: Props) {
   const [code, setCode] = useState(settings.ourTeamCodes[0] ?? '') // one target team per project
   // The app's look shows at once and is kept at once, like the logos (it isn't part of the project).
   const [look, setLook] = useState<Appearance>(loadAppearance)
@@ -50,17 +53,29 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
   const [stopOn, setStopOn] = useState(() => setStopSec() > 0)
   const [stopLen, setStopLen] = useState(() => setStopSec() || 2)
   const [stopRecs, setStopRecsNow] = useState(setStopRecs)
+  const [stopLook, setStopLookNow] = useState(setStopLook)
   const toggleRec = (e: string) => { const n = FREEZE_RECEPTION_CHOICES.filter(x => (x === e) !== stopRecs.includes(x)); setStopRecsNow(n); setSetStopRecs(n) }
   const [lines, setLines] = useState<ChartLineColors>(settings.lineColors ?? {})
   const [points, setPoints] = useState<ChartLineColors>(settings.pointColors ?? {})
   const [pointScale, setPointScale] = useState(settings.pointScale ?? 1)
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
   const [heights, setHeights] = useState<StrikeHeights>(settings.strikeHeights ?? {})
+  // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
+  // a group takes the shared values; 「これを全プロジェクト共通にする」 keeps these and makes them the shared ones.
+  const [only, setOnly] = useState<SharedGroup[]>(settings.projectOnly ?? [])
+  const [overlay, setOverlay] = useState(settings.overlay)
+  const [tabLook, setTabLook] = useState(settings.tabLook)
+  const scope = (g: SharedGroup, back: () => void) => ({
+    own: only.includes(g),
+    onChange: (own: boolean) => { setOnly(own ? [...only, g] : only.filter(x => x !== g)); if (!own) back() },
+    onPush: () => setOnly(only.filter(x => x !== g)),
+  })
   // The list on the left picks the one setting shown on the right.
   const [here, setHere] = useState('team')
   const page = (id: string) => ({ 'data-section': id, hidden: here !== id })
   const NAV: [string, [string, string][]][] = [
-    [t('このプロジェクト'), [['team', t('対象チーム')], ['headline', t('見出し')], ['lines', t('チャートの色と点')], ['heights', t('打点の高さ')]]],
+    [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
+    [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値')], ['tabLook', t('表示タブの見た目')]]],
     [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
     [t('このパソコン'), [['lang', 'Language / 言語'], ['keys', t('キー操作')], ['through', t('通しで見る')], ['look', t('アプリの見た目')]]],
     [t('ヘルプ'), [['manual', t('マニュアル')]]],
@@ -69,7 +84,7 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
   const save = async () => {
     setSaving(true)
     try {
-      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights) })
+      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only })
       onClose()
     } finally {
       setSaving(false)
@@ -102,6 +117,7 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
 
         <section {...page('headline')}>
           <span className="field-label wide">{t('見出し')}</span>
+          <ScopeChoice name={t('見出し')} {...scope('headline', () => setHeadline(shared.headline ?? {}))} />
           <div className="filter-row">
             <label className="field-label" htmlFor="headline-font">{t('フォント')}</label>
             <select id="headline-font" value={headline.font ?? ''} onChange={e => { const { font: _f, ...rest } = headline; setHeadline(e.target.value ? { ...rest, font: e.target.value } : rest) }}>
@@ -121,11 +137,25 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
             {headline.box && <PaletteColor value={headline.box} label={t('背景の色')} onChange={c => head({ box: c })} />}
             <button className="link" onClick={() => setHeadline({})}>{t('標準に戻す')}</button>
           </div>
-          <p className="hint">{t('これから入れる見出しの見た目。プロジェクトのすべての動画に使います。入れた見出しは変わりません（書式から個別に変えられます）。')}</p>
+          <p className="hint">{t('これから入れる見出しの見た目。すべての動画に使います。入れた見出しは変わりません（書式から個別に変えられます）。')}</p>
+        </section>
+
+        <section {...page('display')}>
+          <span className="field-label wide">{t('表示の初期値')}</span>
+          <ScopeChoice name={t('表示の初期値')} {...scope('overlay', () => setOverlay(shared.overlay))} />
+          <p className="hint">{t('スコアボード・テロップなどの表示を最後に変えたときのもの。新しく作る動画はこの表示から始まり、動画を開いていないとき（左の一覧のプレーを見るとき）もこれで表示します。動画の下の「自動表示」の行で変えます（動画だけの配色は引き継ぎません）。')}</p>
+        </section>
+
+        <section {...page('tabLook')}>
+          <span className="field-label wide">{t('表示タブの見た目')}</span>
+          <ScopeChoice name={t('表示タブの見た目')} {...scope('tabLook', () => setTabLook(shared.tabLook))} />
+          <div><button className="link" onClick={() => setTabLook(defaultTabLook())}>{t('標準に戻す')}</button></div>
+          <p className="hint">{t('「表示」タブで最後に選んだ見た目（グリッドの色と太さ、軌道の描き方、着弾演出の種類・タイミング・色、ヒートマップの濃さ、コーンの色、チャートの位置・大きさ・色）。どの動画で変えても、すべての動画に使います。何を表示するか（グリッド・ゾーン・軌道・着弾演出・選手のマークの有無、どのショットから作るか）は動画ごとです。')}</p>
         </section>
 
         <section {...page('lines')}>
           <span className="field-label wide">{t('チャートの色と点')}</span>
+          <ScopeChoice name={t('チャートの色と点')} {...scope('chart', () => { setLines(shared.lineColors ?? {}); setPoints(shared.pointColors ?? {}); setPointScale(shared.pointScale ?? 1) })} />
           {(['S', 'A'] as const).map(skill => (
             <div key={skill} className="chart-colors">
               <b>{skill === 'S' ? t('サーブ') : t('アタック')}</b>
@@ -142,7 +172,7 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
           </div>
           <div><button className="link" onClick={() => { setLines({}); setPoints({}); setPointScale(1) }}>{t('既定に戻す')}</button></div>
           <ChartPreview colors={preview} />
-          <p className="hint">{t('ディレクションチャートの線と点の色を評価（# + ! - / =）ごとに、点の大きさとあわせて決めます。動画のチャートとデータスライドのすべてに使います（プロジェクトごと）。')}</p>
+          <p className="hint">{t('ディレクションチャートの線と点の色を評価（# + ! - / =）ごとに、点の大きさとあわせて決めます。動画のチャートとデータスライドのすべてに使います。')}</p>
         </section>
 
         <section {...page('heights')}>
@@ -163,7 +193,7 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
         <section {...page('logos')}>
           <span className="field-label wide">{t('チームのロゴ・色')}</span>
           <TeamLogos teams={teams} colors={teamColors} onColors={onTeamColors} />
-          <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のローテーション表示（6人の並び）のチームの色です。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
+          <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のテロップ（背番号の札・サーブ速度・スコアボードの帯）とローテーション表示（6人の並び）のチームの色です（動画の設定で「この動画だけの配色」にした動画では使いません）。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
         <section {...page('addons')}>
@@ -220,6 +250,17 @@ export function SettingsDialog({ settings, teams, teamColors, onTeamColors, onSa
               ))}
             </div>
           </div>
+          <div className="filter-row">
+            <label className="field-label" htmlFor="set-stop-look">{t('見せ方')}</label>
+            <select id="set-stop-look" value={stopLook} disabled={!stopOn} onChange={e => { const v = e.target.value as SetStopLook; setStopLookNow(v); setSetStopLook(v) }}>
+              <option value="poles">{t('配分: ポールに札')}</option>
+              <option value="curtain">{t('配分: 光のカーテン')}</option>
+              <option value="floor">{t('配分: 床に数字')}</option>
+              <option value="stand">{t('配分: 数字を床に立てる')}</option>
+              <option value="spots">{t('トスの位置')}</option>
+            </select>
+          </div>
+          <p className="hint">{t('見せ方は、ポール: エリア名と割合を札にしてポールで立てる。光のカーテン: エリアの縁から光が立ち上がり、上に向かって消えていく。いちばん多い先を 2.2 m として高さで割合を表す。床に数字・立てる: 割合の数字だけを床に書くか立てる。トスの位置: トスを上げた位置を点で出す（DVW にセットの座標が要る）。')}</p>
           <p className="hint">{t('ラリーを通しで見るとき、選んだ評価のレセプション（はじめは # + !）からのセットで映像を止め、そのローテーションのセット配分をコートに出します。再生が始まると消えます。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。')}</p>
         </section>
 

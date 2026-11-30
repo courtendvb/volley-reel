@@ -94,6 +94,13 @@ export function cleanSavedFilters(x: unknown): SavedFilter[] {
     .map(s => ({ id: s.id, name: s.name.trim(), filter: cleanFilter(s.filter) }))
 }
 
+// A saved condition naming players (選手 or コート上の選手) only means something for their team, so it
+// stays in its project; the others are shared by every project (kept in the library).
+export const namesPlayers = (f: PlayFilter): boolean => f.persons.length > 0 || f.courtPlayers.length > 0
+export function splitSavedFilters(list: SavedFilter[]): { shared: SavedFilter[]; own: SavedFilter[] } {
+  return { shared: list.filter(s => !namesPlayers(s.filter)), own: list.filter(s => namesPlayers(s.filter)) }
+}
+
 // Same conditions, whatever order the chips were picked in.
 export function sameFilter(a: PlayFilter, b: PlayFilter): boolean {
   const key = (f: PlayFilter) => JSON.stringify(Object.entries(cleanFilter(f)).map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v]))

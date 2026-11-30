@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
+import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
 
 // True while an input method (Japanese IME) is composing: its Enter / Escape confirm or cancel the
 // conversion and must not also finish the field. keyCode 229 covers the keydown some browsers send
@@ -34,3 +35,12 @@ export const setStopRecs = (): string[] => {
   } catch { return [...FREEZE_RECEPTIONS] }
 }
 export const setSetStopRecs = (recs: string[]) => { try { localStorage.setItem('vr.setStopRecs', JSON.stringify(recs)) } catch { /* not kept */ } }
+// 通し: how the set distribution shows on the stop: one of the share looks, or where the sets were
+// given ('spots'). Kept on this computer; the usual is the shares on poles.
+export type SetStopLook = SetShareLook | 'spots'
+export const setStopLook = (): SetStopLook => {
+  try { const v = localStorage.getItem('vr.setStopLook'); return v === 'spots' || isShareLook(v) ? v : 'poles' } catch { return 'poles' }
+}
+export const setSetStopLook = (look: SetStopLook) => { try { localStorage.setItem('vr.setStopLook', look) } catch { /* not kept */ } }
+export const setStopCourt = (look: SetStopLook): SetCourtStyle =>
+  look === 'spots' ? { layer: 'spots' } : look === 'poles' ? { layer: 'shares' } : { layer: 'shares', look }

@@ -2,11 +2,11 @@
 // uses) and reels/. Matches live in the library and are referenced by id. A pre-v3 project (with
 // its own matches/) is migrated on open: its matches move into the library under the same ids.
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
-import { cleanGridOpacity, cleanStrikeHeights, type StrikeHeights } from '../shared/court'
+import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { cleanSavedFilters, type SavedFilter } from '../shared/filter'
+import { cleanSavedFilters, splitSavedFilters, type SavedFilter } from '../shared/filter'
 import { cleanHeadline, type HeadlineStyle } from '../shared/annotation'
 import { overlaySettings, type OverlayPatch, type OverlayTheme } from '../shared/overlay'
 import { cleanRange, withAllMarkers, type RangeDefaults, type Reel } from '../shared/reel'
@@ -14,6 +14,7 @@ import { newVideo, type Video } from '../shared/video'
 import type { Match, ParsedDVW, PlayerRole, ProjectInfo, ProjectSettings } from '../shared/types'
 import { cleanRoles } from '../shared/roles'
 import type { Library } from './library'
+import { SHARED_GROUPS, SHARED_GROUP_NAMES, cleanGroups, cleanShared, groupsWithValues, resolveShared, splitShared, validTheme, type SharedGroup } from '../shared/sharedSettings'
 import { readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 
@@ -25,22 +26,24 @@ interface ProjectFile {
   ourTeamCodes: string[]
   playerAliases: Record<string, string> // the old 名寄せ table: no longer used, kept as saved
   theme?: OverlayTheme
-  filters?: SavedFilter[]
+  filters?: SavedFilter[] // the conditions naming players; the others are the library's (filter.ts splitSavedFilters)
   headline?: HeadlineStyle
   lineColors?: ChartLineColors
   pointColors?: ChartLineColors
   pointScale?: number
+  tabLook?: TabLook
   gridOpacity?: number
   strikeHeights?: StrikeHeights
-  roles?: Record<string, PlayerRole>
+  roles?: Record<string, PlayerRole> // only in projects from before positions were kept in the library: moved there on open
   overlay?: OverlayPatch
   range?: Partial<RangeDefaults>
+  projectOnly: SharedGroup[] // the shared settings' groups kept here; the others are the library's
   matchIds: string[]
   scenesVersion?: number // 1 = videos exist (v3 step 2); older projects get one video per reel
 }
 
 export class Project {
-  private file: ProjectFile = { version: 2, name: '', ...DEFAULT_SETTINGS, playerAliases: {}, matchIds: [] }
+  private file: ProjectFile = { version: 2, name: '', ...DEFAULT_SETTINGS, playerAliases: {}, projectOnly: [], matchIds: [] }
   // Problems found while loading (recovered or unreadable files), shown once by the renderer.
   notices: string[] = []
 
@@ -50,7 +53,7 @@ export class Project {
     if (existsSync(join(dir, 'project.json'))) throw new Error(t('このフォルダにはすでにプロジェクトがあります。「開く」で開いてください'))
     const p = new Project(dir, library)
     await makeFolders(dir)
-    p.file = { version: 2, name: init.name.trim() || basename(dir), ourTeamCodes: cleanCodes(init.ourTeamCodes).slice(0, 1), playerAliases: {}, matchIds: [...new Set(init.matchIds)], scenesVersion: 1 }
+    p.file = { version: 2, name: init.name.trim() || basename(dir), ourTeamCodes: cleanCodes(init.ourTeamCodes).slice(0, 1), playerAliases: {}, projectOnly: [], matchIds: [...new Set(init.matchIds)], scenesVersion: 1 }
     await p.save()
     return p
   }
@@ -74,16 +77,33 @@ export class Project {
       lineColors: cleanLineColors(saved.lineColors),
       pointColors: cleanLineColors(saved.pointColors),
       pointScale: cleanPointScale(saved.pointScale),
+      tabLook: cleanTabLook(saved.tabLook),
       gridOpacity: cleanGridOpacity(saved.gridOpacity),
       strikeHeights: cleanStrikeHeights(saved.strikeHeights),
       roles: cleanRoles(saved.roles),
       ...(saved.overlay && typeof saved.overlay === 'object' ? { overlay: overlaySettings(saved.overlay) } : {}),
       ...(Object.keys(cleanRange(saved.range)).length ? { range: cleanRange(saved.range) } : {}),
+      // Before shared settings a project kept every one itself: those it has stay its own, so it looks as it did.
+      projectOnly: cleanGroups(saved.projectOnly) ?? groupsWithValues(cleanShared(saved as Record<string, unknown>)),
       matchIds: Array.isArray(saved.matchIds) ? saved.matchIds : [],
       scenesVersion: saved.scenesVersion,
     }
     if ((saved.version ?? 1) < 2) await p.migrateV1()
     if (!p.file.scenesVersion) await p.migrateToVideos()
+    // Saved conditions without players are shared, kept in the library: a project's own move there.
+    const { shared: sharedFilters, own: ownFilters } = splitSavedFilters(p.file.filters ?? [])
+    if (sharedFilters.length) {
+      await library.adoptFilters(sharedFilters)
+      p.file.filters = ownFilters
+      await p.save()
+    }
+    // Positions are the player's, kept in the library: a project's own move there.
+    if (p.file.roles) {
+      const differ = await library.adoptRoles(p.file.roles)
+      if (differ) p.notices.push(t('このプロジェクトで選んだポジションのうち {0} 人は、ほかのプロジェクトで別のポジションが選ばれていたため、そちらを使います', differ))
+      p.file.roles = undefined
+      await p.save()
+    }
     const missing = p.file.matchIds.filter(id => !library.getMatch(id))
     if (missing.length) p.notices.push(t('倉庫に見つからない試合が {0} 件あります（倉庫を変えた可能性があります）', missing.length))
     return p
@@ -164,7 +184,9 @@ export class Project {
       .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
     return {
       path: this.dir, name: this.file.name, matches, matchIds: [...this.file.matchIds],
-      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.lineColors ? { lineColors: this.file.lineColors } : {}), ...(this.file.pointColors ? { pointColors: this.file.pointColors } : {}), ...(this.file.pointScale ? { pointScale: this.file.pointScale } : {}), ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.roles ? { roles: this.file.roles } : {}), ...(this.file.theme ? { theme: this.file.theme } : {}), filters: this.file.filters ?? [], ...(this.file.headline ? { headline: this.file.headline } : {}), ...(this.file.overlay ? { overlay: this.file.overlay } : {}), ...(this.file.range ? { range: this.file.range } : {}) },
+      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
+        ...resolveShared(cleanShared(this.file as unknown as Record<string, unknown>), this.file.projectOnly, this.library.sharedSettings()), projectOnly: [...this.file.projectOnly] },
+      shared: this.library.sharedSettings(),
       missing: this.library.missing(matches),
     }
   }
@@ -187,18 +209,24 @@ export class Project {
 
   async saveSettings(s: ProjectSettings): Promise<void> {
     this.file.ourTeamCodes = cleanCodes(s.ourTeamCodes).slice(0, 1)
-    if (validTheme(s.theme)) this.file.theme = { base: s.theme.base, accent: s.theme.accent }
-    if (s.filters) this.file.filters = cleanSavedFilters(s.filters)
-    this.file.headline = cleanHeadline(s.headline)
-    this.file.lineColors = cleanLineColors(s.lineColors)
-    this.file.pointColors = cleanLineColors(s.pointColors)
-    this.file.pointScale = cleanPointScale(s.pointScale)
+    if (s.filters) {
+      const { shared, own } = splitSavedFilters(cleanSavedFilters(s.filters))
+      this.file.filters = own
+      if (JSON.stringify(shared) !== JSON.stringify(this.library.savedFilters())) await this.library.setSavedFilters(shared)
+    }
+    // The shared settings: the project's own groups here, a change to the others in the library.
+    // A project that keeps no theme of its own and has none shared keeps the one it is given here.
+    const projectOnly = cleanGroups(s.projectOnly) ?? this.file.projectOnly
+    const { own, sharedPatch } = splitShared(cleanShared(s as unknown as Record<string, unknown>), projectOnly, this.library.sharedSettings())
+    this.file.projectOnly = projectOnly
+    for (const g of SHARED_GROUP_NAMES) for (const k of SHARED_GROUPS[g]) (this.file as unknown as Record<string, unknown>)[k] = own[k]
+    if (sharedPatch) await this.library.setShared(sharedPatch)
     this.file.gridOpacity = cleanGridOpacity(s.gridOpacity)
     this.file.strikeHeights = cleanStrikeHeights(s.strikeHeights)
-    this.file.roles = cleanRoles(s.roles)
+    const roles = cleanRoles(s.roles) ?? {}
+    if (JSON.stringify(roles) !== JSON.stringify(this.library.roles())) await this.library.setRoles(roles)
     const range = cleanRange(s.range)
     this.file.range = Object.keys(range).length ? range : undefined
-    this.file.overlay = s.overlay && typeof s.overlay === 'object' ? overlaySettings(s.overlay) : undefined
     await this.save()
   }
 
@@ -242,10 +270,6 @@ async function makeFolders(dir: string): Promise<void> {
   await mkdir(join(dir, 'videos', 'deleted'), { recursive: true })
 }
 
-function validTheme(t: unknown): t is OverlayTheme {
-  const hex = (v: unknown) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v)
-  return !!t && typeof t === 'object' && hex((t as OverlayTheme).base) && hex((t as OverlayTheme).accent)
-}
 
 function cleanCodes(codes: string[]): string[] {
   return [...new Set(codes.map(c => c.trim().toUpperCase()).filter(Boolean))]

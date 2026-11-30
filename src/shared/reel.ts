@@ -83,6 +83,8 @@ export interface Slide {
   setCharts?: PlacedSetChart[] // a rotation slide's set chart (shared/rotationBoard.ts)
   board?: BoardMade // how that slide was made
   zones?: SlideZones // a play's zones or clicks
+  name?: string // its own name in the scene's list, in place of the kind it is
+  hidden?: boolean // switched off: kept in the scene, but not played or exported
 }
 
 // blank: the title card's background color. image: a picture in assets/. source: the file it was
@@ -328,6 +330,18 @@ export function copySlideTo(slide: Slide, from: Reel, to: Reel, when: (c: Clip) 
     if (i >= 0) k = slidesFrom(i + 1)
   }
   return putSlides(to, [{ ...structuredClone(slide), id: uid() }], spotAt(rows, g, k))
+}
+
+// Names a slide (blank: back to the label of its kind).
+export function renameSlide(reel: Reel, id: string, name: string): Reel {
+  const v = name.trim()
+  return touch({ ...reel, slides: (reel.slides ?? []).map(s => (s.id !== id ? s : v ? { ...s, name: v } : (({ name: _, ...rest }) => rest)(s))) })
+}
+
+// Switches slides off (kept, not played or exported) or back on.
+export function setSlidesHidden(reel: Reel, ids: string[], hidden: boolean): Reel {
+  const set = new Set(ids)
+  return touch({ ...reel, slides: (reel.slides ?? []).map(s => (!set.has(s.id) ? s : hidden ? { ...s, hidden: true } : (({ hidden: _, ...rest }) => rest)(s))) })
 }
 
 export function removeSlide(reel: Reel, id: string): Reel {

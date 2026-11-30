@@ -39,7 +39,7 @@ const groups = (): { title: string; keys: [string, string][] }[] => [
   {
     title: t('編集'),
     keys: [
-      ['Ctrl + Z', t('元に戻す')],
+      ['Ctrl + Z', t('直前の操作を元に戻す')],
       ['Ctrl + Y', t('やり直す')],
       ['Ctrl + C / Ctrl + V', t('図形をコピー / 貼り付け')],
       ['Delete', t('選択中の図形を削除')],
@@ -86,7 +86,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             <section key={g.title}>
               <h3>{g.title}</h3>
               <dl>
-                {g.keys.map(([k, what]) => <Fragment key={k}><dt><Keys text={k} /></dt><dd>{what}</dd></Fragment>)}
+                {g.keys.map(([k, what]) => <Fragment key={`${k}-${what}`}><dt><Keys text={k} /></dt><dd>{what}</dd></Fragment>)}
               </dl>
             </section>
           ))}

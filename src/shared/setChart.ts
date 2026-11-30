@@ -24,6 +24,14 @@ export interface SetChart {
   title: string; rotation: number | null; dots: SetDot[]
   rotLabel: string // the rotations in the title: S2, S1/S4, or All
   filtered: string // what else it is kept to (setter calls, the other team's rotations), for the title; '' for nothing
+  kept?: SetFilter // what it is kept to besides the rotations, as asked (missing: nothing; charts on older slides lack it)
+  // Zone2/1's sets all from one row: the front (Zone2) or the back (Zone1), as in one rotation, where
+  // the opposite is in one row or the other; then the place is named and drawn as that zone alone.
+  // Missing: both rows (as over several rotations), or not known.
+  rightRow?: 'front' | 'back'
+  // Where the set of the play the chart is for went (its row too, on the right side, when known), to
+  // be picked out on the court; missing on charts that are for no one play (slides), or not known.
+  current?: { target: SetTarget; row?: 'front' | 'back' }
   total: number; kills: number; errors: number
   by: Record<SetTarget, { n: number; kills: number }>
 }
@@ -45,13 +53,16 @@ export function cleanSetChart(x: unknown): SetChartStyle {
 // The distribution laid on the court in the video: where the sets were given, or each place's share.
 export type SetCourtLayer = 'spots' | 'shares'
 // How the shares are written on the court: on poles with the place's name (missing: the usual), the
-// number alone lying on the floor, or the number alone standing upright on the floor.
-export type SetShareLook = 'poles' | 'floor' | 'stand'
+// number alone lying on the floor, the number alone standing upright on the floor, or a curtain
+// of light rising from each place, as tall as its share against the most set to.
+export type SetShareLook = 'poles' | 'floor' | 'stand' | 'curtain'
+const SHARE_LOOKS: readonly SetShareLook[] = ['floor', 'stand', 'curtain']
+export const isShareLook = (x: unknown): x is SetShareLook => x === 'poles' || SHARE_LOOKS.includes(x as SetShareLook)
 export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook }
 export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares' }
 export const cleanSetCourt = (x: unknown): SetCourtStyle => {
   const o = x as Partial<SetCourtStyle> | null
-  return { layer: o?.layer === 'spots' ? 'spots' : 'shares', ...(o?.look === 'floor' || o?.look === 'stand' ? { look: o.look } : {}) }
+  return { layer: o?.layer === 'spots' ? 'spots' : 'shares', ...(SHARE_LOOKS.includes(o?.look as SetShareLook) ? { look: o!.look } : {}) }
 }
 
 // Where a set went, as a place: the set's own target attacker (the 9th character of its code, as the
@@ -84,9 +95,10 @@ export const setterCall = (p: Pick<Play, 'code'>) => { const c = p.code.slice(6,
 
 // What the setter's sets are kept to. rot: the rotations (missing or empty: the selected play's; 'all':
 // every one); calls: the setter calls (none: all, dumps too); oppRots: the other team's rotations;
-// phases: after their own reception or in transition; recs: the evaluation of the reception the set
-// came from (so the reception phase only); scores: the setter's team's points before the rally, in
-// bands. Anything missing or empty: all.
+// phases: after their own reception or in transition, one of the two (missing: the selected play's
+// own; the sets are never both together); recs: the evaluation of the reception the set came from (so
+// the reception phase only); scores: the setter's team's points before the rally, in bands. Anything
+// else missing or empty: all.
 export type SetPhase = 'r' | 't'
 export type ScoreBand = 'early' | 'mid' | 'late'
 export const SCORE_BANDS: { band: ScoreBand; label: string }[] = [{ band: 'early', label: '0–9' }, { band: 'mid', label: '10–19' }, { band: 'late', label: '20–' }]
@@ -99,7 +111,7 @@ export function cleanSetFilter(x: unknown): SetFilter {
   const rot = o.rot === 'all' ? 'all' : rotList(o.rot), calls = Array.isArray(o.calls) ? o.calls.filter((c): c is string => typeof c === 'string' && /^[A-Z0-9]{2}$/.test(c)) : []
   const opp = rotList(o.oppRots)
   const pick = <T extends string>(x: unknown, of: readonly T[]): T[] => (Array.isArray(x) ? of.filter(v => x.includes(v)) : [])
-  const phases = pick(o.phases, ['r', 't'] as const), recs = pick(o.recs, REC_EFFECTS), scores = pick(o.scores, ['early', 'mid', 'late'] as const)
+  const both = pick(o.phases, ['r', 't'] as const), phases = both.length === 1 ? both : [], recs = pick(o.recs, REC_EFFECTS), scores = pick(o.scores, ['early', 'mid', 'late'] as const)
   return {
     ...(rot === 'all' || rot.length ? { rot } : {}), ...(calls.length ? { calls } : {}), ...(opp.length ? { oppRots: opp } : {}),
     ...(phases.length ? { phases } : {}), ...(recs.length ? { recs } : {}), ...(scores.length ? { scores } : {}),
@@ -159,10 +171,15 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
   const setter = set.playerKey, rotation = rotationOf(set)
   const rots = filter.rot === 'all' ? null : filter.rot?.length ? filter.rot : rotation !== null ? [rotation] : null
   const calls = filter.calls?.length ? filter.calls : null, opp = filter.oppRots?.length ? filter.oppRots : null
-  const phases = filter.phases?.length ? filter.phases : null, recs = filter.recs?.length ? filter.recs : null, scores = filter.scores?.length ? filter.scores : null
+  const recs = filter.recs?.length ? filter.recs : null, scores = filter.scores?.length ? filter.scores : null
+  // Reception or transition, never both: as asked, else the reception when kept to receptions, else
+  // the set's own (none known, as in a DVW without phases: all).
+  const phase: SetPhase | null = filter.phases?.length === 1 ? filter.phases[0] : recs ? 'r' : set.phase ?? null
+  const phases = phase ? [phase] : null
   const by = Object.fromEntries(SET_TARGETS.map(k => [k, { n: 0, kills: 0 }])) as SetChart['by']
   const dots: SetDot[] = []
   let kills = 0, errors = 0
+  const rows = new Set<'front' | 'back' | null>()
   plays.forEach((p, i) => {
     if (p.playerKey !== setter) return
     const r = rotationOf(p), o = otherRotationOf(p)
@@ -179,6 +196,7 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
     const target = setTarget(attack, setter, p)
     if (!target) return
     const result = resultOf(attack.effect)
+    if (target === 'right') rows.add(rowOf(attack.startZone, r))
     by[target].n++
     if (result === 'kill') { by[target].kills++; kills++ }
     if (result === 'lost') errors++
@@ -194,7 +212,13 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
     phases ? phases.map(x => (x === 'r' ? 'Rec' : 'Trans')).join('/') : '', recs ? `R ${recs.join('')}` : '',
     scores ? `Pts ${scores.map(b => SCORE_BANDS.find(x => x.band === b)!.label).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
-  return total ? { title: nameOf(set), rotation, rotLabel, filtered, dots, total, kills, errors, by } : null
+  const kept: SetFilter = { ...(calls ? { calls } : {}), ...(opp ? { oppRots: opp } : {}), ...(phases ? { phases } : {}), ...(recs ? { recs } : {}), ...(scores ? { scores } : {}) }
+  const row = rows.size === 1 ? [...rows][0] : null
+  // This play's own set: where it went.
+  const at0 = plays.indexOf(set), at = at0 >= 0 ? at0 : plays.findIndex(p => p.id === set.id && p.rallyId === set.rallyId && p.time === set.time && p.playerKey === set.playerKey), went = at >= 0 ? attackOfContact(plays, at) : null
+  const target = went ? setTarget(went, setter, set) : null, wentRow = target === 'right' && went ? rowOf(went.startZone, rotation) : null
+  const current = target ? { target, ...(wentRow ? { row: wentRow } : {}) } : null
+  return total ? { title: nameOf(set), rotation, rotLabel, filtered, ...(Object.keys(kept).length ? { kept } : {}), ...(row ? { rightRow: row } : {}), ...(current ? { current } : {}), dots, total, kills, errors, by } : null
 }
 
 // The sets one attacker was given, from the attacks with the set before each (null: none, as after a
@@ -269,11 +293,20 @@ function drawKey(ctx: Ctx, cx: number, cy: number, size: number, maxW: number): 
   ctx.textAlign = 'center'
 }
 
+// Which row a right-side attack came from: by its zone (2 the front, 1 or 9 the back), else by the
+// setter's rotation (in the back row, S1, S6, S5, the opposite is in the front; else in the back).
+const rowOf = (zone: number | null | undefined, rotation: number | null): 'front' | 'back' | null =>
+  zone === 2 ? 'front' : zone === 1 || zone === 9 ? 'back'
+    : rotation === 1 || rotation === 5 || rotation === 6 ? 'front' : rotation === 2 || rotation === 3 || rotation === 4 ? 'back' : null
+
 // The places' names, in the scout's terms on the Japanese and English screens, in Spanish on the
 // Spanish ones (SD, the setter's dump, is la segunda).
 const SET_NAMES: Record<SetTarget, string> = { left: 'Zone4', middle: 'Zone3', right: 'Zone2/1', pipe: 'Pipe', dump: 'SD' }
 const SET_NAMES_ES: Record<SetTarget, string> = { left: 'Zona 4', middle: 'Zona 3', right: 'Zona 2/1', pipe: 'Pipe', dump: 'Segunda' }
 export const setTargetName = (k: SetTarget): string => (getLang() === 'es' ? SET_NAMES_ES : SET_NAMES)[k]
+// A place's name on a chart: Zone2/1 as Zone2 or Zone1 when all its sets were from that one row.
+export const setPlaceName = (c: Pick<SetChart, 'rightRow'>, k: SetTarget): string =>
+  k === 'right' && c.rightRow ? `${getLang() === 'es' ? 'Zona ' : 'Zone'}${c.rightRow === 'front' ? 2 : 1}` : setTargetName(k)
 
 // The places most and least set to (of those set to at all), for the red and blue frames.
 export function setExtremes(c: SetChart): { most: SetTarget | null; least: SetTarget | null } {
@@ -290,6 +323,12 @@ export const SET_AREAS: Partial<Record<SetTarget, { u: [number, number]; v: [num
   left: { u: [0, 1 / 3], v: [FRONT[0], FRONT[1]] }, middle: { u: [1 / 3, 2 / 3], v: [FRONT[0], FRONT[1]] }, right: { u: [2 / 3, 1], v: [BACK[0], FRONT[1]] },
   pipe: { u: [1 / 3, 2 / 3], v: [BACK[0], BACK[1]] },
 }
+// Where this play's set went, as an area to pick out (the right side's row alone where known); none for a dump.
+export const setCurrentArea = (c: Pick<SetChart, 'rightRow' | 'current'>): { u: [number, number]; v: [number, number] } | undefined =>
+  !c.current ? undefined : c.current.target === 'right' && (c.current.row ?? c.rightRow) ? setPlaceArea({ rightRow: c.current.row ?? c.rightRow }, 'right') : SET_AREAS[c.current.target]
+// A place's area on a chart: Zone2/1 only the front or the back row's right when its sets were all from that row.
+export const setPlaceArea = (c: Pick<SetChart, 'rightRow'>, k: SetTarget): { u: [number, number]; v: [number, number] } | undefined =>
+  k === 'right' && c.rightRow ? { u: [2 / 3, 1], v: c.rightRow === 'front' ? [FRONT[0], FRONT[1]] : [BACK[0], BACK[1]] } : SET_AREAS[k]
 
 // Where the chart goes in a w × h picture: in its corner, its size as a direction chart's height.
 export function setChartBox(w: number, h: number, s: SetChartStyle): { x: number; y: number; h: number } {
@@ -335,7 +374,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     // Only where the sets went: each place painted the stronger the more sets went there.
     const top = Math.max(...SET_TARGETS.map(k => c.by[k].n), 1)
     for (const k of SET_TARGETS) {
-      const a = SET_AREAS[k], b = c.by[k]
+      const a = setPlaceArea(c, k), b = c.by[k]
       if (!a || !b.n) continue
       // The team's view (u from its left, v to the net at 0.5) as the chart's (across the net).
       const p1 = at(1 - a.u[1], a.v[0] * 2), p2 = at(1 - a.u[0], a.v[1] * 2)
@@ -379,7 +418,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(cx - bw / 2, top, bw, bh)
     ctx.strokeStyle = k === most ? '#DC2626' : k === least ? '#2563EB' : '#CBD5E1'; ctx.lineWidth = k === most || k === least ? Math.max(1.5, f / 6) : 1
     ctx.strokeRect(cx - bw / 2, top, bw, bh)
-    ctx.fillStyle = SET_COLORS[k]; ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setTargetName(k), cx, top + bh * 0.3, bw * 0.94)
+    ctx.fillStyle = SET_COLORS[k]; ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setPlaceName(c, k), cx, top + bh * 0.3, bw * 0.94)
     ctx.fillStyle = TEXT; ctx.font = `${fs * 1.1}px sans-serif`; ctx.fillText(pct(c.by[k].n, c.total), cx, top + bh * 0.72, bw * 0.94)
   }
   ctx.restore()

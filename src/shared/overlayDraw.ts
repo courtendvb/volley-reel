@@ -3,7 +3,7 @@
 // the export. Layout is authored at 720p and scaled by H / 720 × the element's own scale.
 import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
-import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
+import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { SlideBg } from './reel'
 
 
@@ -32,10 +32,15 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   const { x, y } = place(s.anchor, total, h, W, H)
 
   // Left plate (slanted outer edge), center block, right plate.
-  L.shape(ctx, 'plate', x, y, wL, h, { tl: slant }, { l: true })
+  // In the float look a team's plate has its rule in the team's color.
+  L.shape(ctx, 'plate', x, y, wL, h, { tl: slant }, { l: true }, d.colorL)
   L.shape(ctx, 'plate2', x + wL, y, centerW, h)
   const xr = x + wL + centerW
-  L.shape(ctx, 'plate', xr, y, wR, h, { br: slant }, { r: true })
+  L.shape(ctx, 'plate', xr, y, wR, h, { br: slant }, { r: true }, d.colorR)
+  // Each team's color (the library's) as a stripe on its plate's inner edge, by the score.
+  const stripe = 5 * k
+  if (d.colorL) fillRect(ctx, d.colorL, x + wL - stripe, y, stripe, h)
+  if (d.colorR) fillRect(ctx, d.colorR, xr, y, stripe, h)
 
   L.texts(ctx)
   ctx.textBaseline = 'middle'
@@ -58,8 +63,9 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
 }
 
 // photo: the player's photo (when the caption shows one), put above a caption at the bottom, below one at the top.
-export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: OverlaySettings['playerCaption'], theme: LookTheme, photo?: Photo | null): void {
+export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: OverlaySettings['playerCaption'], themeIn: LookTheme, photo?: Photo | null): void {
   if (d.number === null && !d.name && !d.line) return
+  const theme = withAccent(themeIn, d.color) // the player's team's color, when it has one
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = (d.line && d.name ? 56 : 44) * k, slant = 10 * k
   const numFont = font(26 * k), nameFont = font(19 * k), lineFont = font(11 * k, 400)
@@ -165,7 +171,9 @@ export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: Ove
 }
 
 // A serve's speed on its own plate: an accent block saying what it is, the number large on the plate.
-export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: OverlaySettings['serveSpeed'], theme: LookTheme): void {
+// color: the serving team's, as the accent.
+export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: OverlaySettings['serveSpeed'], themeIn: LookTheme, color?: string): void {
+  const theme = withAccent(themeIn, color)
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = 50 * k, slant = 12 * k
   const tagFont = font(11 * k, 400), numFont = font(30 * k), unitFont = font(13 * k, 400)
@@ -188,6 +196,32 @@ export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: O
   const nx = px + L.cut(slant) + 12 * k
   text(ctx, num, nx, y + h / 2, numFont, L.text, 0)
   text(ctx, unit, nx + nW + 6 * k, y + h * 0.58, unitFont, L.sub, 0.05 * 13 * k)
+  ctx.restore()
+}
+
+// The clip's place in its marker group: the marker's number on the accent block (none for unmarked
+// clips), then "2 / 5" on the plate.
+export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['clipCount'], theme: LookTheme): void {
+  const k = (H / 720) * s.scale, L = lookOf(theme, k)
+  const h = 40 * k, slant = 10 * k
+  const tagFont = font(22 * k), numFont = font(24 * k), ofFont = font(16 * k, 400)
+  const tag = d.marker === null ? '' : String(d.marker), num = String(d.n), of = ` / ${d.total}`
+  ctx.save()
+  L.begin(ctx)
+  const tagW = tag ? measure(ctx, tag, tagFont, 0) + 26 * k : 0
+  const nW = measure(ctx, num, numFont, 0), oW = measure(ctx, of, ofFont, 0)
+  const plateW = nW + oW + 32 * k
+  const total = tagW ? tagW + plateW - 6 * k : plateW
+  const { x, y } = place(s.anchor, total, h, W, H)
+  const px = tagW ? x + tagW - 6 * k : x
+  L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true, l: !tagW })
+  if (tagW) L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
+  L.texts(ctx)
+  ctx.textBaseline = 'middle'
+  if (tagW) { ctx.textAlign = 'center'; text(ctx, tag, x + tagW / 2 - 3 * k, y + h / 2, tagFont, L.onAccent, 0); ctx.textAlign = 'left' }
+  const nx = px + L.cut(slant) + (L.cut(slant) ? 8 : 14) * k
+  text(ctx, num, nx, y + h / 2, numFont, L.text, 0)
+  text(ctx, of, nx + nW, y + h * 0.54, ofFont, L.sub, 0)
   ctx.restore()
 }
 
@@ -355,7 +389,8 @@ function lookOf(theme: LookTheme, k: number) {
     sub: light ? '#555555' : SUB,
     muted: light ? '#8A8A8A' : float ? '#D0D0D0' : MUTED,
     dash: light ? '#B0B0B0' : float ? '#D0D0D0' : '#6B6B6B',
-    line: light ? mix(theme.accent, '#000000', 0.15) : float ? mix(theme.accent, '#FFFFFF', 0.8) : mix(theme.accent, '#FFFFFF', 0.45),
+    // On white a bright accent (a team's yellow or orange) is darkened more, so the line still reads.
+    line: light ? mix(theme.accent, '#000000', onColor(theme.accent) === '#111111' ? 0.4 : 0.15) : float ? mix(theme.accent, '#FFFFFF', 0.8) : mix(theme.accent, '#FFFFFF', 0.45),
     onAccent: onColor(theme.accent),
     // A slant only in the slanted look: elsewhere the text sits where the slant would have pushed it.
     cut: (n: number) => (slanted ? n : 0),
@@ -365,7 +400,7 @@ function lookOf(theme: LookTheme, k: number) {
       if (!float) return
       ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 6 * k; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 1 * k
     },
-    shape(ctx: Ctx, role: Role, x: number, y: number, w: number, h: number, cuts: Cuts = {}, round: { l?: boolean; r?: boolean } = {}) {
+    shape(ctx: Ctx, role: Role, x: number, y: number, w: number, h: number, cuts: Cuts = {}, round: { l?: boolean; r?: boolean } = {}, rule?: string) {
       ctx.shadowColor = 'transparent'
       if (float && role !== 'accent') {
         // No plate: a shade that fades out to the right (so the text reads on a light floor), and an
@@ -374,7 +409,7 @@ function lookOf(theme: LookTheme, k: number) {
         g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(0.7, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)')
         ctx.fillStyle = g
         ctx.fillRect(x, y, w, h)
-        fillRect(ctx, theme.accent, x, y + h - 3 * k, w, 3 * k)
+        fillRect(ctx, rule ?? theme.accent, x, y + h - 3 * k, w, 3 * k)
         return
       }
       const color = fill[role]!

@@ -1,11 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Project } from './project'
-import type { Library } from './library'
+import { Library } from './library'
+import { EMPTY_FILTER } from '../shared/filter'
 
-const library = { getMatch: () => undefined, missing: () => ({ videos: [], dvws: [] }) } as unknown as Library
+const library = { getMatch: () => undefined, missing: () => ({ videos: [], dvws: [] }), sharedSettings: () => ({}), setShared: async () => {}, roles: () => ({}), setRoles: async () => {}, adoptRoles: async () => 0, savedFilters: () => [], setSavedFilters: async () => {}, adoptFilters: async () => {} } as unknown as Library
 let dir = ''
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'vr-project-')) })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
@@ -14,11 +15,111 @@ describe('Project settings', () => {
   it('reads back what was saved: the grid 濃さ, the overlay and the clip seconds', async () => {
     const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
     const saved = p.info().settings
-    await p.saveSettings({ ...saved, gridOpacity: 0.4, overlay: { scoreboard: { show: false } } as never, range: { keyBefore: 2 } })
+    await p.saveSettings({ ...saved, gridOpacity: 0.4, overlay: { scoreboard: { show: false } } as never, range: { keyBefore: 2 }, projectOnly: ['overlay'] })
     const again = (await Project.open(dir, library)).info().settings
     expect(again.gridOpacity).toBe(0.4)
     expect(again.range).toEqual({ keyBefore: 2 })
     expect(again.overlay).toEqual(p.info().settings.overlay)
     expect(again.overlay).toBeTruthy()
+  })
+})
+
+describe('Shared settings', () => {
+  const RED = { base: '#111111', accent: '#C8102E' }, NAVY = { base: '#0B1F3A', accent: '#C9A227' }
+  const open = async () => Library.open(join(dir, 'lib'))
+
+  it("keeps a new project's look in the library, for every project that shares it", async () => {
+    const lib = await open()
+    const a = await Project.create(join(dir, 'a'), lib, { name: 'A', ourTeamCodes: ['HTH'], matchIds: [] })
+    const b = await Project.create(join(dir, 'b'), lib, { name: 'B', ourTeamCodes: ['SAK'], matchIds: [] })
+    await a.saveSettings({ ...a.info().settings, theme: RED, pointScale: 1.5 })
+    expect(b.info().settings).toMatchObject({ theme: RED, pointScale: 1.5, projectOnly: [] })
+    expect((await open()).sharedSettings()).toMatchObject({ theme: RED, pointScale: 1.5 }) // read back from the library
+  })
+
+  it('keeps a group the project keeps for itself out of the library', async () => {
+    const lib = await open()
+    const a = await Project.create(join(dir, 'a'), lib, { name: 'A', ourTeamCodes: ['HTH'], matchIds: [] })
+    const b = await Project.create(join(dir, 'b'), lib, { name: 'B', ourTeamCodes: ['SAK'], matchIds: [] })
+    await a.saveSettings({ ...a.info().settings, theme: RED })
+    await b.saveSettings({ ...b.info().settings, theme: NAVY, projectOnly: ['theme'] })
+    expect(a.info().settings.theme).toEqual(RED)
+    expect(b.info().settings.theme).toEqual(NAVY)
+    expect((await Project.open(join(dir, 'b'), lib)).info().settings).toMatchObject({ theme: NAVY, projectOnly: ['theme'] })
+    // Back to the shared one: the project takes the library's again.
+    await b.saveSettings({ ...b.info().settings, theme: RED, projectOnly: [] })
+    expect(b.info().settings.theme).toEqual(RED)
+    expect(lib.sharedSettings().theme).toEqual(RED)
+  })
+
+  it("keeps an older project's own settings as its own, so it looks as it did", async () => {
+    const lib = await open()
+    await lib.setShared({ theme: RED })
+    const pdir = join(dir, 'old')
+    const p = await Project.create(pdir, lib, { name: 'Old', ourTeamCodes: ['HTH'], matchIds: [] })
+    await p.saveSettings({ ...p.info().settings, projectOnly: [] })
+    await writeFile(join(pdir, 'project.json'), JSON.stringify({ version: 2, name: 'Old', ourTeamCodes: ['HTH'], theme: NAVY, matchIds: [], scenesVersion: 1 }))
+    const again = (await Project.open(pdir, lib)).info().settings
+    expect(again.theme).toEqual(NAVY)
+    expect(again.projectOnly).toEqual(['theme'])
+    expect(again.headline).toBeUndefined() // shared, and the library has none
+  })
+})
+
+describe('Positions', () => {
+  const open = async () => Library.open(join(dir, 'lib'))
+
+  it('keeps a position in the library, so every project sees it', async () => {
+    const lib = await open()
+    const a = await Project.create(join(dir, 'a'), lib, { name: 'A', ourTeamCodes: ['HTH'], matchIds: [] })
+    const b = await Project.create(join(dir, 'b'), lib, { name: 'B', ourTeamCodes: ['SAK'], matchIds: [] })
+    await a.saveSettings({ ...a.info().settings, roles: { 'SAK-07': 'MB' } })
+    expect(b.info().settings.roles).toEqual({ 'SAK-07': 'MB' })
+    expect((await open()).roles()).toEqual({ 'SAK-07': 'MB' })
+    await b.saveSettings({ ...b.info().settings, roles: {} })
+    expect(a.info().settings.roles).toBeUndefined()
+  })
+
+  it('moves an older project’s positions into the library, keeping the library’s where they differ', async () => {
+    const lib = await open()
+    await lib.setRoles({ 'SAK-07': 'OP' })
+    const pdir = join(dir, 'old')
+    await Project.create(pdir, lib, { name: 'Old', ourTeamCodes: ['HTH'], matchIds: [] })
+    await writeFile(join(pdir, 'project.json'), JSON.stringify({ version: 2, name: 'Old', ourTeamCodes: ['HTH'], roles: { 'SAK-07': 'MB', 'HTH-01': 'S' }, matchIds: [], scenesVersion: 1 }))
+    const p = await Project.open(pdir, lib)
+    expect(p.info().settings.roles).toEqual({ 'SAK-07': 'OP', 'HTH-01': 'S' })
+    expect(p.notices.some(n => n.includes('1'))).toBe(true)
+    expect(JSON.parse(await readFile(join(pdir, 'project.json'), 'utf-8')).roles).toBeUndefined() // moved out
+  })
+})
+
+describe('Saved conditions', () => {
+  const open = async () => Library.open(join(dir, 'lib'))
+  const serves = { id: 's', name: 'Serves', filter: { ...EMPTY_FILTER, skills: ['S'] } }
+  const sato = { id: 'p', name: 'Sato', filter: { ...EMPTY_FILTER, persons: ['HTH-07'] } }
+
+  it('shares conditions without players with every project, and keeps those naming players in their project', async () => {
+    const lib = await open()
+    const a = await Project.create(join(dir, 'a'), lib, { name: 'A', ourTeamCodes: ['HTH'], matchIds: [] })
+    const b = await Project.create(join(dir, 'b'), lib, { name: 'B', ourTeamCodes: ['SAK'], matchIds: [] })
+    await a.saveSettings({ ...a.info().settings, filters: [serves, sato] })
+    expect(a.info().settings.filters?.map(f => f.id)).toEqual(['s', 'p'])
+    expect(b.info().settings.filters?.map(f => f.id)).toEqual(['s'])
+    expect((await open()).savedFilters().map(f => f.id)).toEqual(['s'])
+    await b.saveSettings({ ...b.info().settings, filters: [] }) // taken off in one project: off in every one
+    expect(a.info().settings.filters?.map(f => f.id)).toEqual(['p'])
+  })
+
+  it('moves an older project’s conditions without players into the library', async () => {
+    const lib = await open()
+    const pdir = join(dir, 'old')
+    await Project.create(pdir, lib, { name: 'Old', ourTeamCodes: ['HTH'], matchIds: [] })
+    await writeFile(join(pdir, 'project.json'), JSON.stringify({ version: 2, name: 'Old', ourTeamCodes: ['HTH'], filters: [serves, sato], matchIds: [], scenesVersion: 1 }))
+    const p = await Project.open(pdir, lib)
+    expect(lib.savedFilters().map(f => f.id)).toEqual(['s'])
+    expect(p.info().settings.filters?.map(f => f.id)).toEqual(['s', 'p'])
+    expect(JSON.parse(await readFile(join(pdir, 'project.json'), 'utf-8')).filters.map((f: { id: string }) => f.id)).toEqual(['p'])
+    await Project.open(pdir, lib) // opened again: nothing added twice
+    expect(lib.savedFilters()).toHaveLength(1)
   })
 })

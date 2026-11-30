@@ -14,7 +14,7 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { setStopRecs, setStopSec } from './keys'
+import { setStopCourt, setStopLook, setStopRecs, setStopSec } from './keys'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
 import { AnnotationLayer, type AnnStyle, type Tool } from './components/AnnotationLayer'
@@ -22,12 +22,13 @@ import { AnnotationTools, KIND_LABEL } from './components/AnnotationTools'
 import { HeadlineBar } from './components/HeadlineBar'
 import { ObjectTimeline } from './components/ObjectTimeline'
 import { mergeScoped, scopeOf, type ScopedAnnotations } from '../../shared/annotationScope'
-import { captionData, followAt, followWindows, overlaySettings, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { captionData, followAt, followWindows, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { FORECAST_AHEAD_SEC, courtWindows, setFreezes, type CourtWindow } from '../../shared/courtFollow'
 import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
+import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { ClipOverlayRow, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
-import { addScene, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
+import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
 import { isZonePaint, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
@@ -53,6 +54,7 @@ import { VideoPane } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { MatchReportDialog } from './components/MatchReportDialog'
+import { ServeScoutDialog } from '../../internal/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
 import { setterCall } from '../../shared/setChart'
@@ -60,7 +62,7 @@ import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
-import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
+import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
@@ -192,15 +194,27 @@ export function App() {
   const projectGridOpacity = project?.settings.gridOpacity
   const localGridStyleRef = useRef(localGridStyle)
   localGridStyleRef.current = localGridStyle
-  const ownGridStyle = useMemo(() => (videoCourt ? cleanGridStyle(videoCourt) : localGridStyle), [videoCourt, localGridStyle])
+  // How its things look (the effect's colour, the charts' place…) is the user's, the last set in any video
+  // (ProjectSettings.tabLook, shared by the projects): it is laid over the video's own.
+  const tabLook = project?.settings.tabLook
+  const ownGridStyle = useMemo(() => withTabLook(videoCourt ? cleanGridStyle(videoCourt) : localGridStyle, tabLook), [videoCourt, localGridStyle, tabLook])
   const gridStyle = useMemo(() => (projectGridOpacity === undefined ? ownGridStyle : { ...ownGridStyle, opacity: projectGridOpacity }), [ownGridStyle, projectGridOpacity])
   const setGridStyle = useCallback((next: GridStyle) => {
     const v = latest.current.video, st = latest.current.settings, cur = gridStyleRef.current
+    const stored = v?.court ? cleanGridStyle(v.court) : localGridStyleRef.current
     let own = next
+    const patch: Partial<ProjectSettings> = {}
     if (st && next.opacity !== cur.opacity) {
-      void saveSettings({ ...st, gridOpacity: next.opacity })
-      own = { ...next, opacity: (v?.court ? cleanGridStyle(v.court) : localGridStyleRef.current).opacity } // the video's own is left as it was
-      if (JSON.stringify({ ...own, opacity: 0 }) === JSON.stringify({ ...cur, opacity: 0 })) return // only the 濃さ changed
+      patch.gridOpacity = next.opacity
+      own = { ...next, opacity: stored.opacity } // the video's own is left as it was
+    }
+    // The look goes to the user's settings, for every video; what is shown stays the video's.
+    if (st) {
+      const look = tabLookOf(own, st.tabLook)
+      if (JSON.stringify(look) !== JSON.stringify(st.tabLook ?? null)) patch.tabLook = look
+      if (Object.keys(patch).length) void saveSettings({ ...st, ...patch })
+      const shown = (s: GridStyle) => JSON.stringify(withoutTabLook({ ...s, opacity: 0 }))
+      if (shown(own) === shown(stored)) return // only the 濃さ or the look changed
     }
     if (v) updateVideo({ ...v, court: own, updatedAt: new Date().toISOString() })
     else setLocalGridStyle(own)
@@ -226,7 +240,6 @@ export function App() {
   const targetDvws = useMemo(() => Object.fromEntries((project?.matchIds ?? []).filter(id => dvws[id]).map(id => [id, dvws[id]])), [dvws, project])
   const projectMatchIds = useMemo(() => (project?.matches ?? []).map(m => m.id), [project]) // oldest first
   const match = matchId ? matches[matchId] ?? null : null
-  useEffect(() => setCourtFitting(false), [matchId])
   // Shown at once, then saved to the match in the library.
   // The court found in the video, left open for the corners to be finished by hand.
   const autoFit = async (id: string) => {
@@ -234,6 +247,7 @@ export function App() {
       const corners = await api.detectCourt(id)
       if (!corners) { setNotice(t('コートを見つけられませんでした。四隅を手で合わせてください')); return }
       setCourt(id, { corners, nearSet1: matches[id]?.court?.nearSet1 ?? '*' })
+      if (courtGuidesRef.current[id]) setGuide(id, { status: 'found' })
       setCourtFitting(true)
       setNotice(t('コートの候補を置きました。線に合っているか確かめて、ずれていれば四隅を直してください'))
     } catch (e) {
@@ -242,26 +256,80 @@ export function App() {
   }
   // A match on screen without a court grid, the first time this computer shows it: the court is looked for
   // in the video and, when found, left in fitting mode with a bar asking to check it; when not, the bar
-  // offers to fit it by hand. Only once per match (vr.courtAsked), so "later" stays later.
-  const [courtGuide, setCourtGuide] = useState<{ matchId: string; status: 'finding' | 'found' | 'missing' } | null>(null)
+  // offers to fit it by hand. Once the corners are done, which team is near is asked by the first serve
+  // of set 1 played on the video. Each match keeps its own step, so moving to another match and back
+  // goes on where it was; a match counts as asked (vr.courtAsked) only once its steps are done or put
+  // off with あとで, so "later" stays later. Started but not done: vr.courtPending, kept over a restart.
+  // fit: being fitted by hand.
+  type CourtGuide = { status: 'finding' | 'found' | 'fit' | 'missing' | 'near'; serve?: Play }
+  const [courtGuides, setCourtGuides] = useState<Record<string, CourtGuide>>({})
+  const courtGuidesRef = useRef(courtGuides)
+  courtGuidesRef.current = courtGuides
+  const courtGuide = matchId ? courtGuides[matchId] ?? null : null
+  const setGuide = (id: string, g: CourtGuide | null) => {
+    const put = (all: Record<string, CourtGuide>) => { const { [id]: _, ...rest } = all; return g ? { ...rest, [id]: g } : rest }
+    courtGuidesRef.current = put(courtGuidesRef.current) // at once, for what reads it before the next render
+    setCourtGuides(put)
+  }
+  const storedIds = (key: string): string[] => { try { const v = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+  const storeIds = (key: string, ids: string[]) => { try { localStorage.setItem(key, JSON.stringify(ids.slice(-500))) } catch { /* not kept */ } }
+  const [courtPending, setCourtPending] = useState<string[]>(() => storedIds('vr.courtPending'))
+  const pend = (id: string, on: boolean) => {
+    const ids = storedIds('vr.courtPending').filter(x => x !== id), next = on ? [...ids, id] : ids
+    storeIds('vr.courtPending', next); setCourtPending(next)
+  }
+  const finishGuide = (id: string) => {
+    setGuide(id, null); pend(id, false)
+    const asked = storedIds('vr.courtAsked')
+    if (!asked.includes(id)) storeIds('vr.courtAsked', [...asked, id])
+  }
   const shownMatch = useRef<string | null>(null)
   shownMatch.current = matchId
+  const isFitStep = (g: CourtGuide | null | undefined) => g?.status === 'found' || g?.status === 'fit'
+  // Another match on screen: fitting stops, unless that match is at its corners step.
+  useEffect(() => setCourtFitting(isFitStep(matchId ? courtGuidesRef.current[matchId] : null)), [matchId])
   useEffect(() => {
-    if (SMOKE || !match || match.court || project?.missing[match.id]?.includes('video')) return
+    if (SMOKE || !match || project?.missing[match.id]?.includes('video')) return
     const id = match.id
-    let asked: string[] = []
-    try { asked = JSON.parse(localStorage.getItem('vr.courtAsked') ?? '[]') } catch { /* none kept */ }
-    if (asked.includes(id)) return
-    try { localStorage.setItem('vr.courtAsked', JSON.stringify([...asked, id].slice(-500))) } catch { /* not kept */ }
-    setCourtGuide({ matchId: id, status: 'finding' })
+    if (courtGuidesRef.current[id] || storedIds('vr.courtAsked').includes(id)) return
+    const pending = storedIds('vr.courtPending').includes(id)
+    if (match.court && !pending) return // fitted before, not by this guide
+    // Begun before a restart with the corners found: on from checking them.
+    if (match.court) {
+      const byHand = match.court.corners.every((c, i) => c.x === DEFAULT_CORNERS[i].x && c.y === DEFAULT_CORNERS[i].y)
+      setGuide(id, { status: byHand ? 'fit' : 'found' }); setCourtFitting(true); return
+    }
+    pend(id, true)
+    setGuide(id, { status: 'finding' })
     api.detectCourt(id).then(corners => {
-      if (!corners) { setCourtGuide({ matchId: id, status: 'missing' }); return }
+      if (!corners) { setGuide(id, { status: 'missing' }); return }
       setCourt(id, { corners, nearSet1: '*' })
       if (shownMatch.current === id) setCourtFitting(true)
-      setCourtGuide({ matchId: id, status: 'found' })
-    }).catch(() => setCourtGuide({ matchId: id, status: 'missing' }))
+      setGuide(id, { status: 'found' })
+    }).catch(() => setGuide(id, { status: 'missing' }))
   }, [match?.id, !!match?.court])
-  const fitByHand = (id: string) => { setCourt(id, { corners: DEFAULT_CORNERS, nearSet1: '*' }); setCourtFitting(true); setCourtGuide(null) }
+  const fitByHand = (id: string) => { setCourt(id, { corners: DEFAULT_CORNERS, nearSet1: '*' }); setGuide(id, { status: 'fit' }); setCourtFitting(true) }
+  // The first serve of set 1 played, and the question whether it came from the near or the far end;
+  // nothing to ask without a serve or a video.
+  const askNear = (id: string) => {
+    const serve = firstServe(latest.current.dvwsRef?.[id]?.plays ?? [])
+    if (!serve || project?.missing[id]?.includes('video')) { finishGuide(id); return }
+    setGuide(id, { status: 'near', serve })
+    jumpRef.current({ matchId: id, play: serve })
+  }
+  const answerNear = (id: string, serve: Play, servedNear: boolean) => {
+    const fit = latest.current.matches[id]?.court
+    if (fit) setCourt(id, { ...fit, nearSet1: nearFromServe(serve.side, servedNear) })
+    finishGuide(id)
+  }
+  // 完了 on the corners (the bar's or the court tab's): a match at its corners step goes on to the near team.
+  const endFitting = (id: string) => {
+    setCourtFitting(false)
+    if (isFitStep(courtGuidesRef.current[id])) askNear(id)
+  }
+  // The project's other matches with a step left, to be opened from the bar.
+  const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
+  const openMatch1 = (id: string) => { const p = latest.current.dvwsRef?.[id]?.plays[0]; if (p) jumpRef.current({ matchId: id, play: p }) }
 
   // A serve's hit or touch (serveMark.ts): shown at once, saved with the match a moment after the last
   // change, so dragging a line doesn't write the match on every move.
@@ -277,6 +345,7 @@ export function App() {
     }, 200) })
   }
   const setCourt = (id: string, court: CourtFit | null) => {
+    if (!court) finishGuide(id) // the grid taken off: nothing left to guide (and not looked for again)
     setProject(p => p && { ...p, matches: p.matches.map(m => (m.id !== id ? m : court ? { ...m, court } : (({ court: _c, ...rest }) => rest)(m))) })
     void api.setMatchCourt(id, court).then(p => p && setProject(p)).catch(err => setError(String(err)))
   }
@@ -414,9 +483,10 @@ export function App() {
     const base = hideMarks ? withoutPlayerMarks(pinned) : pinned
     // The stop before a set after a good reception (通し): that setter's set distribution in the rotation, whatever the 表示 tab has on.
     if (!sharesNow) return base
-    const { setFilter: _f, ...e } = base.bySkill?.E ?? {}
-    return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: { layer: 'shares' as const } } } }
-  }, [hideMarks, gridStyle, sharesNow, clipCourt, courtPlay?.skill])
+    // Kept to the sets after the receptions the stop is for (its setting), whatever the 表示 tab filters.
+    const { setFilter: _f, ...e } = base.bySkill?.E ?? {}, recs = setStopRecs()
+    return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: setStopCourt(setStopLook()), ...(recs.length ? { setFilter: { recs } } : {}) } } }
+  }, [hideMarks, gridStyle, sharesNow, clipCourt, courtPlay?.skill, settingsOpen]) // settingsOpen: the stop's look is read again once the settings close
   const courtZones = useMemo(() => (match?.court && courtPlay
     ? playMarks(courtPlay, match.court, nextPlay, courtStyle, () => Object.values(targetDvws).flatMap(d => d.plays), { filtered: () => results.map(r => r.play), name: chartName(dvws[match.id], courtPlay), setterName: set => chartName(dvws[match.id], set), ranges: clipRangeSource(rangeScene, rangeGroup, match.id, dvws) })
     : null), [match?.court, courtPlay, nextPlay, rangeScene, rangeGroup, courtStyle, gridStyle.bySkill, gridStyle.coneColor, lineKey, Object.values(gridStyle.bySkill ?? {}).some(m => m?.chart?.scope === 'filter') ? results : null, dvws, targetDvws])
@@ -585,12 +655,15 @@ export function App() {
     })
   }, [withReel])
 
-  // The project's colors win over the video's (videos made before project colors keep their own).
+  // The project's colors win over the video's (videos made before project colors keep their own),
+  // unless the video has its own 配色 (palette 'video').
   // No video open (the left list's plays only): the project's own display settings.
   const overlay = useMemo(() => {
     const o = overlaySettings(video ? video.overlay : project?.settings.overlay)
-    return project?.settings.theme ? { ...o, theme: project.settings.theme } : o
+    return project?.settings.theme && o.palette !== 'video' ? { ...o, theme: project.settings.theme } : o
   }, [video, project?.settings.overlay, project?.settings.theme])
+  // The library's team colors, unless the video has its own 配色.
+  const telopColors = useMemo(() => telopTeamColors(overlay, teamColors), [overlay, teamColors])
   latest.current = { ...latest.current, listRefs, results, filter, matches, reels, reelId, reel, videos, videoId, video, orderOf, infoFor, selected, activeClipId, order, clipInfo, selectedAnn, overlay, settings, notice, dvwsRef: dvws, targetDvws, library, activeGroup }
   // After a save from the one-line window: the same play found again in the new list, then the next one opened.
   useEffect(() => {
@@ -629,7 +702,7 @@ export function App() {
   const focusPane = useRef<'list' | 'scene'>('list')
   const [loopOn, setLoopOn] = useState(true) // the trim bar's ループ再生 box: off lets the clip play on past OUT
   const stopListRun = useCallback(() => { listRunRef.current = null; setListRun(false); setFollowPlay(null) }, [])
-  const jump = useCallback((r: PlayRef) => {
+  const jump = useCallback((r: Pick<PlayRef, 'matchId' | 'play'>) => {
     const m = latest.current.matches[r.matchId]
     if (!m) return
     setSelected({ matchId: r.matchId, playId: r.play.id })
@@ -821,10 +894,11 @@ export function App() {
     if (!c || !d || !play) return null
     const tm = playTimes(serveMarkOf(matches[c.matchId], play), c)
     const kmh = measuredSpeed(play, tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0), tm.touchSec)
-    const caption = captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs)
-    const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec } : null
-    return { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), teamColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed }
-  }, [dvws, settings, overlay, packs, video?.captionNames, matches, teamColors])
+    const color = playTeamColor(d, play, telopColors)
+    const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs), ...(color ? { color } : {}) }
+    const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
+    return { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed }
+  }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors])
   const activeOverlay = overlayData(active)
   // No clip on screen: the scoreboard and caption follow the playhead over the left list's plays in
   // this match (as the video's settings have them), each from its contact until the next listed play's,
@@ -852,14 +926,15 @@ export function App() {
         if (!play) return null
         let v = cache.get(playId)
         if (!v) {
-          const caption = captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs)
-          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), teamColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption }
+          const color = playTeamColor(d, play, telopColors)
+          const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs), ...(color ? { color } : {}) }
+          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption }
           cache.set(playId, v)
         }
         return v
       },
     }
-  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange]) // settingsOpen: the set stop's length is read again once the settings close
+  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange, telopColors]) // settingsOpen: the set stop's length is read again once the settings close
   followDataRef.current = followData
   // 通し stops the picture before a set after a good reception, for the set distribution to be read.
   useEffect(() => {
@@ -869,9 +944,11 @@ export function App() {
   // The serve speed plate on the video, from the touch on: to the end of the open clip, or for a few
   // seconds after it on a serve picked in the list.
   const speedPlate = listServe?.measured && listServe.mark?.touch !== undefined && match
-    ? { key: match.id, from: listServe.mark.touch, to: listServe.mark.touch + SPEED_LIST_SEC, kmh: listServe.measured }
-    : active && activeInfo?.range && activeOverlay?.speed ? { key: active.matchId, from: activeOverlay.speed.touchSec, to: activeInfo.range.out, kmh: activeOverlay.speed.kmh } : null
+    ? { key: match.id, from: listServe.mark.touch, to: listServe.mark.touch + SPEED_LIST_SEC, kmh: listServe.measured, color: dvws[match.id] && selectedPlay ? playTeamColor(dvws[match.id]!, selectedPlay, telopColors) : undefined }
+    : active && activeInfo?.range && activeOverlay?.speed ? { key: active.matchId, from: activeOverlay.speed.touchSec, to: activeInfo.range.out, kmh: activeOverlay.speed.kmh, color: activeOverlay.speed.color } : null
   const activeMarker = reel && active ? markerFor(reel, active.id, activeGroup) : null
+  // Which clip of its marker group the clip on screen is ("2 / 5" on the video).
+  const activeCount = reel && active && reel.clips[active.id] ? groupCount(order, reel, activeGroup, active.id) ?? groupCount(order, reel, groupOf(reel, active.id), active.id) : null
   const activeScoped = useMemo<ScopedAnnotations | null>(() => active ? {
     video: video?.annotations ?? [], scene: reel?.annotations ?? [],
     marker: activeMarker && reel ? reel.markerAnnotations?.[activeMarker] ?? [] : [], clip: active.annotations,
@@ -902,6 +979,7 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
+  const [scoutOpen, setScoutOpen] = useState(false) // サーブスカウティング (the team's own: src/internal/README.md)
 
   // A title card's pictures to put on it: the photos of its clips' players (then the rest of those
   // matches'), and the logos the library has for the teams (those matches' first). Its clips: a
@@ -938,10 +1016,23 @@ export function App() {
     }
   }, [editingTitleCard, cardEdit, cardEditCard, reels, video, dvws, packs, logoCodes, placeImage, setCardAnns, setAnnTool])
 
+  // A shared setting's group (sharedSettings.ts) made this project's own, or set back to the shared one
+  // (push: this project's values become the shared ones instead).
+  const setSharedScope = (g: SharedGroup, own: boolean, push = false) => {
+    const st = latest.current.settings, shared = project?.shared
+    if (!st || !shared) return
+    const only = new Set(st.projectOnly ?? [])
+    if (own) only.add(g); else only.delete(g)
+    const back = !own && !push ? Object.fromEntries(SHARED_GROUPS[g].map(k => [k, shared[k]])) : {}
+    void saveSettings({ ...st, ...back, projectOnly: [...only] })
+  }
+
   const setOverlay = useCallback((s: OverlaySettings) => {
     const v = latest.current.video, st = latest.current.settings
     if (v) updateVideo({ ...v, overlay: s, updatedAt: new Date().toISOString() })
-    else if (st) void saveSettings({ ...st, overlay: s })
+    // The last set is also where the next video starts (the user rarely changes these); a video's own
+    // 配色 stays its own. Not a step of its own to undo: the video's change is.
+    if (st) { const { palette: _p, ...rest } = s; void saveSettings({ ...st, overlay: v ? { ...rest, theme: overlaySettings(st.overlay).theme } : s }, true, !!v) }
   }, [updateVideo, saveSettings])
 
   const trim = useCallback((edge: 'in' | 'out', t: number | null) => {
@@ -982,6 +1073,7 @@ export function App() {
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
+        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやスパイクを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
         {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
@@ -1009,22 +1101,46 @@ export function App() {
           ))}
         </div>
       )}
-      {project && match && courtGuide?.matchId === match.id && (courtGuide.status !== 'found' || courtFitting) && (
+      {project && match && courtGuide && (!isFitStep(courtGuide) || courtFitting) && (
         <div className={`banner court-guide ${courtGuide.status}`} role="status">
           {courtGuide.status === 'finding' && <span>{t('この試合のコートの線を、動画から探しています…（初めての試合だけ）')}</span>}
           {courtGuide.status === 'found' && (
             <>
-              <span>{t('コートのグリッドを自動で合わせました。動画のコートの線に合っているか確かめてください。ずれていれば四隅の丸をドラッグして直し、手前のチームも確かめて「完了」')}</span>
-              <button className="primary" onClick={() => { setCourtFitting(false); setCourtGuide(null) }}>{t('完了')}</button>
+              <span>{t('コートのグリッドを自動で合わせました。動画のコートの線に合っているか確かめてください。ずれていれば四隅の丸をドラッグして直して「完了」。続けて手前のチームを確かめます')}</span>
+              <button className="primary" onClick={() => endFitting(match.id)}>{t('完了')}</button>
+            </>
+          )}
+          {courtGuide.status === 'near' && courtGuide.serve && (() => {
+            const serve = courtGuide.serve
+            return (
+              <>
+                <span>{t('手前のチームを確かめます。第1セット最初のサーブを再生しています。このサーブは手前（カメラ側）と奥、どちらのエンドラインから打たれましたか？')}</span>
+                <button className="primary" onClick={() => answerNear(match.id, serve, true)}>{t('手前から')}</button>
+                <button className="primary" onClick={() => answerNear(match.id, serve, false)}>{t('奥から')}</button>
+                <button onClick={() => askNear(match.id)}>{t('もう一度見る')}</button>
+                <button className="link" onClick={() => finishGuide(match.id)} title={t('あとで確かめるときは、「コートの準備」の「サーブで確かめる」から')}>{t('あとで')}</button>
+              </>
+            )
+          })()}
+          {courtGuide.status === 'fit' && (
+            <>
+              <span>{t('四隅の丸をドラッグして、動画のコートの線に合わせて「完了」。続けて手前のチームを確かめます')}</span>
+              <button className="primary" onClick={() => endFitting(match.id)}>{t('完了')}</button>
             </>
           )}
           {courtGuide.status === 'missing' && (
             <>
               <span>{t('この試合のコートを自動では見つけられませんでした。グリッドを合わせると、ゾーン・軌道・ヒートマップなどを動画に重ねられます')}</span>
               <button className="primary" onClick={() => fitByHand(match.id)}>{t('手で合わせる')}</button>
-              <button className="link" onClick={() => setCourtGuide(null)} title={t('あとで合わせるときは、動画の下の「表示」タブの「グリッドを合わせる」から')}>{t('あとで')}</button>
+              <button className="link" onClick={() => finishGuide(match.id)} title={t('あとで合わせるときは、動画の下の「表示」タブの「グリッドを合わせる」から')}>{t('あとで')}</button>
             </>
           )}
+        </div>
+      )}
+      {project && guidesLeft.length > 0 && (!courtGuide || (isFitStep(courtGuide) && !courtFitting)) && (
+        <div className="banner court-guide left" role="status">
+          <span>{t('コートの確認が途中の試合があります（開くと続きから）:')}</span>
+          {guidesLeft.map(m => <button key={m.id} className="link" onClick={() => openMatch1(m.id)}>{m.name}</button>)}
         </div>
       )}
       {!project && cmp.open ? (
@@ -1115,7 +1231,7 @@ export function App() {
                   <>
                     {!courtFitting && court}
                     <OverlayLayer key={lineKey} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-                      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} />
+                      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}
                         size={size} annotations={activeAnns} scopeOf={activeScopeOf} clip={here} floor={match.court?.corners ?? null}
@@ -1232,7 +1348,11 @@ export function App() {
               {!(active && activeInfo?.ref && activeInfo.range && active.matchId === matchId) && (
                 <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} />{video && <button className="link look-link" onClick={() => setOverlayOpen(true)} title={t('出すかどうかはここで、位置・大きさ・デザイン・配色は「動画の設定」で決めます')}>{t('見た目は「動画の設定」')}</button>}</div>
               )}
-              <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={setCourtFitting}
+              <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
+                  if (!on) { endFitting(match.id); return }
+                  if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
+                  setCourtFitting(true)
+                }}
                 style={pinClip?.overlayOverride?.court ? clipCourtStyle(gridStyle, selectedPlay?.skill, pinClip.overlayOverride.court) : gridStyle}
                 onStyle={next => {
                   const pin = pinClip?.overlayOverride?.court
@@ -1247,7 +1367,7 @@ export function App() {
                   const r = latest.current.reel
                   if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(gridStyle, selectedPlay?.skill) : undefined))
                 } } : undefined}
-                onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} />
+                onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && activeInfo.def && activeInfo.ref && active.matchId === matchId && (
@@ -1371,7 +1491,8 @@ export function App() {
       )}
 
       {overlayOpen && video && (
-        <OverlayDialog settings={overlay} onChange={setOverlay} onTheme={th => { if (settings) void saveSettings({ ...settings, theme: th }) }} onClose={() => setOverlayOpen(false)}
+        <OverlayDialog settings={overlay} onChange={setOverlay} onTheme={th => { if (settings) void saveSettings({ ...settings, theme: th }) }}
+          themeOwn={!!settings?.projectOnly?.includes('theme')} onThemeScope={(own, push) => setSharedScope('theme', own, push)} onClose={() => setOverlayOpen(false)}
           sample={overlaySample(overlayData(active ?? order[0] ?? (reel ? Object.values(reel.clips)[0] : null) ?? null), reel)} />
       )}
       {codeEditing && dvws[codeEditing.ref.matchId] && (
@@ -1410,6 +1531,7 @@ export function App() {
         <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
+      {scoutOpen && internal && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
         <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setAnalysisOpen(false)} />
       )}
@@ -1423,7 +1545,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && settings && (
-        <SettingsDialog settings={settings} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => setSettingsOpen(false)}
+        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => setSettingsOpen(false)}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
     </div>

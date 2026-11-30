@@ -2,9 +2,10 @@ import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
 import type { Annotation, HeadlineStyle } from './annotation'
-import type { CourtFit, StrikeHeights } from './court'
+import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
 import type { SavedFilter } from './filter'
+import type { SharedGroup, SharedSettings } from './sharedSettings'
 // Types shared by main, preload and renderer.
 import type { OverlayPatch, OverlayTheme } from './overlay'
 import type { PackInfo, PackManifest, PhotoTarget } from './pack'
@@ -148,11 +149,16 @@ export interface ProjectSettings {
   lineColors?: ChartLineColors // the direction charts' lines by skill and evaluation; missing: the usual
   pointColors?: ChartLineColors // their points the same way
   pointScale?: number // their points' size, 1 = the usual
+  tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
-  roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts); missing: the DVW roster's
+  roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them
   overlay?: OverlayPatch // the scoreboard, caption and the rest while no video is open (the left list's plays); a new video starts from it
   gridOpacity?: number // the court grid's 濃さ for every video of the project (cleanGridOpacity); missing: each video's own, or the usual
+  // The shared settings' groups (sharedSettings.ts) this project keeps for itself; the others come from the
+  // library and a change to them changes every project's. theme, headline, the chart's colors and overlay
+  // above are the ones the project uses, whichever.
+  projectOnly?: SharedGroup[]
 }
 
 export interface ProjectInfo {
@@ -161,6 +167,7 @@ export interface ProjectInfo {
   matches: Match[] // the project's matches found in the library
   matchIds: string[] // all ids the project refers to, including any missing from the library
   settings: ProjectSettings
+  shared: SharedSettings // the library's shared settings, for a group set back to them
   missing: MissingFiles
 }
 
@@ -334,7 +341,7 @@ export interface Api {
   importPack(): Promise<PackInfo[]> // asks for a .vrpack; the packs after
   removePack(id: string): Promise<PackInfo[]>
   packRoster(): Promise<RosterPlayer[]> // everyone in the library's matches
-  saveCard(name: string, ext: 'png' | 'pdf' | 'pptx', data: Uint8Array): Promise<string | null> // asks where; the path
+  saveCard(name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array): Promise<string | null> // asks where; the path (xlsx: the serve scouting sheet, src/internal)
   saveReportPdf(html: string, name: string): Promise<string | null> // the match report as an A4 PDF; asks where; the path
   savePack(manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>
   readPackPhoto(id: string, photo: string): Promise<Uint8Array>

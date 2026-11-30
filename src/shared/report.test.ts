@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { matchReport, per, pct, seasonReport } from './report'
-import { matchLinks, reportHtml, seasonLinks, type ReportPick } from './reportHtml'
+import { matchReport, per, pct, playerReport, reportPlayers, seasonReport, serveIndex } from './report'
+import { matchLinks, playerHtml, reportHtml, seasonLinks, type ReportPick } from './reportHtml'
 import { applyFilter, buildRefs, EMPTY_FILTER } from './filter'
 
 // Three rallies: the home team's serve received by the away team, who kill it (side-out); the away
@@ -45,13 +45,18 @@ describe('the match report', () => {
   })
   it('counts each player\'s serve, reception, attack and points, break points on their own serve', () => {
     const nine = away.players[0]
-    expect(nine.serve).toEqual({ tot: 1, err: 1, pts: 0, poss: 0, brk: 0 })
+    expect(nine.serve).toEqual({ tot: 1, err: 1, pts: 0, poss: 0, brk: 0, idx: 0 })
     expect(nine.rec).toEqual({ tot: 1, err: 0, pos: 1, exc: 0, ovr: 0 })
     expect(nine.att).toEqual({ tot: 1, err: 0, blo: 0, pts: 1 })
     expect([nine.points, nine.bp, nine.wl]).toEqual([1, 0, 0]) // a kill, a serve error
     const two = home.players[1]
     expect([two.points, two.bp, two.serve.pts, two.serve.brk]).toEqual([1, 1, 1, 1]) // the ace, on their own serve: a break point
     expect(home.players[0].serve.poss).toBe(0) // received and killed: no attack of their own
+  })
+  it('weighs each serve for the serve index, as the team comparison does', () => {
+    expect([home.players[1].serve.idx, serveIndex(home.players[1].serve)]).toEqual([1, '1.000']) // the ace
+    expect(serveIndex(away.players[0].serve)).toBe('0.000') // the serve error
+    expect(serveIndex(home.total.serve)).toBe((home.total.serve.idx / home.total.serve.tot).toFixed(3))
   })
   it('leaves dig and block errors out of the points lost (W-L)', () => {
     // The away kill dug in error and blocked in error by home #1; then a home reception error (lost).
@@ -79,16 +84,18 @@ describe('the match report', () => {
     expect(pct(1, 3)).toBe('33%'); expect(per(83, 67)).toBe('1.24'); expect(per(5, 0)).toBe('–')
   })
   // Poss is the team's own (src/internal/README.md): only on the page of an account allowed it.
-  it('shows the serve\'s Poss column only when asked, with the columns still lined up', () => {
+  it('shows the serve\'s Poss and Idx columns only when asked, with the columns still lined up', () => {
     const count = (html: string, re: RegExp) => html.match(re)?.length ?? 0
     const width = (row: string) => [...row.matchAll(/<t[hd](?=[\s>])[^>]*>/g)].reduce((n, m) => n + Number(/colspan="(\d+)"/.exec(m[0])?.[1] ?? 1), 0)
     for (const poss of [false, true]) {
       const html = reportHtml(r, undefined, poss)
       expect(count(html, /<th>Poss<\/th>/g)).toBe(poss ? 2 : 0)
       expect(html.includes('Possibility')).toBe(poss)
+      expect(count(html, /<th>Poss<\/th><th>Idx<\/th><th>BP%<\/th>/g)).toBe(poss ? 2 : 0) // Idx between Poss and BP%
+      expect(html.includes('Serve index')).toBe(poss)
       const team = /<table class="team">(.*?)<\/table>/.exec(html)![1]
       const [h1, h2, player, , sethead, set] = team.split('</tr>')
-      expect([width(h1), width(h2) + 1, width(player), width(sethead), width(set)]).toEqual(Array(5).fill(poss ? 20 : 19)) // h2: under the name's rowspan
+      expect([width(h1), width(h2) + 1, width(player), width(sethead), width(set)]).toEqual(Array(5).fill(poss ? 21 : 19)) // h2: under the name's rowspan
     }
   })
   it('mirrors the right-hand team in Kill on reception, so both read outward from the middle', () => {
@@ -121,6 +128,28 @@ describe('the match report', () => {
     expect(us.sets.map(r => r.label)).toEqual(['vs AWAY', 'vs AWAY again'])
     expect([us.so.points, us.bp.points, them.players.length, them.name]).toEqual([2, 2, 0, 'Opponents'])
     expect(reportHtml(s)).toContain('Team report')
+    // The first attacks match by match too: each match's, the opponents' beside them, and the total.
+    expect(them.sets.map(x => x.kill?.pos)).toEqual([{ tot: 1, err: 0, blo: 0, pts: 1 }, { tot: 1, err: 0, blo: 0, pts: 1 }])
+    const dig = page.split('Attack on dig').pop()!.split('</table>')[0] // the last one: below the summary's
+    expect([dig.includes('Opponents'), (dig.match(/<tr>/g) ?? []).length, dig.includes('class="total"')]).toEqual([true, 2, true])
+  })
+  const page0 = (r: Parameters<typeof playerHtml>[0]) => playerHtml(r)
+  it('lists one player match by match, with their line in each match and those added up', () => {
+    const list = [{ d, side: '*' as const, label: 'vs AWAY' }, { d, side: '*' as const, label: 'vs AWAY again' }]
+    expect(reportPlayers(list).map(p => p.jersey)).toEqual([1, 2]) // the target team's, each once
+    const two = matchReport(d).teams[0].players[1]
+    const r = playerReport(list, two.key)!
+    expect(r.rows.map(x => [x.at, x.label, x.score, x.won])).toEqual([[0, 'vs AWAY', '1-0', true], [1, 'vs AWAY again', '1-0', true]])
+    expect(r.rows[0].line.serve).toEqual(two.serve)
+    expect([r.total.serve.tot, r.total.serve.pts, r.total.points, r.libero, r.total.played]).toEqual([2, 2, 2, true, { rallies: 2, of: 6, sets: 2, setsOf: 2 }])
+    expect(r.rows[0].kill).toEqual({ pos: { tot: 0, err: 0, blo: 0, pts: 0 }, neg: { tot: 0, err: 0, blo: 0, pts: 0 }, dig: { tot: 0, err: 0, blo: 0, pts: 0 } }) // #2 made no attack
+    expect(page0(r)).toContain('Attack on dig')
+    const nine = playerReport([{ d, side: 'a', label: 'vs HOME' }, { d, side: 'a', label: 'vs HOME' }], matchReport(d).teams[1].players[0].key)!
+    expect([nine.rows[0].kill.pos, nine.kill.pos, nine.kill.neg.tot]).toEqual([{ tot: 1, err: 0, blo: 0, pts: 1 }, { tot: 2, err: 0, blo: 0, pts: 2 }, 0]) // the kill after a + reception
+    expect(playerReport(list, 'nobody')).toBeNull()
+    const page = playerHtml(r)
+    expect([page.includes('Player report'), page.includes('2/2 sets'), (page.match(/<tr>/g) ?? []).length]).toEqual([true, true, 2 + 3 * 2]) // a row per match, and in each first-attack table
+    expect(page).not.toContain('data-f=')
   })
 })
 
@@ -149,6 +178,15 @@ describe('the report\'s numbers as searches', () => {
     const r = seasonReport([{ d, side: '*', label: 'vs AWAY' }, { d, side: '*', label: 'vs AWAY' }])!
     const html = reportHtml(r, seasonLinks(['M1', 'M2']))
     const counts = picks(html).filter(x => /^\d+$/.test(x.text))
+    expect(counts.some(x => x.pick.m.length === 1 && x.pick.m[0] === 'M2')).toBe(true)
+    expect(counts.some(x => x.pick.m.length === 1 && x.pick.f.recEffects)).toBe(true) // a match's first attacks
+    for (const { pick, text } of counts) expect([found({ M1: d, M2: d }, pick), pick]).toEqual([Number(text), pick])
+  })
+  it('in a player report, searches the plays of the player in each row', () => {
+    const list = [{ d, side: 'a' as const, label: 'vs HOME' }, { d, side: 'a' as const, label: 'vs HOME' }]
+    const r = playerReport(list, matchReport(d).teams[1].players[0].key)! // away #9, with a kill after reception
+    const counts = picks(playerHtml(r, false, ['M1', 'M2'])).filter(x => /^\d+$/.test(x.text))
+    expect(counts.some(x => x.pick.f.recEffects)).toBe(true) // the first-attack tables' numbers too
     expect(counts.some(x => x.pick.m.length === 1 && x.pick.m[0] === 'M2')).toBe(true)
     for (const { pick, text } of counts) expect([found({ M1: d, M2: d }, pick), pick]).toEqual([Number(text), pick])
   })

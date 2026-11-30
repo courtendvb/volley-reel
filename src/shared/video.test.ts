@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
 import { DEFAULT_OVERLAY, type OverlaySettings } from './overlay'
-import { addClips, newReel, newSlide, playOrder, putSlides, toggleMarker, type Clip, type Reel } from './reel'
+import { addClips, newReel, newSlide, playOrder, putSlides, renameSlide, setSlidesHidden, toggleMarker, type Clip, type Reel } from './reel'
 import type { Match } from './types'
 import type { Annotation } from './annotation'
-import { addScene, cardObjects, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
+import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
 
 const D = parseDVW(`[3TEAMS]
 HTH;HOME;;;;
@@ -120,6 +120,33 @@ describe('slides in the plan', () => {
     expect(plan[2]).toMatchObject({ kind: 'card', durationSec: 4 })
   })
 
+  it('leaves out a hidden slide but keeps it in the scene; showing it again puts it back', () => {
+    const s = scene('s', [0, 1], [1, 1])
+    const r = withSlide(s, s.groups[1][0])
+    const id = r.slides![0].id
+    const plan = (x: Reel) => kinds(planVideo(newVideo('v', [x.id]), { [x.id]: x }, order, cards({ sceneCards: false, enabled: true }), matches, ['HTH']))
+    const off = setSlidesHidden(r, [id], true)
+    expect(off.slides).toHaveLength(1)
+    expect(plan(off)).toEqual(['[1]', '*07AQ#', '*07AQ+'])
+    const on = setSlidesHidden(off, [id], false)
+    expect(on.slides![0].hidden).toBeUndefined()
+    expect(plan(on)).toEqual(['[1]', '*07AQ#', 'slide', '*07AQ+'])
+  })
+
+  it('plays nothing for a scene whose slides are all hidden', () => {
+    const r = withSlide(newReel('only slides'), null)
+    const off = setSlidesHidden(r, r.slides!.map(x => x.id), true)
+    expect(planVideo(newVideo('v', [off.id]), { [off.id]: off }, order, cards({ sceneCards: true, enabled: true }), matches, ['HTH'])).toEqual([])
+  })
+
+  it('names a slide, and a blank name takes it back off', () => {
+    const r = withSlide(newReel('s'), null)
+    const id = r.slides![0].id
+    const named = renameSlide(r, id, '  サーブ  ')
+    expect(named.slides![0].name).toBe('サーブ')
+    expect('name' in renameSlide(named, id, ' ').slides![0]).toBe(false)
+  })
+
   it('plays a scene of only slides', () => {
     const r = withSlide(newReel('only slides'), null)
     const plan = planVideo(newVideo('v', [r.id]), { [r.id]: r }, order, cards({ sceneCards: true, enabled: false }), matches, ['HTH'])
@@ -210,5 +237,23 @@ describe('objects on every card of a kind', () => {
     const ov = cards({ enabled: true, sceneCards: true, objects: { marker: [box('m1')], scene: [box('s1')] } } as never)
     const plan = planVideo(newVideo('v', [s.id]), { [s.id]: s }, order, ov, matches, ['HTH'])
     expect(plan.flatMap(it => (it.kind === 'card' ? [`${it.card.marker ?? 'scene'}:${(it.card.annotations ?? []).map(a => a.id).join(',')}`] : []))).toEqual(['scene:s1', '1:m1', '2:'])
+  })
+})
+
+describe('the clip count', () => {
+  const attack = { ...scene('A', [0, 1, 2, 3], [1, 2, 1, null]), scope: 'all' as const }
+  const serve = scene('S', [3], [1])
+  const scenes = { [attack.id]: attack, [serve.id]: serve }
+  const video = newVideo('V', [attack.id, serve.id])
+  it("counts each clip within its scene's marker group, cards and all", () => {
+    const plan = planVideo(video, scenes, order, cards({ enabled: true, sceneCards: true }), matches, ['HTH'])
+    const counts = planCounts(plan).flatMap((c, i) => (plan[i].kind === 'clip' ? [c && `${c.marker ?? '-'}:${c.n}/${c.total}`] : []))
+    expect(counts).toEqual(['1:1/2', '1:2/2', '2:1/1', '-:1/1', '1:1/1'])
+  })
+  it('gives the same for one clip of a scene', () => {
+    const ids = attack.groups[1]
+    expect(groupCount(order(attack), attack, 1, ids[1])).toEqual({ n: 2, total: 2, marker: 1 })
+    expect(groupCount(order(attack), attack, 'none', attack.groups.none[0])).toEqual({ n: 1, total: 1, marker: null })
+    expect(groupCount(order(attack), attack, 2, ids[1])).toBeNull()
   })
 })

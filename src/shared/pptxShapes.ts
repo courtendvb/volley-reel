@@ -154,7 +154,9 @@ function textShape(a: Extract<Annotation, { kind: 'text' }>, o: Ctx2): Built {
   const boxFill = tb?.fill ? solid(tb.fill, tb.fillOpacity * op) : '<a:noFill/>'
   const boxLine = tb?.stroke && tb.strokeWidth > 0 ? `<a:ln w="${int(tb.strokeWidth * o.unit)}">${solid(tb.stroke, op)}</a:ln>` : '<a:ln><a:noFill/></a:ln>'
   const ins = int((tb?.padding ?? 0) * o.unit)
-  const centred = a.align === 'center' || !!tb?.circle
+  // A one-line box sized to its text (a jersey number, a tag) is centred too: its width was measured
+  // in the app's font, and PowerPoint's is wider or narrower, which left-aligned put the text off to one side.
+  const centred = a.align === 'center' || !!tb?.circle || (!!tb && !tb.width && lines.length === 1)
   // The black outline that keeps light text readable, as a tight glow: PowerPoint draws a text
   // outline over the letters, which thins them, where the canvas draws it behind.
   const outline = a.outline !== false && a.color.toUpperCase() !== '#0F172A'

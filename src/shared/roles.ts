@@ -1,4 +1,4 @@
-// Player positions: from the DVW's roster, or set by hand in the project (ProjectSettings.roles)
+// Player positions: from the DVW's roster, or set by hand (kept in the library, roles.json; ProjectSettings.roles)
 // for rosters that don't say or say wrong. Keyed by the player key (Player.key, PlayRef.personKey).
 import type { ParsedDVW, PlayerRole } from './types'
 import { t } from './i18n'

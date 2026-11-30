@@ -17,13 +17,16 @@ import { LOCAL_PACK, PACK_ID, PACK_PHOTO, isFor, localEntry, localName, readMani
 import { VIDEO_EXTENSIONS, matchDate, pairFiles, type DvwInfo } from '../shared/pairing'
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
-import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, ScanResult } from '../shared/types'
+import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
 import { prepare, prepareReason, probe } from './media'
 import { fmt, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
+import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
+import { cleanRoles } from '../shared/roles'
+import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
 
 // A scout file: a DataVolley .dvw (Windows-1252 or UTF-8 text) or a VolleyStation .vsm (JSON, UTF-8), read alike.
 export const SCOUT_EXTENSIONS = ['dvw', 'vsm']
@@ -41,8 +44,53 @@ export class Library {
   private matches = new Map<string, Match>()
   private scouts = new Map<string, { mtime: number; dvw: ParsedDVW }>() // by DVW path, read again when the file changes
   notices: string[] = []
+  private shared: SharedSettings = {} // shared-defaults.json: the settings every project uses unless it keeps its own
 
   private constructor(readonly dir: string) {}
+
+  sharedSettings(): SharedSettings { return this.shared }
+
+  // Saved search conditions without players (filters.json), for every project (filter.ts splitSavedFilters).
+  private filterList: SavedFilter[] = []
+  savedFilters(): SavedFilter[] { return this.filterList }
+
+  async setSavedFilters(list: SavedFilter[]): Promise<void> {
+    this.filterList = cleanSavedFilters(list)
+    await writeJSON(join(this.dir, 'filters.json'), this.filterList)
+  }
+
+  // A project's conditions from before they were shared: those the library doesn't have (by id, or by
+  // name with the same conditions) are added after its own.
+  async adoptFilters(list: SavedFilter[]): Promise<void> {
+    const add = list.filter(s => !this.filterList.some(x => x.id === s.id || (x.name === s.name && sameFilter(x.filter, s.filter))))
+    if (add.length) await this.setSavedFilters([...this.filterList, ...add])
+  }
+
+  // Positions set by hand (roles.json), by player key: the player's, so every project sees the same.
+  private roleMap: Record<string, PlayerRole> = {}
+  roles(): Record<string, PlayerRole> { return this.roleMap }
+
+  async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
+    this.roleMap = cleanRoles(roles) ?? {}
+    await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
+  }
+
+  // A project's positions from before they were kept here: those the library has no position for
+  // are added. Returns the players set otherwise here (the library's position stays).
+  async adoptRoles(roles: Record<string, PlayerRole>): Promise<number> {
+    const add = Object.entries(roles).filter(([k]) => !this.roleMap[k])
+    const differ = Object.entries(roles).filter(([k, r]) => this.roleMap[k] && this.roleMap[k] !== r).length
+    if (add.length) await this.setRoles({ ...this.roleMap, ...Object.fromEntries(add) })
+    return differ
+  }
+
+  // patch: the keys to change; a key set to undefined goes back to the usual.
+  async setShared(patch: SharedSettings): Promise<void> {
+    const next: Record<string, unknown> = { ...this.shared }
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v }
+    this.shared = cleanShared(next)
+    await writeJSON(join(this.dir, 'shared-defaults.json'), this.shared)
+  }
 
   // The palette: palette.json (my colors, saved objects) and palette-assets/ (their pictures).
   async palette(): Promise<Palette> {
@@ -311,6 +359,30 @@ export class Library {
     await mkdir(join(dir, 'matches'), { recursive: true })
     await mkdir(join(dir, 'cache'), { recursive: true })
     if (!existsSync(join(dir, 'library.json'))) await writeJSON(join(dir, 'library.json'), { version: 1, createdAt: new Date().toISOString() })
+    const filtersFile = join(dir, 'filters.json')
+    if (existsSync(filtersFile) || existsSync(`${filtersFile}.bak`)) {
+      try {
+        lib.filterList = cleanSavedFilters((await readJSON<unknown>(filtersFile)).data)
+      } catch {
+        lib.notices.push(t('全プロジェクト共通の保存条件が読めませんでした'))
+      }
+    }
+    const rolesFile = join(dir, 'roles.json')
+    if (existsSync(rolesFile) || existsSync(`${rolesFile}.bak`)) {
+      try {
+        lib.roleMap = cleanRoles((await readJSON<unknown>(rolesFile)).data) ?? {}
+      } catch {
+        lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
+      }
+    }
+    const sharedFile = join(dir, 'shared-defaults.json')
+    if (existsSync(sharedFile) || existsSync(`${sharedFile}.bak`)) {
+      try {
+        lib.shared = cleanShared((await readJSON<Record<string, unknown>>(sharedFile)).data)
+      } catch {
+        lib.notices.push(t('全プロジェクト共通の設定が読めませんでした（アプリの標準を使います）'))
+      }
+    }
     for (const f of await readdir(join(dir, 'matches'))) {
       if (!f.endsWith('.json')) continue
       try {

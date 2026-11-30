@@ -1,6 +1,6 @@
 // How the court tab draws (court.ts): the grid, the zones and the player's marks, kept per kind of play.
-import { cleanSetChart, cleanSetCourt, cleanSetFilter, setFilterCount, type SetFilter, type SetChartStyle, type SetCourtStyle } from './setChart'
-import { cleanChart, type ChartStyle } from './chart'
+import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, cleanSetChart, cleanSetCourt, cleanSetFilter, setFilterCount, type SetFilter, type SetChartStyle, type SetCourtStyle } from './setChart'
+import { DEFAULT_CHART, cleanChart, type ChartStyle } from './chart'
 import { isMarkRange, type MarkRange } from './markRange'
 import { isLandingFx, type LandingFx } from './courtFx'
 
@@ -174,3 +174,90 @@ export const DEFAULT_GRID_STYLE: GridStyle = {
   grid: true, color: '#FFFFFF', opacity: 0.7, lineWidth: 2, playZones: true, detail: 'zone',
 }
 
+
+// ---- the 表示 tab's look, kept for the user (ProjectSettings.tabLook) ----------------------------
+// How the 表示 tab's things look, as against what it shows: the grid's colour and width, how a flight
+// is drawn, the landing effect's kind / timing / colour, the heatmap's thickness, the cones' colour and
+// each chart's look and place. A user rarely changes these, so they are kept in the library's shared
+// settings (sharedSettings.ts) and every video and project uses the last ones set; what is shown (the
+// grid, zones, flights, the effect, the player's marks, which shots) stays each video's own. The grid's
+// 濃さ is the project's (gridOpacity) and a clip's own look (ClipCourtStyle) still wins over these.
+const LOOK_KEYS = ['color', 'lineWidth', 'flightStill', 'forecast', 'resultMark', 'resultTint', 'noLift', 'heatOpacity', 'coneColor', 'rippleKind', 'rippleLead', 'rippleColor'] as const
+type LookKey = typeof LOOK_KEYS[number]
+export type ChartLookPart = Omit<ChartStyle, 'scope'> // a direction chart's look; which shots it is made of (scope) is what it shows
+export interface MarkLook { chart?: ChartLookPart; setChart?: SetChartStyle; setCourt?: SetCourtStyle }
+export type TabLook = Partial<Pick<GridStyle, LookKey>> & { marks?: Partial<Record<MarkSkill, MarkLook>> }
+const MARK_SKILLS: MarkSkill[] = ['S', 'A', 'E']
+
+// The look of a style, over the one kept before: a chart, set chart or set court that is off keeps
+// the look it had last, for when it is put on again.
+export function tabLookOf(style: GridStyle, prev?: TabLook): TabLook {
+  const out: TabLook = {}
+  for (const k of LOOK_KEYS) if (style[k] !== undefined) (out as Record<string, unknown>)[k] = style[k]
+  const marks: Partial<Record<MarkSkill, MarkLook>> = {}
+  const by = marksBySkill(style).bySkill ?? {}
+  for (const s of MARK_SKILLS) {
+    const m: MarkLook = { ...(prev?.marks?.[s] ?? {}) }, b = by[s]
+    if (b?.chart) { const { scope: _s, ...look } = b.chart; m.chart = look }
+    if (b?.setChart) m.setChart = { ...b.setChart }
+    if (b?.setCourt) m.setCourt = { ...b.setCourt }
+    if (m.chart || m.setChart || m.setCourt) marks[s] = m
+  }
+  return Object.keys(marks).length ? { ...out, marks } : out
+}
+
+// A style with the kept look laid over it (none kept yet: as it is). Only what the style shows takes it.
+export function withTabLook(style: GridStyle, look: TabLook | undefined): GridStyle {
+  if (!look) return style
+  const out: GridStyle = { ...style }
+  for (const k of LOOK_KEYS) delete out[k]
+  for (const k of LOOK_KEYS) if (look[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = look[k]
+  if (!look.marks || !style.bySkill) return out
+  const by: NonNullable<GridStyle['bySkill']> = {}
+  for (const s of MARK_SKILLS) {
+    const b = style.bySkill[s], m = look.marks[s]
+    if (!b) continue
+    by[s] = { ...b, ...(b.chart && m?.chart ? { chart: { ...m.chart, scope: b.chart.scope } } : {}), ...(b.setChart && m?.setChart ? { setChart: m.setChart } : {}), ...(b.setCourt && m?.setCourt ? { setCourt: m.setCourt } : {}) }
+  }
+  return { ...out, bySkill: by }
+}
+
+// The usual look, every chart included (設定の「標準に戻す」).
+export function defaultTabLook(): TabLook {
+  const all = { chart: DEFAULT_CHART, setChart: DEFAULT_SET_CHART, setCourt: DEFAULT_SET_COURT }
+  return tabLookOf({ ...DEFAULT_GRID_STYLE, bySkill: { S: all, A: all, E: all } })
+}
+
+// What a style is apart from its look, to tell a change of what is shown from a change of look.
+export function withoutTabLook(style: GridStyle): unknown {
+  const out: Record<string, unknown> = { ...withTabLook(style, {}) }
+  const by = marksBySkill(style).bySkill ?? {}
+  out.bySkill = Object.fromEntries(MARK_SKILLS.map(s => {
+    const { chart, setChart, setCourt, ...rest } = by[s] ?? {}
+    return [s, { ...rest, ...(chart ? { chart: chart.scope } : {}), ...(setChart ? { setChart: true } : {}), ...(setCourt ? { setCourt: true } : {}) }]
+  }))
+  return out
+}
+
+// The kept look as read back: anything of the wrong kind is dropped; nothing usable is none.
+export function cleanTabLook(x: unknown): TabLook | undefined {
+  if (!x || typeof x !== 'object') return undefined
+  const o = x as Record<string, unknown>
+  const g = cleanGridStyle(o), out: TabLook = {}
+  for (const k of LOOK_KEYS) if (g[k] !== undefined && typeof o[k] === typeof g[k]) (out as Record<string, unknown>)[k] = g[k] // the right kind, put in range
+  const ms = o.marks as Record<string, Record<string, unknown>> | undefined
+  if (ms && typeof ms === 'object') {
+    const marks: Partial<Record<MarkSkill, MarkLook>> = {}
+    for (const s of MARK_SKILLS) {
+      const m = ms[s]
+      if (!m || typeof m !== 'object') continue
+      const c: MarkLook = {}
+      if (m.chart && typeof m.chart === 'object') { const { scope: _s, ...look } = cleanChart(m.chart); c.chart = look }
+      if (m.setChart && typeof m.setChart === 'object') c.setChart = cleanSetChart(m.setChart)
+      if (m.setCourt && typeof m.setCourt === 'object') c.setCourt = cleanSetCourt(m.setCourt)
+      if (c.chart || c.setChart || c.setCourt) marks[s] = c
+    }
+    if (Object.keys(marks).length) out.marks = marks
+  }
+  return Object.keys(out).length ? out : undefined
+}

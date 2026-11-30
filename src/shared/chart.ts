@@ -21,9 +21,16 @@ export interface ChartLook {
   lineOpacity?: number // 0..1; missing: LINE_OPACITY
 }
 export const LINE_OPACITY = 0.7
+
+// Whether the chart on the video is turned round, for a player on the near side of the picture or not.
+export const chartFlipped = (style: Pick<ChartStyle, 'flip' | 'followCourt'> | undefined, near: boolean | undefined): boolean =>
+  style?.followCourt ? !!near : !!style?.flip
 export type ChartDisplay = Partial<Pick<ChartLook, 'points' | 'lines' | 'heat' | 'starts' | 'lineOpacity'>>
 export const CHART_EFFECTS = ['#', '+', '!', '-', '/', '=']
-export interface ChartStyle extends ChartLook { scope: ChartScope; corner: ChartCorner; scale: number }
+// flip: on the video, turned round so the player's own end line is at the bottom (else at the top).
+// followCourt: on the video, the way the court in the picture is: the player's end line at the bottom
+// when they are on the near side, at the top when on the far one (flip is then left aside).
+export interface ChartStyle extends ChartLook { scope: ChartScope; corner: ChartCorner; scale: number; flip?: boolean; followCourt?: boolean }
 
 export const DEFAULT_CHART: ChartStyle = {
   lines: true, points: true, heat: false, lineOpacity: LINE_OPACITY, stats: false, name: false, scope: 'code', corner: 'tr', scale: 1,
@@ -41,6 +48,8 @@ export function cleanChart(x: unknown): ChartStyle {
     scope: o.scope === 'player' || o.scope === 'zone' || o.scope === 'filter' ? o.scope : 'code',
     corner: o.corner === 'tl' || o.corner === 'bl' || o.corner === 'br' ? o.corner : 'tr',
     scale: typeof o.scale === 'number' && o.scale >= 0.5 && o.scale <= 2 ? o.scale : 1,
+    ...(o.flip === true ? { flip: true } : {}),
+    ...(o.followCourt === true ? { followCourt: true } : {}),
   }
 }
 
@@ -169,11 +178,12 @@ export function servedFrom(p: Pt): Pt {
 
 const TEXT = '#0F172A', OFF_COURT = 0.3 // points further off the court than this are left out: a slip of the scout's
 
-export function drawChart(ctx: Ctx, chart: DirectionChart, { x, y, h }: ChartBox): void {
+// flip: turned round (the player's end line at the bottom, the far side at the top).
+export function drawChart(ctx: Ctx, chart: DirectionChart, { x, y, h }: ChartBox, flip = false): void {
   const { dots, stats, look, name, skill } = chart
   const pw = panelWidth(h, look.name), head = look.name ? h * HEAD : 0
   const { left, top, w: cw } = chartCourt({ x, y, h }, !!look.name)
-  const at = (p: Pt): Pt => ({ x: left + p.x * cw, y: top + p.y * 2 * cw })
+  const at = (p: Pt): Pt => (flip ? { x: left + (1 - p.x) * cw, y: top + (1 - p.y) * 2 * cw } : { x: left + p.x * cw, y: top + p.y * 2 * cw })
   const inView = (p: Pt | null): p is Pt => !!p && p.x > -OFF_COURT && p.x < 1 + OFF_COURT && p.y > -OFF_COURT / 2 && p.y < 1 + OFF_COURT / 2
   const thin = Math.max(1, cw / 170), r = Math.max(1.8, cw / 47) * projectScale
   ctx.save()
@@ -190,7 +200,12 @@ export function drawChart(ctx: Ctx, chart: DirectionChart, { x, y, h }: ChartBox
     const metre = cw / 9, m = 3 * metre
     for (const which of starts ? ['start', 'end'] as const : ['end'] as const) {
       const image = heatImage(dots, which)
-      if (image) ctx.drawImage(image, left - m, top - m, cw + m * 2, cw * 2 + m * 2)
+      if (!image) continue
+      // Turned round the court's middle, as the points are.
+      ctx.save()
+      if (flip) { ctx.translate(left + cw / 2, top + cw); ctx.rotate(Math.PI); ctx.translate(-(left + cw / 2), -(top + cw)) }
+      ctx.drawImage(image, left - m, top - m, cw + m * 2, cw * 2 + m * 2)
+      ctx.restore()
     }
   }
   if (look.lines) {
@@ -231,11 +246,13 @@ export function drawChart(ctx: Ctx, chart: DirectionChart, { x, y, h }: ChartBox
     ctx.fillText(name, x + pw / 2, y + head / 2, pw * 0.96)
   }
   if (look.stats) {
-    const font = cw * 0.085, line = font * 1.45, mid = left + cw / 2, row = (i: number) => top + line * (i + 0.8)
+    // Over the player's own half, which is at the bottom when turned round.
+    const font = cw * 0.085, line = font * 1.45, mid = left + cw / 2, boxTop = flip ? top + cw * 2 - thin - line * 5.3 : top + thin
+    const row = (i: number) => boxTop - thin + line * (i + 0.8)
     const n = (v: number) => (Math.round(v * 100) / 100).toString()
     const rate = (v: number) => (stats.att ? v / stats.att : 0)
     const serve = skill === 'S', errors = serve ? stats.e : stats.e + stats.b
-    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(left + thin, top + thin, cw - thin * 2, line * 5.3)
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(left + thin, boxTop, cw - thin * 2, line * 5.3)
     ctx.fillStyle = TEXT
     ctx.font = `${font}px sans-serif`
     ctx.fillText(stats.mix.map(([k, v]) => `${k}: ${n(v)}`).join(' | '), mid, row(0), cw * 0.96)

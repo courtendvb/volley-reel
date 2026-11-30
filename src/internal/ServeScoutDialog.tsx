@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useState } from 'react'
+import { serveScout } from './serveScout'
+import { attackScout, CONE_COLOR, type AttackSplit } from './attackScout'
+import { attackScoutHtml } from './attackScoutHtml'
+import { attackScoutXlsx } from './attackScoutXlsx'
+import { setterScout } from './setterScout'
+import { optionCourt, setterScoutHtml } from './setterScoutHtml'
+import { setterScoutXlsx } from './setterScoutXlsx'
+import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from './serveScoutHtml'
+import { serveScoutXlsx, type Pic } from './serveScoutXlsx'
+import { findPhoto } from '../shared/pack'
+import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
+import { t } from '../shared/i18n'
+import { usePacks } from '../renderer/src/packs'
+
+const api = window.api
+const ALL = '__all'
+type Kind = 'serve' | 'attack' | 'setter' // which sheet
+const ZOOMS = [1, 1.15, 1.3, 1.5, 1.75, 2]
+const PHOTO_PX = 240 // the photos are small on the sheet: kept this tall at most
+
+// A picture drawn w × h as a JPEG or PNG: its bytes, and the same as a data: URL. The browser does the
+// encoding (toBlob, readAsDataURL), so the page doesn't stall on it.
+async function encode(bmp: CanvasImageSource & { width: number; height: number }, w: number, h: number, type: 'png' | 'jpeg'): Promise<Pic & { url: string }> {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h))
+  const g = c.getContext('2d')!
+  if (type === 'jpeg') { g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height) }
+  g.drawImage(bmp, 0, 0, c.width, c.height)
+  const blob = await new Promise<Blob>((ok, fail) => c.toBlob(b => (b ? ok(b) : fail(new Error('encode'))), `image/${type}`, 0.88))
+  const url = await new Promise<string>((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(fr.result as string); fr.onerror = () => fail(fr.error); fr.readAsDataURL(blob) })
+  return { data: new Uint8Array(await blob.arrayBuffer()), type, width: c.width, height: c.height, url }
+}
+// The photos made small and the logos, kept while the app runs so the sheet opens quickly the next
+// time. The photos go by the pack list: a changed pack list (a pack added, a photo set) starts afresh.
+type Encoded = Pic & { url: string }
+const photoCache = new WeakMap<object, Map<string, Promise<Encoded | null>>>()
+function smallPhoto(packs: object, pack: string, photo: string): Promise<Encoded | null> {
+  let m = photoCache.get(packs)
+  if (!m) { m = new Map(); photoCache.set(packs, m) }
+  const key = `${pack}/${photo}`
+  let p = m.get(key)
+  if (!p) {
+    p = (async () => {
+      try {
+        const bmp = await createImageBitmap(new Blob([(await api.readPackPhoto(pack, photo)) as BlobPart]))
+        const k = Math.min(1, PHOTO_PX / bmp.height)
+        const pic = await encode(bmp, bmp.width * k, bmp.height * k, 'jpeg')
+        bmp.close()
+        return pic
+      } catch { return null } // unreadable: no photo
+    })()
+    m.set(key, p)
+  }
+  return p
+}
+// The team's logo (read each time: it may have been changed in 設定 → ロゴ; it is one small picture).
+async function teamLogo(code: string): Promise<Encoded | null> {
+  try {
+    const data = await api.readLogo(code)
+    if (!data) return null
+    const bmp = await createImageBitmap(new Blob([data as BlobPart]))
+    const k = Math.min(1, 320 / Math.max(bmp.width, bmp.height))
+    const pic = await encode(bmp, bmp.width * k, bmp.height * k, 'png')
+    bmp.close()
+    return pic
+  } catch { return null } // unreadable: no logo
+}
+// A court (its SVG) drawn as a PNG for the Excel file.
+async function courtPng(svg: string): Promise<Pic> {
+  const img = new Image()
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  await img.decode()
+  return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
+}
+
+// The serve scouting sheet (the team's own, for the accounts allowed it: src/internal/README.md): one
+// team's servers over the project's matches, as an A4 landscape page, saved as a PDF or an Excel file.
+export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
+  matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
+  onClose: () => void
+}) {
+  // Every team in the project's matches: the target team first, then by how many matches they played.
+  const teams = useMemo(() => {
+    const ours = ourCodes.map(c => c.toUpperCase()), by = new Map<string, { code: string; name: string; n: number }>()
+    for (const m of matches) for (const tm of dvws[m.id]?.teams ?? []) {
+      const code = tm.code.toUpperCase(), x = by.get(code) ?? { code, name: tm.name || tm.code, n: 0 }
+      x.n++; by.set(code, x)
+    }
+    return [...by.values()].sort((a, b) => Number(ours.includes(b.code)) - Number(ours.includes(a.code)) || b.n - a.n || a.name.localeCompare(b.name))
+  }, [matches, dvws, ourCodes])
+  const [team, setTeam] = useState(() => teams[0]?.code ?? '')
+  const [kind, setKind] = useState<Kind>('serve') // which sheet
+  const [scope, setScope] = useState(ALL)
+  const [zoom, setZoom] = useState(1.15)
+  const [withPhotos, setWithPhotos] = useState(true)
+  const [look, setLook] = useState<CourtLook>(COURT_LOOK) // what the courts show
+  const setPart = (part: Partial<CourtLook>) => setLook(l => ({ ...l, ...part }))
+  const [saved, setSaved] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // The chosen team's matches.
+  const played = useMemo(() => matches.filter(m => dvws[m.id]?.teams.some(x => x.code.toUpperCase() === team)), [matches, dvws, team])
+  const chosen = useMemo(() => (scope === ALL ? played : played.filter(m => m.id === scope)).map(m => dvws[m.id]), [played, scope, dvws])
+  const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
+  const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
+  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split) : null), [kind, chosen, team, roles, split])
+  const rs = useMemo(() => (kind === 'setter' ? setterScout(chosen, team, roles) : null), [kind, chosen, team, roles])
+  // The servers' photos from the packs, made small, by player key.
+  const packs = usePacks()
+  // The team's logo from the library (設定 → ロゴ), as a PNG for the top left; none: the place stays empty.
+  // Each keeps what it was loaded `for`; until that matches, the sheet
+  // waits (shown as 作成中) rather than drawing itself twice, first without them.
+  const logoCode = r?.code ?? ''
+  const [logo, setLogo] = useState<{ for: string; pic: Encoded | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    void (logoCode ? teamLogo(logoCode) : Promise.resolve(null)).then(pic => { if (live) setLogo({ for: logoCode, pic }) })
+    return () => { live = false }
+  }, [logoCode])
+  // Everyone who served, attacked or set (a photo goes by player key either way).
+  const people = useMemo(() => [...(r?.servers ?? []), ...(ra?.attackers ?? []), ...(rs?.setters ?? [])], [r, ra, rs])
+  const [photos, setPhotos] = useState<{ for: typeof people; pics: Record<string, Encoded> } | null>(null)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const keys = new Set<string>(), jobs: Promise<[string, Encoded | null]>[] = []
+      for (const s of people) {
+        if (keys.has(s.key)) continue
+        keys.add(s.key)
+        const found = s.player ? findPhoto(packs, s.player, team) : null
+        if (found) jobs.push(smallPhoto(packs, found.pack, found.player.photo).then(p => [s.key, p]))
+      }
+      const pics: Record<string, Encoded> = {}
+      for (const [k, p] of await Promise.all(jobs)) if (p) pics[k] = p
+      if (live) setPhotos({ for: people, pics })
+    })()
+    return () => { live = false }
+  }, [people, packs, team])
+  const logoPic = logo?.for === logoCode ? logo.pic : null
+  const loading = logo?.for !== logoCode || (withPhotos && photos?.for !== people)
+  const shown = useMemo(() => (withPhotos && photos ? photos.pics : {}), [withPhotos, photos])
+  const html = useMemo(() => {
+    const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
+    if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
+    return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, look) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look) : ''
+  }, [kind, r, ra, rs, shown, logoPic, look])
+  const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
+  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Spike' : kind === 'setter' ? 'Setter' : 'Serve'} scouting`
+  const save = async (to: 'pdf' | 'xlsx') => {
+    setBusy(to); setError(null)
+    try {
+      if (to === 'pdf') setSaved(await api.saveReportPdf(html, name))
+      else if (kind === 'setter' && rs) {
+        const courts: Record<string, Pic> = {}
+        for (const s of rs.setters) courts[s.key] = await courtPng(optionCourt(s))
+        setSaved(await api.saveCard(name, 'xlsx', setterScoutXlsx(rs, courts, shown, logoPic ?? undefined)))
+      } else if (kind === 'attack' && ra) {
+        const courts: Record<string, Pic> = {}
+        for (const a of ra.attackers) for (const c of a.charts) courts[`${a.key}|${c.id}`] = await courtPng(court(c.lines, c.label, look, false, CONE_COLOR, true)) // the cones go in as shapes
+        setSaved(await api.saveCard(name, 'xlsx', attackScoutXlsx(ra, courts, shown, logoPic ?? undefined, look.cone, look.shape)))
+      } else if (r) {
+        const courts: Record<string, Pic> = {}
+        for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
+        setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape)))
+      }
+    } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(null) }
+  }
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal report-dialog" role="dialog" aria-label={t('資料作成')} onClick={e => e.stopPropagation()}>
+        <div className="report-bar" style={{ flexWrap: 'wrap', rowGap: 6, whiteSpace: 'nowrap' }}>
+          <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料作成')}</h2>
+          <select value={kind} aria-label={t('資料')} onChange={e => { setKind(e.target.value as Kind); setSaved(null) }}>
+            <option value="serve">{t('サーブ')}</option>
+            <option value="attack">{t('スパイク')}</option>
+            <option value="setter">{t('セッター')}</option>
+          </select>
+          {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { setSplit(e.target.value as AttackSplit); setSaved(null) }}>
+            <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
+            <option value="pass">{t('OH・OP: パス別')}</option>
+          </select>}
+          <select value={team} aria-label={t('チーム')} onChange={e => { setTeam(e.target.value); setScope(ALL); setSaved(null) }}>
+            {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
+          </select>
+          <select value={scope} aria-label={t('試合')} onChange={e => { setScope(e.target.value); setSaved(null) }}>
+            <option value={ALL}>{t('全試合（{0}）', String(played.length))}</option>
+            {played.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+          <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>
+          {kind !== 'setter' && <>
+          <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
+          <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
+          <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
+          <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
+          <select value={look.cone} aria-label={t('コーン')} title={t('多くのボールが入る範囲を示すコーンの形')} onChange={e => setPart({ cone: e.target.value as ConeShape })}>
+            <option value="polygon">{t('コーン: 多角形')}</option>
+            <option value="triangle">{t('コーン: 三角形')}</option>
+            <option value="none">{t('コーン: なし')}</option>
+          </select>
+          <select value={COURT_SHAPES.find(x => x.shape === (look.shape ?? COURT_SHAPE))?.id ?? 'std'} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
+            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート: {0}', x.label)}</option>)}
+          </select>
+          </>}
+          <span className="spacer" />
+          <span className="report-zoom">
+            <button onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label={t('縮小')} title={t('縮小')}>−</button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label={t('拡大')} title={t('拡大（画面の表示だけ。PDF は A4 のまま）')}>＋</button>
+          </span>
+          {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
+          {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
+          <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>
+          <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
+          <button onClick={onClose}>{t('閉じる')}</button>
+        </div>
+        {html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
+          : html ? <iframe className="report-page" title={t('資料作成')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
+          : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}
+        <p className="hint">{kind === 'setter' ? t('選んだチームのセッターについて、サーブレシーブのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レシーブの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
+          ? t('選んだチームのスパイクを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
+          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、Eff.・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
+      </div>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 // The match report as one A4 page of HTML, for the screen and for the PDF alike, laid out like a
 // scouting program's report: the match and its sets, each team's players and set totals, and how each
 // team scored (side-out, break points, rotations, the first attack after reception and after a dig).
-import { pct, per, type AttackLine, type MatchReport, type PlayerLine, type SetLine, type StatLine, type TeamReport } from './report'
+import { pct, per, serveIndex, type AttackLine, type MatchReport, type PlayerLine, type PlayerReport, type SetLine, type StatLine, type TeamReport } from './report'
 import { ourSide, type PlayFilter } from './filter'
 import type { ParsedDVW, Side } from './types'
 
@@ -43,11 +43,11 @@ const playedCell = (p: PlayerLine) => {
 
 // The stat columns shared by players, totals and sets. mk: the row's search, for the numbers that
 // are plays of one kind (break points, W-L, possibilities and BP% are not, and stay plain).
-// poss: the serve's Poss column, for the accounts allowed the team's own features (src/internal/README.md).
+// poss: the serve's Poss and Idx (serve index) columns, for the accounts allowed the team's own features (src/internal/README.md).
 function cells(l: StatLine, poss: boolean, points = true, mk: Mk = none): string {
   const r = l.rec, a = l.att
   return `${points ? `${td(n(l.points), mk, SAB)}<td>${n(l.bp)}</td><td>${signed(l.wl)}</td>` : ''}`
-    + `${td(n(l.serve.tot), mk, { skills: ['S'] }, 'g')}${td(n(l.serve.err), mk, { skills: ['S'], effects: ['='] })}${td(n(l.serve.pts), mk, { skills: ['S'], effects: ['#'] })}${poss ? `<td>${n(l.serve.poss)}</td>` : ''}<td>${l.serve.tot ? pct(l.serve.brk, l.serve.tot) : '.'}</td>`
+    + `${td(n(l.serve.tot), mk, { skills: ['S'] }, 'g')}${td(n(l.serve.err), mk, { skills: ['S'], effects: ['='] })}${td(n(l.serve.pts), mk, { skills: ['S'], effects: ['#'] })}${poss ? `<td>${n(l.serve.poss)}</td><td>${serveIndex(l.serve)}</td>` : ''}<td>${l.serve.tot ? pct(l.serve.brk, l.serve.tot) : '.'}</td>`
     + `${td(n(r.tot), mk, { skills: ['R'] }, 'g')}${td(n(r.err), mk, { skills: ['R'], effects: ['='] })}${td(n(r.ovr), mk, { skills: ['R'], effects: ['/'] })}${td(r.tot ? `${pct(r.pos, r.tot)} (${pct(r.exc, r.tot)})` : '.', mk, r.pos ? { skills: ['R'], effects: ['#', '+'] } : null, 'w')}`
     + `${td(n(a.tot), mk, { skills: ['A'] }, 'g')}${td(n(a.err), mk, { skills: ['A'], effects: ['='] })}${td(n(a.blo), mk, { skills: ['A'], effects: ['/'] })}${td(n(a.pts), mk, { skills: ['A'], effects: ['#'] })}${td(a.tot ? pct(a.pts, a.tot) : '.', mk, a.pts ? { skills: ['A'], effects: ['#'] } : null)}`
     + td(n(l.blk), mk, { skills: ['B'], effects: ['#'] }, 'g')
@@ -58,11 +58,11 @@ const teamCtx = (links: ReportLinks | undefined, i: 0 | 1, m?: string[]): Ctx =>
 
 // several: a report of several matches: the share of the team's rallies each was on court for in place of the boxes.
 function teamTable(t: TeamReport, several: boolean, i: 0 | 1, poss: boolean, links?: ReportLinks): string {
-  const head = `<tr class="h1"><th class="name" rowspan="2">${esc(t.name)}</th><th>${several ? 'Played' : 'Set'}</th><th colspan="3">Points</th><th colspan="${poss ? 5 : 4}" class="g">Serve</th><th colspan="4" class="g">Reception</th><th colspan="5" class="g">Attack</th><th class="g">BK</th></tr>`
-    + `<tr class="h2"><th>${several ? 'Rallies%' : `<span class="sets">${[1, 2, 3, 4, 5].map(s => `<em>${s}</em>`).join('')}</span>`}</th><th>Tot</th><th>BP</th><th>W-L</th><th class="g">Tot</th><th>Err</th><th>Pts</th>${poss ? '<th>Poss</th>' : ''}<th>BP%</th><th class="g">Tot</th><th>Err</th><th>Ovr</th><th>Pos% (Exc%)</th><th class="g">Tot</th><th>Err</th><th>Blo</th><th>Pts</th><th>Pts%</th><th class="g">Pts</th></tr>`
+  const head = `<tr class="h1"><th class="name" rowspan="2">${esc(t.name)}</th><th>${several ? 'Played' : 'Set'}</th><th colspan="3">Points</th><th colspan="${poss ? 6 : 4}" class="g">Serve</th><th colspan="4" class="g">Reception</th><th colspan="5" class="g">Attack</th><th class="g">BK</th></tr>`
+    + `<tr class="h2"><th>${several ? 'Rallies%' : `<span class="sets">${[1, 2, 3, 4, 5].map(s => `<em>${s}</em>`).join('')}</span>`}</th><th>Tot</th><th>BP</th><th>W-L</th><th class="g">Tot</th><th>Err</th><th>Pts</th>${poss ? '<th>Poss</th><th>Idx</th>' : ''}<th>BP%</th><th class="g">Tot</th><th>Err</th><th>Ovr</th><th>Pos% (Exc%)</th><th class="g">Tot</th><th>Err</th><th>Blo</th><th>Pts</th><th>Pts%</th><th class="g">Pts</th></tr>`
   const rows = t.players.map(p => `<tr><td class="name"><span class="no">${String(p.jersey).padStart(2, '0')}</span>${p.libero ? '<span class="lib">L</span>' : '<span class="lib"></span>'}${esc(p.name)}</td><td>${p.played ? playedCell(p) : setBoxes(p.sets)}</td>${cells(p, poss, true, links ? maker({ m: links.matchIds, f: { persons: [p.key] } }) : none)}</tr>`).join('')
   const total = `<tr class="total"><td class="name">Players total</td><td></td>${cells(t.total, poss, true, maker(teamCtx(links, i)))}</tr>`
-  const setHead = `<tr class="h2 sethead"><td class="name"></td><td colspan="4" class="won">Points won <span>Ser</span><span>Atk</span><span>Blo</span><span>Op.Er</span></td><td colspan="${poss ? 15 : 14}"></td></tr>`
+  const setHead = `<tr class="h2 sethead"><td class="name"></td><td colspan="4" class="won">Points won <span>Ser</span><span>Atk</span><span>Blo</span><span>Op.Er</span></td><td colspan="${poss ? 16 : 14}"></td></tr>`
   // A set's row has the coaches beside it; a match's (several matches) its opponent.
   const staff = (i: number) => (i === 0 && t.coach ? `<span class="muted">Coach</span> ${esc(t.coach)}` : i === 1 && t.assistant ? `<span class="muted">Assistant</span> ${esc(t.assistant)}` : '')
   // A set's row searches that set; a match's row (several matches) that match.
@@ -100,13 +100,13 @@ function summary(r: MatchReport, poss: boolean, links?: ReportLinks): string {
     + `<tr class="kh"><td>Errors</td><td>Blo</td><td>Pts%</td><td>Tot</td><td></td><td>Tot</td><td>Pts%</td><td>Blo</td><td>Errors</td></tr>`
     + `<tr class="kv">${attackRow(h.kill[k], mkOf(0), KILL[k])}<td></td>${attackRow(v.kill[k], mkOf(1), KILL[k], true)}</tr>`
   return `<table class="summary"><tr><th colspan="2">${esc(h.name)}</th><th>Kill on reception</th><th colspan="2">${esc(v.name)}</th><td rowspan="2" class="legend">`
-    + `<div><b>BP</b> Break point</div><div><b>Err</b> Errors</div><div><b>Pos%</b> Positive +#</div><div><b>W-L</b> Won-Lost</div><div><b>Pts</b> Points</div><div><b>Blo</b> Blocked</div><div><b>Exc</b> Excellent</div>${poss ? '<div><b>Poss</b> Possibility</div>' : ''}<div><b>Ovr</b> Overpass</div><div><b>BP%</b> Serve → point</div>${r.matches ? '<div><b>Rallies%</b> On court (L: sets)</div>' : ''}`
+    + `<div><b>BP</b> Break point</div><div><b>Err</b> Errors</div><div><b>Pos%</b> Positive +#</div><div><b>W-L</b> Won-Lost</div><div><b>Pts</b> Points</div><div><b>Blo</b> Blocked</div><div><b>Exc</b> Excellent</div>${poss ? '<div><b>Poss</b> Possibility</div><div><b>Idx</b> Serve index</div>' : ''}<div><b>Ovr</b> Overpass</div><div><b>BP%</b> Serve → point</div>${r.matches ? '<div><b>Rallies%</b> On court (L: sets)</div>' : ''}`
     + `<div class="gap"><span class="sets"><b class="sub"></b></span> Substitute</div><div><span class="sets"><b>n</b></span> Starting zone</div></td></tr>`
     + `<tr>${side(h, 0)}<td class="kill"><table>${block('1st Attack AFTER POSITIVE RECEPTION (+#)', 'pos')}${block('1st Attack AFTER NEGATIVE RECEPTION (-!)', 'neg')}${block('Attack on dig', 'dig')}</table></td>${side(v, 1).split('</td>').reverse().filter(Boolean).map(x => `${x}</td>`).join('')}</tr></table>`
 }
 
 // links: on screen, the plays behind each number (see ReportPick); left out for the PDF.
-// poss: show the serve's Poss column (the team's own: only for the accounts allowed it).
+// poss: show the serve's Poss and Idx columns (the team's own: only for the accounts allowed it).
 export function reportHtml(r: MatchReport, links?: ReportLinks, poss = false): string {
   if (r.matches) return severalHtml(r, poss, links)
   const [h, v] = r.teams, info = r.info, more = info?.more
@@ -131,8 +131,54 @@ function severalHtml(r: MatchReport, poss: boolean, links?: ReportLinks): string
 <section class="top"><div class="score"><div class="teams"><span>${esc(h.name)}</span><b>${h.setsWon}</b><b>${v.setsWon}</b><span class="muted">Won – Lost</span></div></div>
 <table class="sets-table"><tr><th>Date</th><th>Match</th><th>Sets</th></tr>${rows}</table></section>
 ${teamTable(h, true, 0, poss, links)}${teamTable(v, true, 1, poss, links)}${summary(r, poss, links)}
+${killTables([h.name, v.name], [
+  ...h.sets.map((row, k) => ({ name: matchName(ms[k].label, ms[k].date), kills: [row.kill!, v.sets[k].kill!], mks: ([0, 1] as const).map(i => kindMk(teamCtx(links, i, links?.rowMatches ? [links.rowMatches[k]] : undefined))) })),
+  { name: 'Total', kills: [h.kill, v.kill], mks: ([0, 1] as const).map(i => kindMk(teamCtx(links, i))), total: true as const },
+])}
 </div></body></html>`
 }
+
+// One player over several matches (matchIds: each row's, in order, for its numbers' plays; left out
+// for the PDF): who they are, a row per match with the sets they played and their line in that match's
+// report, and those added up with the share of the team's rallies they were on court for.
+export function playerHtml(r: PlayerReport, poss = false, matchIds?: string[]): string {
+  const mk = (m: string[] | undefined): Mk => (m ? maker({ m, f: { persons: [r.key] } }) : none)
+  const head = `<tr class="h1"><th class="name" rowspan="2">Match</th><th>Set</th><th colspan="3">Points</th><th colspan="${poss ? 6 : 4}" class="g">Serve</th><th colspan="4" class="g">Reception</th><th colspan="5" class="g">Attack</th><th class="g">BK</th></tr>`
+    + `<tr class="h2"><th><span class="sets">${[1, 2, 3, 4, 5].map(s => `<em>${s}</em>`).join('')}</span></th><th>Tot</th><th>BP</th><th>W-L</th><th class="g">Tot</th><th>Err</th><th>Pts</th>${poss ? '<th>Poss</th><th>Idx</th>' : ''}<th>BP%</th><th class="g">Tot</th><th>Err</th><th>Ovr</th><th>Pos% (Exc%)</th><th class="g">Tot</th><th>Err</th><th>Blo</th><th>Pts</th><th>Pts%</th><th class="g">Pts</th></tr>`
+  const rows = r.rows.map((x, k) => `<tr><td class="name">${esc(x.label)}<div class="pdate">${dateOf(x.date)} <b class="${x.won ? 'win' : 'loss'}">${x.score}</b></div></td><td>${setBoxes(x.line.sets)}</td>${cells(x.line, poss, true, mk(matchIds ? [matchIds[k]] : undefined))}</tr>`).join('')
+  const total = `<tr class="total"><td class="name">Total</td><td>${playedCell(r.total)}</td>${cells(r.total, poss, true, mk(matchIds))}</tr>`
+  const won = r.rows.filter(x => x.won).length
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Player report</title><style>${CSS}</style></head><body><div class="page">
+<header><div><div class="date">${r.rows.length} ${r.rows.length === 1 ? 'match' : 'matches'}</div><h1>Player report</h1></div></header>
+<section class="top player"><div class="teams"><span class="who"><span class="no">${String(r.jersey).padStart(2, '0')}</span>${r.libero ? '<span class="lib">L</span>' : ''}${esc(r.name)}</span><span class="muted">${esc(r.team)}</span><span>${won} – ${r.rows.length - won} <span class="muted">Won – Lost</span></span></div></section>
+<table class="team">${head}${rows}${total}</table>
+${killTables([r.name], [
+  ...r.rows.map((x, i) => ({ name: matchName(x.label, x.date), kills: [x.kill], mks: [kindMk(matchIds ? { m: [matchIds[i]], f: { persons: [r.key] } } : null)] })),
+  { name: 'Total', kills: [r.kill], mks: [kindMk(matchIds ? { m: matchIds, f: { persons: [r.key] } } : null)], total: true as const },
+])}
+<div class="plegend"><b>Total</b> ${r.libero ? 'L: the sets played of the team&#39;s sets' : 'the share of the team&#39;s rallies on court'} · <b>BP</b> Break point · <b>W-L</b> Won-Lost · <b>Err</b> Errors · <b>Pts</b> Points${poss ? ' · <b>Poss</b> Possibility · <b>Idx</b> Serve index' : ''} · <b>BP%</b> Serve → point · <b>Ovr</b> Overpass · <b>Pos%</b> Positive +# · <b>Exc</b> Excellent · <b>Blo</b> Blocked · <span class="sets"><b class="sub"></b></span> Substitute · <span class="sets"><b>n</b></span> Starting zone</div>
+</div></body></html>`
+}
+
+// The first attacks of each kind (after a #+ reception, after a -! reception, after a dig), a table
+// each: a row per match and the total, for one side or several side by side (heads: their names).
+// Each row has a side's attacks with the search its numbers make (mks[k]: by kind, as the search adds the kind).
+type KillKind = 'pos' | 'neg' | 'dig'
+interface KillRow { name: string; kills: TeamReport['kill'][]; mks: ((k: KillKind) => Mk)[]; total?: true }
+function killTables(heads: string[], rows: KillRow[]): string {
+  const KINDS: [KillKind, string][] = [['pos', '1st Attack AFTER POSITIVE RECEPTION (+#)'], ['neg', '1st Attack AFTER NEGATIVE RECEPTION (-!)'], ['dig', 'Attack on dig']]
+  const cellsOf = (a: AttackLine, mk: Mk) => `${td(n(a.tot), mk, { skills: ['A'] }, 'g')}${td(n(a.pts), mk, { skills: ['A'], effects: ['#'] })}${td(n(a.err), mk, { skills: ['A'], effects: ['='] })}${td(n(a.blo), mk, { skills: ['A'], effects: ['/'] })}`
+    + td(pct(a.pts, a.tot) || '.', mk, a.pts ? { skills: ['A'], effects: ['#'] } : null)
+  const sub = '<th class="g">Tot</th><th>Pts</th><th>Err</th><th>Blo</th><th>Pts%</th>'
+  return KINDS.map(([k, title]) => `<table class="team pkill"><tr class="h1"><th colspan="${1 + 5 * heads.length}" class="kt">${title}</th></tr>`
+    + (heads.length > 1 ? `<tr class="h2"><th class="name"></th>${heads.map(h => `<th colspan="5" class="g">${esc(h)}</th>`).join('')}</tr>` : '')
+    + `<tr class="h2"><th class="name">Match</th>${sub.repeat(heads.length)}</tr>`
+    + rows.map(x => `<tr${x.total ? ' class="total"' : ''}><td class="name">${x.name}</td>${x.kills.map((a, i) => cellsOf(a[k], x.mks[i](k))).join('')}</tr>`).join('')
+    + '</table>').join('')
+}
+const matchName = (label: string, date: string | null) => `${esc(label)}<div class="pdate">${dateOf(date)}</div>`
+// A search for a kind of first attack on top of a row's (null: not searchable).
+const kindMk = (ctx: Ctx) => (k: KillKind): Mk => (ctx ? maker({ ...ctx, f: { ...ctx.f, ...KILL[k] } }) : none)
 
 const CSS = `
 @page { size: A4 portrait; margin: 8mm; }
@@ -168,6 +214,10 @@ td.eff div { display: flex; justify-content: space-between; gap: 8px; } td.eff .
 td.kill table { width: 100%; border-collapse: collapse; } td.kill td { text-align: center; padding: 0 2px; }
 th.kt { font-size: 9px; padding-top: 4px; } tr.kh td { color: #64748B; } tr.kv td { font-weight: 600; }
 [data-f] { cursor: pointer; } [data-f]:hover { background: #DBEAFE !important; color: #1D4ED8; text-decoration: underline; }
+section.player { display: block; } section.player .teams { grid-template-columns: 1fr auto auto; text-align: left; border-bottom: 0; padding: 2px 4px; } section.player .who { font-size: 15px; }
+td.name .pdate { color: #64748B; font-size: 7.6px; line-height: 1.1; } td.name b.win { color: #2563EB; } td.name b.loss { color: #DC2626; }
+table.pkill { width: auto; min-width: 120mm; margin-top: 8px; margin-bottom: 0; } table.pkill + table.pkill { margin-top: 6px; } table.pkill th.kt { text-align: left; color: #0F172A; font-weight: 700; } table.pkill td:not(.name) { width: 13mm; }
+.plegend { font-size: 8px; color: #475569; } .plegend b { color: #0F172A; }
 td.legend { font-size: 8px; width: 30mm; border-left: 1px solid #CBD5E1; } td.legend b { display: inline-block; min-width: 26px; margin-right: 3px; }
 `
 

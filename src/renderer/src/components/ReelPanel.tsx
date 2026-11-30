@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from 'react'
 import { effectName, playLabel, skillName, tempoName } from '../../../shared/labels'
 import {
-  MARKERS, MARKER_COLORS, chronological, clipEdits, groupRows, markerCardOn, moveClip, placeGroup, putSlides, rangeDefaults, removeClip, removeSlide, renameMarker, setTag, sortByTag, spotAt, TAG_MAX,
+  MARKERS, MARKER_COLORS, chronological, clipEdits, groupRows, markerCardOn, moveClip, placeGroup, putSlides, rangeDefaults, removeClip, removeSlide, renameMarker, renameSlide, setSlidesHidden, setTag, sortByTag, spotAt, TAG_MAX,
   type Clip, type Group, type Marker, type RangeDefaults, type Reel, type Row, type Slide, type SlideGroup, type SlideSpot,
 } from '../../../shared/reel'
 import type { PlayRef } from '../../../shared/filter'
@@ -10,6 +10,7 @@ import { InlineTitle } from './InlineTitle'
 import { NameSelect } from './NameSelect'
 import { cap, t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
+import { composing } from '../keys'
 
 export interface ClipInfo {
   ref: PlayRef | undefined
@@ -70,6 +71,7 @@ export function ReelPanel(p: Props) {
   // (pick: the list of scenes to move or copy it to, in place of the menu).
   const [menu, setMenu] = useState<{ spot: SlideSpot; where: string; x: number; y: number; clip?: { id: string; g: Group }; slide?: string; pick?: 'move' | 'copy'; vid?: string } | null>(null)
   const [folded, setFolded] = useState<Set<string>>(() => new Set()) // "sceneId:group" whose rows are hidden
+  const [renaming, setRenaming] = useState<string | null>(null) // the slide whose name is being typed
   useEffect(() => {
     if (!menu) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
@@ -147,7 +149,7 @@ export function ReelPanel(p: Props) {
   // Slides go in by right-click: on a row, below it; on a group's header, at the top of the group.
   const openMenu = (e: MouseEvent, spot: SlideSpot, where: string, clip?: { id: string; g: Group }, slide?: string) => {
     e.preventDefault(); e.stopPropagation()
-    setMenu({ spot, where, clip, slide, x: Math.min(e.clientX, window.innerWidth - 250), y: Math.max(8, Math.min(e.clientY, window.innerHeight - (clip ? 330 : slide ? 230 : 130))) })
+    setMenu({ spot, where, clip, slide, x: Math.min(e.clientX, window.innerWidth - 250), y: Math.max(8, Math.min(e.clientY, window.innerHeight - (clip ? 330 : slide ? 290 : 130))) })
   }
   // The menu's "move / copy to another scene ›": the list of scenes in its place.
   const pickScene = (pick: 'move' | 'copy') => menu && setMenu({ ...menu, pick, y: Math.max(8, Math.min(menu.y, window.innerHeight - 420)) })
@@ -193,23 +195,51 @@ export function ReelPanel(p: Props) {
     )
   }
 
+  // A group's slides all switched off or on at once (shown when it has some): on while any of them plays.
+  const slidesButton = (g: SlideGroup) => {
+    const list = (reel.slides ?? []).filter(s => s.group === g)
+    if (!list.length) return null
+    const on = list.some(s => !s.hidden)
+    return (
+      <button className={`card-toggle${on ? ' on' : ''}`} aria-pressed={on}
+        title={on ? t('このグループのスライドを流す（クリックで全部を非表示に。消えはしない）') : t('このグループのスライドは非表示（クリックで全部を表示に）')}
+        onClick={() => change(setSlidesHidden(reel, list.map(s => s.id), on))}>{t('スライド')}</button>
+    )
+  }
+
   const slideRow = (s: Slide, g: SlideGroup, rows: Row[], k: number) => (
     <div
-      key={s.id} role="listitem" draggable
-      className={`clip-row slide-row${s.id === p.editingSlideId ? ' active' : ''}${lineClass(`s${s.id}`)}`}
+      key={s.id} role="listitem" draggable={renaming !== s.id}
+      className={`clip-row slide-row${s.hidden ? ' off' : ''}${s.id === p.editingSlideId ? ' active' : ''}${lineClass(`s${s.id}`)}`}
       onDragStart={e => { e.dataTransfer.setData(DT_SLIDE, s.id); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => setSlideDrag(true)) }} // after the drag has begun: changing the list under it would stop it
       onDragOver={e => { if (!takes(e, g)) return; e.preventDefault(); e.stopPropagation(); setDragOver({ key: `s${s.id}`, after: lower(e) }) }}
       onDrop={e => dropOnRow(e, g, rows, k)}
       onContextMenu={e => openMenu(e, spotAt(rows, g, k + 1), BELOW, undefined, s.id)}
       onClick={() => p.onEditSlide(s.id)}
-      title={t('クリックで動画の画面に出して編集（文字・図形を置く・秒数）')}
+      title={t('クリックで動画の画面に出して編集（文字・図形を置く・秒数）。ダブルクリックで名前を変更')}
     >
       <span className="grip" aria-hidden title={t('ドラッグで並べ替え')}>⠿</span>
       <span className="slide-icon" aria-hidden>▣</span>
-      <span className="clip-main">{slideLabel(s)}</span>
+      {renaming === s.id
+        ? <input className="inline-title slide-name" autoFocus defaultValue={s.name ?? ''} placeholder={slideLabel(s)} aria-label={t('スライドの名前')}
+          onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()} onFocus={e => e.currentTarget.select()}
+          onBlur={e => { setRenaming(null); if (e.currentTarget.value.trim() !== (s.name ?? '')) change(renameSlide(reel, s.id, e.currentTarget.value)) }}
+          onKeyDown={e => {
+            e.stopPropagation()
+            if (composing(e)) return
+            if (e.key === 'Enter') e.currentTarget.blur()
+            else if (e.key === 'Escape') { e.currentTarget.value = s.name ?? ''; e.currentTarget.blur() }
+          }} />
+        : <span className="clip-main" onDoubleClick={e => { e.stopPropagation(); setRenaming(s.id) }}>
+          {s.name || slideLabel(s)}{s.name && <span className="muted"> {slideLabel(s)}</span>}
+        </span>}
+      {s.hidden && <span className="excluded-note" title={t('再生・書き出しに入りません（目のボタンで表示に戻る）')}>{t('非表示')}</span>}
       {s.annotations.length > 0 && <span className="muted" title={t('置いた図形・文字の数')}>✎{s.annotations.length}</span>}
       <span className="clip-dur">{s.durationSec.toFixed(1)}s</span>
       <span className="clip-actions" onClick={e => e.stopPropagation()}>
+        <button aria-pressed={!s.hidden} aria-label={s.hidden ? t('スライドを表示する') : t('スライドを非表示にする')}
+          title={s.hidden ? t('非表示: 再生・書き出しに入らない（クリックで表示）') : t('表示: 再生・書き出しに入る（クリックで非表示。消えはしない）')}
+          onClick={() => change(setSlidesHidden(reel, [s.id], !s.hidden))}>{s.hidden ? '◌' : '👁'}</button>
         <button title={t('スライドを外す')} onClick={() => change(removeSlide(reel, s.id))}>×</button>
       </span>
     </div>
@@ -322,6 +352,7 @@ export function ReelPanel(p: Props) {
             <span className="swatch none">▣</span>
             <span className="none-title">{t('シーンの頭')}<span className="muted"> {t('マーカーより前にいつも流れます')}</span></span>
             <span className="muted">{headRows.length}</span>
+            {slidesButton('head')}
           </header>
           {rowsOf('head', [])}
         </section>}
@@ -340,6 +371,7 @@ export function ReelPanel(p: Props) {
                 onChange={v => change(renameMarker(reel, m, v))} />
               {reel.markerOff?.[m] && <span className="excluded-note" title={t('番号をクリックするとオンに戻ります')}>{t('オフ（使わない）')}</span>}
               {foldButton(m, reel.groups[m].length)}
+              {slidesButton(m)}
               {reel.groups[m].some(id => reel.clips[id]?.tag) && (
                 <button className="tag-sort" title={keyName(t('このマーカーのクリップをメモの順に並べる（メモなしは最後。Ctrl+Z で戻せる）'))}
                   onClick={() => change(sortByTag(reel, m))}>{t('メモ順')}</button>
@@ -368,6 +400,7 @@ export function ReelPanel(p: Props) {
             <span className="swatch none">–</span>
             <span className="none-title">{t('マーカーなし')}<span className="excluded-note" title={t('上の「再生・書き出し」で切り替えます')}> {reel.scope === 'marked' ? t('再生・書き出しに入りません') : t('マーカーのあとに一覧の順で入ります')}</span></span>
             {foldButton('none', none.length)}
+            {slidesButton('none')}
             {none.some(c => c.tag) && (
               <button className={`tag-sort${reel.noneByTag ? ' on' : ''}`} aria-pressed={!!reel.noneByTag} title={t('マーカーなしのクリップをメモの順に並べる（数字、アルファベットの順。メモなしは最後）。もう一度押すと時間順に戻る')}
                 onClick={() => change({ ...reel, noneByTag: !reel.noneByTag })}>{t('メモ順')}</button>
@@ -427,6 +460,11 @@ export function ReelPanel(p: Props) {
             {menu.slide && reel.slides?.some(x => x.id === menu.slide) && (
               <>
                 <div className="slide-menu-title">{t('このスライド')}</div>
+                <button role="menuitem" onClick={() => { const id = menu.slide!; setMenu(null); setRenaming(id) }}>{t('名前を変更')}</button>
+                {(() => {
+                  const hid = !!reel.slides?.find(x => x.id === menu.slide)?.hidden
+                  return <button role="menuitem" title={t('消さずに、再生・書き出しから外す／戻す')} onClick={() => { const id = menu.slide!; setMenu(null); change(setSlidesHidden(reel, [id], !hid)) }}>{hid ? t('表示する') : t('非表示にする')}</button>
+                })()}
                 <button role="menuitem" title={t('文字・図形・秒数ごと移す。同じマーカーの中へ（同じプレーがあればその下）')} onClick={() => pickScene('move')}>{t('別のシーンへ移動')} ›</button>
                 <button role="menuitem" title={t('文字・図形・秒数ごと写す。同じマーカーの中へ（同じプレーがあればその下）')} onClick={() => pickScene('copy')}>{t('別のシーンへコピー')} ›</button>
                 <button role="menuitem" onClick={() => { const id = menu.slide!; setMenu(null); change(removeSlide(reel, id)) }}>{t('スライドを外す')}</button>

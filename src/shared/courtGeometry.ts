@@ -59,6 +59,22 @@ export function handleAt(p: Pt, w: number, h: number, margin: number): Pt {
   return { x: keep(p.x, w), y: keep(p.y, h) }
 }
 
+// Whether the four corners (far-left, far-right, near-left, near-right) make a proper four-sided
+// shape: no corner dragged across another, so the grid never folds over itself.
+export function isConvexQuad(c: readonly [Pt, Pt, Pt, Pt]): boolean {
+  const ring = [c[0], c[1], c[3], c[2]]
+  let sign = 0
+  for (let i = 0; i < 4; i++) {
+    const a = ring[i], b = ring[(i + 1) % 4], d = ring[(i + 2) % 4]
+    const cross = (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x)
+    if (Math.abs(cross) < 1e-9) return false
+    const s = cross > 0 ? 1 : -1
+    if (sign && s !== sign) return false
+    sign = s
+  }
+  return true
+}
+
 export function homography(corners: readonly [Pt, Pt, Pt, Pt]): Homography {
   const [p0, p1, p2, p3] = corners
   const dx1 = p1.x - p3.x, dx2 = p2.x - p3.x
@@ -379,3 +395,8 @@ export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
 // A fit's corners in pixels of a w × h picture.
 export const inPixels = (fit: CourtFit, w: number, h: number) => fit.corners.map(c => ({ x: c.x * w, y: c.y * h })) as [Pt, Pt, Pt, Pt]
+
+// Which team is near in set 1, by the first serve of set 1 seen on the video: the server's team when
+// it was served from the near end line, else the other team. firstServe: that serve, null without one.
+export const firstServe = (plays: readonly Play[]): Play | null => plays.find(p => p.skill === 'S' && p.setNum === 1) ?? null
+export const nearFromServe = (server: Side, servedNear: boolean): Side => (servedNear ? server : other(server))

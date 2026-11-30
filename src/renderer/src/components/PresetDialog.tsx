@@ -17,7 +17,7 @@ interface Props {
   scope: PlayRef[] // every play of the matches searched
   targetCode: string
   look: PresetLookups
-  roles: Record<string, PlayerRole> // positions set by hand in the project, by player key
+  roles: Record<string, PlayerRole> // positions set by hand (kept in the library), by player key
   rosterRoleOf: (r: PlayRef) => PlayerRole | undefined // the DVW roster's position
   onRoles: (roles: Record<string, PlayerRole>) => void
   onMake: (c: PresetChoice) => void
@@ -141,7 +141,7 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
           <details className="preset-roles" open={rolesOpen || noRoles} onToggle={e => setRolesOpen((e.target as HTMLDetailsElement).open)}>
             <summary>{t('ポジション（{0} 人）', people.length)}</summary>
             {noRoles && <p className="hint warning">{kind === 'block' ? t('ミドルブロッカーが分かりません。DVW の選手表にポジションがないときは、ここで選んでください。') : t('ポジションが分かりません。DVW の選手表にポジションがないときは、ここで選んでください。')}</p>}
-            <p className="hint">{t('ここで選んだポジションはこのプロジェクトに保存され、DVW の選手表より優先されます（データスライドの背番号の色にも使います）。')}</p>
+            <p className="hint">{t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（データスライドの背番号の色にも使います）。')}</p>
             <div className="preset-role-list">
               {people.map(r => {
                 const roster = rosterRoleOf(r)

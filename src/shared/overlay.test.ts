@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { DEFAULT_OVERLAY, can1080, captionData, exportHeight, lookTheme, overlaySettings, scoreboardData, withTeamColors } from './overlay'
+import { DEFAULT_OVERLAY, can1080, captionData, exportHeight, lookTheme, overlaySettings, playTeamColor, scoreboardData, telopTeamColors, withAccent, withTeamColors } from './overlay'
 import { localName, type PackInfo } from './pack'
 
 // HTH away in this made-up match; SATO appears twice on HTH so names get an initial.
@@ -68,6 +68,24 @@ describe('lineup data', () => {
     expect(withTeamColors(sb, { HTH: '#C8102E' }).lineup).toMatchObject({ left: { code: 'HTH', color: '#C8102E' }, right: { code: 'OPP' } })
     expect(withTeamColors(sb, {}).lineup?.left.color).toBeUndefined()
     expect(withTeamColors(scoreboardData(D, D.plays[0], OURS), { HTH: '#C8102E' }).lineup).toBeUndefined()
+  })
+
+  it("puts each team's color on its scoreboard plate, and the play's team color on its caption", () => {
+    const sb = withTeamColors(scoreboardData(D, D.plays[0], OURS), { HTH: '#C8102E', OPP: '#1D4ED8' })
+    expect(sb).toMatchObject({ left: 'HTH', colorL: '#C8102E', colorR: '#1D4ED8' })
+    expect(withTeamColors(scoreboardData(D, D.plays[0], OURS), {}).colorL).toBeUndefined()
+    const p = D.plays[0], code = D.teams[p.side === '*' ? 0 : 1].code
+    expect(playTeamColor(D, p, { [code]: '#123456' })).toBe('#123456')
+    expect(playTeamColor(D, p, {})).toBeUndefined()
+    expect(withAccent({ base: '#000000', accent: '#FF0000' }, '#00FF00').accent).toBe('#00FF00')
+    expect(withAccent({ base: '#000000', accent: '#FF0000' }, undefined).accent).toBe('#FF0000')
+  })
+
+  it('uses the team colors unless the video has its own colors', () => {
+    expect(overlaySettings({ palette: 'video' }).palette).toBe('video')
+    expect(overlaySettings({}).palette).toBeUndefined()
+    expect(telopTeamColors(overlaySettings({}), { HTH: '#C8102E' })).toEqual({ HTH: '#C8102E' })
+    expect(telopTeamColors(overlaySettings({ palette: 'video' }), { HTH: '#C8102E' })).toEqual({})
   })
 
   it('is off until switched on', () => {

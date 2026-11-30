@@ -98,4 +98,12 @@ describe('text details', () => {
     expect(xml).toContain('<a:off x="4876800" ')
     expect(xml).toContain('<a:ext cx="2438400" ')
   })
+  it('centres a one-line box sized to its text, so a jersey number stays in the middle in any font', () => {
+    const box = { fill: '#DC2626', fillOpacity: 1, stroke: null, strokeWidth: 0, padding: 5, radius: 7 }
+    const algn = (text: string, extra: object = {}) => /<a:pPr algn="(\w+)"/.exec(shapes([{ id: 't', kind: 'text', color: '#FFFFFF', x: 0.1, y: 0.1, text, size: 20, box: { ...box, ...extra } }]).xml)![1]
+    expect(algn('12')).toBe('ctr')
+    expect(algn('a\nlonger line')).toBe('l') // lines of their own widths stay left
+    expect(algn('12', { width: 0.2, height: 0.05 })).toBe('l') // a cell of its own width keeps its alignment
+    expect(/<a:pPr algn="(\w+)"/.exec(shapes([{ id: 't', kind: 'text', color: '#FFFFFF', x: 0.1, y: 0.1, text: '12', size: 20 }]).xml)![1]).toBe('l') // no box
+  })
 })

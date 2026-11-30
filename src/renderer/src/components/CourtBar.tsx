@@ -18,6 +18,7 @@ interface Props {
   onFitting: (on: boolean) => void
   onFit: (fit: CourtFit | null) => void
   onAuto: () => Promise<void>
+  onAskNear: () => void // plays the first serve of set 1 and asks which end it came from
   playSkill: string | null // the selected play's skill: its tab of the player marks opens
   setterCalls: { code: string; name?: string }[] // the setter calls in the matches, for the set filter
   // The clip on screen can look its own way (overlayOverride.court): this is its switch. `style` then is how that clip looks,
@@ -41,6 +42,12 @@ function ChartOptions({ chart: c, onChange }: { chart: NonNullable<GridStyle['ch
       {c.lines && <label className="check">{t('線の濃さ')} <input type="range" min={0.1} max={1} step={0.05} value={c.lineOpacity ?? 0.7} aria-label={t('線の濃さ')} onChange={e => onChange({ ...c, lineOpacity: +e.target.value })} /></label>}
       <label className="check"><input type="checkbox" checked={c.stats} onChange={e => onChange({ ...c, stats: e.target.checked })} /> {t('データ')}</label>
       <label className="check"><input type="checkbox" checked={c.name} onChange={e => onChange({ ...c, name: e.target.checked })} /> {t('名前')}</label>
+      <select value={c.followCourt ? 'court' : c.flip ? 'down' : 'up'} aria-label={t('チャートの向き')} title={t('打った側のエンドラインを上か下に置く。コートの向きに合わせる: 打った選手が映像の手前ならエンドラインを下、奥なら上にする')}
+        onChange={e => { const { flip: _f, followCourt: _c, ...rest } = c; const v = e.target.value; onChange(v === 'court' ? { ...rest, followCourt: true } : v === 'down' ? { ...rest, flip: true } : rest) }}>
+        <option value="up">{t('打った側を上')}</option>
+        <option value="down">{t('打った側を下')}</option>
+        <option value="court">{t('コートの向きに合わせる')}</option>
+      </select>
       <Placement corner={c.corner} scale={c.scale} cornerLabel={t('チャートの位置')} scaleLabel={t('チャートの大きさ')} onCorner={corner => onChange({ ...c, corner })} onScale={scale => onChange({ ...c, scale })} />
     </>
   )
@@ -64,7 +71,7 @@ const tabName = (k: MarkSkill) => MARK_TABS.find(([x]) => x === k)![1]
 // The court grid for the match on screen: fit its corners, what to show, which team is near. What
 // is laid over the selected play from the player's other plays is set for each kind of play on its
 // own tab (a serve, an attack, a set), with only what applies to it; the selected play's tab opens.
-export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, onAuto, playSkill, setterCalls, pin }: Props) {
+export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, onAuto, onAskNear, playSkill, setterCalls, pin }: Props) {
   const selected = markSkill(playSkill)
   const [openTab, setTab] = useState<MarkSkill>(selected ?? 'A')
   useEffect(() => { if (selected) setTab(selected) }, [selected])
@@ -245,9 +252,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               </select>
             )}
             {m.setCourt?.layer === 'shares' && (
-              <select aria-label={t('割合の書き方')} title={t('割合の書き方。ポール: エリア名と割合を札にしてポールで立てる。床: 割合の数字だけを床に書く。立てる: 割合の数字だけを床の上に立てる')} value={m.setCourt.look ?? 'poles'}
-                onChange={e => put('setCourt', { layer: 'shares', ...(e.target.value === 'floor' || e.target.value === 'stand' ? { look: e.target.value as SetShareLook } : {}) })}>
-                <option value="poles">{t('ポール')}</option><option value="floor">{t('床に数字')}</option><option value="stand">{t('床に立てる')}</option>
+              <select aria-label={t('割合の書き方')} title={t('割合の書き方。ポール: エリア名と割合を札にしてポールで立てる。光のカーテン: エリアの縁から光を立ち上げ、高さで割合を表す。床: 割合の数字だけを床に書く。立てる: 割合の数字だけを床の上に立てる')} value={m.setCourt.look ?? 'poles'}
+                onChange={e => put('setCourt', { layer: 'shares', ...(e.target.value !== 'poles' ? { look: e.target.value as SetShareLook } : {}) })}>
+                <option value="poles">{t('ポール')}</option><option value="curtain">{t('光のカーテン')}</option><option value="floor">{t('床に数字')}</option><option value="stand">{t('床に立てる')}</option>
               </select>
             )}
           </Layer>
@@ -280,6 +287,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             <option value="*">{home.name || home.code}</option>
             <option value="a">{away.name || away.code}</option>
           </select></label>
+          <button onClick={onAskNear} title={t('第1セット最初のサーブを再生して、手前と奥のどちらから打たれたかで手前のチームを決めます')}>{t('サーブで確かめる')}</button>
           <span className="spacer" />
           <span className="ov-gear-wrap" ref={gearPop.anchor}>
             <button className="ov-gear" aria-label={t('グリッドの見た目')} aria-expanded={gear} onClick={() => setGear(g => !g)}>⚙</button>
@@ -291,7 +299,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
                 <label className="check">{t('線の太さ')}
                   <input type="number" min={1} max={8} step={1} value={s.lineWidth} onChange={e => { const n = +e.target.value; if (n >= 1 && n <= 8) onStyle({ ...s, lineWidth: n }) }} /> px</label>
                 {autoButton(() => setGear(false))}
-                <button onClick={() => { setGear(false); onFitting(false); onFit(null) }}>{t('この試合のグリッドを消す')}</button>
+                <button onClick={() => { setGear(false); onFit(null); onFitting(false) }}>{t('この試合のグリッドを消す')}</button>
               </div>
             )}
           </span>
@@ -338,12 +346,17 @@ function SetFilterButton({ value: f, calls, onChange }: { value: SetFilter; call
               <div className="set-filter-chips">{ROTS.map(r => chip(`r${r}`, !!f.oppRots?.includes(r), `R${r}`, () => set({ oppRots: flip(f.oppRots, r).sort() })))}</div>
               <span className="field-label">{t('フェイズ')}</span>
               <div className="set-filter-chips">
-                {chip('pr', !!f.phases?.includes('r'), t('レセプション'), () => set({ phases: flip(f.phases, 'r' as SetPhase) }), t('自チームのレセプションからの攻撃'))}
-                {chip('pt', !!f.phases?.includes('t'), t('トランジション'), () => set({ phases: flip(f.phases, 't' as SetPhase) }), t('ディグなどからの攻撃'))}
+                <div className="segmented" role="radiogroup" aria-label={t('フェイズ')}>
+                  {([[undefined, t('選んだプレーと同じ'), t('選んだプレーがレセプションからならレセプション、そうでなければトランジション')], ['r', t('レセプション'), t('自チームのレセプションからの攻撃')], ['t', t('トランジション'), t('ディグなどからの攻撃')]] as [SetPhase | undefined, string, string][]).map(([p, label, title]) => {
+                    const on = p ? f.phases?.[0] === p : !f.phases?.length
+                    // Transition has no reception to keep to: picking it drops those.
+                    return <button key={p ?? 'own'} role="radio" aria-checked={on} className={on ? 'on' : ''} title={title} onClick={() => set({ phases: p ? [p] : undefined, ...(p === 't' ? { recs: undefined } : {}) })}>{label}</button>
+                  })}
+                </div>
               </div>
               <span className="field-label">{t('レセプション')}</span>
               <div className="set-filter-chips">
-                {REC_EFFECTS.map(e => chip(`q${e}`, !!f.recs?.includes(e), `${e} ${effectName('R', e)}`, () => set({ recs: REC_EFFECTS.filter(x => x === e ? !f.recs?.includes(e) : f.recs?.includes(x)) })))}
+                {REC_EFFECTS.map(e => chip(`q${e}`, !!f.recs?.includes(e), `${e} ${effectName('R', e)}`, () => set({ recs: REC_EFFECTS.filter(x => x === e ? !f.recs?.includes(e) : f.recs?.includes(x)), ...(f.phases?.[0] === 't' ? { phases: undefined } : {}) })))}
               </div>
               <span className="field-label">{t('得点域')}</span>
               <div className="set-filter-chips">
@@ -354,7 +367,7 @@ function SetFilterButton({ value: f, calls, onChange }: { value: SetFilter; call
                 {calls.length ? calls.map(c => chip(c.code, !!f.calls?.includes(c.code), `${c.code}${c.name ? ` ${c.name}` : ''}`, () => set({ calls: flip(f.calls, c.code) }))) : <span className="muted small">{t('DVW にセッターコールがありません')}</span>}
               </div>
             </div>
-            <p className="hint">{t('どの段も、何も選ばなければすべて。レセプションで絞るとレセプションからの攻撃だけ、セッターコールで絞るとコールのないツー（SD）は入りません')}</p>
+            <p className="hint">{t('フェイズはいつもレセプションかトランジションのどちらか一方（はじめは選んだプレーと同じ）。ほかの段は、何も選ばなければすべて。レセプションで絞るとレセプションからの攻撃だけ、セッターコールで絞るとコールのないツー（SD）は入りません')}</p>
             <div className="modal-actions">
               {n > 0 && <button className="link" onClick={() => onChange({})}>{t('絞り込みを外す')}</button>}
               <span className="spacer" />

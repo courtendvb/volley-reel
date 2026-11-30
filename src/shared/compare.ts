@@ -2,7 +2,7 @@
 // scouted opponent) and ours from our own project (each project's target team), as a data slide
 // (compareSlide; made from the データスライド dialog). Each figure is the team's total over its matches.
 import { sideOutReport } from './analysis'
-import { matchReport, type AttackLine, type ReportMatch } from './report'
+import { matchReport, SERVE_WEIGHTS, type AttackLine, type ReportMatch } from './report'
 import type { Annotation } from './annotation'
 import type { ParsedDVW } from './types'
 
@@ -47,9 +47,8 @@ export function skillCounts(list: ReportMatch[]): SkillCounts {
   return c
 }
 
-// SERVE INDEX: what a serve of each evaluation is worth (an ace 1, an error nothing), as the team's
-// VolleyStation sheet weighs them.
-export const SERVE_WEIGHTS: Record<string, number> = { '#': 1, '/': 0.752, '+': 0.455, '!': 0.344, '-': 0.281, '=': 0 }
+// SERVE INDEX: the weights live with the match report (report.ts), which shows it too.
+export { SERVE_WEIGHTS }
 
 // The rows a slide can show, in the order they are offered: the label, the figure ('' when there is nothing to count) and
 // whether a higher figure is the better one (for marking the better team). A slide shows those picked,

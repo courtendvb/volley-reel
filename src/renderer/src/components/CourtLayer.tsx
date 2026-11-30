@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AFTER_END_SEC, FORECAST_FADE_SEC, afterOn, drawCourt, flightMoves, forecastOn, handleAt, rippleImpact, rippleStart, type CourtFit, type Flight, type GridStyle, type PlayZones, type Pt } from '../../../shared/court'
+import { AFTER_END_SEC, FORECAST_FADE_SEC, afterOn, drawCourt, flightMoves, forecastOn, handleAt, isConvexQuad, rippleImpact, rippleStart, type CourtFit, type Flight, type GridStyle, type PlayZones, type Pt } from '../../../shared/court'
 import { playback } from '../playback'
 import { prepareCanvas } from '../canvas'
 
@@ -113,6 +113,8 @@ export function CourtLayer({ size, fit, style, zones, flight, fitting, onCorners
         if (!drag) { e.currentTarget.style.cursor = hit(p) >= 0 ? 'grab' : ''; return }
         const next = [...drag.corners] as CourtFit['corners']
         next[drag.i] = p
+        // A corner can't be dragged across another: the shape would fold and the grid overlap itself.
+        if (!isConvexQuad(next) && isConvexQuad(drag.corners)) return
         setDrag({ ...drag, corners: next })
       }}
       onPointerUp={() => { if (drag) { onCorners(drag.corners); setDrag(null) } }}

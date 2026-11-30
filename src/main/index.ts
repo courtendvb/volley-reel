@@ -207,11 +207,15 @@ function registerIpc(): void {
     return library.info()
   })
 
-  ipcMain.handle('library:scan', async () => {
+  // again: scan the folders picked last time, without asking (new matches dropped in since).
+  ipcMain.handle('library:scan', async (_e, again?: boolean) => {
     const l = lib()
     mayImport(1) // before the folders are picked, when not even one more would go in
+    const kept = again ? (readSettings().scanFolders ?? []).filter(f => existsSync(f)) : []
+    if (kept.length) return l.scan(kept)
     const r = await dialog.showOpenDialog(win!, { title: t('動画と DVW があるフォルダを選択（複数可）'), properties: ['openDirectory', 'multiSelections'] })
     if (r.canceled || !r.filePaths.length) return null
+    saveSettings({ scanFolders: r.filePaths })
     return l.scan(r.filePaths)
   })
 
@@ -572,10 +576,10 @@ function registerIpc(): void {
     return lib().packs()
   })
   // A card as a picture, or the cards as a PDF: to a file the user names; the path, or null.
-  ipcMain.handle('card:save', async (_e, name: string, ext: 'png' | 'pdf' | 'pptx', data: Uint8Array) => {
+  ipcMain.handle('card:save', async (_e, name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array) => {
     mayExport()
     const file = `${name.replace(/[\\/:*?"<>|]/g, '_')}.${ext}`, dir = await startFolder('docs')
-    const r = await dialog.showSaveDialog(win!, { title: t('スライドを書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: ext === 'pptx' ? 'PowerPoint' : ext.toUpperCase(), extensions: [ext] }] })
+    const r = await dialog.showSaveDialog(win!, { title: ext === 'xlsx' ? t('Excel に書き出す') : t('スライドを書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: ext === 'pptx' ? 'PowerPoint' : ext === 'xlsx' ? 'Excel' : ext.toUpperCase(), extensions: [ext] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
     await writeFile(r.filePath, data)

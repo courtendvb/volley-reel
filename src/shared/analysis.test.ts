@@ -110,11 +110,12 @@ describe('the side-out and break point report', () => {
   })
   it('splits receptions and the attack after them, for the team and its players', () => {
     const x = recAttackReport([{ d, side: '*', label: 'm' }, { d, side: '*', label: 'm2' }])
-    expect(x.team['#']).toEqual({ n: 2, won: 2, attack: { att: 2, kill: 2, err: 0, blo: 0 } })
-    expect(x.team['-']).toEqual({ n: 2, won: 0, attack: { att: 2, kill: 0, err: 0, blo: 0 } })
-    expect(x.opponents['!'].attack).toEqual({ att: 2, kill: 0, err: 2, blo: 0 })
+    expect(x.team['#']).toEqual({ n: 2, won: 2, attack: { att: 2, kill: 2, err: 0, blo: 0, pos: 0 } })
+    expect(x.team['-']).toEqual({ n: 2, won: 0, attack: { att: 2, kill: 0, err: 0, blo: 0, pos: 0 } })
+    expect(x.opponents['!'].attack).toEqual({ att: 2, kill: 0, err: 2, blo: 0, pos: 0 })
     expect(x.receivers).toEqual([{ key: 'H-ONE', name: '1 ONE Home', n: 4, won: 2, grades: { '#': 2, '+': 0, '!': 0, '-': 2, '/': 0, '=': 0 } }])
     expect(x.attackers.map(a => [a.name, a.all.att, a.grades['#'].kill, a.grades['-'].att, a.grades['!'].att])).toEqual([['5 FIVE Home', 4, 2, 2, 0]])
+    expect(x.attackers[0].trans).toEqual({ att: 2, kill: 0, err: 2, blo: 0, pos: 0 }) // the dig attack "*05AQ=" in each match
     expect(efficiency(x.opponents['!'].attack)).toBe('-100%')
   })
 })

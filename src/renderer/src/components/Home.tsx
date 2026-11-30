@@ -10,7 +10,7 @@ interface Props {
   recent: RecentProject[]
   busy: boolean
   onChooseLibrary: () => void
-  onScan: () => void
+  onScan: (again?: boolean) => void
   onImportOne: () => void
   onNewProject: () => void
   onOpenProject: (path?: string) => void
@@ -43,7 +43,8 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
           <>
             <div className="filter-row home-tools">
               <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('チームコードや日付で絞り込み（例: HTH SMT 2026-10）')} aria-label={t('試合の絞り込み')} />
-              <button className="primary" onClick={onScan} disabled={busy} title={t('フォルダを選ぶと、動画と DVW を日付とチームコードで組にします')}>{t('フォルダから一括取り込み')}</button>
+              <button className="primary" onClick={() => onScan()} disabled={busy} title={t('フォルダを選ぶと、動画と DVW を日付とチームコードで組にします')}>{t('フォルダから一括取り込み')}</button>
+              <button onClick={() => onScan(true)} disabled={busy} title={t('前回選んだフォルダをもう一度調べ、増えた試合を取り込みます（フォルダは選びなおしません）')}>{t('再読み込み')}</button>
               <button onClick={onImportOne} disabled={busy}>{t('1試合を取り込む')}</button>
             </div>
             <AccountNote what="import" matches={library.matches.length} />

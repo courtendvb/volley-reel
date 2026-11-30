@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSetChart, foldBack, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall } from './setChart'
+import { cleanSetChart, foldBack, setCurrentArea, setPlaceArea, setPlaceName, SET_AREAS, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall } from './setChart'
 import type { SetChart } from './setChart'
 import type { Play } from './types'
 
@@ -102,7 +102,31 @@ describe('the set chart', () => {
     expect(cleanSetCourt({ layer: 'spots' })).toEqual({ layer: 'spots' })
     expect(cleanSetCourt({ layer: 'x' })).toEqual({ layer: 'shares' })
     expect(cleanSetCourt({ layer: 'shares', look: 'stand' })).toEqual({ layer: 'shares', look: 'stand' })
+    expect(cleanSetCourt({ layer: 'shares', look: 'curtain' })).toEqual({ layer: 'shares', look: 'curtain' })
     expect(cleanSetCourt({ layer: 'shares', look: 'up' })).toEqual({ layer: 'shares' })
+  })
+  it('names Zone2/1 as Zone2 or Zone1 when its sets were all from one row, and draws that zone alone', () => {
+    const rows = [
+      set(20), hit(20, 2, '#'), // rotation 1: the opposite in the front
+      set(21), hit(21, 2, '+'),
+      set(22, { homeRot: 4 }), hit(22, 1, '#', { homeRot: 4 }), // rotation 4: in the back
+      set(23, { homeRot: 4 }), hit(23, null as never, '#', { homeRot: 4, code: '' }), // no zone: by the rotation (S4, the back)
+    ]
+    const front = setChart(rows[0], rows)!, back = setChart(rows[4], rows)!, both = setChart(rows[0], rows, () => '', { rot: 'all' })!
+    expect([front.rightRow, back.rightRow, both.rightRow]).toEqual(['front', 'back', undefined])
+    expect([setPlaceName(front, 'right'), setPlaceName(back, 'right'), setPlaceName(both, 'right')]).toEqual(['Zone2', 'Zone1', 'Zone2/1'])
+    expect(setPlaceArea(both, 'right')).toEqual(SET_AREAS.right)
+    expect(setPlaceArea(front, 'right')!.v).toEqual([1 / 3, 0.5])
+    expect(setPlaceArea(back, 'right')!.v).toEqual([1 / 6, 1 / 3])
+  })
+  it("knows where the play's own set went, for the court to pick out", () => {
+    expect(setChart(plays[0], plays)!.current).toEqual({ target: 'left' })
+    expect(setChart(plays[5], plays)!.current).toEqual({ target: 'middle' }) // from the attack after the set
+    const rows = [set(30), hit(30, 2, '#'), set(31, { homeRot: 4 }), hit(31, 1, '#', { homeRot: 4 })]
+    const both = setChart(rows[0], rows, () => '', { rot: 'all' })!
+    expect([both.rightRow, both.current]).toEqual([undefined, { target: 'right', row: 'front' }])
+    expect(setCurrentArea(both)!.v).toEqual([1 / 3, 0.5]) // Zone2 alone, though the chart has Zone2/1
+    expect(setCurrentArea(setChart(rows[2], rows, () => '', { rot: 'all' })!)!.v).toEqual([1 / 6, 1 / 3])
   })
   it('keeps to the rotations, setter calls and the other team rotations asked for', () => {
     const coded = [
@@ -132,14 +156,20 @@ describe('the set chart', () => {
       set(21, { phase: 'r', recEffect: '-', score: { home: 12, away: 5 } }), hit(21, 3, '#'),
       set(22, { phase: 't', score: { home: 21, away: 20 } }), hit(22, 2, '='),
     ]
-    expect(setChart(list[0], list)!.total).toBe(3)
+    // Never both phases: none asked, the set's own (here the reception's two).
+    const own = setChart(list[0], list)!
+    expect([own.total, own.kept?.phases]).toEqual([2, ['r']])
+    expect(setChart(list[4], list)!.kept?.phases).toEqual(['t'])
     expect(setChart(list[0], list, () => '', { phases: ['t'] })!.by.right.n).toBe(1)
-    const good = setChart(list[0], list, () => '', { recs: ['#', '+'] })!
-    expect([good.total, good.by.left.n, good.filtered]).toEqual([1, 1, 'R #+'])
+    const good = setChart(list[4], list, () => '', { recs: ['#', '+'] })! // kept to receptions: the reception phase, whatever the play's
+    expect([good.total, good.by.left.n, good.filtered]).toEqual([1, 1, 'Rec · R #+'])
     const late = setChart(list[0], list, () => '', { scores: ['mid', 'late'] })!
-    expect([late.total, late.filtered]).toEqual([2, 'Pts 10–19, 20–'])
+    expect([late.total, late.filtered]).toEqual([1, 'Rec · Pts 10–19, 20–'])
+    const bare = list.map(p => ({ ...p, phase: null }))
+    expect(setChart(bare[0], bare)!.total).toBe(3) // no phases in the DVW: all
     expect(setChart(list[0], list, () => '', { phases: ['r'] })!.filtered).toBe('Rec')
     expect(cleanSetFilter({ phases: ['r', 'x'], recs: ['#', '?'], scores: ['late', 'soon'] })).toEqual({ phases: ['r'], recs: ['#'], scores: ['late'] })
+    expect(cleanSetFilter({ phases: ['r', 't'] })).toEqual({}) // both, from before: the play's own
   })
 })
 

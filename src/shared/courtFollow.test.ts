@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { courtWindows, setFreezes, SERVE_HOLD_SEC, SET_FREEZE_AFTER_SEC, SET_FREEZE_AFTER_SERVE_SEC, SET_FREEZE_SEC, type FollowPlay } from './courtFollow'
+import { courtWindows, setFreezes, RECEPTION_AFTER_SERVE_SEC, SERVE_HOLD_SEC, SET_FREEZE_AFTER_SEC, SET_FREEZE_AFTER_SERVE_SEC, SET_FREEZE_SEC, type FollowPlay } from './courtFollow'
 import { FOLLOW_LEAD_SEC as L } from './overlay'
 
 const serve = (id: number, time: number): FollowPlay => ({ id, time, skill: 'S' })
@@ -20,6 +20,14 @@ describe('courtWindows: the serve', () => {
   it('lets the reception come a little late when there is room', () => {
     const ws = courtWindows([serve(1, 100), rec(2, 108)], 0, 4)
     expect(ws.find(w => w.playId === 2)!.from).toBeGreaterThan(108 - L)
+  })
+  it('shows a reception logged late (after the set’s stop) a little after the serve, not squeezed out', () => {
+    // As scouts log it: the reception three seconds after the serve, past the stop at serve + 2.5 s.
+    const ws = courtWindows([serve(1, 100), rec(2, 103), set(3, 104, '#'), atk(4, 104)], 0, 4, 2, 1)
+    const r = ws.find(w => w.playId === 2)!, sh = ws.find(w => w.shares)!
+    expect(r.from).toBeCloseTo(100 + RECEPTION_AFTER_SERVE_SEC)
+    expect(r.to).toBeCloseTo(sh.from)
+    expect(ws.map(w => w.playId)).toEqual([1, 2, 3, 4])
   })
   it('windows never overlap and stay in order', () => {
     const ws = courtWindows([serve(1, 100), rec(2, 101), set(3, 102, '#'), atk(4, 103), serve(5, 130)], 0, 4)

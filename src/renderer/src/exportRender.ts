@@ -2,10 +2,10 @@
 // every overlay drawn to PNG by the preview's functions (design §3.8). Main does the ffmpeg work.
 import { BLINK_ON, drawAnnotation, emphasisOf, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
-import { exportHeight, lookTheme, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCaption, drawCard, drawLineup, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
+import { exportHeight, lookTheme, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { drawCaption, drawCard, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
-import type { Chapter, PlanItem } from '../../shared/video'
+import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, Match } from '../../shared/types'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
@@ -88,7 +88,8 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
   if (overlay.playerCaption.photo) await preloadPackPhotos(plan.map(p => (p.kind === 'clip' ? d.overlayData(p.clip)?.caption.photo : null)))
   const items: ExportItem[] = []
   const firstItem: number[] = [] // per plan index: the job item it starts at (a skipped clip starts at the next)
-  for (const p of plan) {
+  const counts = planCounts(plan)
+  for (const [at, p] of plan.entries()) {
     firstItem.push(items.length)
     if (p.kind === 'card') {
       items.push({ kind: 'card', durationSec: p.durationSec, png: await png(ctx => {
@@ -101,7 +102,7 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     const c = p.clip, r = d.range(c, p.sceneId)
     if (!r) continue
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
-    items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers: await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage),
+    items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers: await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at]),
       ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
@@ -127,7 +128,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
-  png: Png, assetImage: ImageLookup): Promise<ExportLayer[]> {
+  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<ExportLayer[]> {
   const data = d.overlayData(c)
   const o = c.overlayOverride
   const tabStyle = d.courtStyle
@@ -157,7 +158,8 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const always = anns.filter(whole)
   const flies = !!court?.flight && flightMoves(courtStyle!, court.zones)
   const ripples = !!court?.flight && !!rippleImpact(courtStyle!, court.zones)
-  if (court || showSb || showCap || lineup || always.length) {
+  const showCount = !!count && overlay.clipCount.enabled
+  if (court || showSb || showCap || lineup || showCount || always.length) {
     layers.push({
       png: await png(ctx => {
         // The court lies on the floor: under the scoreboard, the caption and every object.
@@ -165,6 +167,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
         if (showSb) drawScoreboard(ctx, W, H, data!.scoreboard, overlay.scoreboard, lookTheme(overlay))
         if (lineup) drawLineup(ctx, W, H, lineup, overlay.lineup, lookTheme(overlay))
         if (showCap) drawCaption(ctx, W, H, data!.caption, overlay.playerCaption, lookTheme(overlay), packPhotoImage(data!.caption.photo))
+        if (showCount) drawClipCount(ctx, W, H, count!, overlay.clipCount, lookTheme(overlay))
         for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
       }),
     })
@@ -220,7 +223,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const sp = data?.speed
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
-    if (played - from > 0.001) layers.push({ from, to: played, png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay))) })
+    if (played - from > 0.001) layers.push({ from, to: played, png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
   }
   // Objects with the same window, fades and motion share their layers (and move together).
   const timed = new Map<string, Annotation[]>()

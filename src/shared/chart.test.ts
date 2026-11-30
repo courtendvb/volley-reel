@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_CHART, cleanLineColors, cleanPointScale, lineColor, pointColor, setChartColors, chartBox, chartName, chartResult, chartStats, cleanChart, dotSpread, drawChart, servedFrom } from './chart'
+import { DEFAULT_CHART, chartFlipped, cleanLineColors, cleanPointScale, lineColor, pointColor, setChartColors, chartBox, chartCourt, chartName, chartResult, chartStats, cleanChart, dotSpread, drawChart, servedFrom } from './chart'
 import { DEFAULT_GRID_STYLE, playerMarks, type CourtFit, DEFAULT_CORNERS } from './court'
 import type { ParsedDVW, Play } from './types'
 
@@ -57,6 +57,20 @@ describe('cleanChart', () => {
   it('keeps what was set', () => {
     expect(cleanChart({ lines: false, stats: true, name: true, scope: 'filter', corner: 'bl', scale: 1.5, colors: { kill: '#000000' } }))
       .toMatchObject({ lines: false, stats: true, name: true, scope: 'filter', corner: 'bl', scale: 1.5, colors: { kill: '#000000', error: DEFAULT_CHART.colors.error } })
+  })
+  it('keeps the flip only when it is on', () => {
+    expect(cleanChart({ flip: true }).flip).toBe(true)
+    expect(cleanChart({ flip: 'yes' }).flip).toBeUndefined()
+  })
+  it('keeps following the court only when it is on', () => {
+    expect(cleanChart({ followCourt: true }).followCourt).toBe(true)
+    expect(cleanChart({ followCourt: 1 }).followCourt).toBeUndefined()
+  })
+  it("turns round by the setting, or by the player's side when following the court", () => {
+    expect(chartFlipped(undefined, true)).toBe(false)
+    expect(chartFlipped({ flip: true }, false)).toBe(true)
+    expect(chartFlipped({ followCourt: true, flip: true }, false)).toBe(false)
+    expect(chartFlipped({ followCourt: true }, true)).toBe(true)
   })
 })
 
@@ -145,6 +159,10 @@ describe('the chart of a player', () => {
     expect(playerMarks(plays[0], fit, { ...DEFAULT_GRID_STYLE, chart: DEFAULT_CHART }, () => plays)!.chart!.stats.att).toBe(3)
     expect(playerMarks(plays[2], fit, { ...DEFAULT_GRID_STYLE, chart: DEFAULT_CHART }, () => plays)!.chart!.stats.att).toBe(1)
   })
+  it('tells whether the player is on the near side, for following the court', () => {
+    expect(marks({})!.chartNear).toBe(true) // the home side, near in set 1
+    expect(marks({}, undefined, { ...plays[0], setNum: 2 })!.chartNear).toBeUndefined()
+  })
   it('can keep to the attack code, or the search', () => {
     expect(marks({ scope: 'code' })!.chart!.stats.att).toBe(3)
     expect(marks({ scope: 'filter' }, { filtered: () => [plays[1], plays[3]] })!.chart!.stats.att).toBe(1)
@@ -170,6 +188,15 @@ describe('the chart of a player', () => {
     expect(squares(false)).toBe(0)
     expect(squares(true)).toBe(1)
     expect(squares(true, 'A')).toBe(0)
+  })
+  it('turns round when flipped', () => {
+    const arcs: number[][] = []
+    const ctx = new Proxy({}, { get: (_t, k) => (k === 'canvas' ? {} : k === 'arc' ? (x: number, y: number) => { arcs.push([x, y]) } : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D
+    const c = { ...marks({})!.chart!, dots: [{ start: { x: 0.2, y: 0.1 }, end: { x: 0.8, y: 0.9 }, result: 'kill' as const }] }
+    const box = chartBox(1280, 720, 'center'), { left, top, w } = chartCourt(box, false)
+    drawChart(ctx, c, box); drawChart(ctx, c, box, true)
+    expect(arcs[0][0]).toBeCloseTo(left + 0.8 * w); expect(arcs[0][1]).toBeCloseTo(top + 0.9 * 2 * w)
+    expect(arcs[1][0]).toBeCloseTo(left + 0.2 * w); expect(arcs[1][1]).toBeCloseTo(top + 0.1 * 2 * w)
   })
   it('does not come with other skills, and carries the name', () => {
     expect(marks({}, undefined, hit({ skill: 'R' }))).toBeNull()

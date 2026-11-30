@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followAt, lookTheme, type CaptionData, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { drawCaption, drawCard, drawLineup, drawScoreboard, drawServeSpeed } from '../../../shared/overlayDraw'
+import { followAt, lookTheme, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
+import { drawCaption, drawCard, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed } from '../../../shared/overlayDraw'
 import { drawAnnotation } from '../../../shared/annotation'
 import { drawFlights, drawSlideMarks, flightsProgress } from '../../../shared/court'
 import { assetImage, packPhotoImage, subscribeAssets } from '../assets'
@@ -15,7 +15,8 @@ interface Props {
   caption: CaptionData | null
   override?: ClipOverlayOverride
   heatOpacity?: number // of a slide's heatmap
-  speed?: { key: string; from: number; to: number; kmh: number } | null // a serve's speed plate and when it shows (video times)
+  speed?: { key: string; from: number; to: number; kmh: number; color?: string } | null // a serve's speed plate (color: the serving team's) and when it shows (video times)
+  count?: ClipCount | null // the clip's place in its marker group ("2 / 5")
   // No clip on screen: the display follows the playhead over these plays' windows (shared/overlay.ts
   // followWindows), each with its own scoreboard and caption. Ignored while there is a clip.
   follow?: { key: string; windows: FollowWindow[]; data: (playId: number) => { scoreboard: ScoreboardData; caption: CaptionData } | null } | null
@@ -23,7 +24,7 @@ interface Props {
 
 // Scoreboard and caption for the clip on screen, and title cards and slides during a through-play.
 // Drawn with the same functions the export will use. Sits under the annotation layer.
-export function OverlayLayer({ size, settings, clip, scoreboard, caption, override, heatOpacity, speed, follow }: Props) {
+export function OverlayLayer({ size, settings, clip, scoreboard, caption, override, heatOpacity, speed, follow, count }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   // Redrawn when the playhead enters or leaves the clip or a card shows, not on every frame.
   const clipRef = useRef(clip)
@@ -84,12 +85,13 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
       if (flights) drawFlights(ctx, size.w, size.h, flights, progress)
       return
     }
-    if (speed && settings.serveSpeed.enabled && inSpeed) drawServeSpeed(ctx, size.w, size.h, speed.kmh, settings.serveSpeed, lookTheme(settings))
+    if (speed && settings.serveSpeed.enabled && inSpeed) drawServeSpeed(ctx, size.w, size.h, speed.kmh, settings.serveSpeed, lookTheme(settings), speed.color)
     if (!inClip) return
     if (scoreboard && settings.scoreboard.enabled && !override?.scoreboard?.hidden) drawScoreboard(ctx, size.w, size.h, scoreboard, settings.scoreboard, lookTheme(settings))
     if (scoreboard?.lineup && settings.lineup.enabled && !override?.scoreboard?.hidden) drawLineup(ctx, size.w, size.h, scoreboard.lineup, settings.lineup, lookTheme(settings))
     if (caption && settings.playerCaption.enabled && !override?.playerCaption?.hidden) drawCaption(ctx, size.w, size.h, caption, settings.playerCaption, lookTheme(settings), packPhotoImage(caption.photo))
-  }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win])
+    if (count && !f && settings.clipCount.enabled) drawClipCount(ctx, size.w, size.h, count, settings.clipCount, lookTheme(settings))
+  }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, count?.n, count?.total, count?.marker])
 
   return <canvas ref={canvas} className="overlay-layer" data-testid="overlay-canvas" style={{ width: size.w, height: size.h }} />
 }

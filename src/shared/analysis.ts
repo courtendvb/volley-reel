@@ -45,10 +45,10 @@ export type Grade = typeof GRADES[number]
 const isGrade = (e: string): e is Grade => (GRADES as readonly string[]).includes(e)
 const byGrade = <T,>(make: () => T) => Object.fromEntries(GRADES.map(g => [g, make()])) as Record<Grade, T>
 
-// An attack's outcome: attempts, kills (#), errors (=), blocked (/).
-export interface AttackCount { att: number; kill: number; err: number; blo: number }
-const attackZero = (): AttackCount => ({ att: 0, kill: 0, err: 0, blo: 0 })
-function addAttack(c: AttackCount, p: Play): void { c.att++; if (p.effect === '#') c.kill++; if (p.effect === '=') c.err++; if (p.effect === '/') c.blo++ }
+// An attack's outcome: attempts, kills (#), errors (=), blocked (/), positive (+: the attack was kept up, no point).
+export interface AttackCount { att: number; kill: number; err: number; blo: number; pos: number }
+export const attackZero = (): AttackCount => ({ att: 0, kill: 0, err: 0, blo: 0, pos: 0 })
+function addAttack(c: AttackCount, p: Play): void { c.att++; if (p.effect === '#') c.kill++; if (p.effect === '=') c.err++; if (p.effect === '/') c.blo++; if (p.effect === '+') c.pos++ }
 // Efficiency: kills minus errors and blocked, of the attempts.
 export const efficiency = (c: AttackCount) => percent(c.kill - c.err - c.blo, c.att)
 
@@ -107,7 +107,7 @@ export function sideOutReport(list: ReportMatch[], totalLabel = 'TOTAL'): Sides<
 // evaluation and the side-out after them; each attacker's first attacks after each evaluation.
 export interface RecGradeLine { n: number; won: number; attack: AttackCount }
 export interface ReceiverLine { key: string; name: string; n: number; won: number; grades: Record<Grade, number> }
-export interface AttackerLine { key: string; name: string; all: AttackCount; grades: Record<Grade, AttackCount> }
+export interface AttackerLine { key: string; name: string; all: AttackCount; grades: Record<Grade, AttackCount>; trans: AttackCount } // trans: all their transition attacks
 export interface RecAttackReport { team: Record<Grade, RecGradeLine>; opponents: Record<Grade, RecGradeLine>; receivers: ReceiverLine[]; attackers: AttackerLine[] }
 
 const playerName = (d: ParsedDVW, p: Play) => { const x = d.players[`${p.side}${p.jersey}`]; return x ? `${p.jersey} ${[x.lastName, x.firstName].filter(Boolean).join(' ')}` : `#${p.jersey}` }
@@ -116,8 +116,14 @@ export function recAttackReport(list: ReportMatch[]): RecAttackReport {
   const grades = () => byGrade((): RecGradeLine => ({ n: 0, won: 0, attack: attackZero() }))
   const out: RecAttackReport = { team: grades(), opponents: grades(), receivers: [], attackers: [] }
   const receivers = new Map<string, ReceiverLine>(), attackers = new Map<string, AttackerLine>()
+  const attackerOf = (m: ReportMatch, p: Play) => {
+    const al = attackers.get(p.playerKey) ?? { key: p.playerKey, name: playerName(m.d, p), all: attackZero(), grades: byGrade(attackZero), trans: attackZero() }
+    attackers.set(p.playerKey, al)
+    return al
+  }
   for (const m of list) {
     for (const f of rallyFacts(m.d)) {
+      for (const p of f.plays) if (p.side === m.side && p.skill === 'A' && p.phase === 't') addAttack(attackerOf(m, p).trans, p)
       for (const s of [m.side, other(m.side)]) {
         const r = f.rec[s]
         if (!r || f.server !== other(s) || !isGrade(r.effect)) continue
@@ -129,14 +135,13 @@ export function recAttackReport(list: ReportMatch[]): RecAttackReport {
         rl.n++; if (won) rl.won++; rl.grades[r.effect]++
         receivers.set(r.playerKey, rl)
         if (!a) continue
-        const al = attackers.get(a.playerKey) ?? { key: a.playerKey, name: playerName(m.d, a), all: attackZero(), grades: byGrade(attackZero) }
+        const al = attackerOf(m, a)
         addAttack(al.all, a); addAttack(al.grades[r.effect], a)
-        attackers.set(a.playerKey, al)
       }
     }
   }
   out.receivers = [...receivers.values()].sort((a, b) => b.n - a.n)
-  out.attackers = [...attackers.values()].sort((a, b) => b.all.att - a.all.att)
+  out.attackers = [...attackers.values()].sort((a, b) => b.all.att + b.trans.att - a.all.att - a.trans.att)
   return out
 }
 

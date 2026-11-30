@@ -240,6 +240,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { padding: 1px var(--space-4); font-size: var(--fs-label); border-radius: var(--radius-full); }
 .chip.on { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+.chip.project-only { border-style: dashed; }
 .saved-filter-name { width: 140px; padding: 1px var(--space-4); font-size: var(--fs-label); border-radius: var(--radius-full); }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -823,6 +824,9 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .slide-row { background: var(--amber-soft); }
 .slide-row:hover { background: var(--warn-bg); }
 .slide-row.active { background: var(--primary-light); }
+/* A slide switched off: kept in the list, greyed, not played or exported. */
+.slide-row.off > :not(.clip-actions, .excluded-note) { opacity: 0.45; filter: grayscale(1); }
+.slide-row .slide-name { flex: 1; min-width: 0; }
 .slide-icon { flex: none; color: var(--amber); font-size: var(--fs-label); }
 .menu-backdrop { position: fixed; inset: 0; z-index: 50; }
 .slide-menu { position: fixed; z-index: 51; display: flex; flex-direction: column; min-width: 210px; padding: var(--space-2); background: var(--surface);
@@ -926,6 +930,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .report-bar { display: flex; align-items: center; gap: var(--space-4); }
 .report-bar h2 { margin: 0; }
 .report-page { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #FFFFFF; }
+.report-page.report-loading { margin: 0; display: flex; align-items: center; justify-content: center; background: var(--surface, #FFFFFF); }
 
 /* 分析: a tab per report, its tables as in the scouting sheet (percent green, sums grey, the key
    percent red on light blue, each side's points purple). */

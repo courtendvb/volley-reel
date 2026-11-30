@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { attackEff, attackLine, attackPages, attackRows, attackScout, RESULT_COLOR, type Attacker } from './attackScout'
+import { attackScoutHtml } from './attackScoutHtml'
+import type { ParsedDVW, Play } from '../shared/types'
+
+// The away team (IRI) attacks: jersey, tempo (H a high ball), effect, combination, start zone, end zone.
+const att = (jersey: number, tempo: string, effect: string, combo: string, start: number, end: number | null): Partial<Play> =>
+  ({ side: 'a', skill: 'A', jersey, playerKey: `IRI${jersey}`, effect, startZone: start, endZone: end, endSub: null, code: `a${String(jersey).padStart(2, '0')}A${tempo}${effect}${combo}~${start}${end ?? '~'}` })
+const match = (plays: Partial<Play>[]) => ({
+  date: '2026-10-02', teams: [{ code: 'jpn', name: 'Japan' }, { code: 'iri', name: 'Iran' }], codeNames: { X1: 'X1 (A Quick)' },
+  players: {
+    a5: { key: 'IRI5', side: 'a', jersey: 5, firstName: 'Mobin', lastName: 'Nasri', role: 'OH' },
+    a10: { key: 'IRI10', side: 'a', jersey: 10, firstName: 'Amin', lastName: 'Esmaeilnezhad', role: 'OP' },
+    a20: { key: 'IRI20', side: 'a', jersey: 20, firstName: 'Yousef', lastName: 'Kazemi', role: 'MB' },
+    a11: { key: 'IRI11', side: 'a', jersey: 11, firstName: 'S', lastName: 'Setter', role: 'S' },
+    '*1': { key: 'JPN1', side: '*', jersey: 1, firstName: 'J', lastName: 'Setter', role: 'S' },
+    '*2': { key: 'JPN2', side: '*', jersey: 2, firstName: 'J', lastName: 'Opposite', role: 'OP' },
+    '*3': { key: 'JPN3', side: '*', jersey: 3, firstName: 'J', lastName: 'Middle', role: 'MB' },
+  },
+  plays: plays.map((p, i) => ({ id: i, rallyId: i, setNum: 1, ...p })),
+}) as unknown as ParsedDVW
+
+describe('spike scouting sheet', () => {
+  const d = match([
+    att(5, 'M', '#', 'V5', 4, 6), att(5, 'H', '=', 'V5', 4, null), att(5, 'H', '-', 'V5', 4, 1), att(5, 'U', '#', 'P8', 8, 5), att(5, 'Q', '+', 'X5', 7, 6),
+    att(10, 'M', '#', 'V2', 2, 5), att(10, 'H', '/', 'V2', 2, 1), att(10, 'U', '#', 'P9', 9, 6), att(10, 'H', '-', 'V9', 9, 5),
+    att(20, 'Q', '#', 'X1', 3, 6), att(20, 'Q', '#', 'X1', 3, 5), att(20, 'Q', '-', 'X7', 3, 1), att(20, 'T', '#', 'XS', 2, 1),
+    att(11, 'O', '#', 'PS', 3, 4), // the setter's dump: no chart
+  ])
+  const r = attackScout([d], 'IRI')!
+  const by = (j: number) => r.attackers.find(a => a.jersey === j)!
+  it('sorts an outside hitter\'s attacks: Zone4 not high, Zone4 high, the pipe', () => {
+    expect(by(5).charts.map(c => [c.label, c.counts.n])).toEqual([['Zone4 vs OP block', 0], ['Zone4 vs S block', 0], ['Zone4 High ball', 2], ['Pipe', 1]]) // no lineups: the blocker isn't known
+    expect(by(5).counts).toEqual({ n: 5, kill: 2, err: 1, blocked: 0 })
+  })
+  it('splits by the pass on request: reception after # or +, after !, transition (none of them high balls), then all high balls; opposites on two rows', () => {
+    const r = (x: Partial<Play>, phase: 'r' | 't', recEffect?: string) => ({ ...x, phase, recEffect })
+    const d2 = match([r(att(5, 'M', '#', 'V5', 4, 6), 'r', '#'), r(att(5, 'M', '#', 'V5', 4, 6), 'r', '+'), r(att(5, 'H', '-', 'V5', 4, 5), 'r', '!'), r(att(5, 'Q', '#', 'X5', 4, 1), 't'), r(att(5, 'H', '=', 'V5', 4, null), 't'), r(att(5, 'M', '#', 'V5', 4, 6), 'r', '-'),
+      r(att(10, 'M', '#', 'V2', 2, 5), 'r', '#'), r(att(10, 'H', '#', 'V9', 9, 5), 't')])
+    const p = attackScout([d2], 'IRI', {}, 'pass')!
+    const oh = p.attackers.find(a => a.jersey === 5)!, op = p.attackers.find(a => a.jersey === 10)!
+    expect(oh.charts.map(c => [c.label, c.counts.n])).toEqual([['Zone4 Rec #+', 2], ['Zone4 Rec !', 0], ['Zone4 Transition', 1], ['Zone4 High ball', 2]]) // the high ball after a ! pass is with the high balls
+    expect(op.charts.map(c => c.counts.n)).toEqual([1, 0, 0, 0, 0, 0, 0, 1])
+    expect(attackRows(p.attackers).map(row => row.map(a => `${a.jersey}:${a.charts[0].label}`))).toEqual([['5:Zone4 Rec #+'], ['10:Zone2 Rec #+'], ['10:Zone1 Rec #+']])
+  })
+  it('splits Zone4 attacks by who blocks on the other team\'s right: their setter when in the front row, else their opposite', () => {
+    const sFront = { front: ['JPN1', 'JPN3', 'X'] }, opFront = { front: ['JPN2', 'JPN3', 'X'] }
+    const r2 = attackScout([match([{ ...att(5, 'M', '#', 'V5', 4, 6), ...sFront }, { ...att(5, 'M', '-', 'V5', 4, 5), ...opFront }, { ...att(5, 'M', '-', 'V5', 4, 1), ...opFront }])], 'IRI')!
+    expect(r2.attackers[0].charts.map(c => c.counts.n)).toEqual([2, 1, 0, 0])
+    // The project's positions count: the other team's middle set as their setter.
+    const r3 = attackScout([match([{ ...att(5, 'M', '#', 'V5', 4, 6), front: ['JPN3'] }])], 'IRI', { JPN3: 'S' })!
+    expect(r3.attackers[0].charts.map(c => c.counts.n)).toEqual([0, 1, 0, 0])
+  })
+  it('sorts an opposite\'s: Zone2 and Zone1 (start zone 9), each not high and high', () => {
+    expect(by(10).charts.map(c => [c.label, c.counts.n])).toEqual([['Zone2', 1], ['Zone2 High ball', 1], ['Zone1', 1], ['Zone1 High ball', 1]])
+  })
+  it('gives a middle their two attacks hit most, named from the file', () => {
+    expect(by(20).charts.map(c => [c.label, c.counts.n])).toEqual([['X1 (A Quick)', 2], ['X7', 1]])
+  })
+  it('colours each attack by how it came off, and leaves out one whose landing is unknown', () => {
+    const line = (p: Partial<Play>) => attackLine({ ...p, id: 1 } as Play)
+    expect(line(att(5, 'H', '#', 'V5', 4, 6))!.color).toBe(RESULT_COLOR.kill)
+    expect(line(att(5, 'H', '/', 'V5', 4, 6))!.color).toBe(RESULT_COLOR.out)
+    expect(line(att(5, 'H', '-', 'V5', 4, 6))!.color).toBe(RESULT_COLOR.play)
+    expect(line(att(5, 'H', '=', 'V5', 4, null))).toBeNull()
+    expect(attackEff({ n: 4, kill: 2, err: 1, blocked: 0 })).toBeCloseTo(0.25)
+  })
+  it('lays out the rows: outside hitters, opposites, then middles two to a row, four rows to a page', () => {
+    const mk = (role: Attacker['role'], n: number, k: number): Attacker => ({ key: `k${k}`, jersey: k, name: '', role, player: null, counts: { n, kill: 0, err: 0, blocked: 0 }, charts: [] })
+    const list = [mk('OH', 10, 1), mk('OH', 50, 2), mk('OP', 30, 3), mk('MB', 20, 4), mk('MB', 40, 5), mk('MB', 5, 6), mk('S', 9, 7)]
+    expect(attackRows(list).map(row => row.map(a => a.jersey))).toEqual([[2], [1], [3], [5, 4], [6]])
+    expect(attackPages(list).map(p => p.length)).toEqual([4, 1])
+  })
+  it('draws a page with a row per attacker', () => {
+    const html = attackScoutHtml(r)
+    expect(html).toContain('Spike scouting')
+    expect(html.match(/class="arow"/g)).toHaveLength(3) // OH, OP, the middle
+    expect(html).not.toContain('Setter')
+  })
+})

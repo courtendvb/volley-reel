@@ -3,9 +3,10 @@
 // selected play's DVW start and end zones — or their sub-zones A–D — are lit on it; a serve's start
 // zone lies behind the end line, split in five. Pure: the draw function takes a canvas context, no DOM access.
 import type { PlacedChart } from './board'
-import { DEFAULT_SET_CHART, SET_AREAS, SET_COLORS, SET_TARGETS, drawSetChart, foldBack, setChart, setChartBox, setExtremes, setTargetName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
-import { LINE_OPACITY, chartBox, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
+import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, foldBack, setChart, setChartBox, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
+import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
 import type { ClickPoint, Play } from './types'
+import { t } from './i18n'
 import { DEFAULT_GRID_STYLE, type GridStyle, markStyle } from './courtStyle'
 import { rangePlays, type RangeSource } from './markRange'
 import { drawLandingFx, landingFxStill, type FxTrack } from './courtFx'
@@ -28,7 +29,8 @@ export interface PlayZones {
   effect?: string // the play's evaluation, for what shows after it lands (courtResult.ts)
 }
 interface ShotMarks extends SlideHeat { plays: Play[] } // points[i] is where plays[i] landed
-interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; setChart?: SetChart; setCourt?: SetCourt }
+// chartNear: the chart's player is on the near side of the picture (by the camera), for followCourt.
+interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
 // The setter's distribution on the court in the picture, on their team's half (near: by the camera).
 interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook }
 // x across, y far to near; outside 0–1 is off the court. startZ, endZ: the metres above those spots
@@ -231,7 +233,7 @@ export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & Z
     ...(heatOn ? { heat: marks(same, false) } : {}),
     ...(landingsOn ? { landings: marks(play.skill === 'S' ? shots : same, true) } : {}),
     ...(flightsOn ? { flights: { fit, paths: flying.map(path) } } : {}),
-    ...(chartOn ? { chart: directionChart(play, style.chart!, plays, source) } : {}),
+    ...(chartOn ? { chart: directionChart(play, style.chart!, plays, source), ...(nearSide(fit, play) === play.side ? { chartNear: true } : {}) } : {}),
     ...(sets ?? {}),
     ...(conesOn ? coneMark(fit, style.coneColor, same.flatMap(p => { const c = playClicks(p), start = on(c.start), end = on(c.end); return start && end ? [{ start, end }] : [] })) : {}),
   }
@@ -682,12 +684,19 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   if (after != null && zones) drawAfter(ctx, w, h, fit, style0, zones, after)
   // The shares: standing on poles with the place's name (the usual), or the number alone on the floor,
   // lying or standing (standing needs the camera; without it, lying).
+  // This play's set picked out: over the light of the curtains, under every look's labels.
+  const current = () => { if (zones?.player?.setCourt) drawSetCurrent(ctx, w, h, fit, zones.player.setCourt) }
   const shareLook = zones?.player?.setCourt?.look, camera = shares.length ? courtCamera(inPixels(fit, w, h), w, h) : null
-  if (shares.length && shareLook === 'stand' && camera) drawShareStand(ctx, shares, camera)
-  else if (shares.length && (shareLook === 'floor' || shareLook === 'stand')) drawShareFloor(ctx, shares, Math.max(16, w / 32), at)
-  else if (shares.length) drawSharePoles(ctx, shares, Math.max(11, w / 55), courtCamera(inPixels(fit, w, h), w, h))
+  if (shares.length && shareLook === 'curtain' && camera) drawShareCurtains(ctx, shares, camera, Math.max(12, w / 50), current)
+  else {
+    current()
+    if (shares.length && shareLook === 'stand' && camera) drawShareStand(ctx, shares, camera)
+    else if (shares.length && (shareLook === 'floor' || shareLook === 'stand' || shareLook === 'curtain')) drawShareFloor(ctx, shares, Math.max(16, w / 32), at)
+    else if (shares.length) drawSharePoles(ctx, shares, Math.max(11, w / 55), courtCamera(inPixels(fit, w, h), w, h))
+  }
+  if (zones?.player?.setCourt) drawSetCourtNote(ctx, w, h, zones.player.setCourt)
   if (zones?.player?.setChart) drawSetChart(ctx, zones.player.setChart, setChartBox(w, h, style.setChart ?? DEFAULT_SET_CHART), style.setChart?.view, !!style.setChart?.flip)
-  if (zones?.player?.chart) drawChart(ctx, zones.player.chart, chartBox(w, h, style.chart?.corner ?? 'tr', style.chart?.scale, zones.player.chart.look.name))
+  if (zones?.player?.chart) drawChart(ctx, zones.player.chart, chartBox(w, h, style.chart?.corner ?? 'tr', style.chart?.scale, zones.player.chart.look.name), chartFlipped(style.chart, zones.player.chartNear))
 }
 
 // A small ring on the floor and a thin dashed line up to the point in the air.
@@ -777,21 +786,79 @@ function drawSetCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt
   const top = Math.max(...SET_TARGETS.map(k => c.by[k].n), 1), { most, least } = setExtremes(c)
   const labels: ShareLabel[] = []
   for (const k of SET_TARGETS) {
-    const a = SET_AREAS[k], n = c.by[k].n
+    const a = setPlaceArea(c, k), n = c.by[k].n
     if (!a || !n) continue
     const ring = [on(a.u[0], a.v[0]), on(a.u[1], a.v[0]), on(a.u[1], a.v[1]), on(a.u[0], a.v[1])]
     ctx.beginPath(); ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath()
-    ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = SET_COLORS[k]; ctx.fill(); ctx.globalAlpha = 1
-    if (k === most || k === least) { ctx.strokeStyle = k === most ? '#DC2626' : '#2563EB'; ctx.lineWidth = Math.max(3.5, w / 220); ctx.stroke() }
+    // The curtains paint their own floor and outline (and mark the most by a stronger light).
+    if (s.look !== 'curtain') { ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = SET_COLORS[k]; ctx.fill(); ctx.globalAlpha = 1 }
+    if (s.look !== 'curtain' && (k === most || k === least)) { ctx.strokeStyle = k === most ? '#DC2626' : '#2563EB'; ctx.lineWidth = Math.max(3.5, w / 220); ctx.stroke() }
     const mu = (a.u[0] + a.u[1]) / 2, mv = (a.v[0] + a.v[1]) / 2
-    labels.push({ name: setTargetName(k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top })
+    labels.push({ name: setPlaceName(c, k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top, color: SET_COLORS[k], area: [unit(a.u[0], a.v[0]), unit(a.u[1], a.v[0]), unit(a.u[1], a.v[1]), unit(a.u[0], a.v[1])] })
   }
   ctx.restore()
   return labels
 }
 
+// Where this play's set went, picked out on the court: its place framed in yellow light, glowing
+// (a wide soft line, a narrower one, then a bright core), over the distribution's own marks.
+export const SET_CURRENT_COLOR = '#FACC15'
+function drawSetCurrent(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt): void {
+  const a = setCurrentArea(s.chart)
+  if (!a) return
+  const H = homography(inPixels(fit, w, h))
+  const on = (u: number, v: number) => project(H, s.near ? u : 1 - u, s.near ? 1 - v : v)
+  const ring = [on(a.u[0], a.v[0]), on(a.u[1], a.v[0]), on(a.u[1], a.v[1]), on(a.u[0], a.v[1])]
+  const lw = Math.max(2, w / 360)
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.beginPath(); ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath()
+  ctx.fillStyle = 'rgba(250,204,21,0.14)'; ctx.fill()
+  ctx.shadowColor = SET_CURRENT_COLOR
+  for (const [k, alpha, blur] of [[5, 0.25, 8], [2.6, 0.5, 5], [1, 1, 2]] as const) {
+    ctx.shadowBlur = lw * blur; ctx.strokeStyle = `rgba(250,204,21,${alpha})`; ctx.lineWidth = lw * k; ctx.stroke()
+  }
+  ctx.restore()
+}
+
+// What the distribution on the court is, in the picture's bottom right on a dark plate: which
+// rotations, reception or transition (and from which receptions), the setter calls and anything else
+// it is kept to, and how many sets it counts. Not the setter: the player caption already names them.
+function drawSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt): void {
+  const c = s.chart, k = c.kept ?? {}, f = Math.max(11, h / 40), pad = f * 0.6, edge = h * 0.03
+  const phase = k.phases?.[0] === 't' ? t('トランジション')
+    : k.recs?.length ? `${t('レセプション')} ${k.recs.join('')}`
+    : k.phases?.[0] === 'r' ? t('レセプション') : t('レセプション・トランジション') // both only where the DVW has no phases
+  const rows: string[] = [
+    `${t('ローテ')} ${c.rotLabel === 'All' ? t('すべて') : c.rotLabel}`,
+    phase,
+    ...(k.calls?.length ? [`${t('セッターコール')} ${k.calls.join(' ')}`] : []),
+    ...(k.oppRots?.length ? [`${t('相手ローテ')} ${k.oppRots.map(r => `R${r}`).join('/')}`] : []),
+    ...(k.scores?.length ? [`${t('得点域')} ${k.scores.map(b => SCORE_BANDS.find(x => x.band === b)?.label ?? b).join(', ')}`] : []),
+  ]
+  const lines: [string, number, string][] = [
+    [s.layer === 'spots' ? `${t('セット配分')} · ${t('トスの位置')}` : t('セット配分'), f * 0.8, '#CBD5E1'],
+    ...rows.map((r): [string, number, string] => [r, f, '#FFFFFF']),
+    [t('セット {0} 本', c.total), f * 0.8, '#CBD5E1'],
+  ]
+  ctx.save()
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
+  const width = Math.max(...lines.map(([text, size]) => { ctx.font = `bold ${size}px sans-serif`; return ctx.measureText(text).width }))
+  const tall = lines.reduce((sum, [, size]) => sum + size * 1.3, 0)
+  const x1 = w - edge, y1 = h - edge, x0 = x1 - width - pad * 2, y0 = y1 - tall - pad * 2
+  ctx.fillStyle = 'rgba(15,23,42,0.78)'
+  ctx.beginPath(); ctx.roundRect(x0, y0, x1 - x0, y1 - y0, f * 0.4); ctx.fill()
+  let y = y0 + pad
+  for (const [text, size, color] of lines) {
+    ctx.font = `bold ${size}px sans-serif`; ctx.fillStyle = color
+    ctx.fillText(text, x1 - pad, y + (size * 1.3) / 2)
+    y += size * 1.3
+  }
+  ctx.restore()
+}
+
 // A place's name and share, laid on the court by one of the two looks below.
-interface ShareLabel { name: string; share: string; x: number; y: number; court: Pt; rise: number }
+interface ShareLabel { name: string; share: string; x: number; y: number; court: Pt; rise: number; color: string; area: Pt[] } // area: the place's corners, court units
 
 // SetShareLook 'poles' (the usual): A place's name and share. Where the corners give the camera, each stands on a pole over its place,
 // taller the more was set there (SHARE_POLE_M, plus up to SHARE_RISE_M for the most), so it reads
@@ -907,6 +974,82 @@ function drawShareFloor(ctx: Ctx, labels: ShareLabel[], fs: number, at: (u: numb
     ctx.lineWidth = Math.max(3, b.f * 0.16); ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(l.share, 0, 0)
     ctx.fillStyle = '#FFFFFF'; ctx.fillText(l.share, 0, 0)
     ctx.restore()
+  }
+  ctx.restore()
+}
+
+// SetShareLook 'curtain': walls of light rising from each place's edge (SHARE_CURTAIN_INSET_M in from
+// it, so neighbours stay apart), as tall as the place's share against the most set to
+// (SHARE_CURTAIN_MAX_M for the most), in the place's colour, fading out upward: no top edge, so the
+// light just thins away at its height. The most set to glows a little stronger. The place's outline
+// on the floor glows too. Its share and name sit where the light ends. Far places first.
+export const SHARE_CURTAIN_INSET_M = 0.2, SHARE_CURTAIN_MAX_M = 2.2, SHARE_CURTAIN_MIN_M = 0.2
+const shade = (hex: string, k: number): string => {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255]
+  const to = k < 1 ? c.map(x => x * k) : c.map(x => x + (255 - x) * (k - 1))
+  return `rgb(${to.map(x => Math.round(Math.min(255, Math.max(0, x)))).join(',')})`
+}
+const rgba = (hex: string, a: number): string => {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`
+}
+function drawShareCurtains(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: number, z: number) => Pt, fs: number, beforeLabels?: () => void): void {
+  const du = SHARE_CURTAIN_INSET_M / COURT_W_M, dv = SHARE_CURTAIN_INSET_M / COURT_L_M
+  const bars = labels.map(l => {
+    const hm = Math.max(SHARE_CURTAIN_MIN_M, SHARE_CURTAIN_MAX_M * l.rise), { x: u, y: v } = l.court
+    const foot = l.area.map(p => [p.x + Math.sign(u - p.x) * du, p.y + Math.sign(v - p.y) * dv]) // drawn in from each corner
+    const lo = foot.map(([a, b]) => camera(a, b, 0)), hi = foot.map(([a, b]) => camera(a, b, hm))
+    return { l, lo, hi, top: camera(u, v, hm), base: camera(u, v, 0) }
+  })
+  const order = bars.map((_, i) => i).sort((i, j) => bars[i].base.y - bars[j].base.y) // far (higher on the picture) first
+  const poly = (pts: Pt[]) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath() }
+  ctx.save()
+  for (const i of order) {
+    const { l, lo, hi } = bars[i], best = l.rise >= 1, a0 = best ? 0.6 : 0.45
+    poly(lo); ctx.fillStyle = rgba(l.color, 0.18); ctx.fill()
+    for (let k = 0; k < 4; k++) {
+      const a = lo[k], b = lo[(k + 1) % 4], ta = hi[k], tb = hi[(k + 1) % 4]
+      const y0 = (a.y + b.y) / 2, y1 = (ta.y + tb.y) / 2
+      if (Math.abs(y1 - y0) < 0.5) continue
+      const g = ctx.createLinearGradient(0, y0, 0, y1)
+      g.addColorStop(0, rgba(l.color, a0)); g.addColorStop(0.55, rgba(l.color, a0 * 0.45)); g.addColorStop(1, rgba(l.color, 0))
+      poly([a, b, tb, ta]); ctx.fillStyle = g; ctx.fill()
+    }
+    ctx.save()
+    ctx.strokeStyle = rgba(l.color, 0.95); ctx.lineWidth = Math.max(2, fs / 6); ctx.lineJoin = 'round'
+    ctx.shadowColor = l.color; ctx.shadowBlur = fs * 0.6
+    poly(lo); ctx.stroke()
+    ctx.restore()
+  }
+  beforeLabels?.()
+  // The names and numbers where each light ends; any that would overlap on the
+  // picture (a place behind a nearer one, from a low camera) are pushed up, the nearer kept.
+  const t: Ctx = ctx
+  t.textAlign = 'center'; t.textBaseline = 'bottom'; t.lineJoin = 'round'
+  const width = (text: string, size: number) => { t.font = `bold ${size}px sans-serif`; return t.measureText(text).width }
+  const boxes = bars.map(({ l, hi, top }) => {
+    const across = Math.max(...hi.map(p => p.x)) - Math.min(...hi.map(p => p.x))
+    const f = Math.min(fs * 1.4, Math.max(fs * 0.7, across * 0.55)), y = Math.min(...hi.map(p => p.y)) - f * 0.15
+    const half = Math.max(width(l.share, f), width(l.name, f * 0.6)) / 2 + f * 0.1
+    return { l, f, x: top.x, y, x0: top.x - half, x1: top.x + half, y0: y - f * 1.6, y1: y }
+  })
+  const nearFirst = [...order].reverse()
+  for (let a = 1; a < nearFirst.length; a++) {
+    const b = boxes[nearFirst[a]]
+    for (let k = 0; k < a; k++) {
+      const o = boxes[nearFirst[k]]
+      if (b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1) { const dy = o.y0 - b.y1; b.y += dy; b.y0 += dy; b.y1 += dy; k = -1 }
+    }
+  }
+  for (const i of order) {
+    const { l, f, x, y } = boxes[i]
+    t.font = `bold ${f}px sans-serif`
+    t.lineWidth = Math.max(3, f * 0.18); t.strokeStyle = 'rgba(0,0,0,0.85)'; t.strokeText(l.share, x, y)
+    t.fillStyle = '#FFFFFF'; t.fillText(l.share, x, y)
+    const nf = f * 0.6
+    t.font = `bold ${nf}px sans-serif`
+    t.lineWidth = Math.max(2, nf * 0.2); t.strokeText(l.name, x, y - f * 0.95)
+    t.fillStyle = shade(l.color, 1.6); t.fillText(l.name, x, y - f * 0.95)
   }
   ctx.restore()
 }

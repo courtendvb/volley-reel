@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>SNS assets</title>
+<!-- The SNS plan's pictures #4 (video background), #6 (three slides) and #16 (pricing), Japanese and English.
+     make_sns.py opens each page (sns.html#<id>) in Edge at 1080 x 1350 and saves a screenshot;
+     #4 gets the hero video laid into the empty band (y 440-1048). Released: no "coming in January" any more. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,700;1,800&family=Barlow:wght@500;700&family=Noto+Sans+JP:wght@500;700;800&display=swap">
+<style>
+:root {
+  --slate: #0F172A; --slate-2: #1E293B; --line: #334155;
+  --on: #F8FAFC; --sub: #B6C2D2; --accent: #6E82F0; --red: #E0103A; --green: #22C55E;
+  --jp: "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  --en: "Barlow", "Segoe UI", sans-serif;
+  --head: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--slate); color: var(--on); font-family: var(--jp); }
+.en { font-family: var(--en); }
+.page { display: none; position: relative; width: 1080px; height: 1350px; padding: 88px 80px 0; }
+.page:target { display: block; }
+.step { font: italic 800 34px/1 var(--head); letter-spacing: .08em; color: var(--accent); }
+.step b { color: var(--on); }
+h1 { margin-top: 26px; font-weight: 800; font-size: 68px; line-height: 1.28; letter-spacing: .01em; }
+.en h1 { font-weight: 700; font-size: 72px; line-height: 1.15; letter-spacing: 0; }
+.lead { margin-top: 26px; font-weight: 500; font-size: 32px; line-height: 1.6; color: var(--sub); }
+.shot { position: absolute; left: 0; width: 1080px; overflow: hidden; }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.foot { position: absolute; left: 80px; right: 80px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; }
+.telop { display: inline-flex; transform: skewX(-12deg); font: italic 700 30px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; }
+.telop i { width: 14px; background: var(--red); }
+.telop span { padding: 12px 20px 12px 16px; background: var(--slate-2); color: var(--on); }
+.when { display: inline-flex; align-items: center; gap: 14px; font-weight: 700; font-size: 30px; color: var(--on); }
+.when::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 6px rgba(34,197,94,.22); }
+.dots { display: flex; gap: 12px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--accent); }
+.price { margin-top: 56px; display: flex; align-items: baseline; gap: 28px; }
+.price .n { font: 700 150px/1 var(--head); letter-spacing: -.01em; }
+.price .u { font-weight: 700; font-size: 40px; color: var(--sub); }
+.price .or { font-weight: 700; font-size: 40px; color: var(--sub); margin: 0 6px; }
+.pair { margin-top: 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.card { background: var(--slate-2); border: 2px solid var(--line); border-radius: 18px; padding: 36px 34px; }
+.card .verb { font-weight: 800; font-size: 54px; }
+.en .card .verb { font-weight: 700; font-size: 50px; }
+.card .name { margin-top: 8px; font: italic 700 32px/1.2 var(--head); letter-spacing: .04em; color: var(--accent); }
+.card ul { list-style: none; margin-top: 26px; font-weight: 500; font-size: 28px; line-height: 1.65; color: var(--sub); }
+.card li { margin-bottom: 14px; padding-left: 1em; text-indent: -1em; }
+.card li::before { content: "・"; }
+.en .card li::before { content: "• "; }
+.note { margin-top: 44px; font-weight: 700; font-size: 34px; line-height: 1.55; }
+.note em { font-style: normal; color: var(--accent); }
+h1.big, .en h1.big { font: italic 800 100px/.92 var(--head); letter-spacing: .01em; margin-top: 22px; }
+.tag { margin-top: 20px; color: var(--on); font-weight: 700; font-size: 36px; line-height: 1.3; }
+</style>
+</head>
+<body>
+
+<!-- #4: the video goes in at y 440-1048 -->
+<section class="page" id="v4-ja" style="padding-top: 64px;">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1 class="big">SCOUT-BASED<br>VIDEO</h1>
+  <p class="tag">スカウトデータが、そのまま映像に載る。</p>
+  <div class="foot" style="bottom: 84px; flex-direction: column; align-items: flex-start; gap: 26px;">
+    <p class="lead" style="margin: 0;">点数・選手テロップ・落下点・ヒートマップ。<br>どれもスカウトファイルから。</p>
+    <p class="when">Windows / Mac 版、公開中</p>
+  </div>
+</section>
+<section class="page en" id="v4-en" style="padding-top: 64px;">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1 class="big">SCOUT-BASED<br>VIDEO</h1>
+  <p class="tag">Your scouting data, drawn straight onto the match video.</p>
+  <div class="foot" style="bottom: 84px; flex-direction: column; align-items: flex-start; gap: 26px;">
+    <p class="lead" style="margin: 0;">Score, player caption, landing spots, heatmap.<br>All from the scout file.</p>
+    <p class="when">Out now for Windows and Mac</p>
+  </div>
+</section>
+
+<!-- #6 slide 1: find the court -->
+<section class="page" id="s1-ja">
+  <div class="step">1 <b>/ 3</b></div>
+  <h1>映像の中の<br>コートを見つける</h1>
+  <p class="lead">四隅をアプリが探すか、ドラッグで合わせる。</p>
+  <div class="shot" style="top: 500px; height: 608px;"><img src="src/plain.jpg" alt=""><svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice"><use href="#corners"/></svg></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i class="on"></i><i></i><i></i></span></div>
+</section>
+<section class="page en" id="s1-en">
+  <div class="step">1 <b>/ 3</b></div>
+  <h1>Find the court<br>in the video</h1>
+  <p class="lead">The app finds the four corners, or you drag them.</p>
+  <div class="shot" style="top: 500px; height: 608px;"><img src="src/plain.jpg" alt=""><svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice"><use href="#corners"/></svg></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i class="on"></i><i></i><i></i></span></div>
+</section>
+
+<!-- #6 slide 2: put the click on the floor -->
+<section class="page" id="s2-ja">
+  <div class="step">2 <b>/ 3</b></div>
+  <h1>スカウトのクリックを<br>9 × 18 m の床に置く</h1>
+  <p class="lead">画面の上の点ではなく、コートの上の位置になる。</p>
+  <div class="shot" style="top: 500px; height: 608px;"><svg viewBox="0 0 1080 608"><use href="#floor"/>
+    <g transform="translate(126,97)" font-family="Noto Sans JP, Yu Gothic, sans-serif" font-weight="700" font-size="28" fill="#F8FAFC">
+      <text x="70" y="358">落下点</text><text x="70" y="394" font-weight="500" font-size="24" opacity=".85">2.6 m, 6.5 m</text><text x="630" y="58">打点</text>
+    </g></svg></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i class="on"></i><i></i></span></div>
+</section>
+<section class="page en" id="s2-en">
+  <div class="step">2 <b>/ 3</b></div>
+  <h1>Put each scout click on<br>the 9 × 18 m floor</h1>
+  <p class="lead">Not a point on the screen, but a place on the court.</p>
+  <div class="shot" style="top: 500px; height: 608px;"><svg viewBox="0 0 1080 608"><use href="#floor"/>
+    <g transform="translate(126,97)" font-family="Barlow, Segoe UI, sans-serif" font-weight="700" font-size="28" fill="#F8FAFC">
+      <text x="70" y="358">Landing</text><text x="70" y="394" font-weight="500" font-size="24" opacity=".85">2.6 m, 6.5 m</text><text x="630" y="58">Contact</text>
+    </g></svg></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i class="on"></i><i></i></span></div>
+</section>
+
+<!-- #6 slide 3: stack every match -->
+<section class="page" id="s3-ja">
+  <div class="step">3 <b>/ 3</b></div>
+  <h1>全試合のプレーを<br>このコートに重ねる</h1>
+  <p class="lead">床はどの会場でも同じ。だからヒートマップは<br>1試合ではなく、シーズン全体になる。</p>
+  <div class="shot" style="top: 540px; height: 600px;"><img src="src/court-landing.jpg" alt="" style="object-position: 50% 78%;"></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i class="on"></i></span></div>
+</section>
+<section class="page en" id="s3-en">
+  <div class="step">3 <b>/ 3</b></div>
+  <h1>Stack every match's plays<br>on this court</h1>
+  <p class="lead">The floor is the same in every gym, so the heatmap<br>covers the whole season, not one match.</p>
+  <div class="shot" style="top: 540px; height: 600px;"><img src="src/court-landing.jpg" alt="" style="object-position: 50% 78%;"></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i class="on"></i></span></div>
+</section>
+
+<!-- #16 pricing (the same plans as the product site's Pricing section) -->
+<section class="page" id="p16-ja">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1>1つのサブスクで、<br>両方使えます。</h1>
+  <div class="price"><span class="n">$5</span><span class="u">/月</span><span class="or">または</span><span class="n">$48</span><span class="u">/年</span></div>
+  <div class="pair">
+    <div class="card"><p class="verb">見つける</p><p class="name">SyncScout</p>
+      <ul><li>Web で動く</li><li>YouTube の動画と<br>スカウトファイル</li><li>チームで共有して見る</li></ul></div>
+    <div class="card"><p class="verb">伝える</p><p class="name">Video Editor</p>
+      <ul><li>自分のパソコンで<br>オフライン</li><li>手元の動画と.dvw / .vsm</li><li>ミーティング用に仕上げる</li></ul></div>
+  </div>
+  <p class="note"><em>SyncScout をお使いなら、</em>追加料金なしで<br>Video Editor も使えます。</p>
+  <div class="foot"><span></span><span class="when">Windows / Mac 版、公開中</span></div>
+</section>
+<section class="page en" id="p16-en">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1>One subscription,<br>both apps.</h1>
+  <div class="price"><span class="n">$5</span><span class="u">/month</span><span class="or">or</span><span class="n">$48</span><span class="u">/year</span></div>
+  <div class="pair">
+    <div class="card"><p class="verb">Find</p><p class="name">SyncScout</p>
+      <ul><li>Runs on the web</li><li>YouTube videos and<br>scout files</li><li>Shared with the team</li></ul></div>
+    <div class="card"><p class="verb">Show</p><p class="name">Video Editor</p>
+      <ul><li>On your own computer,<br>offline</li><li>Your videos and<br>.dvw / .vsm</li><li>Finished for the meeting</li></ul></div>
+  </div>
+  <p class="note"><em>Already on SyncScout?</em><br>Video Editor comes at no extra cost.</p>
+  <div class="foot"><span></span><span class="when">Out now for Windows and Mac</span></div>
+</section>
+
+<!-- shared drawings -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="corners">
+      <polygon points="312,370 955,370 1182,688 38,688" fill="rgba(110,130,240,.18)" stroke="#6E82F0" stroke-width="5" stroke-linejoin="round"/>
+      <g fill="#FFFFFF" stroke="#6E82F0" stroke-width="6">
+        <circle cx="312" cy="370" r="13"/><circle cx="955" cy="370" r="13"/><circle cx="1182" cy="688" r="13"/><circle cx="38" cy="688" r="13"/>
+      </g>
+    </g>
+    <g id="floor"><g transform="translate(126,97)">
+      <rect x="0" y="0" width="828" height="414" fill="#C2410C" stroke="#F8FAFC" stroke-width="5"/>
+      <line x1="414" y1="-28" x2="414" y2="442" stroke="#F8FAFC" stroke-width="7"/>
+      <line x1="276" y1="0" x2="276" y2="414" stroke="#F8FAFC" stroke-width="3" opacity=".8"/>
+      <line x1="552" y1="0" x2="552" y2="414" stroke="#F8FAFC" stroke-width="3" opacity=".8"/>
+      <path d="M 600 70 Q 380 -60 120 300" fill="none" stroke="#FACC15" stroke-width="6" stroke-dasharray="2 14" stroke-linecap="round"/>
+      <circle cx="600" cy="70" r="15" fill="#22C55E" stroke="#fff" stroke-width="4"/>
+      <circle cx="120" cy="300" r="17" fill="#E0103A" stroke="#fff" stroke-width="4"/>
+      <g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="30" fill="#B6C2D2">
+        <text x="414" y="470" text-anchor="middle">18 m</text><text x="-20" y="215" text-anchor="end">9 m</text>
+      </g>
+    </g></g>
+  </defs>
+</svg>
+</body>
+</html>

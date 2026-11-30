@@ -1,16 +1,19 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef } from 'react'
 import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { cardBackground, drawCaption, drawLineup, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
+import { cardBackground, drawCaption, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
 import { ThemePicker } from './ThemePicker'
+import { ScopeChoice } from './ScopeChoice'
 import type { OverlayTheme } from '../../../shared/overlay'
 
 interface Props {
   settings: OverlaySettings
   onChange: (s: OverlaySettings) => void
-  onTheme: (t: OverlayTheme) => void // the colors are the project's, for every video
+  onTheme: (t: OverlayTheme) => void // the colors are the project's (or every project's), for every video
+  themeOwn: boolean // the project keeps its own colors rather than the shared ones
+  onThemeScope: (own: boolean, push?: boolean) => void // push: this project's colors become the shared ones
   onClose: () => void
   sample: { scoreboard: ScoreboardData; caption: CaptionData; card: { marker: number; name: string; match: string | null } }
 }
@@ -20,10 +23,10 @@ const PREVIEW_W = 560, PREVIEW_H = 315
 
 // Reel-wide settings for the automatic overlays (design §3.7): every element separately, plus colors.
 // Changes apply at once; the preview draws on the current video frame.
-export function OverlayDialog({ settings: s, onChange, onTheme, onClose, sample }: Props) {
+export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThemeScope, onClose, sample }: Props) {
   const frame = useRef<HTMLCanvasElement>(null)
   const card = useRef<HTMLCanvasElement>(null)
-  const set = <K extends Exclude<keyof OverlaySettings, 'look'>>(k: K, patch: Partial<OverlaySettings[K]>) => onChange({ ...s, [k]: { ...s[k], ...patch } })
+  const set = <K extends Exclude<keyof OverlaySettings, 'look' | 'palette'>>(k: K, patch: Partial<OverlaySettings[K]>) => onChange({ ...s, [k]: { ...s[k], ...patch } })
 
   useEffect(() => {
     const c = frame.current
@@ -34,7 +37,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, onClose, sample 
     if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, c.width, c.height)
     if (s.scoreboard.enabled) drawScoreboard(ctx, c.width, c.height, sample.scoreboard, s.scoreboard, lookTheme(s))
     if (s.playerCaption.enabled) drawCaption(ctx, c.width, c.height, sample.caption, s.playerCaption, lookTheme(s), packPhotoImage(sample.caption.photo))
-    if (s.serveSpeed.enabled) drawServeSpeed(ctx, c.width, c.height, 98, s.serveSpeed, lookTheme(s))
+    if (s.serveSpeed.enabled) drawServeSpeed(ctx, c.width, c.height, 98, s.serveSpeed, lookTheme(s), sample.caption.color)
+    if (s.clipCount.enabled) drawClipCount(ctx, c.width, c.height, { n: 2, total: 5, marker: 1 }, s.clipCount, lookTheme(s))
     if (s.lineup.enabled) drawLineup(ctx, c.width, c.height, { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } }, s.lineup, lookTheme(s))
     const t = card.current
     if (t) drawTitleCard(t.getContext('2d')!, t.width, t.height, sample.card, s.titleCard, lookTheme(s))
@@ -65,8 +69,20 @@ export function OverlayDialog({ settings: s, onChange, onTheme, onClose, sample 
           <div className="ov-settings">
             <section>
               <span className="field-label">{t('配色')}</span>
-              <ThemePicker value={s.theme} onChange={onTheme} />
-              <p className="hint">{t('スコアボード・テロップ・タイトルカードの色。プロジェクトのすべての動画に使います。')}</p>
+              <div className="filter-row" role="radiogroup" aria-label={t('テロップの色')}>
+                <label className="check"><input type="radio" name="ov-palette" checked={s.palette !== 'video'}
+                  onChange={() => { const { palette: _p, ...rest } = s; onChange(rest) }} /> {t('チームカラー')}</label>
+                <label className="check"><input type="radio" name="ov-palette" checked={s.palette === 'video'}
+                  onChange={() => onChange({ ...s, palette: 'video' })} /> {t('この動画だけの配色')}</label>
+              </div>
+              {s.palette === 'video' ? <>
+                <ThemePicker value={s.theme} onChange={th => onChange({ ...s, theme: th })} />
+                <p className="hint">{t('この動画だけの色です。どのチームのテロップもこの色になります。')}</p>
+              </> : <>
+                <ThemePicker value={s.theme} onChange={onTheme} />
+                <p className="hint">{t('札の色は、下で選んだ保存先のすべての動画に使います。背番号の札やサーブ速度などのアクセントは、各チームの色（設定の「チームのロゴ・色」で決めた色）になります。色のないチームはここのアクセントです。')}</p>
+                <ScopeChoice name={t('配色')} own={themeOwn} onChange={own => onThemeScope(own)} onPush={() => onThemeScope(false, true)} />
+              </>}
             </section>
 
             <section>
@@ -112,6 +128,12 @@ export function OverlayDialog({ settings: s, onChange, onTheme, onClose, sample 
             </section>
 
             <section>
+              <div className="filter-row">{check(t('クリップの番号（マーカーの中で何本目か）'), s.clipCount.enabled, v => set('clipCount', { enabled: v }))}<span className="spacer" />
+                {anchor(s.clipCount.anchor, v => set('clipCount', { anchor: v }), t('クリップの番号の位置'))}{scale(s.clipCount.scale, v => set('clipCount', { scale: v }), t('クリップの番号のサイズ'))}</div>
+              <p className="hint">{t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か')}</p>
+            </section>
+
+            <section>
               <div className="filter-row"><span className="field-label wide">{t('タイトルカード')}</span>
                 {check(t('動画の頭（動画名）'), !!s.titleCard.videoCard, v => set('titleCard', { videoCard: v }))}
                 {check(t('シーンの頭（シーン名。動画のシーン一覧の「カード」でシーンごとに変えられる）'), s.titleCard.sceneCards, v => set('titleCard', { sceneCards: v }))}
@@ -151,7 +173,7 @@ function LookButton({ name, on, settings, sample, onPick }: { name: string; on: 
     const theme = lookTheme(settings)
     drawScoreboard(ctx, c.width, c.height, sample.scoreboard, { ...settings.scoreboard, anchor: 'tl', scale: 1.9 }, theme)
     drawCaption(ctx, c.width, c.height, { ...sample.caption, photo: null }, { ...settings.playerCaption, anchor: 'bl', scale: 2.6, photo: false }, theme)
-    drawServeSpeed(ctx, c.width, c.height, 98, { ...settings.serveSpeed, anchor: 'tr', scale: 1.7 }, theme)
+    drawServeSpeed(ctx, c.width, c.height, 98, { ...settings.serveSpeed, anchor: 'tr', scale: 1.7 }, theme, sample.caption.color)
   }, [settings, sample])
   return (
     <button type="button" role="radio" aria-checked={on} className={`ov-look${on ? ' on' : ''}`} onClick={onPick}>

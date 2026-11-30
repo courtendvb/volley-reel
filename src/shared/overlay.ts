@@ -30,6 +30,9 @@ export type LookTheme = OverlayTheme & { look?: TelopLook }
 export interface OverlaySettings {
   theme: OverlayTheme
   look?: TelopLook // missing = slant
+  // Where the telops' colors come from. Missing: the project's 配色, with each team's color (the
+  // library's) as the accent of its telops. 'video': this video's own 配色 (theme), for every team.
+  palette?: 'video'
   scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean }
   // photo: the player's photo from the player packs, above a caption at the bottom (below one at the top).
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean }
@@ -37,6 +40,8 @@ export interface OverlaySettings {
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
+  // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
+  clipCount: { enabled: boolean; anchor: Anchor; scale: number }
   // enabled = a card before each marker group; sceneCards = a card with the scene name before each scene.
   // markerLayout / sceneLayout: where the title sits and how big, set in the card editor.
   titleCard: { enabled: boolean; sceneCards: boolean; durationSec: number; showMarkerName: boolean; showMatch: boolean
@@ -107,6 +112,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   playerCaption: { enabled: true, anchor: 'bl', scale: 1, showNumber: true, showName: true, showSkill: true, showEvaluation: true, photo: false },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
+  clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   titleCard: { enabled: false, sceneCards: true, durationSec: 2, showMarkerName: true, showMatch: true },
   transition: { fade: false, durationSec: 0.3 },
   court: { enabled: false },
@@ -115,7 +121,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
 }
 
 // What gets saved: any part may be missing, and missing parts fall back to the defaults.
-export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook }
+export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look' | 'palette'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook; palette?: 'video' }
 
 // Reels saved before M6 have no overlay settings; partial objects keep the defaults underneath.
 export function overlaySettings(saved: OverlayPatch | undefined): OverlaySettings {
@@ -123,10 +129,12 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
   return {
     theme: { ...DEFAULT_OVERLAY.theme, ...(s.theme ?? {}) },
     ...(s.look && s.look !== 'slant' ? { look: s.look } : {}),
+    ...(s.palette === 'video' ? { palette: 'video' as const } : {}),
     scoreboard: { ...DEFAULT_OVERLAY.scoreboard, ...(s.scoreboard ?? {}) },
     playerCaption: { ...DEFAULT_OVERLAY.playerCaption, ...(s.playerCaption ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
+    clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     titleCard: { ...DEFAULT_OVERLAY.titleCard, ...(s.titleCard ?? {}) },
     transition: { ...DEFAULT_OVERLAY.transition, ...(s.transition ?? {}) },
     court: { ...DEFAULT_OVERLAY.court, ...(s.court ?? {}) },
@@ -135,11 +143,15 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
   }
 }
 
+// The clip's place in its marker group: the n-th (from 1) of total; marker null: the unmarked clips.
+export interface ClipCount { n: number; total: number; marker: number | null }
+
 export interface ScoreboardData {
   left: string; right: string
   ptsL: number; ptsR: number
   setsL: number; setsR: number
   winner: 'L' | 'R' | null // who took this rally
+  colorL?: string; colorR?: string // each team's color (the library's), #RRGGBB: a stripe on its plate
   lineup?: LineupData | null // who is on court (the lineups at the serve); missing: the file has none
 }
 
@@ -149,19 +161,35 @@ export interface LineupSide { code: string; jerseys: number[]; color?: string } 
 // below the net; missing (no grid fitted): the left team is.
 export interface LineupData { left: LineupSide; right: LineupSide; near?: 'left' | 'right' }
 
-// The scoreboard data with the teams' colors on its lineup (by team code; a team without one keeps none).
+// The scoreboard data with the teams' colors on its plates and lineup (by team code; a team without one keeps none).
 export function withTeamColors(d: ScoreboardData, colors: Record<string, string>): ScoreboardData {
+  const of = (code: string): string | undefined => colors[code.toUpperCase()]
+  const cL = of(d.left), cR = of(d.right)
   const l = d.lineup
-  if (!l) return d
-  const side = (s: LineupSide): LineupSide => (colors[s.code.toUpperCase()] ? { ...s, color: colors[s.code.toUpperCase()] } : s)
-  return { ...d, lineup: { ...l, left: side(l.left), right: side(l.right) } }
+  const side = (s: LineupSide): LineupSide => (of(s.code) ? { ...s, color: of(s.code) } : s)
+  return { ...d, ...(cL ? { colorL: cL } : {}), ...(cR ? { colorR: cR } : {}), ...(l ? { lineup: { ...l, left: side(l.left), right: side(l.right) } } : {}) }
+}
+
+// The team colors the telops use: none when the video has its own 配色.
+export const telopTeamColors = (s: Pick<OverlaySettings, 'palette'>, colors: Record<string, string>): Record<string, string> => (s.palette === 'video' ? {} : colors)
+
+// The color of the play's team (the library's, by team code), for its caption and serve speed plate; none without one.
+export function playTeamColor(dvw: ParsedDVW, play: Play, colors: Record<string, string>): string | undefined {
+  const team = dvw.teams[play.side === '*' ? 0 : 1]
+  return team ? colors[team.code.toUpperCase()] : undefined
+}
+
+// The theme with a team's color as its accent (the number block, the accent rule); the theme's own without one.
+export function withAccent<T extends OverlayTheme>(theme: T, color: string | undefined | null): T {
+  return color ? { ...theme, accent: color } : theme
 }
 
 // A serve's measured speed and when its plate comes up: the reception's touch (a video time).
-export interface SpeedData { kmh: number; touchSec: number }
+export interface SpeedData { kmh: number; touchSec: number; color?: string } // color: the serving team's
 
 // photo: the player's photo in a pack (shared/pack.ts captionPhoto), when the caption shows one.
-export interface CaptionData { number: number | null; name: string | null; line: string | null; photo?: { pack: string; photo: string } | null; stats?: CaptionStat[] | null }
+// color: the player's team's (the library's), as the caption's accent.
+export interface CaptionData { number: number | null; name: string | null; line: string | null; photo?: { pack: string; photo: string } | null; stats?: CaptionStat[] | null; color?: string }
 
 // A figure shown beside the caption: what it is, the percentage, and the count it comes from.
 export interface CaptionStat { label: string; value: string; count: string } // count '': none shown

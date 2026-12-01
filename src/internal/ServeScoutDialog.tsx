@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { serveScout } from './serveScout'
 import { attackScout, CONE_COLOR, type AttackSplit } from './attackScout'
 import { attackScoutHtml } from './attackScoutHtml'
@@ -14,7 +14,6 @@ import { t } from '../shared/i18n'
 import { usePacks } from '../renderer/src/packs'
 
 const api = window.api
-const ALL = '__all'
 type Kind = 'serve' | 'attack' | 'setter' // which sheet
 const ZOOMS = [1, 1.15, 1.3, 1.5, 1.75, 2]
 const PHOTO_PX = 240 // the photos are small on the sheet: kept this tall at most
@@ -91,7 +90,13 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
   }, [matches, dvws, ourCodes])
   const [team, setTeam] = useState(() => teams[0]?.code ?? '')
   const [kind, setKind] = useState<Kind>('serve') // which sheet
-  const [scope, setScope] = useState(ALL)
+  const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
+  const pickBox = useRef<HTMLDetailsElement>(null)
+  useEffect(() => { // the list closes on a click anywhere else
+    const away = (e: MouseEvent) => { const d = pickBox.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [])
   const [zoom, setZoom] = useState(1.15)
   const [withPhotos, setWithPhotos] = useState(true)
   const [look, setLook] = useState<CourtLook>(COURT_LOOK) // what the courts show
@@ -99,9 +104,24 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
   const [saved, setSaved] = useState<string | null>(null)
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Full screen: the dialog fills the screen (Esc or the button leaves it); left when the dialog closes.
+  const box = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    const f = () => setFull(!!box.current && document.fullscreenElement === box.current)
+    document.addEventListener('fullscreenchange', f)
+    return () => {
+      document.removeEventListener('fullscreenchange', f)
+      if (box.current && document.fullscreenElement === box.current) void document.exitFullscreen().catch(() => { /* already left */ })
+    }
+  }, [])
+  const toggleFull = () => {
+    if (full) void document.exitFullscreen().catch(() => { /* already left */ })
+    else void box.current?.requestFullscreen().catch(() => { /* not allowed now */ })
+  }
   // The chosen team's matches.
   const played = useMemo(() => matches.filter(m => dvws[m.id]?.teams.some(x => x.code.toUpperCase() === team)), [matches, dvws, team])
-  const chosen = useMemo(() => (scope === ALL ? played : played.filter(m => m.id === scope)).map(m => dvws[m.id]), [played, scope, dvws])
+  const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split) : null), [kind, chosen, team, roles, split])
@@ -146,7 +166,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, look) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look) : ''
   }, [kind, r, ra, rs, shown, logoPic, look])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
-  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Spike' : kind === 'setter' ? 'Setter' : 'Serve'} scouting`
+  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {
     setBusy(to); setError(null)
     try {
@@ -168,25 +188,32 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
   }
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal report-dialog" role="dialog" aria-label={t('資料作成')} onClick={e => e.stopPropagation()}>
+      <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('資料作成')} onClick={e => e.stopPropagation()}>
         <div className="report-bar" style={{ flexWrap: 'wrap', rowGap: 6, whiteSpace: 'nowrap' }}>
           <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料作成')}</h2>
           <select value={kind} aria-label={t('資料')} onChange={e => { setKind(e.target.value as Kind); setSaved(null) }}>
             <option value="serve">{t('サーブ')}</option>
-            <option value="attack">{t('スパイク')}</option>
+            <option value="attack">{t('アタック')}</option>
             <option value="setter">{t('セッター')}</option>
           </select>
           {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { setSplit(e.target.value as AttackSplit); setSaved(null) }}>
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          <select value={team} aria-label={t('チーム')} onChange={e => { setTeam(e.target.value); setScope(ALL); setSaved(null) }}>
+          <select value={team} aria-label={t('チーム')} onChange={e => { setTeam(e.target.value); setScope(null); setSaved(null) }}>
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
           </select>
-          <select value={scope} aria-label={t('試合')} onChange={e => { setScope(e.target.value); setSaved(null) }}>
-            <option value={ALL}>{t('全試合（{0}）', String(played.length))}</option>
-            {played.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          <details ref={pickBox} className="match-pick">
+            <summary aria-label={t('試合')} title={t('試合にチェックを入れて、いくつでも選べます')}>{chosen.length === played.length ? t('全試合（{0}）', String(played.length)) : chosen.length === 1 ? played.find(m => scope?.includes(m.id))?.name : t('{0} 試合を選択中', String(chosen.length))}</summary>
+            <div className="match-pick-list">
+              <label className="check"><input type="checkbox" checked={!scope} onChange={() => { setScope(null); setSaved(null) }} /> {t('全試合（{0}）', String(played.length))}</label>
+              {played.map(m => <label key={m.id} className="check"><input type="checkbox" checked={!scope || scope.includes(m.id)} onChange={() => {
+                const was = scope ?? played.map(x => x.id), now = was.includes(m.id) ? was.filter(id => id !== m.id) : [...was, m.id]
+                if (!now.length) return // at least one match stays ticked
+                setScope(now.length === played.length ? null : now); setSaved(null)
+              }} /> {m.name}</label>)}
+            </div>
+          </details>
           <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>
           {kind !== 'setter' && <>
           <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
@@ -199,7 +226,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
             <option value="none">{t('コーン: なし')}</option>
           </select>
           <select value={COURT_SHAPES.find(x => x.shape === (look.shape ?? COURT_SHAPE))?.id ?? 'std'} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
-            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート: {0}', x.label)}</option>)}
+            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート角度: {0}', x.label)}</option>)}
           </select>
           </>}
           <span className="spacer" />
@@ -208,6 +235,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
             <span>{Math.round(zoom * 100)}%</span>
             <button onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label={t('拡大')} title={t('拡大（画面の表示だけ。PDF は A4 のまま）')}>＋</button>
           </span>
+          <button onClick={toggleFull} aria-pressed={full} title={full ? t('全画面をやめる（Esc）') : t('レポートを画面いっぱいに表示します（Esc で戻る）')}>{full ? t('全画面をやめる') : t('全画面')}</button>
           {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
           {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
           <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>
@@ -218,7 +246,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
           : html ? <iframe className="report-page" title={t('資料作成')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}
         <p className="hint">{kind === 'setter' ? t('選んだチームのセッターについて、サーブレシーブのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レシーブの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
-          ? t('選んだチームのスパイクを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
+          ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
           : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、Eff.・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
       </div>
     </div>

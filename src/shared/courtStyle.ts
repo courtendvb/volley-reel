@@ -16,6 +16,7 @@ export interface GridStyle {
   resultMark?: boolean // 着弾のあと (courtResult.ts): a badge over the landing with its result (ace / kill, error, blocked, or the evaluation symbol); on unless false
   resultTint?: boolean // the curve and the landing point in the result's colour once it has landed; on unless false
   flightStill?: boolean // the whole curve shown for the clip, instead of growing as the play goes
+  setSpot?: boolean // セット位置: on the selected attack, where the set before it was given from (court.ts setSpotOf)
   heat?: boolean // on a serve or attack: a heatmap of where the player's shots of that skill landed
   ripple?: boolean // on the selected serve or attack: a ripple of light from where it landed, for 3 s (courtHeat.ts); a heatmap shows as it always does
   rippleKind?: LandingFx // what plays at the landing when `ripple` is on: the ripple (default), lock, flash or trail (courtFx.ts)
@@ -152,7 +153,7 @@ export function cleanGridStyle(x: unknown): GridStyle {
   const base: GridStyle = {
     grid: o.grid !== false, ...(o.gridSide === 'top' || o.gridSide === 'bottom' ? { gridSide: o.gridSide } : {}), color: typeof o.color === 'string' ? o.color : DEFAULT_GRID_STYLE.color, opacity: typeof o.opacity === 'number' ? o.opacity : DEFAULT_GRID_STYLE.opacity,
     lineWidth: typeof o.lineWidth === 'number' ? o.lineWidth : DEFAULT_GRID_STYLE.lineWidth, playZones: o.playZones !== false,
-    flight: !!o.flight, flightStill: !!o.flightStill, ...(o.forecast === false ? { forecast: false } : {}), ...(o.resultMark === false ? { resultMark: false } : {}), ...(o.resultTint === false ? { resultTint: false } : {}), noLift: !!o.noLift, detail: o.detail === 'sub' || o.detail === 'point' ? o.detail : 'zone',
+    flight: !!o.flight, flightStill: !!o.flightStill, ...(o.forecast === false ? { forecast: false } : {}), ...(o.resultMark === false ? { resultMark: false } : {}), ...(o.resultTint === false ? { resultTint: false } : {}), noLift: !!o.noLift, ...(o.setSpot ? { setSpot: true } : {}), detail: o.detail === 'sub' || o.detail === 'point' ? o.detail : 'zone',
     ...(typeof o.heatOpacity === 'number' ? { heatOpacity: o.heatOpacity } : {}), ...(typeof o.coneColor === 'string' ? { coneColor: o.coneColor } : {}), ...(typeof o.rippleColor === 'string' && /^#[0-9a-f]{6}$/i.test(o.rippleColor) ? { rippleColor: o.rippleColor } : {}),
   }
   const by = o.bySkill as Record<string, Record<string, unknown>> | undefined

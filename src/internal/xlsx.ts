@@ -8,7 +8,7 @@ export interface CellStyle {
   bold?: boolean; italic?: boolean; size?: number; color?: string // #RRGGBB
   fill?: string; border?: string | { color: string; thick?: boolean } // a border all round
   bottom?: string // a line under it only
-  align?: 'left' | 'center' | 'right'; wrap?: boolean; shrink?: boolean; percent?: boolean // shrink: smaller text to fit the cell
+  align?: 'left' | 'center' | 'right'; wrap?: boolean; shrink?: boolean; percent?: boolean; index?: boolean // shrink: smaller text to fit the cell; index: shown as .523 (three places, no leading 0)
 }
 export interface Picture { data: Uint8Array; type: 'png' | 'jpeg'; col: number; row: number; x?: number; y?: number; w: number; h: number } // col/row: 0-based top-left cell; x/y offset in it, w/h: size, in pixels
 // A filled shape (a freeform, which Excel lets one drag and reshape): its box placed like a picture, and its
@@ -61,12 +61,12 @@ class Styles {
     const border = b || s.bottom
       ? this.idx(this.borders, `<border>${all('left')}${all('right')}${all('top')}${b ? all('bottom') : side(s.bottom!).replace(/%/g, 'bottom')}<diagonal/></border>`) : 0
     const align = s.align || s.wrap || s.shrink ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''} vertical="center"${s.wrap ? ' wrapText="1"' : ''}${s.shrink ? ' shrinkToFit="1"' : ''}/>` : '<alignment vertical="center"/>'
-    return this.idx(this.xfs, `<xf numFmtId="${s.percent ? 9 : 0}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1"${fill ? ' applyFill="1"' : ''}${border ? ' applyBorder="1"' : ''}${s.percent ? ' applyNumberFormat="1"' : ''} applyAlignment="1">${align}</xf>`)
+    return this.idx(this.xfs, `<xf numFmtId="${s.percent ? 9 : s.index ? 164 : 0}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1"${fill ? ' applyFill="1"' : ''}${border ? ' applyBorder="1"' : ''}${s.percent || s.index ? ' applyNumberFormat="1"' : ''} applyAlignment="1">${align}</xf>`)
   }
   xml() {
     const list = (tag: string, a: string[], extra = '') => `<${tag} count="${a.length}"${extra}>${a.join('')}</${tag}>`
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
-      + list('fonts', this.fonts) + list('fills', this.fills) + list('borders', this.borders)
+      + '<numFmts count="1"><numFmt numFmtId="164" formatCode="#.000"/></numFmts>' + list('fonts', this.fonts) + list('fills', this.fills) + list('borders', this.borders)
       + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' + list('cellXfs', this.xfs)
       + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
   }

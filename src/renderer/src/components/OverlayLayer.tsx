@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followAt, lookTheme, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { drawCaption, drawCard, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed } from '../../../shared/overlayDraw'
+import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../../shared/overlayDraw'
 import { drawAnnotation } from '../../../shared/annotation'
 import { drawFlights, drawSlideMarks, flightsProgress } from '../../../shared/court'
 import { assetImage, packPhotoImage, subscribeAssets } from '../assets'
@@ -91,7 +91,8 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
     if (scoreboard?.lineup && settings.lineup.enabled && !override?.scoreboard?.hidden) drawLineup(ctx, size.w, size.h, scoreboard.lineup, settings.lineup, lookTheme(settings))
     if (caption && settings.playerCaption.enabled && !override?.playerCaption?.hidden) drawCaption(ctx, size.w, size.h, caption, settings.playerCaption, lookTheme(settings), packPhotoImage(caption.photo))
     if (count && !f && settings.clipCount.enabled) drawClipCount(ctx, size.w, size.h, count, settings.clipCount, lookTheme(settings))
-  }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, count?.n, count?.total, count?.marker])
+    if (count && !f && settings.markerName.enabled) drawMarkerName(ctx, size.w, size.h, count, settings.markerName, lookTheme(settings))
+  }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, count?.n, count?.total, count?.marker, count?.name])
 
   return <canvas ref={canvas} className="overlay-layer" data-testid="overlay-canvas" style={{ width: size.w, height: size.h }} />
 }

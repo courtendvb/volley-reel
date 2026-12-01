@@ -3,7 +3,7 @@
 import { BLINK_ON, drawAnnotation, emphasisOf, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCaption, drawCard, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
+import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, Match } from '../../shared/types'
@@ -159,7 +159,8 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const flies = !!court?.flight && flightMoves(courtStyle!, court.zones)
   const ripples = !!court?.flight && !!rippleImpact(courtStyle!, court.zones)
   const showCount = !!count && overlay.clipCount.enabled
-  if (court || showSb || showCap || lineup || showCount || always.length) {
+  const showMarker = !!count?.name && overlay.markerName.enabled
+  if (court || showSb || showCap || lineup || showCount || showMarker || always.length) {
     layers.push({
       png: await png(ctx => {
         // The court lies on the floor: under the scoreboard, the caption and every object.
@@ -168,6 +169,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
         if (lineup) drawLineup(ctx, W, H, lineup, overlay.lineup, lookTheme(overlay))
         if (showCap) drawCaption(ctx, W, H, data!.caption, overlay.playerCaption, lookTheme(overlay), packPhotoImage(data!.caption.photo))
         if (showCount) drawClipCount(ctx, W, H, count!, overlay.clipCount, lookTheme(overlay))
+        if (showMarker) drawMarkerName(ctx, W, H, count!, overlay.markerName, lookTheme(overlay))
         for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
       }),
     })

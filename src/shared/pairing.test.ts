@@ -15,6 +15,12 @@ describe('names', () => {
     expect(codesFromName('261011HTH-SMT_FM.MP4')).toEqual(['HTH', 'SMT'])
     expect(codesFromName('260207_all home.dvw')).toEqual(['ALL'])
   })
+
+  it('splits codes joined by vs', () => {
+    expect(codesFromName('261011HTHvsSMT.mp4')).toEqual(['HTH', 'SMT'])
+    expect(codesFromName('261011_HTHVSSMT.mp4')).toEqual(['HTH', 'SMT'])
+    expect(codesFromName('261011 HTH vs SMT.mp4')).toEqual(['HTH', 'SMT'])
+  })
 })
 
 const dvw = (path: string, date: string | null, home: string, away: string): DvwInfo => ({ path, date, home, away })

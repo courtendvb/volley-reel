@@ -1,4 +1,4 @@
-// The spike scouting sheet (attackScout.ts) as an Excel file, laid out like its pages (A4 portrait, a
+// The attack scouting sheet (attackScout.ts) as an Excel file, laid out like its pages (A4 portrait, a
 // row per attacker, two middles to a row, four rows to a page, a page break between pages): the photo,
 // position and number, name and all their attacks' numbers, then a chart per kind of attack (its court
 // as a picture, the cone over it as a shape of its own that can be moved, how they came off, lines for
@@ -74,7 +74,7 @@ function chart(sh: Sheet, row: number, slot: number, title: string | null, c: Pa
 
 // courts: by `${player key}|${chart id}`; photos: by player key; logo: at the top left of each page.
 export function attackScoutXlsx(r: AttackScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE): Uint8Array {
-  const sh = sheet('Spike scouting', { fitPage: true, noGrid: true })
+  const sh = sheet('Attack scouting', { fitPage: true, noGrid: true })
   for (let i = 0; i < SLOTS * (COLS + 1) - 1; i++) sh.widths.set(i, i % (COLS + 1) === COLS ? GAP_W : COL_W)
   const t = r.total, pages = attackPages(r.attackers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
@@ -85,7 +85,7 @@ export function attackScoutXlsx(r: AttackScout, courts: Record<string, Pic>, pho
       sh.pictures.push({ data: logo.data, type: logo.type, col: 0, row, x: (boxW - logo.width * s) / 2, y: (boxH - logo.height * s) / 2, w: logo.width * s, h: logo.height * s })
     }
     put(sh, row, 2, r.name, { bold: true, italic: true, size: 20 }, [2, 9])
-    put(sh, row + 2, 2, `Spike scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}`, { color: MUTED, size: 9 }, [1, 10])
+    put(sh, row + 2, 2, `Attack scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}`, { color: MUTED, size: 9 }, [1, 10])
     const th: CellStyle = { bold: true, fill: INK, color: '#FFFFFF', align: 'center' }, tv: CellStyle = { bold: true, align: 'center', size: 12, border: LINE }
     ;[['Kill', share(t.kill, t.n)], ['Err', share(t.err, t.n)], ['Blk', share(t.blocked, t.n)], ['Eff.', attackEff(t)], ['TOTAL', t.n]].forEach(([l, v], i) => {
       put(sh, row, 12 + i * 2, l as string, th, [1, 2])

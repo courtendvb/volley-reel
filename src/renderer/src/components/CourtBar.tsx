@@ -157,6 +157,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const n = parseFloat(e.target.value); if (!Number.isFinite(n)) return; const { rippleLead: _l, ...rest } = s; const v = Math.round(Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, n)) * 10) / 10; onStyle(v ? { ...rest, rippleLead: v } : rest) }} />
             {t('秒前に出す')}</label>
         </Layer>
+        <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
+          onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
+          help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />
         <div className="ann-row court-sub">
           <span className="court-sub-label" title={t('選んだサーブ・アタックが着弾したあとに、DVW の評価から結果を出す（書き出しも同じ）')}>{t('着弾のあと')}</span>
           {([

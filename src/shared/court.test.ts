@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CHART } from './chart'
-import { withoutPlayerMarks, attackCones, playClicks, ATTACK_Z, DEFAULT_CORNERS, DEFAULT_GRID_STYLE, FLOAT_SERVE_Z, JUMP_SERVE_Z, SET_Z, courtCamera, drawFlight, handleAt, floorAt, floorRect, zoneCellQuad, zoneOfCell, cleanGridStyle, markStyle, marksBySkill, flightTiming, nearestShots, zoneAt, flightsProgress, heatAt, heatColor, heatGrid, flightZ, playerMarks, serveSpeed, measuredSpeed, hasFlight, homography, nearSide, playDirection, playMarks, playPoints, playZones, project, servePath, serveSpot, zoneCell, cleanStrikeHeights, setStrikeHeights, clickHeights, floorUnder, shownAbove, TOUCH_Z, type CourtFit } from './court'
+import { withoutPlayerMarks, attackCones, playClicks, ATTACK_Z, DEFAULT_CORNERS, DEFAULT_GRID_STYLE, FLOAT_SERVE_Z, JUMP_SERVE_Z, SET_Z, courtCamera, drawFlight, handleAt, floorAt, floorRect, zoneCellQuad, zoneOfCell, cleanGridStyle, markStyle, marksBySkill, flightTiming, nearestShots, zoneAt, flightsProgress, heatAt, heatColor, heatGrid, flightZ, playerMarks, serveSpeed, measuredSpeed, hasFlight, homography, nearSide, playDirection, playMarks, playPoints, playZones, project, setSpotOf, servePath, serveSpot, zoneCell, cleanStrikeHeights, setStrikeHeights, clickHeights, floorUnder, shownAbove, TOUCH_Z, type CourtFit } from './court'
 import { parseDVW } from './dvw'
 
 const fit: CourtFit = { corners: DEFAULT_CORNERS, nearSet1: '*' }
@@ -69,6 +69,12 @@ describe('sub-zones from the DVW', () => {
     expect([set.endZone, set.endSub]).toEqual([8, 'C'])
     expect(reception.endSub).toBe('A')
   })
+
+  it('a click just outside the coded zone still gives its nearest sub-zone', () => {
+    const at = (cell: string) => parseDVW(RALLY.replace('*07AH#P1~41BH3;s;r;;4717;', `*07AH#P1~41BH3;s;r;;${cell};`)).plays[3].startSub
+    expect(at('4540')).toBe('B') // over the line into zone 3: zone 4's right front
+    expect(at('4509')).toBe('C') // off the court past the left sideline: its left front
+  })
 })
 
 describe('playZones', () => {
@@ -101,6 +107,25 @@ describe('playZones', () => {
     expect(playZones(set, fit, attack)).toEqual({ start: { cell: { row: 4, col: 1 }, sub: 'C' }, end: { cell: { row: 3, col: 0 }, sub: 'C' } })
     expect(playZones(set, fit, dig).end).toBeNull() // the other team's play
     expect(playZones(lone, fit, d.plays[7] ?? null)).toEqual({ start: { cell: { row: 2, col: 1 }, sub: 'B' }, end: null }) // set 2: home is far
+  })
+})
+
+describe('setSpot', () => {
+  const style = { ...DEFAULT_GRID_STYLE, setSpot: true }
+  it("puts the attack's set where it was given from: its click, else its zone's middle", () => {
+    const marks = playMarks(attack, fit, null, style, () => [], { matchPlays: d.plays })
+    expect(marks.setFrom).toEqual({ at: setSpotOf(set, fit)!.at })
+    expect(marks.setFrom!.at.y).toBeGreaterThan(0.5) // home is near in set 1
+    const unclicked = { ...set, startClick: null }
+    expect(setSpotOf(unclicked, fit)).toMatchObject({ rough: true })
+    expect(setSpotOf({ ...unclicked, endZone: null }, fit)).toBeNull()
+  })
+  it('is only for an attack, with the option on and the match given', () => {
+    expect(playMarks(attack, fit, null, DEFAULT_GRID_STYLE, () => [], { matchPlays: d.plays }).setFrom).toBeUndefined()
+    expect(playMarks(attack, fit, null, style, () => []).setFrom).toBeUndefined()
+    expect(playMarks(dig, fit, null, style, () => [], { matchPlays: d.plays }).setFrom).toBeUndefined()
+    expect(cleanGridStyle({ setSpot: true }).setSpot).toBe(true)
+    expect(cleanGridStyle({}).setSpot).toBeUndefined()
   })
 })
 

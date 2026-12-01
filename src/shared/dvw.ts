@@ -163,7 +163,8 @@ export function parseDVW(text: string, sources?: ScoutSource[]): ParsedDVW {
       startZone: zone(code.charAt(9)),
       endZone: zone(code.charAt(10)),
       // A set's coded zone is where it was set from, and its first click is that spot.
-      startSub: clickSub(c[4], zone(code.charAt(9))),
+      // A serve starts behind the end line: no sub-zone there.
+      startSub: skill === 'S' ? null : clickSub(c[4], zone(code.charAt(9))),
       endSub: /[A-D]/.test(code.charAt(11)) ? code.charAt(11) : clickSub(skill === 'E' ? c[4] : c[6], zone(code.charAt(10))),
       startClick: clickPoint(c[4]),
       endClick: clickPoint(c[6]),
@@ -291,14 +292,25 @@ const turned = (p: ClickPoint | null | undefined): ClickPoint | null => (p ? { u
 const OWN = [[5, 6, 1], [7, 8, 9], [4, 3, 2]] // from the own end line toward the net, left to right
 const OPP = [[2, 3, 4], [9, 8, 7], [1, 6, 5]] // from the net toward the far end line
 
-// The sub-zone of a click, when it falls in the coded zone (else the click and the code disagree).
+// The sub-zone of a click within the coded zone. A click just outside that zone (off the court, over
+// the line into the next zone) still gives one: the sub-zone of the zone's point nearest the click,
+// on whichever half of the court the zone is nearer it.
 // Own half: A back right, B front right, C front left, D back left; the other half is the same
 // seen from its own side.
 function clickSub(raw: string | undefined, coded: number | null): string | null {
   const p = clickPoint(raw)
-  if (!p || coded === null || p.u < 0 || p.u >= 1 || p.v < 0 || p.v >= 1) return null
-  const c = Math.floor(p.u * 3), r = Math.floor(p.v * 6), su = p.u * 3 - c, sv = p.v * 6 - r
-  if ((r < 3 ? OWN[r][c] : OPP[r - 3][c]) !== coded) return null
+  if (!p || coded === null) return null
+  let best: { d: number; r: number; su: number; sv: number } | null = null
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 3; c++) {
+    if ((r < 3 ? OWN[r][c] : OPP[r - 3][c]) !== coded) continue
+    // Where the click falls across and along this cell, 0–1 inside it; the distance in metres outside.
+    const su = p.u * 3 - c, sv = p.v * 6 - r
+    const out = (x: number) => (x < 0 ? -x : x > 1 ? x - 1 : 0)
+    const d = Math.hypot(out(su) * 3, out(sv) * 3)
+    if (!best || d < best.d) best = { d, r, su: Math.min(Math.max(su, 0), 0.9999), sv: Math.min(Math.max(sv, 0), 0.9999) }
+  }
+  if (!best) return null
+  const { r, su, sv } = best
   if (r < 3) return sv < 0.5 ? (su < 0.5 ? 'D' : 'A') : (su < 0.5 ? 'C' : 'B')
   return sv < 0.5 ? (su < 0.5 ? 'B' : 'C') : (su < 0.5 ? 'A' : 'D')
 }

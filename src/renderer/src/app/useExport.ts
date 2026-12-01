@@ -86,7 +86,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             // The clip's own look when it pins one, and without the player's marks when it leaves them off.
             const pinned = play ? clipCourtStyle(gs, play.skill, c.overlayOverride?.court) : gs
             const clipStyle = c.overlayOverride?.courtMarks?.hidden ? withoutPlayerMarks(pinned) : pinned
-            return fit && play ? { fit, zones: playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws) }), flight: flightTiming(play, ms[c.matchId].offsetSec, playTimes(serveMarkOf(ms[c.matchId], play), c)) } : null
+            return fit && play ? { fit, zones: playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays }), flight: flightTiming(play, ms[c.matchId].offsetSec, playTimes(serveMarkOf(ms[c.matchId], play), c)) } : null
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

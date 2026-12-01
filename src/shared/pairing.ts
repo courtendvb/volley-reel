@@ -44,9 +44,10 @@ export function dateFromName(name: string): string | null {
 }
 
 // Upper-case three-letter tokens in a name ("261011HTH-SMT_FM.MP4" → HTH, SMT). The extension and
-// two-letter tags like FM are ignored by the length rule.
+// two-letter tags like FM are ignored by the length rule. "vs" written straight between two codes
+// ("HTHvsSMT") is taken as a separator, so both codes are still found.
 export function codesFromName(name: string): string[] {
-  const base = basename(name).replace(/\.[^.]+$/, '')
+  const base = basename(name).replace(/\.[^.]+$/, '').replace(/(?<=[A-Za-z]{3})vs(?=[A-Za-z]{3})/gi, '-')
   return [...new Set(base.toUpperCase().match(/(?<![A-Z])[A-Z]{3}(?![A-Z])/g) ?? [])]
 }
 

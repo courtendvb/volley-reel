@@ -26,13 +26,14 @@ interface Props {
   onAddAll: () => void
   saved: SavedFilter[] // the saved conditions: those without players are every project's, the others this project's
   onSaved: (list: SavedFilter[]) => void
+  quick?: boolean // only the team, the players and the skills, in a few rows (the rest lives in a modal)
 }
 
 const EFFECT_KEYS = ['#', '+', '!', '-', '/', '=']
 const NEAR_SKILLS = [...SKILL_CODES, 'F']
 const nearSkillName = (s: string) => s === 'F' ? freeballName() : skillName(s)
 
-export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, shown, total, teamFilterLimited, dirUnknown, onAddAll, saved, onSaved }: Props) {
+export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, shown, total, teamFilterLimited, dirUnknown, onAddAll, saved, onSaved, quick }: Props) {
   const set = (patch: Partial<PlayFilter>) => onChange({ ...f, ...patch })
   const effectHint = f.skills.length === 1 ? effectNames(f.skills[0]) : null
   const detailCount = f.tempos.length + f.combos.length + f.hits.length + f.startZones.length + f.endZones.length
@@ -46,6 +47,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
   const nearCount = f.prevSkills.length + f.prevEffects.length + (f.prevTeam !== 'any' ? 1 : 0)
     + f.nextSkills.length + f.nextEffects.length + (f.nextTeam !== 'any' ? 1 : 0)
   const [nearOpen, setNearOpen] = useState(nearCount > 0)
+  const [extractOpen, setExtractOpen] = useState(false) // how the scene cuts a play: a setting more than a condition, so folded
   useEffect(() => { if (nearCount > 0) setNearOpen(true) }, [nearCount > 0])
   // The target team's players, or the opponents' once the team says so; unknown teams (all-home
   // files) stay, and so does anyone already picked.
@@ -55,13 +57,37 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
   const personOption = (p: Person) => ({ key: p.key, label: `#${p.jerseys.join('/')} ${p.name}${p.teamCodes.length ? ` (${p.teamCodes.join('/')})` : ''} — ${p.plays}` })
   const comboName = (code: string) => details.combos.find(c => c.code === code)?.name
 
+  if (quick) {
+    return (
+      <div className="filters quick">
+        <div className="filter-row">
+          <label className="field-label">{t('チーム')}</label>
+          <Segmented value={f.team} onChange={team => set({ team, persons: [] })} options={[['all', t('すべて')], ['our', targetCode || t('対象チーム')], ['opp', t('相手')]]} />
+        </div>
+        <div className="filter-row" title={t('チームを「相手」にすると相手の選手を選べます。何も選ばなければ全員です')}>
+          <span className="field-label">{t('選手')}</span>
+          <CheckPicker label={t('選手')} all={t('すべての選手')} selected={f.persons ?? []} onChange={persons => set({ persons })} options={playerChoices.map(personOption)} />
+        </div>
+        <Chips label={t('スキル')} values={[...SKILL_CODES]} selected={f.skills} onChange={skills => set({ skills })} render={skillName} />
+      </div>
+    )
+  }
   return (
     <div className="filters">
       <SavedRow filter={f} onChange={onChange} saved={saved} onSaved={onSaved} />
-      <div className="filter-row">
+      <div className="filter-row two">
         <label className="field-label">{t('チーム')}</label>
         <Segmented value={f.team} onChange={team => set({ team, persons: [] })} options={[['all', t('すべて')], ['our', targetCode || t('対象チーム')], ['opp', t('相手')]]} />
+        <label className="field-label short" title={t('ボールが画面の上へ向かうか下へ向かうか。サーブ・アタックは打った側から、レセプション・ディグ・ブロックは相手側から。セットなどネットを越えないプレーは、手前のコートなら上から下、奥のコートなら下から上。コートのグリッドを合わせた試合だけ分かります')}>{t('向き')}</label>
+        <Segmented value={f.dir ?? 'all'} onChange={dir => set({ dir })} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
       </div>
+      <div className="filter-row">
+        <button className="link" aria-expanded={extractOpen} onClick={() => setExtractOpen(o => !o)}
+          title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
+          {extractOpen ? '▾' : '▸'} {t('切り出し')}: {extract === 'keyplay' ? `${t('プレー前後')} −${d.keyBefore} 〜 +${d.keyAfter}` : `${t('ラリー終わりまで')} +${d.rallyTail}`}{t('秒')}{through ? ` · ${t('通しで見る')}` : ''}</button>
+      </div>
+      {extractOpen && (
+        <div className="filter-detail">
       <div className="filter-row" title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
         <label className="field-label">{t('切り出し')}</label>
         <Segmented value={extract} onChange={onExtract} options={[['keyplay', t('プレー前後')], ['toEnd', t('ラリー終わりまで')]]} />
@@ -75,10 +101,8 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         <label className="check" title={t('リストのプレーをラリーごとに、サーブからラリーの終わりまで 1 回ずつ再生する。ラリーの間はリストの選択はそのままで、画面にはサーブ・レセプション・アタックのテロップだけが順に出る。オフ: リストどおり 1 プレーずつ再生する')}>
           <input type="checkbox" checked={through} onChange={e => onThrough(e.target.checked)} /> {t('通しで見る')}</label>
       </div>
-      <div className="filter-row" title={t('ボールが画面の上へ向かうか下へ向かうか。サーブ・アタックは打った側から、レセプション・ディグ・ブロックは相手側から。セットなどネットを越えないプレーは、手前のコートなら上から下、奥のコートなら下から上。コートのグリッドを合わせた試合だけ分かります')}>
-        <label className="field-label">{t('プレーの向き')}</label>
-        <Segmented value={f.dir ?? 'all'} onChange={dir => set({ dir })} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
-      </div>
+        </div>
+      )}
       {dirUnknown > 0 && f.dir !== 'all' && (
         <p className="hint">{t('コートのグリッドを合わせていない試合のプレー {0} 件は、向きが分からないため除いています', dirUnknown)}</p>
       )}

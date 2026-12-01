@@ -4,6 +4,7 @@
 // opposites in the first row, outside hitters in the second, middles in the third, the rest after.
 // Pure: no files, no DOM. serveScoutHtml draws it as one A4 landscape page for the screen and the PDF.
 import { serveZoneMarker } from '../shared/presets'
+import { SERVE_WEIGHTS } from '../shared/report'
 import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
 
 export type ServeType = 'jump' | 'float'
@@ -27,7 +28,7 @@ export const COURSE_NAMES: Record<Course, string> = { 1: 'Zone1', 2: 'Zone6', 3:
 // color: drawn in this colour rather than its type's (an attack's line, by its result).
 export interface ServeLine { from: number; fromDepth: number; x: number; depth: number; type: ServeType | null; ace: boolean; short: boolean; color?: string }
 
-export interface ServeCounts { n: number; err: number; ace: number; pos: number } // pos: # / + (the pass broken)
+export interface ServeCounts { n: number; err: number; ace: number; pos: number; idx: number; brk: number } // pos: # / + (the pass broken); idx: every serve's SERVE_WEIGHTS added up; brk: serves whose rally the team won
 export interface Server {
   key: string; jersey: number; name: string; role: PlayerRole | null
   player: Player | null // the roster's entry (the latest match's), for finding their photo
@@ -40,6 +41,13 @@ export interface ServeScout { code: string; name: string; matches: number; dates
 
 // Efficiency: the serves that broke the pass or scored (# / +) minus the errors, of all serves.
 export const eff = (c: ServeCounts) => (c.n ? (c.ace + c.pos - c.err) / c.n : 0)
+
+// The serve index (weights ÷ serves) as the staff write it, '.523' (1.000 for a perfect one); '–' with no serves.
+export const serveIdx = (c: ServeCounts) => (c.n ? (c.idx / c.n).toFixed(3).replace(/^0\./, '.') : '–')
+
+// An ace rate of this much or more is shown in red.
+export const ACE_HOT = 0.07
+export const aceHot = (c: ServeCounts) => c.n > 0 && Math.round((c.ace / c.n) * 100) >= ACE_HOT * 100 // by the rounded percent shown
 
 // Zone centres, as the receivers see their court: x across, depth from the net. Where the server
 // stood (their own zones 1, 9, 6, 7, 5) across, seen from the receivers' end.
@@ -67,8 +75,8 @@ export function serveLine(p: Play): ServeLine | null {
   return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0.6, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type, ace, short: serveZoneMarker(p) === 4 }
 }
 
-const zero = (): ServeCounts => ({ n: 0, err: 0, ace: 0, pos: 0 })
-const count = (c: ServeCounts, p: Play) => { c.n++; if (p.effect === '=') c.err++; else if (p.effect === '#') c.ace++; else if (p.effect === '/' || p.effect === '+') c.pos++ }
+const zero = (): ServeCounts => ({ n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 })
+const count = (c: ServeCounts, p: Play, won: boolean) => { c.n++; if (won) c.brk++; c.idx += SERVE_WEIGHTS[p.effect] ?? 0; if (p.effect === '=') c.err++; else if (p.effect === '#') c.ace++; else if (p.effect === '/' || p.effect === '+') c.pos++ }
 
 // The team's servers over these matches (the team by its code). roles: positions set by hand in
 // the project, by player key, over the rosters'.
@@ -82,6 +90,7 @@ export function serveScout(dvws: ParsedDVW[], code: string, roles: Record<string
     matches++; name ||= d.teams[i].name || d.teams[i].code
     if (d.date) dates.add(d.date)
     const roster = Object.values(d.players).filter(p => p.side === side)
+    const winner = new Map((d.rallies ?? []).map(r => [r.id, r.wonBy]))
     for (const p of d.plays) {
       if (p.skill !== 'S' || p.side !== side) continue
       const pl = roster.find(r => r.jersey === p.jersey)
@@ -94,7 +103,8 @@ export function serveScout(dvws: ParsedDVW[], code: string, roles: Record<string
       s.jersey = p.jersey // the latest match's number
       if (pl) s.player = pl
       s.role = roles[key] ?? pl?.role ?? s.role
-      count(s.counts, p); count(total, p)
+      const won = p.rallyId !== null && winner.get(p.rallyId) === side
+      count(s.counts, p, won); count(total, p, won)
       const type = serveTypeOf(p.code)
       if (type) s.types[type] = (s.types[type] ?? 0) + 1
       const course = serveZoneMarker(p) as Course | null

@@ -2,6 +2,7 @@ import { PaletteColor } from './PaletteColor'
 import { Help, Placement } from './CourtControls'
 import { useEffect, useState } from 'react'
 import { DEFAULT_CHART, type ChartScope } from '../../../shared/chart'
+import { CourtRuleDialog } from './CourtRuleDialog'
 import { CONE_COLOR, DEFAULT_CORNERS, HEAT_OPACITY, RIPPLE_COLOR, RIPPLE_LEAD_MAX, markSkill, type CourtFit, type GridStyle, type MarkSkill, type PlayerMarkStyle } from '../../../shared/court'
 import type { Match } from '../../../shared/types'
 import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, setFilterCount, type SetChartView, type SetCourtLayer, type SetFilter, type SetPhase, type SetShareLook } from '../../../shared/setChart'
@@ -72,6 +73,7 @@ const tabName = (k: MarkSkill) => MARK_TABS.find(([x]) => x === k)![1]
 // is laid over the selected play from the player's other plays is set for each kind of play on its
 // own tab (a serve, an attack, a set), with only what applies to it; the selected play's tab opens.
 export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, onAuto, onAskNear, playSkill, setterCalls, pin }: Props) {
+  const [ruleOpen, setRuleOpen] = useState(false)
   const selected = markSkill(playSkill)
   const [openTab, setTab] = useState<MarkSkill>(selected ?? 'A')
   useEffect(() => { if (selected) setTab(selected) }, [selected])
@@ -290,6 +292,8 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             <option value="*">{home.name || home.code}</option>
             <option value="a">{away.name || away.code}</option>
           </select></label>
+          <button onClick={() => setRuleOpen(true)} title={t('コートが入れ替わるタイミング。大会のルールに合わせます')}>{t('コートチェンジ…')}</button>
+          {ruleOpen && <CourtRuleDialog fit={fit} onFit={onFit} onClose={() => setRuleOpen(false)} />}
           <button onClick={onAskNear} title={t('第1セット最初のサーブを再生して、手前と奥のどちらから打たれたかで手前のチームを決めます')}>{t('サーブで確かめる')}</button>
           <span className="spacer" />
           <span className="ov-gear-wrap" ref={gearPop.anchor}>

@@ -1,0 +1,32 @@
+import { t } from '../../../shared/i18n'
+import type { ChangeRule, CourtFit } from '../../../shared/court'
+
+// When the teams change courts: every set or only after set 2; with every set, whether set 5 also
+// changes at 8 points (some leagues don't). Each choice is saved at once.
+export function CourtRuleDialog({ fit, onFit, onClose }: { fit: CourtFit; onFit: (fit: CourtFit) => void; onClose: () => void }) {
+  const rule: ChangeRule = fit.changeRule ?? 'every-set'
+  const pick = (r: ChangeRule) => onFit({ ...fit, changeRule: r })
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" role="dialog" aria-label={t('コートチェンジのルール')} onClick={e => e.stopPropagation()}>
+        <h3>{t('コートチェンジのルール')}</h3>
+        <p className="hint">{t('コートが入れ替わるタイミング。大会のルールに合わせます')}</p>
+        <label className="check"><input type="radio" name="change-rule" checked={rule === 'every-set'} onChange={() => pick('every-set')} /> {t('毎セット入れ替える')}</label>
+        <label className="check" style={{ marginLeft: 24 }}>
+          <input type="checkbox" disabled={rule !== 'every-set'} checked={!!fit.noSet5Change} onChange={e => onFit({ ...fit, noSet5Change: e.target.checked })} /> {t('第5セットの8点でのコートチェンジを行わない')}
+        </label>
+        <label className="check" style={{ marginLeft: 24 }}>{t('第5セットのスタートコート')}{' '}
+          <select disabled={rule !== 'every-set'} value={fit.set5Start ?? 'same-as-set4'} aria-label={t('第5セットのスタートコート')}
+            onChange={e => onFit({ ...fit, set5Start: e.target.value as NonNullable<CourtFit['set5Start']> })}>
+            <option value="same-as-set4">{t('第4セットと同じ')}</option>
+            <option value="same-as-set1">{t('第1セットと同じ')}</option>
+          </select></label>
+        <label className="check"><input type="radio" name="change-rule" checked={rule === 'after-set2'} onChange={() => pick('after-set2')} /> {t('2セット目終了時のみ入れ替える（第1・2セットと第3〜5セットが同じコート）')}</label>
+        <div className="modal-actions">
+          <span className="spacer" />
+          <button className="primary" onClick={onClose}>{t('閉じる')}</button>
+        </div>
+      </div>
+    </div>
+  )
+}

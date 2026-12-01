@@ -8,8 +8,16 @@ export interface Pt { x: number; y: number }
 // far end line left / right, near end line left / right, as seen from the camera.
 export interface CourtFit {
   corners: [Pt, Pt, Pt, Pt] // topLeft, topRight, bottomLeft, bottomRight
-  nearSet1: Side // the team on the near side in set 1; sides change every set, and at 8 in set 5
+  nearSet1: Side // the team on the near side in set 1; sides change by changeRule
+  changeRule?: ChangeRule // when the teams change courts; unset is every-set (what older saves mean)
+  set5Start?: 'same-as-set4' | 'same-as-set1' // every-set only: the side set 5 starts on; unset is same-as-set4
+  noSet5Change?: boolean // every-set only: some leagues don't change courts at 8 in set 5
 }
+
+// every-set: the sides change every set (set 5: at 8 points). after-set2: only once, after set 2.
+export type ChangeRule = 'every-set' | 'after-set2'
+export type CourtRule = Pick<CourtFit, 'changeRule' | 'noSet5Change' | 'set5Start'>
+export const CHANGE_RULES: readonly ChangeRule[] = ['every-set', 'after-set2']
 
 export const DEFAULT_CORNERS: CourtFit['corners'] = [
   { x: 0.36, y: 0.28 }, { x: 0.64, y: 0.28 }, { x: 0.14, y: 0.9 }, { x: 0.86, y: 0.9 },
@@ -355,9 +363,14 @@ export function nearestShots(points: Pt[], to: Pt, count: number): number[] {
 
 // The team on the near side for a rally: swapped every set up to set 4; set 5 starts on the same
 // sides as set 4 and swaps once a team has 8 (the score is the one before the rally).
-export function nearSide(fit: CourtFit, play: Pick<Play, 'setNum' | 'score'>): Side {
+export function nearSide(fit: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start'>, play: Pick<Play, 'setNum' | 'score'>): Side {
+  if (fit.changeRule === 'after-set2') {
+    // Sets 1–2 on one side, sets 3–5 on the other; no change at 8 in set 5.
+    return play.setNum >= 3 ? other(fit.nearSet1) : fit.nearSet1
+  }
   let flip = (Math.min(play.setNum, 4) - 1) % 2 === 1
-  if (play.setNum === 5 && Math.max(play.score.home, play.score.away) >= 8) flip = !flip
+  if (play.setNum === 5 && fit.set5Start === 'same-as-set1') flip = false
+  if (play.setNum === 5 && !fit.noSet5Change && Math.max(play.score.home, play.score.away) >= 8) flip = !flip
   return flip ? other(fit.nearSet1) : fit.nearSet1
 }
 

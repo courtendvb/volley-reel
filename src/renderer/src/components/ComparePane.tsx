@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Match, Side as TeamSide } from '../../../shared/types'
+import type { CourtRule } from '../../../shared/courtGeometry'
 import { MAX_ZOOM, MIN_ZOOM, type CompareSource, type ComparePane as PaneState, type PaneGesture, type Side } from '../../../shared/videoCompare'
 import { currentPlay, filterPlayRows, isNear, NO_FILTER, playerChoices, type PlayJumpFilter, type PlayJumpRow } from '../../../shared/comparePlays'
 import { formatTime } from '../format'
@@ -29,6 +30,7 @@ export interface PaneProps {
   matches: Match[]
   plays: PlayJumpRow[] | null // the match's plays, when it has a DVW
   nearSet1: TeamSide | null // the team near the camera in set 1, when the match's court is fitted
+  rule?: CourtRule // when the sides change (unset: every set)
   onJumpPlay: (sec: number) => void
   onSource: (s: CompareSource) => void
   onPickFile: () => void
@@ -102,7 +104,7 @@ export function ComparePane(p: PaneProps) {
       <header className="cmp-head">
         <b className="cmp-title">{p.title}</b>
         <SourceMenu label={m?.label ?? null} matches={p.matches} onSource={p.onSource} onPickFile={p.onPickFile} />
-        {p.plays && <PlayMenu rows={p.plays} nearSet1={p.nearSet1} time={clock.time} onJump={p.onJumpPlay} />}
+        {p.plays && <PlayMenu rows={p.plays} nearSet1={p.nearSet1} rule={p.rule} time={clock.time} onJump={p.onJumpPlay} />}
         <span className="spacer" />
         <button className="small" onClick={() => zoomBy(1 / 1.25)} disabled={view.zoom <= MIN_ZOOM} title={t('縮小')} aria-label={t('縮小')}>−</button>
         <span className="cmp-zoom" title={t('ホイールで拡大・縮小、ドラッグで動かす')}>{Math.round(view.zoom * 100)}%</span>
@@ -189,7 +191,7 @@ const SKILL_FILTERS = ['S', 'R', 'A', 'B', 'D', 'E']
 // The plays of a match with a DVW: a jump puts this side's timeline just before the one picked.
 // Which side of the court is near the camera comes from the match's fitted court; where it isn't fitted
 // yet, it is asked here (only for this list, nothing is saved).
-function PlayMenu({ rows, nearSet1, time, onJump }: { rows: PlayJumpRow[]; nearSet1: TeamSide | null; time: number; onJump: (sec: number) => void }) {
+function PlayMenu({ rows, nearSet1, rule, time, onJump }: { rows: PlayJumpRow[]; nearSet1: TeamSide | null; rule?: CourtRule; time: number; onJump: (sec: number) => void }) {
   const [open, setOpen] = useState(false)
   const [f, setF] = useState<PlayJumpFilter>(NO_FILTER)
   const [asked, setAsked] = useState<TeamSide | null>(null)
@@ -206,7 +208,7 @@ function PlayMenu({ rows, nearSet1, time, onJump }: { rows: PlayJumpRow[]; nearS
   const sets = useMemo(() => [...new Set(rows.map(r => r.setNum))].sort((a, b) => a - b), [rows])
   const teams = useMemo(() => ({ '*': rows.find(r => r.side === '*')?.team ?? '', a: rows.find(r => r.side === 'a')?.team ?? '' }), [rows])
   const players = useMemo(() => (open ? playerChoices(rows, f.side) : []), [open, rows, f.side])
-  const shown = useMemo(() => (open ? filterPlayRows(rows, f, near) : []), [open, rows, f, near])
+  const shown = useMemo(() => (open ? filterPlayRows(rows, f, near, rule) : []), [open, rows, f, near, rule])
   const set = (patch: Partial<PlayJumpFilter>) => setF(p => ({ ...p, ...patch }))
   // The play the playhead is at, shown on the button and marked in the list (to a quarter second, not every frame).
   const quarter = Math.floor(time * 4)
@@ -268,7 +270,7 @@ function PlayMenu({ rows, nearSet1, time, onJump }: { rows: PlayJumpRow[]; nearS
             {shown.map(r => (
               <button key={r.id} className={r.id === cur?.id ? 'cur' : ''} aria-current={r.id === cur?.id} onClick={() => { setOpen(false); onJump(r.sec) }} title={formatTime(r.sec)}>
                 <span className="muted">S{r.setNum} {r.score}</span> <b>{r.team}</b> {r.who} · {r.what}
-                {near && <span className="muted"> · {isNear(r, near) ? t('手前') : t('奥')}</span>}
+                {near && <span className="muted"> · {isNear(r, near, rule) ? t('手前') : t('奥')}</span>}
               </button>
             ))}
             {!shown.length && <p className="muted small">{t('該当するプレーがありません')}</p>}

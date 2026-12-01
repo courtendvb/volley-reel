@@ -53,6 +53,7 @@ import { MatchPicker } from './components/MatchPicker'
 import { VideoPane } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
+import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
 import { ServeScoutDialog } from '../../internal/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
@@ -250,7 +251,8 @@ export function App() {
     try {
       const corners = await api.detectCourt(id)
       if (!corners) { setNotice(t('コートを見つけられませんでした。四隅を手で合わせてください')); return }
-      setCourt(id, { corners, nearSet1: matches[id]?.court?.nearSet1 ?? '*' })
+      const old = matches[id]?.court
+      setCourt(id, { corners, nearSet1: old?.nearSet1 ?? '*', ...(old?.changeRule ? { changeRule: old.changeRule } : {}), ...(old?.noSet5Change ? { noSet5Change: true } : {}), ...(old?.set5Start ? { set5Start: old.set5Start } : {}) })
       if (courtGuidesRef.current[id]) setGuide(id, { status: 'found' })
       setCourtFitting(true)
       setNotice(t('コートの候補を置きました。線に合っているか確かめて、ずれていれば四隅を直してください'))
@@ -269,6 +271,7 @@ export function App() {
   const [courtGuides, setCourtGuides] = useState<Record<string, CourtGuide>>({})
   const courtGuidesRef = useRef(courtGuides)
   courtGuidesRef.current = courtGuides
+  const [ruleOpen, setRuleOpen] = useState(false)
   const courtGuide = matchId ? courtGuides[matchId] ?? null : null
   const setGuide = (id: string, g: CourtGuide | null) => {
     const put = (all: Record<string, CourtGuide>) => { const { [id]: _, ...rest } = all; return g ? { ...rest, [id]: g } : rest }
@@ -315,7 +318,9 @@ export function App() {
   const fitByHand = (id: string) => { setCourt(id, { corners: DEFAULT_CORNERS, nearSet1: '*' }); setGuide(id, { status: 'fit' }); setCourtFitting(true) }
   // The first serve of set 1 played, and the question whether it came from the near or the far end;
   // nothing to ask without a serve or a video.
-  const askNear = (id: string) => {
+  // fromGuide: the match's first run through the court steps, which asks the change rule once before the near team.
+  const askNear = (id: string, fromGuide = false) => {
+    if (fromGuide) setRuleOpen(true)
     const serve = firstServe(latest.current.dvwsRef?.[id]?.plays ?? [])
     if (!serve || project?.missing[id]?.includes('video')) { finishGuide(id); return }
     setGuide(id, { status: 'near', serve })
@@ -329,7 +334,7 @@ export function App() {
   // 完了 on the corners (the bar's or the court tab's): a match at its corners step goes on to the near team.
   const endFitting = (id: string) => {
     setCourtFitting(false)
-    if (isFitStep(courtGuidesRef.current[id])) askNear(id)
+    if (isFitStep(courtGuidesRef.current[id])) askNear(id, true)
   }
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
@@ -1197,6 +1202,7 @@ export function App() {
           ))}
         </div>
       )}
+      {ruleOpen && match?.court && <CourtRuleDialog fit={match.court} onFit={fit => setCourt(match.id, fit)} onClose={() => setRuleOpen(false)} />}
       {project && match && courtGuide && (!isFitStep(courtGuide) || courtFitting) && (
         <div className={`banner court-guide ${courtGuide.status}`} role="status">
           {courtGuide.status === 'finding' && <span>{t('この試合のコートの線を、動画から探しています…（初めての試合だけ）')}</span>}
@@ -1210,6 +1216,7 @@ export function App() {
             const serve = courtGuide.serve
             return (
               <>
+                <button onClick={() => setRuleOpen(true)} title={t('コートが入れ替わるタイミング。大会のルールに合わせます')}>{t('コートチェンジ…')}</button>
                 <span>{t('手前のチームを確かめます。第1セット最初のサーブを再生しています。このサーブは手前（カメラ側）と奥、どちらのエンドラインから打たれましたか？')}</span>
                 <button className="primary" onClick={() => answerNear(match.id, serve, true)}>{t('手前から')}</button>
                 <button className="primary" onClick={() => answerNear(match.id, serve, false)}>{t('奥から')}</button>

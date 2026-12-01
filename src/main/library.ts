@@ -452,7 +452,7 @@ export class Library {
   async setCourt(id: string, court: CourtFit | null): Promise<void> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    if (court && !(court.corners?.length === 4 && court.corners.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)) && (court.nearSet1 === '*' || court.nearSet1 === 'a')))
+    if (court && !(court.corners?.length === 4 && court.corners.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)) && (court.nearSet1 === '*' || court.nearSet1 === 'a') && (court.changeRule === undefined || court.changeRule === 'every-set' || court.changeRule === 'after-set2') && (court.noSet5Change === undefined || typeof court.noSet5Change === 'boolean') && (court.set5Start === undefined || court.set5Start === 'same-as-set4' || court.set5Start === 'same-as-set1')))
       throw new Error(t('コートの四隅が不正です'))
     const { court: _old, ...rest } = m
     const next: Match = court ? { ...rest, court } : rest

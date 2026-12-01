@@ -1,6 +1,6 @@
 // The plays of a match as a list to jump from in a comparison: each with the video time it happens at.
 import { skillName, effectName } from './labels'
-import { DEFAULT_CORNERS, nearSide } from './courtGeometry'
+import { nearSide, type CourtRule } from './courtGeometry'
 import type { ParsedDVW, Side } from './types'
 
 export const JUMP_LEAD_SEC = 2 // a jump lands this far before the play, so it is seen coming
@@ -28,16 +28,16 @@ export function playJumpRows(d: ParsedDVW, offsetSec: number): PlayJumpRow[] {
 }
 
 // Whether the player's team is on the camera's near side for this play, given which team was near in set 1.
-export function isNear(r: PlayJumpRow, nearSet1: Side): boolean {
-  return nearSide({ corners: DEFAULT_CORNERS, nearSet1 }, { setNum: r.rally.setNum, score: { home: r.rally.home, away: r.rally.away } }) === r.side
+export function isNear(r: PlayJumpRow, nearSet1: Side, rule?: CourtRule): boolean {
+  return nearSide({ nearSet1, ...rule }, { setNum: r.rally.setNum, score: { home: r.rally.home, away: r.rally.away } }) === r.side
 }
 
 // nearSet1 null: which side is near isn't known, so a position filter can't apply.
-export function filterPlayRows(rows: PlayJumpRow[], f: PlayJumpFilter, nearSet1: Side | null = null): PlayJumpRow[] {
+export function filterPlayRows(rows: PlayJumpRow[], f: PlayJumpFilter, nearSet1: Side | null = null, rule?: CourtRule): PlayJumpRow[] {
   return rows.filter(r =>
     (f.setNum === null || r.setNum === f.setNum) && (f.skill === null || r.skill === f.skill) && (f.side === null || r.side === f.side) &&
     (f.playerKey === null || r.playerKey === f.playerKey) &&
-    (f.position === null || nearSet1 === null || isNear(r, nearSet1) === (f.position === 'near')))
+    (f.position === null || nearSet1 === null || isNear(r, nearSet1, rule) === (f.position === 'near')))
 }
 
 // The players who have plays here, for choosing one: by team, then jersey. `side` narrows to one team.

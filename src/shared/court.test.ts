@@ -54,6 +54,36 @@ describe('sides', () => {
     expect(nearSide(fit, { setNum: 5, score: { home: 3, away: 8 } })).toBe('*')
   })
 
+  it('treats a fit without changeRule as every-set', () => {
+    const play = { setNum: 3, score: { home: 0, away: 0 } }
+    expect(nearSide({ ...fit, changeRule: 'every-set' }, play)).toBe(nearSide(fit, play))
+    expect(nearSide({ ...fit, changeRule: 'every-set' }, { setNum: 5, score: { home: 8, away: 0 } })).toBe('*')
+  })
+
+  it('skips the 8-point change in set 5 under every-set with noSet5Change', () => {
+    const f: CourtFit = { ...fit, noSet5Change: true }
+    expect(nearSide(f, { setNum: 5, score: { home: 8, away: 5 } })).toBe('a') // as set 4
+    expect(nearSide(f, { setNum: 4, score: { home: 0, away: 0 } })).toBe('a')
+    expect(nearSide(fit, { setNum: 5, score: { home: 8, away: 5 } })).toBe('*')
+  })
+
+  it('starts set 5 as set 1 under set5Start same-as-set1', () => {
+    const f: CourtFit = { ...fit, set5Start: 'same-as-set1' }
+    expect(nearSide(f, { setNum: 5, score: { home: 7, away: 5 } })).toBe('*')
+    expect(nearSide(f, { setNum: 5, score: { home: 8, away: 5 } })).toBe('a') // still changes at 8
+    expect(nearSide({ ...f, noSet5Change: true }, { setNum: 5, score: { home: 8, away: 5 } })).toBe('*')
+    expect(nearSide({ ...fit, set5Start: 'same-as-set4' }, { setNum: 5, score: { home: 0, away: 0 } })).toBe('a')
+  })
+
+  it('changes once, after set 2, under after-set2', () => {
+    const f: CourtFit = { ...fit, changeRule: 'after-set2' }
+    const at = (setNum: number, home = 0) => nearSide(f, { setNum, score: { home, away: 0 } })
+    expect([1, 2].map(s => at(s))).toEqual(['*', '*'])
+    expect([3, 4, 5].map(s => at(s))).toEqual(['a', 'a', 'a'])
+    expect(at(5, 9)).toBe('a') // sets 3–5 share one side: no change at 8 in set 5
+    expect(nearSide({ ...f, nearSet1: 'a' }, { setNum: 3, score: { home: 0, away: 0 } })).toBe('*')
+  })
+
   it('finds zones on each half as seen from the camera', () => {
     expect(zoneCell(1, true)).toEqual({ row: 5, col: 2 })
     expect(zoneCell(1, false)).toEqual({ row: 0, col: 0 })

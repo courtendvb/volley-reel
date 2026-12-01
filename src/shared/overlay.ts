@@ -218,7 +218,7 @@ export function captionStats(dvw: ParsedDVW, play: Play): CaptionStat[] | null {
 
 // Our team always on the left (design §3.7); scrimmages and all-home files keep home on the left.
 // The score is the one before the rally. fit: the match's court grid, for which team is by the camera.
-export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], fit?: Pick<CourtFit, 'nearSet1'> | null): ScoreboardData {
+export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], fit?: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start'> | null): ScoreboardData {
   const side = dvw.allHome ? '*' : ourSide(dvw.teams, ourCodes) ?? '*'
   const homeLeft = side === '*'
   const [home, away] = dvw.teams
@@ -231,7 +231,7 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
     winner: won === null ? null : (won === '*') === homeLeft ? 'L' : 'R',
     ...(rally?.court?.home.length === 6 && rally.court.away.length === 6
       ? { lineup: { left: { code: (homeLeft ? home : away).code, jerseys: homeLeft ? rally.court.home : rally.court.away }, right: { code: (homeLeft ? away : home).code, jerseys: homeLeft ? rally.court.away : rally.court.home },
-          ...(fit ? { near: (nearSide(fit as CourtFit, play) === '*') === homeLeft ? 'left' as const : 'right' as const } : {}) } }
+          ...(fit ? { near: (nearSide(fit, play) === '*') === homeLeft ? 'left' as const : 'right' as const } : {}) } }
       : {}),
   }
 }

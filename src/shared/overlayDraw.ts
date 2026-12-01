@@ -225,6 +225,30 @@ export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: O
   ctx.restore()
 }
 
+// The marker's name: its number on the accent block (when the clip has one), then the name on the plate.
+// Nothing without a name.
+export function drawMarkerName(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['markerName'], theme: LookTheme): void {
+  if (!d.name) return
+  const k = (H / 720) * s.scale, L = lookOf(theme, k)
+  const h = 40 * k, slant = 10 * k
+  const tagFont = font(22 * k), nameFont = font(22 * k)
+  const tag = d.marker === null ? '' : String(d.marker)
+  ctx.save()
+  L.begin(ctx)
+  const tagW = tag ? measure(ctx, tag, tagFont, 0) + 26 * k : 0
+  const plateW = measure(ctx, d.name, nameFont, 0.04 * 22 * k) + 36 * k
+  const total = tagW ? tagW + plateW - 6 * k : plateW
+  const { x, y } = place(s.anchor, total, h, W, H)
+  const px = tagW ? x + tagW - 6 * k : x
+  L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true, l: !tagW })
+  if (tagW) L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
+  L.texts(ctx)
+  ctx.textBaseline = 'middle'
+  if (tagW) { ctx.textAlign = 'center'; text(ctx, tag, x + tagW / 2 - 3 * k, y + h / 2, tagFont, L.onAccent, 0); ctx.textAlign = 'left' }
+  text(ctx, d.name, px + L.cut(slant) + (L.cut(slant) ? 10 : 16) * k, y + h / 2, nameFont, L.text, 0.04 * 22 * k)
+  ctx.restore()
+}
+
 type Photo = CanvasImageSource & { width: number; height: number }
 
 // The photo as it is (cut-outs keep their transparent background), lined up with the caption's side

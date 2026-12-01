@@ -3,7 +3,7 @@
 // selected play's DVW start and end zones — or their sub-zones A–D — are lit on it; a serve's start
 // zone lies behind the end line, split in five. Pure: the draw function takes a canvas context, no DOM access.
 import type { PlacedChart } from './board'
-import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, foldBack, setChart, setChartBox, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
+import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
 import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
 import type { ClickPoint, Play } from './types'
 import { t } from './i18n'
@@ -27,7 +27,10 @@ export interface PlayZones {
   player?: PlayerMarks // the player's other shots, for the court tab's heatmap and serve paths
   skill?: string // the play's, for the style of its player marks (markStyle)
   effect?: string // the play's evaluation, for what shows after it lands (courtResult.ts)
+  setFrom?: SetSpot // セット位置: an attack's set, where it was given from (GridStyle.setSpot)
 }
+// rough: the DVW has no click for the set, so the point is the middle of its coded zone.
+export interface SetSpot { at: Pt; rough?: boolean }
 interface ShotMarks extends SlideHeat { plays: Play[] } // points[i] is where plays[i] landed
 // chartNear: the chart's player is on the near side of the picture (by the camera), for followCourt.
 interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
@@ -198,7 +201,9 @@ function scattered(c: ClickPoint, i: number): ClickPoint {
 // this play is on: where their shots of the same kind landed (shotKind), all their serves' flights,
 // and the landings as points: all their serves, or their attacks of the same code.
 // source: for the direction chart, the plays of the search and the player's name.
-export interface ChartSource { filtered?: () => Play[]; name?: string; setterName?: (set: Play) => string; ranges?: RangeSource } // setterName: the set chart's title; ranges: where the 範囲 choices look (markRange.ts)
+// setterName: the set chart's title; ranges: where the 範囲 choices look (markRange.ts); matchPlays: the play's own
+// match, to find the set before an attack (セット位置).
+export interface ChartSource { filtered?: () => Play[]; name?: string; setterName?: (set: Play) => string; ranges?: RangeSource; matchPlays?: Play[] }
 export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & ZonePlay, fit: CourtFit, style0: GridStyle, all: () => Play[], source?: ChartSource): PlayerMarks | null {
   const style = markStyle(style0, play.skill)
   const plays = () => rangePlays(style.range, play, all, { ...source?.ranges, ...(source?.filtered ? { filter: source.filtered } : {}) })
@@ -252,7 +257,31 @@ export function servePath(play: Pick<Play, 'startClick' | 'endClick' | 'code'>):
 // plays and style: for the player's other shots (playerMarks), when the court tab shows them.
 export function playMarks(play: Play, fit: CourtFit, next?: ZonePlay | null, style?: GridStyle, plays?: () => Play[], source?: ChartSource): PlayZones {
   const player = style && plays ? playerMarks(play, fit, style, plays, source) : null
-  return { ...playZones(play, fit, next), points: playPoints(play, fit), skill: play.skill, effect: play.effect, ...(player ? { player } : {}) }
+  const set = style?.setSpot && play.skill === 'A' && source?.matchPlays ? setBefore(source.matchPlays, play) : null
+  const setFrom = set ? setSpotOf(set, fit) : null
+  return { ...playZones(play, fit, next), points: playPoints(play, fit), skill: play.skill, effect: play.effect, ...(player ? { player } : {}), ...(setFrom ? { setFrom } : {}) }
+}
+
+// Where a set was given from, on its team's half: its start click, else the middle of its coded zone
+// (a set's zone is where it was set from); null when the DVW has neither.
+export function setSpotOf(set: ClickPlay, fit: CourtFit): SetSpot | null {
+  const near = nearSide(fit, set) === set.side
+  const click = clickOn(near)(set.startClick)
+  if (click) return { at: click }
+  const coded = spot(set.endZone, set.endSub, near)
+  if (!coded) return null
+  const a = spotArea(coded, true)
+  return { at: { x: a.u0 + a.du / 2, y: a.v0 + a.dv / 2 }, rough: true }
+}
+
+// The same place seen from the set's own team, as a click (u across, v from its own end line): for
+// putting sets of every set and side on one court.
+export function setClickOf(set: Pick<Play, 'startClick' | 'endZone' | 'endSub'>): { at: ClickPoint; rough?: true } | null {
+  if (set.startClick) return { at: set.startClick }
+  const coded = spot(set.endZone, set.endSub, true)
+  if (!coded) return null
+  const a = spotArea(coded, true)
+  return { at: { u: a.u0 + a.du / 2, v: 1 - (a.v0 + a.dv / 2) }, rough: true }
 }
 
 // An attacker's cones: from where they hit, five equal angles over the other half, each with its share
@@ -676,6 +705,10 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
     if (air ?? ground) drawPoint(ctx, (air ?? ground)!, START_COLOR, w, pts?.startRough)
     if (pts?.end) drawPoint(ctx, endAir ?? at(pts.end.x, pts.end.y), tint ?? END_COLOR, w, pts.endRough)
   }
+  if (style.setSpot && zones?.setFrom) {
+    const hit = zones.points?.start ?? (zones.start ? (() => { const { u0, v0, du, dv } = area(zones.start!); return { x: u0 + du / 2, y: v0 + dv / 2 } })() : null)
+    drawSetSpot(ctx, w, at, zones.setFrom, hit)
+  }
   if (forecast && zones) drawForecast(ctx, w, h, fit, style0, zones, forecast, 'over')
   if (impact && ripple !== null) {
     if (fxKind === 'ripple') drawRipplePin(ctx, w, h, fit, impact, ripple ?? still, style0.rippleColor)
@@ -697,6 +730,40 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   if (zones?.player?.setCourt) drawSetCourtNote(ctx, w, h, zones.player.setCourt)
   if (zones?.player?.setChart) drawSetChart(ctx, zones.player.setChart, setChartBox(w, h, style.setChart ?? DEFAULT_SET_CHART), style.setChart?.view, !!style.setChart?.flip)
   if (zones?.player?.chart) drawChart(ctx, zones.player.chart, chartBox(w, h, style.chart?.corner ?? 'tr', style.chart?.scale, zones.player.chart.look.name), chartFlipped(style.chart, zones.player.chartNear))
+}
+
+// セット位置: a disc marked S on the floor where the set was given from, and a dashed line on the floor
+// from there to under where the attack was hit. A set without a click (rough) is a ring, as other rough points.
+export const SET_SPOT_COLOR = '#38BDF8'
+function drawSetSpot(ctx: Ctx, w: number, at: (u: number, v: number) => Pt, s: SetSpot, hit: Pt | null): void {
+  const p = at(s.at.x, s.at.y), r = Math.max(7, w / 110)
+  ctx.save()
+  if (hit) {
+    const q = at(hit.x, hit.y)
+    ctx.strokeStyle = '#FFFFFF'
+    ctx.globalAlpha = 0.85
+    ctx.lineWidth = Math.max(1.5, w / 640)
+    ctx.setLineDash([w / 160, w / 200])
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.globalAlpha = 1
+  }
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'
+  ctx.shadowBlur = r / 2
+  ctx.beginPath()
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+  ctx.fillStyle = SET_SPOT_COLOR
+  ctx.strokeStyle = '#FFFFFF'
+  ctx.lineWidth = Math.max(1.5, w / 640)
+  ringOr(ctx, !!s.rough, SET_SPOT_COLOR)
+  ctx.shadowBlur = 0
+  ctx.font = `bold ${Math.round(r * 1.2)}px sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = s.rough ? SET_SPOT_COLOR : '#FFFFFF'
+  if (s.rough) { ctx.lineWidth = Math.max(2, r / 3); ctx.strokeStyle = '#FFFFFF'; ctx.lineJoin = 'round'; ctx.strokeText('S', p.x, p.y + r * 0.05) }
+  ctx.fillText('S', p.x, p.y + r * 0.05)
+  ctx.restore()
 }
 
 // A small ring on the floor and a thin dashed line up to the point in the air.

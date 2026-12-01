@@ -29,7 +29,7 @@ describe('serve scouting sheet', () => {
   it("counts each of the team's servers over the matches", () => {
     expect(r.matches).toBe(2)
     expect(r.dates).toEqual(['2026-09-28', '2026-10-02'])
-    expect(r.total).toEqual({ n: 9, err: 2, ace: 1, pos: 2 })
+    expect(r.total).toMatchObject({ n: 9, err: 2, ace: 1, pos: 2 })
     const s11 = r.servers.find(s => s.jersey === 11)!
     expect(s11).toMatchObject({ name: 'Ilshan Davoodipour', role: 'S', counts: { n: 5, err: 1, ace: 1, pos: 1 }, types: { jump: 4, float: 1 } })
     expect(s11.courses).toEqual({ 2: 1, 1: 1, 4: 2 }) // 6 → Zone6, 1 → Zone1, 3 and 2 → short
@@ -45,7 +45,7 @@ describe('serve scouting sheet', () => {
   })
   it('fills the first page by position, the busier of the fourth middle and the fifth outside last; the rest on the next page', () => {
     let k = 0
-    const sv = (role: Server['role'], n: number): Server => ({ key: `k${k}`, jersey: k++, name: '', role, player: null, counts: { n, err: 0, ace: 0, pos: 0 }, types: {}, courses: {}, lines: [] })
+    const sv = (role: Server['role'], n: number): Server => ({ key: `k${k}`, jersey: k++, name: '', role, player: null, counts: { n, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 }, types: {}, courses: {}, lines: [] })
     const list = [sv('S', 50), sv('S', 10), sv('S', 3), sv('OP', 40), sv('OP', 5), sv('OH', 60), sv('OH', 55), sv('OH', 30), sv('OH', 20), sv('OH', 12),
       sv('MB', 45), sv('MB', 40), sv('MB', 35), sv('MB', 8), sv(null, 4)]
     const pages = sheetPages(list), n = (p: (Server | null)[][]) => p.map(row => row.map(s => (s ? `${s.role}${s.counts.n}` : null)))

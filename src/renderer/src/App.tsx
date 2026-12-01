@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clipRangeSource } from '../../shared/markRange'
-import { EMPTY_FILTER, isCorrected, withDeleted, type PlayFilter, type PlayRef } from '../../shared/filter'
+import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter'
 import { effectName, playLabel, shortEffectName, shortSkillName } from '../../shared/labels'
 import {
   DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSlide, setTag, setTiming, spotAt, toggleMarker, trimClip,
@@ -92,6 +92,8 @@ import { CodeEditDialog } from './components/CodeEditDialog'
 import { ScoutEditsDialog } from './components/ScoutEditsDialog'
 import { QuickCodeInput } from './components/QuickCodeInput'
 import { CourtFixPanel } from './components/CourtFixPanel'
+import { AnalysisCourt } from './components/AnalysisCourt'
+import { anyOff, mainSkill, passesToggles, playInArea, pressed, pointKinds, pointsOf, toggleGroups, type Area, type AreaPoint, type PointKind, type ToggleOff } from '../../shared/subCourtAnalysis'
 import { codeParts, codeWithClickZones } from '../../shared/codeEdit'
 
 const zonePair = (c: string) => { const z = codeParts(c); return `${z.startZone || '—'} → ${z.endZone || '—'}${z.endSub}` }
@@ -103,6 +105,7 @@ const SPEED_LIST_SEC = 4 // how long the serve speed plate stays after the touch
 // The main process loads the page with ?smoke when it runs a self-check (VR_SMOKE).
 const SMOKE = new URLSearchParams(location.search).has('smoke')
 const PREROLL_SEC = 2 // jump a little before the contact so the play is seen building up
+const SUB_ZOOM_MIN = 1, SUB_ZOOM_MAX = 3, SUB_ZOOM_STEP = 0.25 // the analysis court's size inside its frame
 const LIST_RALLY_LINGER_SEC = 2 // 通し in the list: how much longer than the scene's 終わりの余白 a rally stays up before the next one
 
 
@@ -133,6 +136,7 @@ export function App() {
   // opens with the newest match first; 古い試合から holds until another project is opened.
   const [matchOrder, setMatchOrder] = useState<'old' | 'new'>('new')
   useEffect(() => setMatchOrder('new'), [project?.path])
+  useEffect(() => { setCourtFix(false); setFilterModal(false) }, [project?.path]) // a project opens with the plain list
   const [filter, setFilter] = useState<PlayFilter>(EMPTY_FILTER)
   const packs = usePacks() // player photos, for the caption's photo
   const packsRef = useRef(packs)
@@ -364,9 +368,18 @@ export function App() {
   }
   // The selected play's clicks on a court from above, play after play (CourtFixPanel), and whether its zones follow.
   const [courtFix, setCourtFix] = useState(false)
+  // The small court's mode: 'normal' corrects the selected play's clicks; 'analysis' puts the searched plays'
+  // points on it, and a box drawn there keeps the list to the plays inside.
+  const [subMode, setSubMode] = useState<'normal' | 'analysis'>('normal')
+  const [subKind, setSubKind] = useState<PointKind>('end')
+  const [subArea, setSubArea] = useState<Area | null>(null)
+  const [subFlip, setSubFlip] = useState(false) // the analysis court turned half a turn
+  const [subLines, setSubLines] = useState(0) // how strong the lines from start to end are (0: none)
+  const [subOff, setSubOff] = useState<ToggleOff>({}) // values switched off beside the analysis court, by group
+  // How large the analysis court is drawn inside its frame (the frame keeps its size; past 1 it scrolls).
+  const [subZoom, setSubZoom] = useState(() => { try { const v = Number(localStorage.getItem('vr.subZoom')); return v >= SUB_ZOOM_MIN && v <= SUB_ZOOM_MAX ? v : 1 } catch { return 1 } })
   const [courtFixZones, setCourtFixZones] = useState(false)
-  // The list's view of corrections: only corrected plays, and plays taken out shown faded (right-click brings one back).
-  const [listView, setListView] = useState({ correctedOnly: false, showDeleted: false })
+  const [filterModal, setFilterModal] = useState(false) // while the small court is open the filter lives in a modal
   const [clickFixing, setClickFixing] = useState(false) // dragging on the video's court to correct the selected play's clicks
   const [scoutEditsOf, setScoutEditsOf] = useState<string | null>(null) // the match whose corrections are listed
   const [scoutBusy, setScoutBusy] = useState(false)
@@ -463,12 +476,32 @@ export function App() {
     const codes = new Set(Object.values(targetDvws).flatMap(d => d.plays.filter(p => p.skill === 'E').map(setterCall)).filter(Boolean))
     return [...codes].sort().map(code => ({ code, ...(names[code] ? { name: names[code] } : {}) }))
   }, [targetDvws])
-  const { refsByMatch, scopeRefs, results, deletedResults, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches)
-  const anyCorrections = Object.values(matches).some(m => m.codeEdits?.length || m.codeInserts?.length)
+  const { refsByMatch, scopeRefs, results, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches)
+  // The analysis mode's points: the searched plays of the skill it shows, each with its point of the kind picked.
+  const analysing = courtFix && subMode === 'analysis'
+  const subSkill = useMemo(() => (analysing ? mainSkill(filter.skills, results.map(r => r.play)) : null), [analysing, filter.skills, results])
+  const subKinds = subSkill ? pointKinds(subSkill) : []
+  const subKindNow = subKinds.includes(subKind) ? subKind : subKinds[0] ?? 'path'
+  const subPoints = useMemo(() => {
+    if (!subSkill) return []
+    const out: { ref: PlayRef; points: AreaPoint[] }[] = []
+    for (const r of results) {
+      if (r.play.skill !== subSkill) continue
+      const points = pointsOf(r.play, subKindNow, () => dvws[r.matchId]?.plays ?? [])
+      if (points.length) out.push({ ref: r, points })
+    }
+    return out
+  }, [subSkill, subKindNow, results, dvws])
+  useEffect(() => { setSubArea(null); setSubOff({}) }, [courtFix, subMode, subSkill])
+  // The switches beside the court (type; an attack's combination; a set's phase and reception), and the plays they leave.
+  const subGroups = useMemo(() => (subSkill ? toggleGroups(subSkill, subPoints.map(x => x.ref), subOff) : []), [subSkill, subPoints, subOff])
+  const subShown = useMemo(() => (subSkill && anyOff(subOff) ? subPoints.filter(x => passesToggles(subSkill, x.ref, subOff)) : subPoints), [subSkill, subPoints, subOff])
+  const areaOn = analysing && subArea && subArea.kind === subKindNow ? subArea : null
   const listRefs = useMemo(() => {
-    const shown = listView.correctedOnly ? results.filter(r => isCorrected(r.play)) : results
-    return listView.showDeleted ? withDeleted(shown, deletedResults) : shown
-  }, [results, deletedResults, listView])
+    const kept = areaOn ? subShown.filter(x => playInArea(x.points, areaOn)) : analysing && anyOff(subOff) ? subShown : null
+    const inside = kept ? new Set(kept.map(x => x.ref)) : null
+    return inside ? results.filter(r => inside.has(r)) : results
+  }, [results, areaOn, subShown, analysing, subOff])
   // The scene and marker group of the clip on screen (while 通し plays, the one playing), for the 範囲 of the marks.
   const rangeScene = (playingClipId ? reels.find(r => r.clips[playingClipId]) : null) ?? reel ?? null
   const rangeGroup = rangeScene && playingClipId && rangeScene.clips[playingClipId] ? groupOf(rangeScene, playingClipId) : activeGroup
@@ -488,7 +521,7 @@ export function App() {
     return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: setStopCourt(setStopLook()), ...(recs.length ? { setFilter: { recs } } : {}) } } }
   }, [hideMarks, gridStyle, sharesNow, clipCourt, courtPlay?.skill, settingsOpen]) // settingsOpen: the stop's look is read again once the settings close
   const courtZones = useMemo(() => (match?.court && courtPlay
-    ? playMarks(courtPlay, match.court, nextPlay, courtStyle, () => Object.values(targetDvws).flatMap(d => d.plays), { filtered: () => results.map(r => r.play), name: chartName(dvws[match.id], courtPlay), setterName: set => chartName(dvws[match.id], set), ranges: clipRangeSource(rangeScene, rangeGroup, match.id, dvws) })
+    ? playMarks(courtPlay, match.court, nextPlay, courtStyle, () => Object.values(targetDvws).flatMap(d => d.plays), { filtered: () => results.map(r => r.play), name: chartName(dvws[match.id], courtPlay), setterName: set => chartName(dvws[match.id], set), ranges: clipRangeSource(rangeScene, rangeGroup, match.id, dvws), matchPlays: dvws[match.id]?.plays })
     : null), [match?.court, courtPlay, nextPlay, rangeScene, rangeGroup, courtStyle, gridStyle.bySkill, gridStyle.coneColor, lineKey, Object.values(gridStyle.bySkill ?? {}).some(m => m?.chart?.scope === 'filter') ? results : null, dvws, targetDvws])
 
   const missing = useMemo(() => (reel ? missingOf(reel, dvws) : new Set<string>()), [reel, dvws])
@@ -1059,6 +1092,69 @@ export function App() {
     void import('./smoke').then(m => m.installSmoke(host))
   }, [jump, loadProject, playThrough, activateClip, updateReel, updateVideo, overlayData, setOverlay, startExport, currentPlan])
 
+  // The small court is really on (it needs the edit panel and a play); only then the filter folds into a button.
+  // Analysis needs only the search; correcting needs the edit panel and a play from the file.
+  const courtFixOn = courtFix && !cardEdit && (subMode === 'analysis' || (!!match && stagePanel === 'edit' && !!selectedPlay && selectedPlay.line !== undefined))
+  // The small court: in the left column under the list, or under the video when the edit mode puts the list away.
+  const courtFixNormal = () => {
+    if (!courtFix || cardEdit || !match || !selectedPlay || stagePanel !== 'edit' || selectedPlay.line === undefined) return null
+        const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id)
+        if (!r) return null
+        const d = dvws[match.id], other = d && !d.allHome ? (selectedPlay.side === '*' ? d.teams[1] : d.teams[0]).code : ''
+        return (
+          <CourtFixPanel key={`${match.id}:${selectedPlay.id}:${selectedPlay.cells?.start ?? ''}:${selectedPlay.cells?.end ?? ''}:${selectedPlay.code}`}
+            cells={selectedPlay.cells} code={selectedPlay.code} near={r.teamCode} far={other} ownNear={!match.court || nearSide(match.court, selectedPlay) === selectedPlay.side}
+            label={`S${selectedPlay.setNum} ${selectedPlay.score.home}-${selectedPlay.score.away}  #${selectedPlay.jersey} ${r.name}  ${shortSkillName(selectedPlay.skill)} · ${shortEffectName(selectedPlay.skill, selectedPlay.effect)}`}
+            zonesToo={courtFixZones} onZonesToo={setCourtFixZones}
+            onSave={(start, end, to, dir) => { if (dir) quickNext.current = { matchId: r.matchId, line: r.play.line!, ...(r.play.inserted ? { inserted: r.play.inserted } : {}), dir, court: true }; saveCode(r, to, 'edit', { start, end }) }}
+            onMove={dir => quickMove(r, dir, true)} onClose={() => setCourtFix(false)} />
+        )
+  }
+  // The small court's switch: off, normal (correct the clicks) or analysis. Shown above the list, always.
+  const subCourtSwitch = () => {
+    const now = courtFix ? subMode : 'off'
+    const pick = (v: 'off' | 'normal' | 'analysis') => {
+      if (v === 'off') { setCourtFix(false); return }
+      setSubMode(v); setCourtFix(true); setClickFixing(false)
+      if (v === 'normal' && stagePanel !== 'edit') setStagePanel('edit') // correcting works in the edit panel
+    }
+    return (
+      <div className="sub-court-row">
+        <span className="field-label">{t('サブコート')}</span>
+        <div className="segmented" role="radiogroup" aria-label={t('サブコートのモード')}>
+          {([['off', t('オフ')], ['analysis', t('詳細分析')], ['normal', t('修正')]] as const).map(([v, l]) => (
+            <button key={v} role="radio" aria-checked={now === v} className={now === v ? 'on' : ''} onClick={() => pick(v)}>{l}</button>
+          ))}
+        </div>
+        {courtFix && subMode === 'normal' && !courtFixOn && <span className="muted small">{t('プレーを選ぶと出ます')}</span>}
+      </div>
+    )
+  }
+  // The small court with its mode switch: in the left column under the list, or under the video in the edit mode.
+  const courtFixPanel = () => {
+    if (!courtFixOn) return null
+    const step = (d: number) => setSubZoom(z => { const v = Math.round(Math.min(SUB_ZOOM_MAX, Math.max(SUB_ZOOM_MIN, z + d)) * 100) / 100; try { localStorage.setItem('vr.subZoom', String(v)) } catch { /* the size stays for this run */ } return v })
+    const zoomControl = (
+      <div className="sc-zoom" role="group" aria-label={t('サブコートの大きさ')}>
+        <button onClick={() => step(-SUB_ZOOM_STEP)} disabled={subZoom <= SUB_ZOOM_MIN} title={t('サブコートを小さく')} aria-label={t('サブコートを小さく')}>−</button>
+        <span>{Math.round(subZoom * 100)}%</span>
+        <button onClick={() => step(SUB_ZOOM_STEP)} disabled={subZoom >= SUB_ZOOM_MAX} title={t('サブコートを大きく')} aria-label={t('サブコートを大きく')}>+</button>
+      </div>
+    )
+    return (
+      <div className="sub-court">
+        {focusEdit && subCourtSwitch()}
+        {subMode === 'normal' ? courtFixNormal()
+          : subSkill ? (
+            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)}
+              area={areaOn} onArea={setSubArea} flip={subFlip} onFlip={() => setSubFlip(f => !f)} shown={areaOn ? subShown.filter(x => playInArea(x.points, areaOn)).length : subShown.length} total={subPoints.length}
+              lines={subLines} onLines={setSubLines} groups={subGroups}
+              onToggle={(key, code, more) => setSubOff(off => ({ ...off, [key]: pressed(subGroups.find(g => g.key === key)?.items.map(i => i.code) ?? [], off[key] ?? [], code, more) }))} />
+          ) : <p className="muted small">{t('検索で見つかったプレーがありません')}</p>}
+      </div>
+    )
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -1073,7 +1169,7 @@ export function App() {
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
-        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやスパイクを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
+        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
         {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
@@ -1159,37 +1255,42 @@ export function App() {
             <CheckPicker className="match-select" label={t('検索する試合')} all={t('すべての試合（{0}）', project.matches.length)}
               options={project.matches.map(m => ({ key: m.id, label: m.name }))} selected={matchIds}
               onChange={ids => { setMatchIds(ids); if (ids.length && !ids.includes(matchId ?? '')) setMatchId(ids[0]) }} />
-            {matchIds.length !== 1 && project.matches.length > 1 && (
+            {!courtFixOn && matchIds.length !== 1 && project.matches.length > 1 && (
               <div className="segmented match-order" role="radiogroup" aria-label={t('試合の並び')}>
                 {([['old', t('古い試合から')], ['new', t('新しい試合から')]] as const).map(([v, l]) => (
                   <button key={v} role="radio" aria-checked={matchOrder === v} className={matchOrder === v ? 'on' : ''} onClick={() => setMatchOrder(v)}>{l}</button>
                 ))}
               </div>
             )}
-            {match && !project.missing[match.id]?.includes('dvw') && (
+            {!courtFixOn && match && !project.missing[match.id]?.includes('dvw') && (
               <div className="scout-file-row" title={match.dvwPath}>
                 <span className="field-label">{t('スカウト')}</span>
                 <span className="scout-file-name">{match.dvwPath.split(/[\\/]/).pop()}</span>
                 <ReplaceScoutButton busy={!!progress} onClick={() => void relocate(match.id, 'dvw', true)} />
               </div>
             )}
-            {match?.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-            <FilterPanel
+            {!courtFixOn && match?.warnings.map(w => <p key={w} className="warning">{w}</p>)}
+            {courtFixOn && (
+              <>
+                <FilterPanel quick filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
+                  range={listRange} onRange={null} shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(results)} saved={[]} onSaved={() => {}} />
+                <div className="filter-folded"><button className="small" onClick={() => setFilterModal(true)}>{t('フィルター')}…</button><span className="muted small">{listRefs.filter(x => !x.play.deleted).length} / {scopeRefs.length}</span>
+                  <span className="spacer" />
+                  <button className="small" disabled={!listRefs.some(x => !x.play.deleted)} onClick={() => addPlays(listRefs.filter(x => !x.play.deleted))}>{t('結果をシーンに追加')}</button></div>
+              </>
+            )}
+            {(() => { const panel = (<FilterPanel
               filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
               range={listRange} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
               shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
               onAddAll={() => addPlays(results)}
               saved={settings?.filters ?? []} onSaved={filters => { if (settings) void saveSettings({ ...settings, filters }, false) }}
-            />
+            />)
+              return courtFixOn
+                ? (filterModal && <div className="modal-backdrop" onClick={() => setFilterModal(false)}><div className="modal filter-modal" role="dialog" aria-label={t('フィルター')} onClick={e => e.stopPropagation()}>{panel}<div className="modal-actions"><span className="spacer" /><button className="primary" onClick={() => setFilterModal(false)}>{t('閉じる')}</button></div></div></div>)
+                : panel })()}
             {Object.keys(dvws).length
               ? <>
-                {anyCorrections && (
-                  <div className="list-view-row">
-                    <span className="field-label">{t('修正')}</span>
-                    <label className="check"><input type="checkbox" checked={listView.correctedOnly} onChange={e => setListView(v => ({ ...v, correctedOnly: e.target.checked }))} /> {t('修正したプレーだけ')}</label>
-                    <label className="check"><input type="checkbox" checked={listView.showDeleted} onChange={e => setListView(v => ({ ...v, showDeleted: e.target.checked }))} /> {t('削除したプレーも表示')}</label>
-                  </div>
-                )}
                 <PlayList refs={listRefs} matches={matches} showMatch={matchIds.length !== 1 && (project?.matches.length ?? 0) > 1}
                   currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
                   editor={quickCode ? { matchId: quickCode.matchId, playId: quickCode.play.id, node: (
@@ -1199,6 +1300,9 @@ export function App() {
                   ) } : undefined} />
               </>
               : <p className="muted pad">{t('読み込み中…')}</p>}
+          {!focusEdit && courtFixPanel()}
+          {/* Fixed at the foot of the column, so the switch stays where it is whether the court is open or not. */}
+          {subCourtSwitch()}
           </aside>
           <section className="stage">
             {focusEdit && (
@@ -1321,24 +1425,12 @@ export function App() {
                   ? <button className={clickFixing ? 'on' : ''} onClick={() => { if (!clickFixing) { setListRun(false); setFollowPlay(null); playback.pause() } setClickFixing(!clickFixing) }}
                       title={t('動画のコートの上で、このプレーの始まりから終わりへドラッグして座標を直します')}>{clickFixing ? t('やめる') : `◎ ${t('コートで座標を直す')}`}</button>
                   : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
-                <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) setClickFixing(false); setCourtFix(!courtFix) }}
+                <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
                   title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
                 <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
               </div>
             )}
-            {!cardEdit && match && selectedPlay && stagePanel === 'edit' && selectedPlay.line !== undefined && courtFix && (() => {
-              const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id)
-              if (!r) return null
-              const d = dvws[match.id], other = d && !d.allHome ? (selectedPlay.side === '*' ? d.teams[1] : d.teams[0]).code : ''
-              return (
-                <CourtFixPanel key={`${match.id}:${selectedPlay.id}:${selectedPlay.cells?.start ?? ''}:${selectedPlay.cells?.end ?? ''}:${selectedPlay.code}`}
-                  cells={selectedPlay.cells} code={selectedPlay.code} near={r.teamCode} far={other}
-                  label={`S${selectedPlay.setNum} ${selectedPlay.score.home}-${selectedPlay.score.away}  #${selectedPlay.jersey} ${r.name}  ${shortSkillName(selectedPlay.skill)} · ${shortEffectName(selectedPlay.skill, selectedPlay.effect)}`}
-                  zonesToo={courtFixZones} onZonesToo={setCourtFixZones}
-                  onSave={(start, end, to, dir) => { quickNext.current = { matchId: r.matchId, line: r.play.line!, ...(r.play.inserted ? { inserted: r.play.inserted } : {}), dir, court: true }; saveCode(r, to, 'edit', { start, end }) }}
-                  onMove={dir => quickMove(r, dir, true)} onClose={() => setCourtFix(false)} />
-              )
-            })()}
+            {focusEdit && courtFixPanel()}
             {!cardEdit && match && listServe && selectedPlay && (
               <ServeMarkBar keyTime={selectedPlay.time + match.offsetSec} mark={listServe.mark} measured={listServe.measured}
                 onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
@@ -1497,6 +1589,8 @@ export function App() {
       )}
       {codeEditing && dvws[codeEditing.ref.matchId] && (
         <CodeEditDialog key={`${codeEditing.mode}:${codeEditing.ref.matchId}:${codeEditing.ref.play.id}`} play={codeEditing.ref.play} matchName={matches[codeEditing.ref.matchId]?.name ?? ''}
+          court={matches[codeEditing.ref.matchId]?.court}
+          teamCodes={dvws[codeEditing.ref.matchId].allHome ? undefined : { '*': dvws[codeEditing.ref.matchId].teams[0].code, a: dvws[codeEditing.ref.matchId].teams[1].code }}
           players={Object.values(dvws[codeEditing.ref.matchId].players).sort((a, b) => a.jersey - b.jersey)}
           mode={codeEditing.mode} insertTime={codeEditing.time}
           playhead={() => playback.current.time - (matches[codeEditing.ref.matchId]?.offsetSec ?? 0)}

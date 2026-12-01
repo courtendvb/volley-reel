@@ -1,21 +1,22 @@
 import { useMemo, useState } from 'react'
-import { ANALYSIS_REPORTS, efficiency, GRADES, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type SideOutRow } from '../../../shared/analysis'
+import { ANALYSIS_REPORTS, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type SideOutRow } from '../../../shared/analysis'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
+import { Block } from '../../../internal/BlockView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { useInternal } from '../account'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
   ourCodes: string[] // the target team's codes
 }) {
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
-  const reports = ANALYSIS_REPORTS.filter(id => id !== 'pointError' || internal)
+  const reports = ANALYSIS_REPORTS.filter(id => internal || !INTERNAL_REPORTS.includes(id))
   const [report, setReport] = useState<AnalysisReportId>(reports[0])
   // The target team's side in each match it played, the opponent's name for the row.
   const ours = useMemo(() => {
@@ -41,6 +42,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
           {!team ? <p className="muted">{t('設定で対象チームを決めると分析できます')}</p>
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
+            : internal && report === 'block' ? <Block list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />

@@ -1,4 +1,4 @@
-// A spike scouting sheet: one team's attackers over the chosen matches, a row each, with a chart per
+// A attack scouting sheet: one team's attackers over the chosen matches, a row each, with a chart per
 // kind of attack: where they were hit from and where they went, and how they came off. Outside
 // hitters by Zone4 attacks that weren't high balls (against the other team's opposite blocking on
 // their right, then against their setter), Zone4 high balls and the pipe; opposites by

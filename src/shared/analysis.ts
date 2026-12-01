@@ -3,9 +3,10 @@
 import type { ReportMatch } from './report'
 import type { ParsedDVW, Play, Side } from './types'
 
-// pointError (得点率・ミス率): the team's own report (internal/pointError.ts), for the accounts allowed it.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'recAttack' | 'rotation' | 'runs'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'recAttack', 'rotation', 'runs']
+// pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'recAttack' | 'rotation' | 'runs' | 'block'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'recAttack', 'rotation', 'runs', 'block']
+export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
 export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of) * 100).toFixed(places)}${places ? '' : '%'}` : '')
@@ -48,7 +49,7 @@ const byGrade = <T,>(make: () => T) => Object.fromEntries(GRADES.map(g => [g, ma
 // An attack's outcome: attempts, kills (#), errors (=), blocked (/), positive (+: the attack was kept up, no point).
 export interface AttackCount { att: number; kill: number; err: number; blo: number; pos: number }
 export const attackZero = (): AttackCount => ({ att: 0, kill: 0, err: 0, blo: 0, pos: 0 })
-function addAttack(c: AttackCount, p: Play): void { c.att++; if (p.effect === '#') c.kill++; if (p.effect === '=') c.err++; if (p.effect === '/') c.blo++; if (p.effect === '+') c.pos++ }
+export function addAttack(c: AttackCount, p: Play): void { c.att++; if (p.effect === '#') c.kill++; if (p.effect === '=') c.err++; if (p.effect === '/') c.blo++; if (p.effect === '+') c.pos++ }
 // Efficiency: kills minus errors and blocked, of the attempts.
 export const efficiency = (c: AttackCount) => percent(c.kill - c.err - c.blo, c.att)
 

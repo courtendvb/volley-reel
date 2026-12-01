@@ -42,6 +42,8 @@ export interface OverlaySettings {
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
   clipCount: { enabled: boolean; anchor: Anchor; scale: number }
+  // The name of the clip's marker (a telop on its own plate), so the viewer can tell what is being watched. Nothing for a clip without a marker or a name.
+  markerName: { enabled: boolean; anchor: Anchor; scale: number }
   // enabled = a card before each marker group; sceneCards = a card with the scene name before each scene.
   // markerLayout / sceneLayout: where the title sits and how big, set in the card editor.
   titleCard: { enabled: boolean; sceneCards: boolean; durationSec: number; showMarkerName: boolean; showMatch: boolean
@@ -113,6 +115,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
+  markerName: { enabled: false, anchor: 'bc', scale: 1 },
   titleCard: { enabled: false, sceneCards: true, durationSec: 2, showMarkerName: true, showMatch: true },
   transition: { fade: false, durationSec: 0.3 },
   court: { enabled: false },
@@ -135,6 +138,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
+    markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },
     titleCard: { ...DEFAULT_OVERLAY.titleCard, ...(s.titleCard ?? {}) },
     transition: { ...DEFAULT_OVERLAY.transition, ...(s.transition ?? {}) },
     court: { ...DEFAULT_OVERLAY.court, ...(s.court ?? {}) },
@@ -144,7 +148,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
 }
 
 // The clip's place in its marker group: the n-th (from 1) of total; marker null: the unmarked clips.
-export interface ClipCount { n: number; total: number; marker: number | null }
+export interface ClipCount { n: number; total: number; marker: number | null; name?: string } // name: the marker's name, when it has one
 
 export interface ScoreboardData {
   left: string; right: string

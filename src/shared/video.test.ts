@@ -256,4 +256,12 @@ describe('the clip count', () => {
     expect(groupCount(order(attack), attack, 'none', attack.groups.none[0])).toEqual({ n: 1, total: 1, marker: null })
     expect(groupCount(order(attack), attack, 2, ids[1])).toBeNull()
   })
+  it("carries the marker's name, when it has one", () => {
+    const named = { ...attack, markerNames: { ...attack.markerNames, 1: ' Serve receive ' } }
+    const plan = planVideo(newVideo('v', [named.id]), { [named.id]: named }, order, cards({ enabled: false }), matches, ['HTH'])
+    const names = planCounts(plan).flatMap((c, i) => (plan[i].kind === 'clip' ? [`${c?.marker ?? '-'}:${c?.name ?? ''}`] : []))
+    expect(names).toEqual(['1:Serve receive', '1:Serve receive', '2:', '-:'])
+    expect(groupCount(order(named), named, 1, named.groups[1][0])?.name).toBe('Serve receive')
+    expect(groupCount(order(named), named, 'none', named.groups.none[0])?.name).toBeUndefined()
+  })
 })

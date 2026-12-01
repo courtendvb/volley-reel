@@ -1,7 +1,7 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef } from 'react'
 import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { cardBackground, drawCaption, drawClipCount, drawLineup, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
+import { cardBackground, drawCaption, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
 import { ThemePicker } from './ThemePicker'
@@ -39,6 +39,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     if (s.playerCaption.enabled) drawCaption(ctx, c.width, c.height, sample.caption, s.playerCaption, lookTheme(s), packPhotoImage(sample.caption.photo))
     if (s.serveSpeed.enabled) drawServeSpeed(ctx, c.width, c.height, 98, s.serveSpeed, lookTheme(s), sample.caption.color)
     if (s.clipCount.enabled) drawClipCount(ctx, c.width, c.height, { n: 2, total: 5, marker: 1 }, s.clipCount, lookTheme(s))
+    if (s.markerName.enabled) drawMarkerName(ctx, c.width, c.height, { n: 2, total: 5, marker: 1, name: 'MARKER' }, s.markerName, lookTheme(s))
     if (s.lineup.enabled) drawLineup(ctx, c.width, c.height, { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } }, s.lineup, lookTheme(s))
     const t = card.current
     if (t) drawTitleCard(t.getContext('2d')!, t.width, t.height, sample.card, s.titleCard, lookTheme(s))
@@ -131,6 +132,12 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               <div className="filter-row">{check(t('クリップの番号（マーカーの中で何本目か）'), s.clipCount.enabled, v => set('clipCount', { enabled: v }))}<span className="spacer" />
                 {anchor(s.clipCount.anchor, v => set('clipCount', { anchor: v }), t('クリップの番号の位置'))}{scale(s.clipCount.scale, v => set('clipCount', { scale: v }), t('クリップの番号のサイズ'))}</div>
               <p className="hint">{t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か')}</p>
+            </section>
+
+            <section>
+              <div className="filter-row">{check(t('マーカー名（今見ているマーカー）'), s.markerName.enabled, v => set('markerName', { enabled: v }))}<span className="spacer" />
+                {anchor(s.markerName.anchor, v => set('markerName', { anchor: v }), t('マーカー名の位置'))}{scale(s.markerName.scale, v => set('markerName', { scale: v }), t('マーカー名のサイズ'))}</div>
+              <p className="hint">{t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません')}</p>
             </section>
 
             <section>

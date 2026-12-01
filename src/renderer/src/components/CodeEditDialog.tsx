@@ -3,6 +3,7 @@ import { EFFECTS, SKILLS, TYPES, cellOf, codeParts, codeWithClickZones, partsCod
 import { CourtPicker, type Clicks } from './CourtPicker'
 import { effectName, skillName } from '../../../shared/labels'
 import type { Play, Player } from '../../../shared/types'
+import { nearSide, type CourtFit } from '../../../shared/court'
 import { t } from '../../../shared/i18n'
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   clicksEdited?: boolean // the clicks were corrected (they can go back to the file's)
   players: Player[] // the play's team, by jersey
   matchName: string
+  court?: CourtFit // the video's court: which team is the near side (the picker is turned to match the video)
+  teamCodes?: { '*': string; a: string } // the two teams' codes, when the file has two
   // 'insert': a new play put in after this one; its time starts at the playhead (DVW seconds).
   mode: 'edit' | 'insert'
   insertTime?: number
@@ -31,7 +34,7 @@ const SUBS = ['', 'A', 'B', 'C', 'D']
 
 // One play's code corrected, or a play put in (codeEdit.ts): the parts people change most (player, skill, hit
 // type, evaluation, combination, zones), or the code as text. Saved beside the match; the scout file stays as it is.
-export function CodeEditDialog({ play, players, matchName, mode, insertTime, playhead, frameSec = 1 / 30, onSeek, clicksEdited, onSave, onDelete, onInsertAfter, onList, onClose }: Props) {
+export function CodeEditDialog({ play, players, matchName, court, teamCodes, mode, insertTime, playhead, frameSec = 1 / 30, onSeek, clicksEdited, onSave, onDelete, onInsertAfter, onList, onClose }: Props) {
   const fileCode = play.original ?? play.code
   const [code, setCode] = useState(play.code)
   const [time, setTime] = useState(String(Math.round((insertTime ?? play.time) * 10) / 10))
@@ -40,6 +43,9 @@ export function CodeEditDialog({ play, players, matchName, mode, insertTime, pla
   const [clicks, setClicks] = useState<Clicks>(firstClicks)
   const cell = (p: Clicks['start']) => (p ? cellOf(p) : '')
   const clicksChanged = cell(clicks.start) !== (play.cells?.start ?? '') || cell(clicks.end) !== (play.cells?.end ?? '')
+  const ownNear = !court || !teamCodes || nearSide(court, play) === parts.side
+  const own = teamCodes?.[parts.side], other = teamCodes?.[parts.side === '*' ? 'a' : '*']
+  const teamLabel = (code: string | undefined, isOwn: boolean, isNear: boolean) => code && <div className={`court-fix-team${isOwn ? ' own' : ''}`}>{code}（{isNear ? t('手前') : t('奥')}{isOwn ? `・${t('このプレーのチーム')}` : ''}）</div>
   const set = (patch: Partial<CodeParts>) => setCode(partsCode({ ...parts, ...patch }))
   const ok = validCode(code) && (mode === 'edit' || Number.isFinite(parseFloat(time)))
   const changed = mode === 'insert' || code !== play.code || clicksChanged
@@ -87,9 +93,13 @@ export function CodeEditDialog({ play, players, matchName, mode, insertTime, pla
           )}
         </div>
         <div className="code-court">
-          <CourtPicker value={clicks} onChange={setClicks} />
+          <div className="court-fix-court">
+            {teamLabel(ownNear ? other : own, !ownNear, false)}
+            <CourtPicker value={clicks} onChange={setClicks} flip={!ownNear} own={own} other={other} />
+            {teamLabel(ownNear ? own : other, ownNear, true)}
+          </div>
           <div className="code-court-side">
-            <p className="hint">{t('コートの上で、プレーの始まりから終わりへドラッグすると座標を直せます。点をドラッグして動かすこともできます（緑が始まり、赤が終わり）')}</p>
+            <p className="hint">{t('コートの上で、プレーの始まりから終わりへドラッグ（または始点→終点とクリック）すると座標を直せます。点をドラッグして動かすこともできます（緑が始まり、赤が終わり）')}</p>
             {zoned && (
               <p className="hint warning">{t('点の位置のゾーン（{0}）とコードのゾーン（{1}）が違います', zoneText(zoned), zoneText(code))}
                 {' '}<button className="link" onClick={() => setCode(zoned)}>{t('ゾーンも合わせる')}</button></p>

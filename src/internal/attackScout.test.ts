@@ -20,7 +20,7 @@ const match = (plays: Partial<Play>[]) => ({
   plays: plays.map((p, i) => ({ id: i, rallyId: i, setNum: 1, ...p })),
 }) as unknown as ParsedDVW
 
-describe('spike scouting sheet', () => {
+describe('attack scouting sheet', () => {
   const d = match([
     att(5, 'M', '#', 'V5', 4, 6), att(5, 'H', '=', 'V5', 4, null), att(5, 'H', '-', 'V5', 4, 1), att(5, 'U', '#', 'P8', 8, 5), att(5, 'Q', '+', 'X5', 7, 6),
     att(10, 'M', '#', 'V2', 2, 5), att(10, 'H', '/', 'V2', 2, 1), att(10, 'U', '#', 'P9', 9, 6), att(10, 'H', '-', 'V9', 9, 5),
@@ -73,7 +73,7 @@ describe('spike scouting sheet', () => {
   })
   it('draws a page with a row per attacker', () => {
     const html = attackScoutHtml(r)
-    expect(html).toContain('Spike scouting')
+    expect(html).toContain('Attack scouting')
     expect(html.match(/class="arow"/g)).toHaveLength(3) // OH, OP, the middle
     expect(html).not.toContain('Setter')
   })

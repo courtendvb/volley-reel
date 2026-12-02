@@ -1168,7 +1168,7 @@ export function App() {
   const courtFlight = match && courtPlay ? flightTiming(courtPlay, match.offsetSec, playTimes(serveMarkOf(match, courtPlay), active?.matchId === match.id && active.playId === courtPlay.id ? active : null)) : null
   const zoomShotNow = match?.court && courtPlay && courtFlight && courtStyle.zoom && !courtFitting && !clickFixing
     ? zoomShot(courtPlay, courtZones, match.court, courtFlight, match.width || 1280, match.height || 720) : null
-  const paneZoom = zoomShotNow ? { shot: zoomShotNow, keys: zoomKeys(zoomShotNow), scale: courtStyle.zoomScale ?? ZOOM_SCALE } : null
+  const paneZoom = zoomShotNow ? { shot: zoomShotNow, keys: zoomKeys(zoomShotNow, courtStyle), scale: courtStyle.zoomScale ?? ZOOM_SCALE } : null
   // セットの軌道: the court's set (or the set before its attack), its real ball along its path.
   const ballNow = match?.court && courtPlay && courtStyle.setBall && !courtFitting && !clickFixing
     ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null

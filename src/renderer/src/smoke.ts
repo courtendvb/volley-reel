@@ -1582,6 +1582,26 @@ export function installSmoke(h: SmokeHost): void {
       }
       seen[skill] = { code: r.play.code, touch, at }
     }
+    {
+      // The zoom's timing set on the tab: 1.5 s before the touch, 3 s long; 1.2 s before the touch it has started.
+      const r = pick('A')
+      jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'zoom timing')
+      await sleep(500); playback.pause()
+      const setNum = (label: string, v: string) => {
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="' + t(label) + '"]')!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      setNum('ズームを触る何秒前から始めるか', '1.5'); await sleep(300)
+      setNum('ズームを何秒間出すか', '3'); await sleep(300)
+      const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
+      const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
+      const at: Record<string, string | null> = {}
+      for (const [name, dt] of [['early', -1.2], ['late', 1.3], ['gone', 1.6]] as const) { await playback.seekAndWait(touch + dt); await sleep(300); at[name] = transform() }
+      seen.timing = at
+      if (!at.early || !at.late || at.gone) throw new Error(`zoom timing not as set: ${JSON.stringify(at)}`)
+      setNum('ズームを触る何秒前から始めるか', '0.8'); setNum('ズームを何秒間出すか', '1.6'); await sleep(300)
+    }
     if (ball) {
       // The set's real ball along its path: a set and an attack, each seen paused just after the stretch (all copies up).
       for (const skill of ['E', 'A']) {

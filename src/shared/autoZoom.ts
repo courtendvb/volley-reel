@@ -2,13 +2,22 @@
 // opens out again, so a knee, a step or a setter's body can be seen in a wide shot of the hall. No
 // image recognition: the player's place is the scout's click on the court (or the middle of the coded
 // zone), put on the picture by the fitted court, raised to the height of the body.
-//   ZOOM_KEYS: seconds from the touch — closing in from the first to the second, held to the third,
-//   opening out by the fourth. The view keeps inside the picture (no black edges), so near an edge
-//   the player is off the middle.
+//   Its timing: it starts closing in ZOOM_BEFORE_SEC before the touch and is gone ZOOM_SEC later (both set on
+//   the 表示 tab: the DVW's time is to the second and a video is often a little behind it). The way in and the
+//   way out each take ZOOM_RAMP of that (at most ZOOM_RAMP_MAX_SEC); between them it holds. The view keeps
+//   inside the picture (no black edges), so near an edge the player is off the middle.
 import { shownAbove, type CourtFit, type Pt } from './courtGeometry'
 import type { Flight, PlayZones } from './court'
 
-export const ZOOM_KEYS = [-0.8, -0.2, 0.2, 0.8] as const
+export const ZOOM_BEFORE_SEC = 0.8
+export const ZOOM_SEC = 1.6
+export const ZOOM_BEFORE_RANGE = { min: -1, max: 3, step: 0.1 } // below 0: it starts after the touch
+export const ZOOM_SEC_RANGE = { min: 0.6, max: 6, step: 0.1 }
+const ZOOM_RAMP = 0.375, ZOOM_RAMP_MAX_SEC = 0.6
+const inRange = (r: { min: number; max: number }) => (x: unknown): number | undefined =>
+  typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(r.min, Math.min(r.max, x)) * 10) / 10 : undefined
+export const cleanZoomBefore = inRange(ZOOM_BEFORE_RANGE)
+export const cleanZoomSec = inRange(ZOOM_SEC_RANGE)
 export const ZOOM_SCALE = 1.8 // how far in, unless the style says
 export const ZOOM_SCALE_RANGE = { min: 1.2, max: 3, step: 0.1 }
 export const cleanZoomScale = (x: unknown): number | undefined =>
@@ -52,8 +61,12 @@ export function zoomAmount(keys: readonly number[], t: number): number {
   return easeInOutCubic((d - t) / (d - c))
 }
 
-// The keys of a shot in video time.
-export const zoomKeys = (shot: ZoomShot): number[] => ZOOM_KEYS.map(k => shot.sec + k)
+// The keys of a shot in video time, with the 表示 tab's timing (none: the usual).
+export function zoomKeys(shot: ZoomShot, timing?: { zoomBefore?: number; zoomSec?: number }): number[] {
+  const len = timing?.zoomSec ?? ZOOM_SEC, a = shot.sec - (timing?.zoomBefore ?? ZOOM_BEFORE_SEC)
+  const ramp = Math.min(ZOOM_RAMP_MAX_SEC, len * ZOOM_RAMP)
+  return [a, a + ramp, a + len - ramp, a + len]
+}
 
 // The view at an amount: centred on the player as far as the picture lets it.
 export function zoomView(at: Pt, amount: number, scale = ZOOM_SCALE): ZoomView {

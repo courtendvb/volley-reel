@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FULL_VIEW, ZOOM_KEYS, cleanZoomScale, zoomAmount, zoomFilter, zoomKeys, zoomShot, zoomView } from './autoZoom'
+import { FULL_VIEW, cleanZoomBefore, cleanZoomSec, cleanZoomScale, zoomAmount, zoomFilter, zoomKeys, zoomShot, zoomView } from './autoZoom'
 import { DEFAULT_CORNERS, homography, project } from './courtGeometry'
 
 const fit = { corners: DEFAULT_CORNERS }
@@ -31,7 +31,7 @@ describe('zoomShot', () => {
 describe('zoomAmount', () => {
   const keys = zoomKeys({ at: { x: 0.5, y: 0.5 }, sec: 20 })
   it('closes in, holds over the touch and opens out', () => {
-    expect(keys).toEqual(ZOOM_KEYS.map(k => 20 + k))
+    expect(keys.map(k => +k.toFixed(3))).toEqual([19.2, 19.8, 20.2, 20.8]) // the usual: 0.8 s before, 1.6 s long
     expect(zoomAmount(keys, 19)).toBe(0)
     expect(zoomAmount(keys, 19.5)).toBeCloseTo(0.5)
     expect(zoomAmount(keys, 20)).toBe(1)
@@ -41,6 +41,27 @@ describe('zoomAmount', () => {
   it('eases in and out', () => {
     expect(zoomAmount(keys, 19.3)).toBeLessThan(0.1)
     expect(zoomAmount(keys, 19.7)).toBeGreaterThan(0.9)
+  })
+})
+
+describe('zoomKeys with a timing of its own', () => {
+  const shot = { at: { x: 0.5, y: 0.5 }, sec: 20 }
+  it('starts that many seconds before the touch and lasts that long', () => {
+    const k = zoomKeys(shot, { zoomBefore: 1.5, zoomSec: 3 })
+    expect(k[0]).toBeCloseTo(18.5)
+    expect(k[3]).toBeCloseTo(21.5)
+    expect(k[1] - k[0]).toBeCloseTo(0.6) // the ramp at most 0.6 s
+  })
+  it('keeps a short one ramping in and out without a hold longer than it', () => {
+    const k = zoomKeys(shot, { zoomSec: 0.8 })
+    expect(k[1] - k[0]).toBeCloseTo(0.3)
+    expect(k[2]).toBeGreaterThanOrEqual(k[1])
+  })
+  it('can start after the touch', () => expect(zoomKeys(shot, { zoomBefore: -0.5 })[0]).toBeCloseTo(20.5))
+  it('keeps the settings in range', () => {
+    expect(cleanZoomBefore(9)).toBe(3)
+    expect(cleanZoomSec(0.1)).toBe(0.6)
+    expect(cleanZoomSec('2')).toBeUndefined()
   })
 })
 

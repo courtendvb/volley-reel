@@ -167,7 +167,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // オート・ズーム: its keys in the clip as played (a key outside the clip as far before or after it, so a
   // ramp cut by the clip keeps its pace); none when the zoom is off or all of it falls outside the clip.
   const shot = courtStyle?.zoom ? court?.zoom ?? null : null
-  const keys = shot ? zoomKeys(shot) : null
+  const keys = shot ? zoomKeys(shot, courtStyle || undefined) : null
   const zoom: ExportZoom | null = shot && keys && keys[3] > r.in && keys[0] < r.out
     ? { at: shot.at, keys: keys.map(k => (k < r.in ? k - r.in : k > r.out ? played + k - r.out : playedAt(ps, k, 'start'))), scale: courtStyle!.zoomScale ?? ZOOM_SCALE } : null
   const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => {

@@ -10,7 +10,7 @@ import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
 import { useAnchoredPop } from './anchoredPop'
-import { ZOOM_SCALE, ZOOM_SCALE_RANGE, cleanZoomScale } from '../../../shared/autoZoom'
+import { ZOOM_BEFORE_RANGE, ZOOM_BEFORE_SEC, ZOOM_SCALE, ZOOM_SCALE_RANGE, ZOOM_SEC, ZOOM_SEC_RANGE, cleanZoomBefore, cleanZoomScale, cleanZoomSec } from '../../../shared/autoZoom'
 
 interface Props {
   match: Match
@@ -162,11 +162,18 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         </Layer>
         <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）')} on={!!s.zoom}
           onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
-          help={[t('サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、触った 0.8 秒後に元に戻る。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）')]}>
+          help={[t('サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、1.6 秒で元に戻る（始める時刻と長さは右で変えられる。DVW の時刻は秒単位で、映像が少し遅れて見えることが多いので、遅れるときは秒前を大きくする）。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）')]}>
           <label className="check" title={t('ズームの倍率')}>{t('倍率')}
             <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
             {t('倍')}</label>
+          <label className="check" title={t('ズームを始める時刻と長さ。映像が DVW の時刻より遅れて見えるときは、秒前を大きくする')}>{t('触る')}
+            <input type="number" className="num-short" min={ZOOM_BEFORE_RANGE.min} max={ZOOM_BEFORE_RANGE.max} step={ZOOM_BEFORE_RANGE.step} value={s.zoomBefore ?? ZOOM_BEFORE_SEC} aria-label={t('ズームを触る何秒前から始めるか')}
+              onChange={e => { const v = cleanZoomBefore(parseFloat(e.target.value)); if (v === undefined) return; const { zoomBefore: _v, ...rest } = s; onStyle(v === ZOOM_BEFORE_SEC ? rest : { ...rest, zoomBefore: v }) }} />
+            {t('秒前から')}
+            <input type="number" className="num-short" min={ZOOM_SEC_RANGE.min} max={ZOOM_SEC_RANGE.max} step={ZOOM_SEC_RANGE.step} value={s.zoomSec ?? ZOOM_SEC} aria-label={t('ズームを何秒間出すか')}
+              onChange={e => { const v = cleanZoomSec(parseFloat(e.target.value)); if (v === undefined) return; const { zoomSec: _v, ...rest } = s; onStyle(v === ZOOM_SEC ? rest : { ...rest, zoomSec: v }) }} />
+            {t('秒間')}</label>
         </Layer>
         <Layer label={t('セットの軌道')} title={t('選んだセット（アタックなら直前のセット）の実際のボールを、軌道に沿って点々と並べる（書き出しも同じ）')} on={!!s.setBall}
           onToggle={on => { const { setBall: _b, ...rest } = s; onStyle(on ? { ...rest, setBall: true } : rest) }}

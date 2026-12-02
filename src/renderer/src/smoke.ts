@@ -23,6 +23,8 @@ import type { AppLatest } from './app/appState'
 import { clipPlayedSec } from '../../shared/timing'
 import { setPathShot } from '../../shared/strobe'
 import { strobeStats } from './components/StrobeLayer'
+import { buildStats } from './strobeBuild'
+import { grabStats } from './frameGrab'
 
 export interface SmokeOpts {
   play: number
@@ -1636,6 +1638,30 @@ export function installSmoke(h: SmokeHost): void {
         const q1 = video.getVideoPlaybackQuality(), n = strobeStats.frames - f0
         return { dropped: q1.droppedVideoFrames - q0.droppedVideoFrames, shown: q1.totalVideoFrames - q0.totalVideoFrames, layerFrames: n, msPerFrame: n ? +((strobeStats.ms - ms0) / n).toFixed(2) : 0 }
       }
+      // The clip's start: the set selected while playing, the copies made meanwhile, with the path on and off. The page's
+      // frame gaps (requestAnimationFrame) over 4 s: how long the longest was, and how many were over 50 ms.
+      const clipStart = async () => {
+        const other = all.find(x => x.play.skill === 'S')! // another play first, so the set's copies are made anew
+        jump(other); await waitFor(() => (latest.current.selected?.playId === other.play.id ? true : null), 10000, 'another play'); await sleep(500)
+        buildStats.area = buildStats.grab = buildStats.compute = 0; grabStats.longestDraw = grabStats.longestSeek = 0
+        await playback.seekAndWait(sp.refSec - 4); playback.toggle(); await sleep(300)
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'set while playing')
+        if (playback.current.paused) playback.toggle()
+        const gaps: number[] = []
+        let last = performance.now(), on = true
+        const tick = (now: number) => { gaps.push(now - last); last = now; if (on) requestAnimationFrame(tick) }
+        requestAnimationFrame(tick)
+        const q0 = video.getVideoPlaybackQuality()
+        await sleep(4000); on = false
+        playback.pause()
+        const q1 = video.getVideoPlaybackQuality()
+        return { build: Object.fromEntries(Object.entries({ ...buildStats, ...grabStats }).map(([k, v]) => [k, Math.round(v)])), longestGapMs: Math.round(Math.max(...gaps)), over50: gaps.filter(g => g > 50).length, dropped: q1.droppedVideoFrames - q0.droppedVideoFrames }
+      }
+      const startOn = await clipStart()
+      ballBox()?.click(); await sleep(500)
+      const startOff = await clipStart()
+      ballBox()?.click(); await sleep(500)
+      seen.clipStart = { on: startOn, off: startOff }
       const on = await run()
       ballBox()?.click(); await sleep(500)
       const offRun = await run()

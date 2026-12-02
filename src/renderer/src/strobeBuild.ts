@@ -2,7 +2,45 @@
 // copy, all in the box around the tube (strobe.ts).
 import type { CourtFit } from '../../shared/courtGeometry'
 import { drawStrobeArea, keyAlpha, keyed, medianBackground, type StrobeShot } from '../../shared/strobe'
-import { grabPixels, type Box } from './frameGrab'
+import { grabFrames, pixelsOf, type Box } from './frameGrab'
+import StrobeWorker from './strobeWorker?worker&inline'
+import type { StrobeDone, StrobeJob } from './strobeWorker'
+
+// The arithmetic goes to a worker (one for the page), once it has said it loaded; where none loads within a
+// second (a page that may not start one), it is done here.
+let ready: Promise<Worker | null> | null = null
+let nextId = 0
+const waiting = new Map<number, (d: StrobeDone) => void>()
+function startWorker(): Promise<Worker | null> {
+  return new Promise(resolve => {
+    let w: Worker
+    try { w = new StrobeWorker() } catch { resolve(null); return }
+    const timer = setTimeout(() => { w.terminate(); resolve(null) }, 1000)
+    w.onerror = () => { clearTimeout(timer); w.terminate(); resolve(null) }
+    w.onmessage = (e: MessageEvent<StrobeDone | { ready: true }>) => {
+      if ('ready' in e.data) { clearTimeout(timer); resolve(w); return }
+      waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id)
+    }
+  })
+}
+async function arithmetic(frames: (ImageBitmap | null)[], area: Uint8ClampedArray, w: number, h: number): Promise<StrobeDone> {
+  const worker = await (ready ??= startWorker())
+  const id = ++nextId
+  if (!worker) {
+    const px = frames.map(b => { if (!b) return null; const p = pixelsOf(b); b.close(); return p })
+    const got = px.filter((f): f is Uint8ClampedArray => !!f)
+    if (got.length < 3) return { id, bg: null, stamps: [] }
+    const bg = medianBackground(got)
+    return { id, bg, stamps: px.map(f => (f ? keyed(f, keyAlpha(f, bg, area)) : new Uint8ClampedArray(w * h * 4))) }
+  }
+  return new Promise(resolve => {
+    waiting.set(id, resolve)
+    worker.postMessage({ id, frames, area, w, h } satisfies StrobeJob, frames.flatMap(f => (f ? [f] : [])))
+  })
+}
+
+// For the self-check: the last build's parts (ms).
+export const buildStats = { area: 0, grab: 0, compute: 0 }
 
 export interface StrobeImage { box: Box; bg: Uint8ClampedArray; area: Uint8ClampedArray; stamps: Uint8ClampedArray[] }
 
@@ -20,14 +58,16 @@ function areaOf(w: number, h: number, corners: CourtFit['corners'], shot: Strobe
 }
 
 export async function buildStrobe(matchId: string, shot: StrobeShot, corners: CourtFit['corners'], aspect: { W: number; H: number }, w: number, h: number): Promise<StrobeImage | null> {
+  const t0 = performance.now()
   const a = areaOf(w, h, corners, shot, aspect)
+  buildStats.area = performance.now() - t0
   if (!a) return null
   // The floor is the median of the copies' own frames: the ball is in a different place in each, so no
   // frames of their own are needed for it (every seek competes with the video playing on screen).
-  const frames = await grabPixels(matchId, shot.stamps, w, h, a.box)
-  const got = frames.filter((f): f is Uint8ClampedArray => !!f)
-  if (got.length < 3) return null
-  const bg = medianBackground(got)
-  const stamps = frames.map(f => (f ? keyed(f, keyAlpha(f, bg, a.area)) : new Uint8ClampedArray(a.box.w * a.box.h * 4)))
-  return { box: a.box, bg, area: a.area, stamps }
+  const t1 = performance.now()
+  const frames = await grabFrames(matchId, shot.stamps, w, h, a.box)
+  const t2 = performance.now(); buildStats.grab = t2 - t1
+  const done = await arithmetic(frames, a.area, a.box.w, a.box.h)
+  buildStats.compute = performance.now() - t2 // waited for, not spent on this thread
+  return done.bg ? { box: a.box, bg: done.bg, area: a.area, stamps: done.stamps } : null
 }

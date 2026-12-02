@@ -52,7 +52,7 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
-  ghost?: string // with zoom: 残像 ticked too ('strobe': as the strobe), each play caught near its touch
+  ball?: boolean // with zoom: セットの軌道 ticked too, a set and an attack seen with their ball, plays changed while playing
   zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
@@ -180,7 +180,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.captionNames) return smokeCaptionNames(res)
     if (opts.cardOwn) return smokeCardOwn(res)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
-    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ghost)
+    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ball)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
@@ -1544,7 +1544,7 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
-  const smokeZoom = async (fitJson: string, exportTo?: string, ghost?: string) => {
+  const smokeZoom = async (fitJson: string, exportTo?: string, ball?: boolean) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]
     const fit = fitJson === 'auto' ? { corners: await api.detectCourt(m.id), nearSet1: '*' } : JSON.parse(fitJson)
@@ -1561,15 +1561,10 @@ export function installSmoke(h: SmokeHost): void {
     const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('オート・ズーム'))?.querySelector('input') ?? null, 5000, 'zoom box')
     if (!box.checked) box.click()
     await sleep(300)
-    if (ghost) {
-      const g = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('残像'))?.querySelector('input') ?? null, 5000, 'ghost box')
-      if (!g.checked) g.click()
+    if (ball) {
+      const b = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input') ?? null, 5000, 'ball box')
+      if (!b.checked) b.click()
       await sleep(300)
-      if (ghost === 'strobe' || ghost === 'ball') {
-        const kind = await waitFor(() => document.querySelector<HTMLSelectElement>('select[aria-label="' + t('残像の出し方') + '"]'), 5000, 'ghost kind')
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(kind, ghost)
-        kind.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300)
-      }
     }
     const seen: Record<string, unknown> = {}
     for (const skill of ['A', 'R', 'S']) {
@@ -1585,20 +1580,9 @@ export function installSmoke(h: SmokeHost): void {
         at[name] = transform()
         await api.smokeShot!(`zoom-${skill}-${name}.png`)
       }
-      // 残像: it needs the frames before it played, so played from well before the touch and caught near it.
-      if (ghost === 'strobe') {
-        // The copies are made from frames of their own: seen paused, just after the touch (all of them up).
-        await playback.seekAndWait(touch + 0.3); await sleep(4000)
-        await api.smokeShot!(`zoom-${skill}-strobe.png`)
-      } else if (ghost) {
-        await playback.seekAndWait(touch - 1.5); playback.toggle()
-        await waitFor(() => (playback.current.time >= touch - 0.15 ? true : null), 8000, 'played to the touch')
-        await api.smokeShot!(`zoom-${skill}-trail.png`)
-        playback.pause()
-      }
       seen[skill] = { code: r.play.code, touch, at }
     }
-    if (ghost === 'ball') {
+    if (ball) {
       // The set's real ball along its path: a set and an attack, each seen paused just after the stretch (all copies up).
       for (const skill of ['E', 'A']) {
         const plays = latest.current.dvwsRef![m.id].plays
@@ -1612,7 +1596,7 @@ export function installSmoke(h: SmokeHost): void {
         seen[`ball-${skill}`] = { code: r.play.code, from: s.refSec, to: s.touchSec }
       }
     }
-    if (ghost) {
+    if (ball) {
       // Plays one after another while playing, then the zones off: the stage keeps one court layer, and no old play's zones stay up.
       const rows = all.filter(x => ['E', 'A', 'R', 'S'].includes(x.play.skill)).slice(0, 6)
       for (const r of rows) {

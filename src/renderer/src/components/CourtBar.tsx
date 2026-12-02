@@ -168,13 +168,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
             {t('倍')}</label>
         </Layer>
-        <Layer label={t('残像')} title={t('選んだプレーの選手が動いたあとに、直前の動きを薄い残像で尾のように残す（書き出しも同じ）')} on={!!s.ghost}
-          onToggle={on => { const { ghost: _g, ...rest } = s; onStyle(on ? { ...rest, ghost: true } : rest) }}
-          help={[t('直前 0.4 秒のコマを古いほど薄く重ね、動いた選手が尾を引いて見える（止まっている床や壁は変わらない）。選手のまわり（半径 2 m）だけで、レセプション・ディグは相手が打った瞬間から、アタックはセットが上がった瞬間から、触った 0.5 秒後まで。プレビューでは再生しているときだけ出る（止めた画面や飛んだ直後は出ない）。サーブ・セット・ブロックには出ない（書き出しも同じ）'), t('ストロボ（分解写真）: 同じ区間を 5 コマに等分し、その瞬間の選手を、再生がそこを過ぎるたびに 1 人ずつはっきり残していく。触った 1.2 秒後まで全員を出したまま。区間の映像から選手のいない床を作り、それと違うところだけを選手として切り抜くので、プレビューでは止めた画面でも出る。今の選手はいつもいちばん上に出る。床の色に近いユニフォームは切り抜きが欠けることがある（書き出しも同じ）'), t('ボールの軌道（セット）: セットまたはアタックを選ぶと、そのセットが上がった位置からアタッカーの打点までの軌道に沿った帯の中で、実際の映像のボールを 16 コマ分切り抜いて並べる。トスの高さ・速さ・頂点の位置が映像のまま見られる。DVW の時刻は秒単位なので、セットの前後 0.6 秒も含めて撮る。帯を横切るセッターの手やアタッカーも一緒に写ることがある。セットの座標がない DVW は、ゾーンから推定した帯になる（書き出しも同じ）')]}>
-          <select aria-label={t('残像の出し方')} value={s.ghostKind ?? 'trail'} onChange={e => { const { ghostKind: _k, ...rest } = s, v = e.target.value; onStyle(v === 'strobe' || v === 'ball' ? { ...rest, ghostKind: v } : rest) }}>
-            <option value="trail">{t('尾を引く')}</option><option value="strobe">{t('ストロボ（分解写真）')}</option><option value="ball">{t('ボールの軌道（セット）')}</option>
-          </select>
-        </Layer>
+        <Layer label={t('セットの軌道')} title={t('選んだセット（アタックなら直前のセット）の実際のボールを、軌道に沿って点々と並べる（書き出しも同じ）')} on={!!s.setBall}
+          onToggle={on => { const { setBall: _b, ...rest } = s; onStyle(on ? { ...rest, setBall: true } : rest) }}
+          help={[t('セットを上げた位置からアタッカーの打点までの放物線に沿った帯の中で、実際の映像のボールを 16 コマ分切り抜いて並べ、触った 1.5 秒後まで残す。トスの高さ・速さ・頂点の位置が映像のまま見られる。止めた画面でも出る（コマを取り出すので、選んでから数秒かかる）。DVW の時刻は秒単位なので、セットの前後 0.6 秒も含めて撮る。帯を横切るセッターの手やアタッカーも一緒に写ることがある。セットの座標がない DVW は、ゾーンから推定した帯になる。カメラが動く映像では使えない（書き出しも同じ）')]} />
         <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
           help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />

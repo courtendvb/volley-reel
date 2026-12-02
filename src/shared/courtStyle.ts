@@ -25,8 +25,7 @@ export interface GridStyle {
   rippleColor?: string // the ripple's colour, unless the usual gold
   zoom?: boolean // オート・ズーム (autoZoom.ts): the picture closes in on the selected play's player around the touch
   zoomScale?: number // how far in, unless the usual 1.8x
-  ghost?: boolean // 残像 (afterimage.ts): the selected play's player trails their move, from the moment the ball left the other hands
-  ghostKind?: 'strobe' | 'ball' // with ghost, instead of a trail: the move as copies at even steps (ストロボ), or the set's real ball along its path (ボールの軌道); strobe.ts
+  setBall?: boolean // セットの軌道 (strobe.ts): on the selected set, or the set before the selected attack, the real ball cut out along its path
   heatOpacity?: number // 0..1, the heatmap at its thickest; on slides too
   noLift?: boolean // no dashed line from the floor up to a point in the air
   serveFlights?: boolean // on a serve: all the player's serves flying with it
@@ -167,8 +166,7 @@ export function cleanGridStyle(x: unknown): GridStyle {
   if (isLandingFx(o.rippleKind) && o.rippleKind !== 'ripple') base.rippleKind = o.rippleKind
   if (typeof o.rippleLead === 'number' && Number.isFinite(o.rippleLead) && o.rippleLead !== 0) base.rippleLead = Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, o.rippleLead))
   if (o.zoom) base.zoom = true
-  if (o.ghost) base.ghost = true
-  if (o.ghostKind === 'strobe' || o.ghostKind === 'ball') base.ghostKind = o.ghostKind
+  if (o.setBall) base.setBall = true
   const zoomScale = cleanZoomScale(o.zoomScale)
   if (zoomScale !== undefined) base.zoomScale = zoomScale
   return by && typeof by === 'object'

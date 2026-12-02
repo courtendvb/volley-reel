@@ -1,5 +1,5 @@
-// The strobe's pictures for one play at one size (the preview's or the export's): the floor, the area and
-// each copy, all in the box around the area (strobe.ts).
+// The set ball path's pictures at one size (the preview's or the export's): the floor, the tube and each
+// copy, all in the box around the tube (strobe.ts).
 import type { CourtFit } from '../../shared/courtGeometry'
 import { backgroundTimes, drawStrobeArea, keyAlpha, keyed, medianBackground, type StrobeShot } from '../../shared/strobe'
 import { grabPixels, type Box } from './frameGrab'
@@ -9,7 +9,7 @@ export interface StrobeImage { box: Box; bg: Uint8ClampedArray; area: Uint8Clamp
 // The area's alpha over the whole picture, and the box it fills (null: nothing of it in the picture).
 function areaOf(w: number, h: number, corners: CourtFit['corners'], shot: StrobeShot, aspect: { W: number; H: number }): { box: Box; area: Uint8ClampedArray } | null {
   const c = new OffscreenCanvas(w, h), ctx = c.getContext('2d', { willReadFrequently: true })!
-  drawStrobeArea(ctx, w, h, corners, shot.area, aspect)
+  drawStrobeArea(ctx, w, h, corners, shot.path, aspect)
   const all = ctx.getImageData(0, 0, w, h).data
   let x0 = w, y0 = h, x1 = -1, y1 = -1
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (all[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }

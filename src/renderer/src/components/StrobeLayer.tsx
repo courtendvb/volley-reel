@@ -4,8 +4,8 @@ import type { CourtFit } from '../../../shared/courtGeometry'
 import { playback } from '../playback'
 import { buildStrobe, type StrobeImage } from '../strobeBuild'
 
-// ストロボ on the preview: the copies are made once for the play (from frames of their own, so they show
-// paused too), then on every frame the ones passed are laid on and the player on screen is laid back over
+// セットの軌道 on the preview: the copies are made once for the set (from frames of their own, so they
+// show paused too), then on every frame the ones passed are laid on and what moves on screen is laid back over
 // them. On the picture, under the court.
 export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { w: number; h: number }; matchId: string; corners: CourtFit['corners']; shot: StrobeShot; aspect: { W: number; H: number } }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -17,7 +17,7 @@ export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { 
     setImg(null)
     void buildStrobe(matchId, shot, corners, aspect, w, h).then(x => { if (live) setImg(x) })
     return () => { live = false }
-  }, [matchId, w, h, corners, JSON.stringify(shot.area), shot.refSec, shot.touchSec, aspect.W, aspect.H])
+  }, [matchId, w, h, corners, JSON.stringify(shot.path), shot.refSec, shot.touchSec, aspect.W, aspect.H])
 
   useEffect(() => {
     const c = canvas.current, video = c?.parentElement?.querySelector('video')
@@ -47,5 +47,5 @@ export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { 
     return () => { off(); ctx.clearRect(0, 0, w, h) }
   }, [img, w, h, shot.endSec, shot.stamps.join(',')])
 
-  return <canvas ref={canvas} className="ghost-layer" style={{ width: size.w, height: size.h }} />
+  return <canvas ref={canvas} className="ball-layer" style={{ width: size.w, height: size.h }} />
 }

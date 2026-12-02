@@ -1,26 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_COUNT, STROBE_HOLD_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown, strobeShot } from './strobe'
+import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown } from './strobe'
 import { STRIKE_HEIGHTS } from './court'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import type { Play } from './types'
 
-const shot = strobeShot({ at: { x: 0.5, y: 0.5 }, refSec: 10, touchSec: 11, endSec: 11.5 })
-
 // RGBA pixels from RGB triples, opaque.
 const px = (...rgb: number[]) => Uint8ClampedArray.from(rgb.flatMap((v, i) => (i % 3 === 2 ? [v, 255] : [v])))
 
-describe('strobeShot', () => {
-  it('steps evenly from the earlier moment to the touch and holds after it', () => {
-    expect(shot.stamps).toHaveLength(STROBE_COUNT)
-    expect(shot.stamps[0]).toBe(10)
-    expect(shot.stamps[STROBE_COUNT - 1]).toBe(11)
-    expect(shot.endSec).toBe(11 + STROBE_HOLD_SEC)
-  })
+describe('stampsShown', () => {
+  const shot = { stamps: [10, 10.5, 11], refSec: 10, endSec: 12 }
   it('shows the copies already passed, none after the end', () => {
     expect(stampsShown(shot, 9.9)).toBe(0)
-    expect(stampsShown(shot, 10.5)).toBe(3)
-    expect(stampsShown(shot, 11.1)).toBe(STROBE_COUNT)
-    expect(stampsShown(shot, shot.endSec)).toBe(0)
+    expect(stampsShown(shot, 10.6)).toBe(2)
+    expect(stampsShown(shot, 11.5)).toBe(3)
+    expect(stampsShown(shot, 12)).toBe(0)
   })
   it('takes the floor from frames across the whole stretch', () => {
     const ts = backgroundTimes(shot)
@@ -30,9 +23,9 @@ describe('strobeShot', () => {
 })
 
 describe('medianBackground', () => {
-  it('keeps the floor where the player is in fewer than half of the frames', () => {
-    const floor = px(100, 100, 100), player = px(20, 30, 200)
-    expect([...medianBackground([floor, player, floor, floor, player])]).toEqual([100, 100, 100, 255])
+  it('keeps the floor where something moving is in fewer than half of the frames', () => {
+    const floor = px(100, 100, 100), ball = px(20, 30, 200)
+    expect([...medianBackground([floor, ball, floor, floor, ball])]).toEqual([100, 100, 100, 255])
   })
 })
 
@@ -62,8 +55,7 @@ describe('setPathShot', () => {
   const fit = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
   it('follows the set from the setter\'s hands up and down to the hit, over its flight and a margin', () => {
     const s = setPathShot(set, [set, attack], fit, 0)!
-    expect(s.area.kind).toBe('path')
-    const path = s.area.kind === 'path' ? s.area.path : []
+    const path = s.path
     expect(path[0].z).toBeCloseTo(STRIKE_HEIGHTS.set)
     expect(path[path.length - 1].z).toBeCloseTo(STRIKE_HEIGHTS.attack)
     expect(Math.max(...path.map(p => p.z))).toBeGreaterThan(STRIKE_HEIGHTS.attack) // a high ball rises above both

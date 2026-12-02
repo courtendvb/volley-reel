@@ -11,7 +11,6 @@ import { chapterMetadata, chapterText } from '../shared/video'
 import { compareArgs, type CompareRun } from '../shared/compareExport'
 import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
-import { TRAIL } from '../shared/afterimage'
 import { STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
 import { ffmpegBin } from './ffmpegPath'
@@ -183,24 +182,8 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   if (rt) { fc += `;[v0]${rt}[vt]`; last = 'vt' }
   const dur = clipPlayedSec(it, it.timing)
   let inputs = 1 // the video; each picture after it is the next input
-  // 残像: the picture split into itself and a copy per step of the trail, each copy held back by its delay
-  // and kept to the player's area at its strength, laid on (oldest first) in the trail's window.
-  if (it.trail) {
-    const mask = join(dir, `clip${i}-trail.png`)
-    await writeFile(mask, it.trail.mask)
-    args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', mask)
-    const m = inputs++, n = TRAIL.length
-    fc += `;[${last}]split=${n + 1}[tc]${TRAIL.map((_, k) => `[t${k}]`).join('')};[${m}:v]format=gray,split=${n}${TRAIL.map((_, k) => `[m${k}]`).join('')}`
-    let on = 'tc'
-    for (const [k, e] of TRAIL.entries()) {
-      fc += `;[t${k}]setpts=PTS+${e.delay.toFixed(3)}/TB,format=rgba[d${k}];[d${k}][m${k}]alphamerge,colorchannelmixer=aa=${e.alpha.toFixed(3)}[e${k}]`
-      fc += `;[${on}][e${k}]overlay=enable='between(t,${it.trail.from.toFixed(3)},${it.trail.to.toFixed(3)})':eof_action=pass[tr${k}]`
-      on = `tr${k}`
-    }
-    last = on
-  }
-  // ストロボ: the copies laid on in their windows, then the player on screen laid back over them: the clip's
-  // own frame kept where its luma differs from the floor's (soft from STROBE_KEY to twice it) inside the area.
+  // セットの軌道: the copies laid on in their windows, then the picture on screen laid back over them: the
+  // clip's own frame kept where its luma differs from the floor's (soft from STROBE_KEY to twice it) inside the tube.
   // The floor (RGB, as the page decoded the HD video: BT.709) goes back to BT.709 YUV first, so its luma is the clip's.
   if (it.strobe) {
     const st = it.strobe, file = async (name: string, data: Uint8Array) => { const f = join(dir, `clip${i}-${name}.png`); await writeFile(f, data); args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', f); return inputs++ }

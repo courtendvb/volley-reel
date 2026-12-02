@@ -58,17 +58,15 @@ import { MatchReportDialog } from './components/MatchReportDialog'
 import { ServeScoutDialog } from '../../internal/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
-import { setBefore, setterCall } from '../../shared/setChart'
+import { setterCall } from '../../shared/setChart'
 import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
-import { ghostShot } from '../../shared/afterimage'
-import { GhostLayer } from './components/GhostLayer'
 import { StrobeLayer } from './components/StrobeLayer'
-import { setPathShot, strobeShot } from '../../shared/strobe'
-import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setFlightSec, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
+import { setPathShot } from '../../shared/strobe'
+import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
@@ -1171,14 +1169,9 @@ export function App() {
   const zoomShotNow = match?.court && courtPlay && courtFlight && courtStyle.zoom && !courtFitting && !clickFixing
     ? zoomShot(courtPlay, courtZones, match.court, courtFlight, match.width || 1280, match.height || 720) : null
   const paneZoom = zoomShotNow ? { shot: zoomShotNow, keys: zoomKeys(zoomShotNow), scale: courtStyle.zoomScale ?? ZOOM_SCALE } : null
-  // 残像 of the court's play: an attack's from the set's release (the set before it in the rally), a reception's or dig's from the other team's hit.
-  const ghostSet = courtStyle.ghost && match && courtPlay?.skill === 'A' ? setBefore(dvws[match.id]?.plays ?? [], courtPlay) : null
-  const ghostNow = match?.court && courtPlay && courtFlight && courtStyle.ghost && !courtFitting && !clickFixing
-    ? ghostShot(courtPlay, courtZones, courtFlight, ghostSet ? setFlightSec(ghostSet) : null) : null
-  // The strobe: the player's (from the afterimage's stretch), or the set's real ball along its path.
-  const strobeNow = courtStyle.ghostKind === 'ball'
-    ? (match?.court && courtPlay && courtStyle.ghost && !courtFitting && !clickFixing ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null)
-    : courtStyle.ghostKind === 'strobe' && ghostNow ? strobeShot(ghostNow) : null
+  // セットの軌道: the court's set (or the set before its attack), its real ball along its path.
+  const ballNow = match?.court && courtPlay && courtStyle.setBall && !courtFitting && !clickFixing
+    ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null
   // With the zoom on, the scoreboard and captions go on the screen above the picture (the zooming part);
   // else under the objects, as they always were.
   const zoomLayout = !!courtStyle.zoom
@@ -1376,8 +1369,7 @@ export function App() {
                   <>
                     {/* Every layer here has a key of its own: two siblings sharing one (the court and the scoreboard both had
                         lineKey) leave old court layers on screen once layers before them come and go. */}
-                    {strobeNow && match.court && <StrobeLayer key="strobe" size={size} matchId={match.id} corners={match.court.corners} shot={strobeNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
-                    {ghostNow && match.court && !courtStyle.ghostKind && <GhostLayer key="ghost" size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {ballNow && match.court && <StrobeLayer key="ball" size={size} matchId={match.id} corners={match.court.corners} shot={ballNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {!courtFitting && court}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (

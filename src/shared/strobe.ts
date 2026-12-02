@@ -1,37 +1,28 @@
-// ストロボ (連続分解写真): the player's move from the moment the ball left the other hands to their touch, as
-// STROBE_COUNT copies of them laid on the picture at even steps, each appearing as the play passes it and
-// all of them held for STROBE_HOLD_SEC after the touch. Same place and moment as the afterimage
-// (afterimage.ts); no image recognition, but the picture itself tells the player from the floor:
-//   the floor without the player is the median of STROBE_BG_SAMPLES frames over the stretch (the player is
-//   somewhere else in most of them), and a copy keeps only what differs from it (by luma, softly between
-//   STROBE_KEY and twice that). The player now is laid back on top the same way, so the copies stay behind them.
-// All of it inside the area around the player; the pixels are RGBA rows of one size (a box of the picture).
-import { drawGhostMask, type GhostShot } from './afterimage'
+// セットの軌道: the set's real ball, cut out of the video along its path and laid on the picture as a
+// strobe (連続分解写真). No image recognition, but the picture itself tells the ball from what stays still:
+//   the path is a tube in the picture along the set's flight curve (court.ts flightZ), from where it was set to
+//   the attacker's hit; the floor without the ball is the median of STROBE_BG_SAMPLES frames over the stretch
+//   (the ball is somewhere else in nearly all of them), and each copy keeps only what differs from it (by luma,
+//   softly between STROBE_KEY and twice that) inside the tube. The picture on screen is laid back on top the
+//   same way, so the copies stay behind what moves now.
+// The pixels are RGBA rows of one size (a box of the picture around the tube).
 import { flightTiming, flightZ, playPoints, setSpotOf } from './court'
-import { shownAbove, type CourtFit, type Ctx, type Pt } from './courtGeometry'
+import { shownAbove, type CourtFit, type Ctx } from './courtGeometry'
 import { setBefore } from './setChart'
 import type { Play } from './types'
 
-export const STROBE_COUNT = 5
-export const STROBE_HOLD_SEC = 1.2
 export const STROBE_BG_SAMPLES = 9
 export const STROBE_KEY = 24 // luma 0..255
 
-// Where the copies are kept to: the ground around a player (court units), or a tube along the ball's path
-// (court units across and along, z in metres up).
-export type StrobeArea = { kind: 'player'; at: Pt } | { kind: 'path'; path: { x: number; y: number; z: number }[] }
-// refSec … touchSec: the stretch the copies are taken over; endSec: when they go.
-export interface StrobeShot { area: StrobeArea; refSec: number; touchSec: number; endSec: number; stamps: number[] }
+// path: the ball's path (court units across and along, z in metres up); refSec … touchSec: the stretch the
+// copies are taken over (stamps: their moments); endSec: when they go.
+export interface StrobeShot { path: { x: number; y: number; z: number }[]; refSec: number; touchSec: number; endSec: number; stamps: number[] }
 
 const evenly = (a: number, b: number, n: number) => Array.from({ length: n }, (_, k) => a + ((b - a) * k) / (n - 1))
 
-export function strobeShot(g: GhostShot): StrobeShot {
-  return { area: { kind: 'player', at: g.at }, refSec: g.refSec, touchSec: g.touchSec, stamps: evenly(g.refSec, g.touchSec, STROBE_COUNT), endSec: g.touchSec + STROBE_HOLD_SEC }
-}
-
-// ボールの軌道 (the set): the real ball, cut out along the set's path. The DVW's time is to the second, so
-// the copies are taken over the set's flight with BALL_MARGIN_SEC either side, BALL_COUNT of them: the ball
-// is caught in some of them wherever it really was. The path's tube is BALL_TUBE of the picture's width.
+// The DVW's time is to the second, so the copies are taken over the set's flight with BALL_MARGIN_SEC either
+// side, BALL_COUNT of them: the ball is caught in some of them wherever it really was. The tube is BALL_TUBE of
+// the picture's width.
 export const BALL_COUNT = 16
 export const BALL_MARGIN_SEC = 0.6
 export const BALL_HOLD_SEC = 1.5
@@ -53,17 +44,16 @@ export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec:
   const path = Array.from({ length: PATH_STEPS + 1 }, (_, k) => { const s = k / PATH_STEPS; return { x: start.x + (end.x - start.x) * s, y: start.y + (end.y - start.y) * s, z: flightZ(p, s) } })
   const f = flightTiming(set, offsetSec)
   const a = f.startSec - BALL_MARGIN_SEC, b = f.startSec + f.sec + BALL_MARGIN_SEC
-  return { area: { kind: 'path', path }, refSec: a, touchSec: b, stamps: evenly(a, b, BALL_COUNT), endSec: b + BALL_HOLD_SEC }
+  return { path, refSec: a, touchSec: b, stamps: evenly(a, b, BALL_COUNT), endSec: b + BALL_HOLD_SEC }
 }
 
-// The area as a soft white shape on transparent (w × h). W × H: the picture's pixels, for the camera.
-export function drawStrobeArea(ctx: Ctx, w: number, h: number, corners: CourtFit['corners'], area: StrobeArea, aspect = { W: w, H: h }): void {
-  if (area.kind === 'player') { drawGhostMask(ctx, w, h, corners, area.at, aspect); return }
+// The tube as a soft white shape on transparent (w × h). W × H: the picture's pixels, for the camera.
+export function drawStrobeArea(ctx: Ctx, w: number, h: number, corners: CourtFit['corners'], path: StrobeShot['path'], aspect = { W: w, H: h }): void {
   ctx.save()
   ctx.filter = `blur(${Math.max(2, w * 0.008).toFixed(1)}px)`
   ctx.strokeStyle = '#fff'; ctx.lineWidth = w * BALL_TUBE; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
   ctx.beginPath()
-  area.path.forEach((q, i) => { const p = shownAbove(corners, aspect.W, aspect.H, q.x, q.y, q.z); return i ? ctx.lineTo(p.x * w, p.y * h) : ctx.moveTo(p.x * w, p.y * h) })
+  path.forEach((q, i) => { const p = shownAbove(corners, aspect.W, aspect.H, q.x, q.y, q.z); return i ? ctx.lineTo(p.x * w, p.y * h) : ctx.moveTo(p.x * w, p.y * h) })
   ctx.stroke()
   ctx.restore()
 }
@@ -93,7 +83,7 @@ export function medianBackground(frames: ArrayLike<number>[]): Uint8ClampedArray
   return out
 }
 
-// How much of each pixel of `frame` is the player, 0..255: by its luma's distance from the floor's, soft
+// How much of each pixel of `frame` is something moving (the ball), 0..255: by its luma's distance from the floor's, soft
 // from `key` to twice it, and no more than the area allows (`area`: one alpha per pixel; none: all of it).
 export function keyAlpha(frame: ArrayLike<number>, bg: ArrayLike<number>, area?: ArrayLike<number> | null, key = STROBE_KEY): Uint8ClampedArray<ArrayBuffer> {
   const n = frame.length >> 2, out = new Uint8ClampedArray(n)

@@ -51,6 +51,7 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
+  ghost?: boolean // with zoom: 残像 ticked too, each play seen just after its earlier moment
   zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
@@ -178,7 +179,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.captionNames) return smokeCaptionNames(res)
     if (opts.cardOwn) return smokeCardOwn(res)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
-    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo)
+    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ghost)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
@@ -1542,7 +1543,7 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
-  const smokeZoom = async (fitJson: string, exportTo?: string) => {
+  const smokeZoom = async (fitJson: string, exportTo?: string, ghost?: boolean) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]
     const fit = fitJson === 'auto' ? { corners: await api.detectCourt(m.id), nearSet1: '*' } : JSON.parse(fitJson)
@@ -1559,6 +1560,12 @@ export function installSmoke(h: SmokeHost): void {
     const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('オート・ズーム'))?.querySelector('input') ?? null, 5000, 'zoom box')
     if (!box.checked) box.click()
     await sleep(300)
+    if (ghost) {
+      const g = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('残像'))?.querySelector('input') ?? null, 5000, 'ghost box')
+      if (!g.checked) g.click()
+      await sleep(300)
+    }
+    const ghostOpacity = () => document.querySelector<HTMLElement>('.ghost-layer')?.style.opacity ?? null
     const seen: Record<string, unknown> = {}
     for (const skill of ['A', 'R', 'S']) {
       const r = pick(skill)
@@ -1568,9 +1575,12 @@ export function installSmoke(h: SmokeHost): void {
       const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
       const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
       const at: Record<string, string | null> = {}
-      for (const [name, dt] of [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]] as const) {
-        await playback.seekAndWait(touch + dt); await sleep(300)
-        at[name] = transform()
+      const marks: [string, number][] = [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]]
+      // 残像: just after the earlier moment (a reception's serve, an attack's set: the flight or the set before the touch).
+      if (ghost) marks.push(['ghost', (r.play.shotCode ? -f.sec : -1) + 0.4])
+      for (const [name, dt] of marks) {
+        await playback.seekAndWait(touch + dt); await sleep(name === 'ghost' ? 1500 : 300)
+        at[name] = transform() + (ghost ? ` ghost=${ghostOpacity()}` : '')
         await api.smokeShot!(`zoom-${skill}-${name}.png`)
       }
       seen[skill] = { code: r.play.code, touch, at }
@@ -1584,7 +1594,7 @@ export function installSmoke(h: SmokeHost): void {
       await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'zoom reel')
       setOverlay({ ...latest.current.overlay, court: { enabled: true } }); await sleep(400)
       const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'zoom smoke' })
-      if (!job) throw new Error('export did not start')
+      if (!job) throw new Error(`export did not start: ${JSON.stringify(latest.current.exportState)}`)
       await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'zoom export done')
       const clips = job.items.flatMap(i => (i.kind === 'clip' ? [{ in: i.in, out: i.out, zoom: i.zoom ?? null, screen: i.layers.filter(l => l.screen).length, layers: i.layers.length }] : []))
       console.log(`[smoke-zoom-export] ${JSON.stringify({ state: latest.current.exportState, clips })}`)

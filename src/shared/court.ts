@@ -117,6 +117,8 @@ export function clickHeights(code: string): { start: number; end: number } {
 // is for (setTo): to a quick (Q) it goes straight; to a slower one in front (M, U) it is quicker,
 // and as high as gravity makes it in that time. Rising to the hitter's hand puts its top past halfway.
 const FAST_SET = 0.85, GRAVITY = 9.8
+// How long a set flies from the setter's hands to the hit (the same guess the flight curve uses).
+export const setFlightSec = (set: { code: string; setTo?: string }): number => shotPath(set.code, set.setTo).sec
 function shotPath(code: string, setTo?: string): { sec: number; arc: number } {
   const skill = code.charAt(3), type = code.charAt(4)
   if (skill === 'A') return code.charAt(12) === 'T' || code.charAt(12) === 'P' ? { sec: 0.9, arc: 0.8 } : { sec: 0.5, arc: 0 }

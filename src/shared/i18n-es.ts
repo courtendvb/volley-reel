@@ -2239,4 +2239,7 @@ export const ES: Record<string, string> = {
   "ズームの倍率": "Aumento del zoom",
   "倍率": "Aumento",
   "倍": "x",
+  "残像": "Imagen fantasma",
+  "ボールが相手やセッターの手を離れた瞬間の映像を、選んだプレーの選手のまわりだけ薄く重ねる（書き出しも同じ）": "Superpone tenuemente, alrededor del jugador de la jugada elegida, la imagen del momento en que el balón salió de las manos del rival o del colocador (también al exportar)",
+  "レセプション・ディグは相手が打った瞬間、アタックはセットが上がった瞬間の映像を、水色の単色で選手のまわり（半径 2 m）にだけ重ね、触った 0.5 秒後まで残す。その瞬間にどこにいたか・一歩目が出ていたかを、今の動きと見比べられる。時刻は DVW の秒単位からの推定なので、少しずれることがある。サーブ・セット・ブロックには出ない（書き出しも同じ）": "En recepción o defensa, el momento en que golpeó el rival; en ataque, el momento en que salió la colocación: esa imagen en azul claro monocromo, solo alrededor del jugador (2 m), hasta 0,5 s después de su toque. Compara dónde estaba entonces, y si el primer paso llegó a tiempo, con cómo se mueve ahora. La hora se estima a partir de los segundos enteros del DVW, así que puede desviarse un poco. No en saques, colocaciones ni bloqueos (también al exportar)",
 }

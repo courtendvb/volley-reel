@@ -406,6 +406,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .ann-swatch.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
 
 .overlay-layer { position: absolute; inset: 0; pointer-events: none; }
+.ghost-layer { position: absolute; inset: 0; display: block; pointer-events: none; }
 .court-layer { position: absolute; inset: 0; display: block; touch-action: none; }
 .shot-pick { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); font-size: var(--fs-label); }
 .shot-pick-head { display: flex; justify-content: space-between; align-items: center; }

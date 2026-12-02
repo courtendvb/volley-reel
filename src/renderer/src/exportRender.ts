@@ -8,6 +8,8 @@ import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, ExportZoom, Match } from '../../shared/types'
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
+import { GHOST_FADE_SEC, drawGhost, type GhostShot } from '../../shared/afterimage'
+import { grabFrame } from './frameGrab'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
@@ -27,7 +29,7 @@ interface Deps {
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
   markerAnnotations: (sceneId: string, group: Group) => Annotation[] // 表示範囲: マーカー全体
-  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null } | null // the clip's fitted court, its play's zones, when its ball flies and where its player is (オート・ズーム)
+  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null; ghost?: GhostShot | null } | null // the clip's fitted court, its play's zones, when its ball flies, where its player is (オート・ズーム) and its 残像
   courtStyle?: GridStyle // the grid's look, as in the player
 }
 
@@ -245,6 +247,17 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
     if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
+  }
+  // 残像: the earlier moment's frame, tinted and kept to the player, over the picture and under everything
+  // else (first of the layers), from that moment to its end, fading out.
+  const ghost = courtStyle?.ghost ? court?.ghost ?? null : null
+  if (ghost && ghost.endSec > r.in && ghost.refSec < r.out) {
+    const frame = await grabFrame(c.matchId, ghost.refSec)
+    const m = d.matches[c.matchId], from = playedAt(ps, Math.max(r.in, ghost.refSec), 'start'), to = playedAt(ps, Math.min(r.out, ghost.endSec), 'end')
+    if (frame && to - from > 0.001) {
+      layers.unshift({ from, to, fadeOut: Math.min(GHOST_FADE_SEC, (to - from) / 2), png: await png(ctx => drawGhost(ctx, W, H, court!.fit.corners, frame, ghost.at, undefined, { W: m?.width || W, H: m?.height || H })) })
+    }
+    frame?.close()
   }
   // Objects with the same window, fades and motion share their layers (and move together).
   const timed = new Map<string, Annotation[]>()

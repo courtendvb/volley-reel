@@ -1,11 +1,13 @@
 // Export (design §3.8): the job is built here (PNG layers drawn with the preview's functions) and
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
 import { zoomShot } from '../../../shared/autoZoom'
+import { ghostShot } from '../../../shared/afterimage'
+import { setBefore } from '../../../shared/setChart'
 import { chartName } from '../../../shared/chart'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Clip, Group, Marker, Reel } from '../../../shared/reel'
 import { can1080, exportHeight, type OverlaySettings } from '../../../shared/overlay'
-import { clipCourtStyle, flightTiming, playMarks, withoutPlayerMarks, type GridStyle } from '../../../shared/court'
+import { clipCourtStyle, flightTiming, playMarks, setFlightSec, withoutPlayerMarks, type GridStyle } from '../../../shared/court'
 import { clipRangeSource } from '../../../shared/markRange'
 import { playTimes, serveMarkOf } from '../../../shared/serveMark'
 import type { ExportEvent, Match, ParsedDVW, ProjectSettings } from '../../../shared/types'
@@ -90,7 +92,9 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             if (!fit || !play) return null
             const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
             const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
-            return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null }
+            const set = clipStyle.ghost && play.skill === 'A' ? setBefore(plays!, play) : null
+            return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
+              ghost: clipStyle.ghost ? ghostShot(play, zones, flight, set ? setFlightSec(set) : null) : null }
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

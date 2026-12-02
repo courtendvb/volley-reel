@@ -1612,6 +1612,22 @@ export function installSmoke(h: SmokeHost): void {
         seen[`ball-${skill}`] = { code: r.play.code, from: s.refSec, to: s.touchSec }
       }
     }
+    if (ghost) {
+      // Plays one after another while playing, then the zones off: the stage keeps one court layer, and no old play's zones stay up.
+      const rows = all.filter(x => ['E', 'A', 'R', 'S'].includes(x.play.skill)).slice(0, 6)
+      for (const r of rows) {
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'next play')
+        if (playback.current.paused) playback.toggle()
+        await sleep(2500)
+      }
+      playback.pause()
+      const zoneBox = [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('ゾーン'))?.querySelector('input')
+      zoneBox?.click(); await sleep(800)
+      await api.smokeShot!('plays-zones-off.png')
+      const courts = document.querySelectorAll('.zoom-stage .court-layer').length
+      seen.courtLayers = courts
+      if (courts !== 1) throw new Error(`${courts} court layers on the stage after ${rows.length} plays`)
+    }
     console.log(`[smoke-zoom] ${JSON.stringify(seen)}`)
     if (exportTo) {
       const { reel: added } = addClips(newReel('zoom smoke'), [pick('A'), pick('R')].map(r => ({ matchId: r.matchId, play: r.play })))

@@ -1183,7 +1183,7 @@ export function App() {
   // else under the objects, as they always were.
   const zoomLayout = !!courtStyle.zoom
   const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
-    <OverlayLayer key={lineKey} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
+    <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
       caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
   )
   const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
@@ -1368,14 +1368,16 @@ export function App() {
                   )
                 }
                 const court = match.court && (
-                  <CourtLayer key={lineKey} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
+                  <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
                     onCorners={corners => match.court && setCourt(match.id, { ...match.court, corners })}
                     onPoint={!courtFitting && !seqPlaying && annTool === 'select' && stagePanel !== 'objects' ? courtClick : undefined} />
                 )
                 return (
                   <>
-                    {strobeNow && match.court && <StrobeLayer size={size} matchId={match.id} corners={match.court.corners} shot={strobeNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
-                    {ghostNow && match.court && !courtStyle.ghostKind && <GhostLayer size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {/* Every layer here has a key of its own: two siblings sharing one (the court and the scoreboard both had
+                        lineKey) leave old court layers on screen once layers before them come and go. */}
+                    {strobeNow && match.court && <StrobeLayer key="strobe" size={size} matchId={match.id} corners={match.court.corners} shot={strobeNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {ghostNow && match.court && !courtStyle.ghostKind && <GhostLayer key="ghost" size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {!courtFitting && court}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (

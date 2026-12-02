@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown } from './strobe'
+import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_KEY, keyAlpha, keyed, medianBackground, setPathShot, stampsShown } from './strobe'
 import { STRIKE_HEIGHTS } from './court'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import type { Play } from './types'
@@ -14,11 +14,6 @@ describe('stampsShown', () => {
     expect(stampsShown(shot, 10.6)).toBe(2)
     expect(stampsShown(shot, 11.5)).toBe(3)
     expect(stampsShown(shot, 12)).toBe(0)
-  })
-  it('takes the floor from frames across the whole stretch', () => {
-    const ts = backgroundTimes(shot)
-    expect(ts[0]).toBeLessThan(shot.refSec)
-    expect(ts[ts.length - 1]).toBe(shot.endSec)
   })
 })
 

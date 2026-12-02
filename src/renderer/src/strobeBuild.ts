@@ -1,7 +1,7 @@
 // The set ball path's pictures at one size (the preview's or the export's): the floor, the tube and each
 // copy, all in the box around the tube (strobe.ts).
 import type { CourtFit } from '../../shared/courtGeometry'
-import { backgroundTimes, drawStrobeArea, keyAlpha, keyed, medianBackground, type StrobeShot } from '../../shared/strobe'
+import { drawStrobeArea, keyAlpha, keyed, medianBackground, type StrobeShot } from '../../shared/strobe'
 import { grabPixels, type Box } from './frameGrab'
 
 export interface StrobeImage { box: Box; bg: Uint8ClampedArray; area: Uint8ClampedArray; stamps: Uint8ClampedArray[] }
@@ -22,10 +22,12 @@ function areaOf(w: number, h: number, corners: CourtFit['corners'], shot: Strobe
 export async function buildStrobe(matchId: string, shot: StrobeShot, corners: CourtFit['corners'], aspect: { W: number; H: number }, w: number, h: number): Promise<StrobeImage | null> {
   const a = areaOf(w, h, corners, shot, aspect)
   if (!a) return null
-  const floor = (await grabPixels(matchId, backgroundTimes(shot), w, h, a.box)).filter((f): f is Uint8ClampedArray => !!f)
-  if (floor.length < 3) return null
-  const bg = medianBackground(floor)
+  // The floor is the median of the copies' own frames: the ball is in a different place in each, so no
+  // frames of their own are needed for it (every seek competes with the video playing on screen).
   const frames = await grabPixels(matchId, shot.stamps, w, h, a.box)
+  const got = frames.filter((f): f is Uint8ClampedArray => !!f)
+  if (got.length < 3) return null
+  const bg = medianBackground(got)
   const stamps = frames.map(f => (f ? keyed(f, keyAlpha(f, bg, a.area)) : new Uint8ClampedArray(a.box.w * a.box.h * 4)))
   return { box: a.box, bg, area: a.area, stamps }
 }

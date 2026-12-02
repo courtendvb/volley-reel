@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { keyAlpha, keyed, stampsShown, type StrobeShot } from '../../../shared/strobe'
+import { stampsShown, type StrobeShot } from '../../../shared/strobe'
 import type { CourtFit } from '../../../shared/courtGeometry'
 import { playback } from '../playback'
 import { buildStrobe, type StrobeImage } from '../strobeBuild'
+import { movingCut } from '../strobeGl'
 
-// セットの軌道 on the preview: the copies are made once for the set (from frames of their own, so they
-// show paused too), then on every frame the ones passed are laid on and what moves on screen is laid back over
-// them. On the picture, under the court.
+// For the self-check: how many frames were laid on and the time they took (ms).
+export const strobeStats = { frames: 0, ms: 0 }
+
+// セットの軌道 on the preview: the copies are made once for the set (from frames of their own, so they show
+// paused too) and laid together whenever one more has passed; on every frame what moves on screen is cut out on
+// the graphics card (strobeGl.ts) and laid back over them. On the picture, under the court.
 export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { w: number; h: number }; matchId: string; corners: CourtFit['corners']; shot: StrobeShot; aspect: { W: number; H: number } }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [img, setImg] = useState<StrobeImage | null>(null)
@@ -26,25 +30,23 @@ export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { 
     const ctx = c.getContext('2d')!
     const { box } = img
     const stamps = img.stamps.map(px => { const s = new OffscreenCanvas(box.w, box.h); s.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), box.w, box.h), 0, 0); return s })
-    const cur = new OffscreenCanvas(box.w, box.h), cctx = cur.getContext('2d', { willReadFrequently: true })!
+    const passed = new OffscreenCanvas(box.w, box.h), pctx = passed.getContext('2d')! // the copies passed so far, laid together
+    const cut = movingCut(box.w, box.h, img.bg, img.area)
     let lastN = -1, lastT = -1
     const off = playback.subscribe(s => {
       const n = stampsShown(shot, s.time)
       if (n === 0) { if (lastN !== 0) ctx.clearRect(0, 0, w, h); lastN = 0; return }
       if (n === lastN && s.time === lastT) return
+      const t0 = performance.now()
+      if (n !== lastN) { pctx.clearRect(0, 0, box.w, box.h); for (let k = 0; k < n; k++) pctx.drawImage(stamps[k], 0, 0) }
       lastN = n; lastT = s.time
       ctx.clearRect(0, 0, w, h)
-      for (let k = 0; k < n; k++) ctx.drawImage(stamps[k], box.x, box.y)
-      // The player now, back on top: the frame on screen in the box, kept where it differs from the floor.
+      ctx.drawImage(passed, box.x, box.y)
       const vw = video.videoWidth, vh = video.videoHeight
-      if (!vw || !vh) return
-      cctx.clearRect(0, 0, box.w, box.h)
-      cctx.drawImage(video, (box.x * vw) / w, (box.y * vh) / h, (box.w * vw) / w, (box.h * vh) / h, 0, 0, box.w, box.h)
-      const px = cctx.getImageData(0, 0, box.w, box.h).data
-      cctx.putImageData(new ImageData(keyed(px, keyAlpha(px, img.bg, img.area)), box.w, box.h), 0, 0)
-      ctx.drawImage(cur, box.x, box.y)
+      if (cut && vw && vh && cut.draw(video, { x: (box.x * vw) / w, y: (box.y * vh) / h, w: (box.w * vw) / w, h: (box.h * vh) / h })) ctx.drawImage(cut.canvas, box.x, box.y)
+      strobeStats.frames++; strobeStats.ms += performance.now() - t0
     })
-    return () => { off(); ctx.clearRect(0, 0, w, h) }
+    return () => { off(); cut?.dispose(); ctx.clearRect(0, 0, w, h) }
   }, [img, w, h, shot.endSec, shot.stamps.join(',')])
 
   return <canvas ref={canvas} className="ball-layer" style={{ width: size.w, height: size.h }} />

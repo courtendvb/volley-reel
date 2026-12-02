@@ -22,6 +22,7 @@ import { cap, t } from '../../shared/i18n'
 import type { AppLatest } from './app/appState'
 import { clipPlayedSec } from '../../shared/timing'
 import { setPathShot } from '../../shared/strobe'
+import { strobeStats } from './components/StrobeLayer'
 
 export interface SmokeOpts {
   play: number
@@ -1600,7 +1601,8 @@ export function installSmoke(h: SmokeHost): void {
       for (const [name, dt] of [['early', -1.2], ['late', 1.3], ['gone', 1.6]] as const) { await playback.seekAndWait(touch + dt); await sleep(300); at[name] = transform() }
       seen.timing = at
       if (!at.early || !at.late || at.gone) throw new Error(`zoom timing not as set: ${JSON.stringify(at)}`)
-      setNum('ズームを触る何秒前から始めるか', '0.8'); setNum('ズームを何秒間出すか', '1.6'); await sleep(300)
+      setNum('ズームを触る何秒前から始めるか', '0.8'); await sleep(300)
+      setNum('ズームを何秒間出すか', '1.6'); await sleep(300)
     }
     if (ball) {
       // The set's real ball along its path: a set and an attack, each seen paused just after the stretch (all copies up).
@@ -1615,6 +1617,30 @@ export function installSmoke(h: SmokeHost): void {
         await api.smokeShot!(`ball-${skill}.png`)
         seen[`ball-${skill}`] = { code: r.play.code, from: s.refSec, to: s.touchSec }
       }
+    }
+    if (ball) {
+      // Playing a set through with the path on and off: the time the layer takes a frame, and the frames the video drops.
+      const plays = latest.current.dvwsRef![m.id].plays
+      const r = all.find(x => x.play.skill === 'E' && setPathShot(x.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec))!
+      const sp = setPathShot(r.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec)!
+      const ballBox = () => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input')
+      const video = document.querySelector<HTMLVideoElement>('.zoom-stage video')!
+      const run = async () => {
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'set to play')
+        await sleep(6000) // the copies made
+        await playback.seekAndWait(sp.refSec - 1)
+        const q0 = video.getVideoPlaybackQuality(), f0 = strobeStats.frames, ms0 = strobeStats.ms
+        playback.toggle()
+        await waitFor(() => (playback.current.time >= sp.endSec ? true : null), 15000, 'played through the set')
+        playback.pause()
+        const q1 = video.getVideoPlaybackQuality(), n = strobeStats.frames - f0
+        return { dropped: q1.droppedVideoFrames - q0.droppedVideoFrames, shown: q1.totalVideoFrames - q0.totalVideoFrames, layerFrames: n, msPerFrame: n ? +((strobeStats.ms - ms0) / n).toFixed(2) : 0 }
+      }
+      const on = await run()
+      ballBox()?.click(); await sleep(500)
+      const offRun = await run()
+      ballBox()?.click(); await sleep(500)
+      seen.playing = { on, off: offRun }
     }
     if (ball) {
       // Plays one after another while playing, then the zones off: the stage keeps one court layer, and no old play's zones stay up.

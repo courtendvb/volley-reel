@@ -1,8 +1,8 @@
 // セットの軌道: the set's real ball, cut out of the video along its path and laid on the picture as a
 // strobe (連続分解写真). No image recognition, but the picture itself tells the ball from what stays still:
 //   the path is a tube in the picture along the set's flight curve (court.ts flightZ), from where it was set to
-//   the attacker's hit; the floor without the ball is the median of STROBE_BG_SAMPLES frames over the stretch
-//   (the ball is somewhere else in nearly all of them), and each copy keeps only what differs from it (by luma,
+//   the attacker's hit; the floor without the ball is the median of the copies' own frames (the ball is
+//   somewhere else in nearly all of them), and each copy keeps only what differs from it (by luma,
 //   softly between STROBE_KEY and twice that) inside the tube. The picture on screen is laid back on top the
 //   same way, so the copies stay behind what moves now.
 // The pixels are RGBA rows of one size (a box of the picture around the tube).
@@ -11,7 +11,6 @@ import { shownAbove, type CourtFit, type Ctx } from './courtGeometry'
 import { setBefore } from './setChart'
 import type { Play } from './types'
 
-export const STROBE_BG_SAMPLES = 9
 export const STROBE_KEY = 24 // luma 0..255
 
 // path: the ball's path (court units across and along, z in metres up); refSec … touchSec: the stretch the
@@ -56,12 +55,6 @@ export function drawStrobeArea(ctx: Ctx, w: number, h: number, corners: CourtFit
   path.forEach((q, i) => { const p = shownAbove(corners, aspect.W, aspect.H, q.x, q.y, q.z); return i ? ctx.lineTo(p.x * w, p.y * h) : ctx.moveTo(p.x * w, p.y * h) })
   ctx.stroke()
   ctx.restore()
-}
-
-// The frames the floor is made from: even over the stretch, a little before it to the end of the hold.
-export function backgroundTimes(s: Pick<StrobeShot, 'refSec' | 'endSec'>): number[] {
-  const a = s.refSec - 0.4, b = s.endSec
-  return Array.from({ length: STROBE_BG_SAMPLES }, (_, k) => a + ((b - a) * k) / (STROBE_BG_SAMPLES - 1))
 }
 
 // The copies showing at `t` (their indexes): those already passed, until the end.

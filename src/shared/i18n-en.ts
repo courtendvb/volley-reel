@@ -2233,4 +2233,10 @@ export const EN: Record<string, string> = {
   "セット位置": "Set position",
   "選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）": "Mark with an S where the set before the selected attack was given from (in the export too)",
   "選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）": "Marks with an S on the court where the same team's set just before the selected attack was given from, with a dotted line to the floor under where the attack was hit. A DVW without the set's coordinates puts a hollow mark in the middle of the set's zone; with no zone either, nothing shows. Only for attacks (in the export too)",
+  "オート・ズーム": "Auto zoom",
+  "選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）": "Zoom the picture in on the selected play's player just around their touch (in the export too)",
+  "サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、触った 0.8 秒後に元に戻る。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）": "Zooms in on the player where a serve, attack or set was hit, or where the ball came to for a reception, dig or block: from 0.8 s before the touch, back out 0.8 s after it. The place is the scout's click (else the middle of the zone), so the player may be off the middle. The scoreboard and captions stay as they are (in the export too)",
+  "ズームの倍率": "Zoom amount",
+  "倍率": "Zoom",
+  "倍": "x",
 }

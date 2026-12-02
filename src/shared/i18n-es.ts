@@ -2233,4 +2233,10 @@ export const ES: Record<string, string> = {
   "セット位置": "Posición de la colocación",
   "選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）": "Marca con una S desde dónde se dio la colocación anterior al ataque elegido (también al exportar)",
   "選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）": "Marca con una S en la pista desde dónde se dio la colocación del mismo equipo justo antes del ataque elegido, con una línea de puntos hasta el suelo bajo el punto de golpeo. Un DVW sin coordenadas de la colocación pone una marca hueca en el centro de su zona; sin zona tampoco, no se muestra nada. Solo para ataques (también al exportar)",
+  "オート・ズーム": "Zoom automático",
+  "選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）": "Acerca la imagen al jugador de la jugada elegida justo alrededor de su toque (también al exportar)",
+  "サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、触った 0.8 秒後に元に戻る。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）": "Se acerca al jugador donde se golpeó el saque, ataque o colocación, o adonde llegó el balón en la recepción, defensa o bloqueo: desde 0,8 s antes del toque, y vuelve 0,8 s después. La posición es el clic del scout (si no, el centro de la zona), así que el jugador puede quedar fuera del centro. El marcador y los rótulos se quedan como están (también al exportar)",
+  "ズームの倍率": "Aumento del zoom",
+  "倍率": "Aumento",
+  "倍": "x",
 }

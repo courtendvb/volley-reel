@@ -10,6 +10,7 @@ import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/
 import { chapterMetadata, chapterText } from '../shared/video'
 import { compareArgs, type CompareRun } from '../shared/compareExport'
 import { clipPlayedSec } from '../shared/timing'
+import { zoomFilter } from '../shared/autoZoom'
 import { lookFilter } from '../shared/videoLook'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
@@ -179,7 +180,12 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   const rt = retime(it, job.fpsStr)
   if (rt) { fc += `;[v0]${rt}[vt]`; last = 'vt' }
   const dur = clipPlayedSec(it, it.timing)
-  for (const [j, l] of it.layers.entries()) {
+  // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
+  const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
+  const zoomAt = it.zoom ? order.findIndex(l => l.screen) : -1 // the zoom goes in before this layer (-1: after them all)
+  const zoom = () => { if (!it.zoom) return; fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`; last = 'vz' }
+  for (const [j, l] of order.entries()) {
+    if (j === zoomAt) zoom()
     const png = join(dir, `clip${i}-layer${j}.png`)
     await writeFile(png, l.png)
     const from = l.from ?? 0, to = l.to ?? dur
@@ -196,6 +202,7 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
     }
     last = `v${j + 1}`
   }
+  if (zoomAt < 0) zoom()
   const f = fades(job.fadeSec, dur)
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
   return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]

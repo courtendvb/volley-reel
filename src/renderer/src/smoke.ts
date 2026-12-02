@@ -51,6 +51,7 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
+  zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
   savedFilters?: boolean // the filter saved under a name, put back, saved again, removed and the removal undone
@@ -177,6 +178,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.captionNames) return smokeCaptionNames(res)
     if (opts.cardOwn) return smokeCardOwn(res)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
+    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
@@ -1540,6 +1542,55 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
+  const smokeZoom = async (fitJson: string, exportTo?: string) => {
+    const p0 = await api.getProject()
+    const m = p0!.matches[0]
+    const fit = fitJson === 'auto' ? { corners: await api.detectCourt(m.id), nearSet1: '*' } : JSON.parse(fitJson)
+    if (!fit.corners) throw new Error('no court found in the video')
+    await api.setMatchCourt(m.id, fit)
+    await loadProject(await api.getProject())
+    setFilter(EMPTY_FILTER)
+    await waitFor(() => (latest.current.results.length && latest.current.matches[m.id]?.court ? true : null), 20000, 'plays and court')
+    const all = latest.current.results
+    const pick = (skill: string) => all.find(r => r.play.skill === skill && r.play.startClick && r.play.endClick) ?? all.find(r => r.play.skill === skill)!
+    const transform = () => document.querySelector<HTMLElement>('.zoom-stage')?.style.transform ?? null
+    jump(pick('A')); await sleep(800); playback.pause()
+    await openPanel('court')
+    const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('オート・ズーム'))?.querySelector('input') ?? null, 5000, 'zoom box')
+    if (!box.checked) box.click()
+    await sleep(300)
+    const seen: Record<string, unknown> = {}
+    for (const skill of ['A', 'R', 'S']) {
+      const r = pick(skill)
+      jump(r)
+      await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, skill)
+      await sleep(500); playback.pause()
+      const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
+      const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
+      const at: Record<string, string | null> = {}
+      for (const [name, dt] of [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]] as const) {
+        await playback.seekAndWait(touch + dt); await sleep(300)
+        at[name] = transform()
+        await api.smokeShot!(`zoom-${skill}-${name}.png`)
+      }
+      seen[skill] = { code: r.play.code, touch, at }
+    }
+    console.log(`[smoke-zoom] ${JSON.stringify(seen)}`)
+    if (exportTo) {
+      const { reel: added } = addClips(newReel('zoom smoke'), [pick('A'), pick('R')].map(r => ({ matchId: r.matchId, play: r.play })))
+      const built = { ...added, scope: 'all' as const }
+      const v = newVideo('zoom smoke', [built.id])
+      setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
+      await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'zoom reel')
+      setOverlay({ ...latest.current.overlay, court: { enabled: true } }); await sleep(400)
+      const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'zoom smoke' })
+      if (!job) throw new Error('export did not start')
+      await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'zoom export done')
+      const clips = job.items.flatMap(i => (i.kind === 'clip' ? [{ in: i.in, out: i.out, zoom: i.zoom ?? null, screen: i.layers.filter(l => l.screen).length, layers: i.layers.length }] : []))
+      console.log(`[smoke-zoom-export] ${JSON.stringify({ state: latest.current.exportState, clips })}`)
+    }
+  }
+
   const smokeCourtPoints = async (fitJson: string, exportTo?: string, still?: boolean) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]

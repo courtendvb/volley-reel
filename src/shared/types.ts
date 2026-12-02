@@ -390,10 +390,14 @@ export interface ExportLayer {
   // Shown only part of each period inside its window (a pulsing object: one layer per moment of a
   // swell): from `at` for `len` seconds of every `period`, counted from `from`.
   every?: { period: number; at: number; len: number }
+  screen?: boolean // on the screen, not the picture: over the clip's zoom and not zoomed with it (the scoreboard, captions)
 }
 
+// オート・ズーム on a clip (autoZoom.ts): where the player shows (0..1), the four keys in seconds into the clip as played, how far in.
+export interface ExportZoom { at: { x: number; y: number }; keys: number[]; scale: number }
+
 export type ExportItem =
-  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction
+  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {

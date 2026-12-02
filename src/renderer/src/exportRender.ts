@@ -6,7 +6,8 @@ import { exportHeight, lookTheme, type CaptionData, type ClipCount, type Overlay
 import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
-import type { ExportItem, ExportJob, ExportLayer, Match } from '../../shared/types'
+import type { ExportItem, ExportJob, ExportLayer, ExportZoom, Match } from '../../shared/types'
+import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
@@ -26,7 +27,7 @@ interface Deps {
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
   markerAnnotations: (sceneId: string, group: Group) => Annotation[] // 表示範囲: マーカー全体
-  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight } | null // the clip's fitted court, its play's zones and when its ball flies
+  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null } | null // the clip's fitted court, its play's zones, when its ball flies and where its player is (オート・ズーム)
   courtStyle?: GridStyle // the grid's look, as in the player
 }
 
@@ -102,8 +103,9 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     const c = p.clip, r = d.range(c, p.sceneId)
     if (!r) continue
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
-    items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers: await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at]),
-      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}) })
+    const { layers, zoom } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
+    items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers,
+      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))
@@ -128,7 +130,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
-  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<ExportLayer[]> {
+  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null }> {
   const data = d.overlayData(c)
   const o = c.overlayOverride
   const tabStyle = d.courtStyle
@@ -160,16 +162,33 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const ripples = !!court?.flight && !!rippleImpact(courtStyle!, court.zones)
   const showCount = !!count && overlay.clipCount.enabled
   const showMarker = !!count?.name && overlay.markerName.enabled
-  if (court || showSb || showCap || lineup || showCount || showMarker || always.length) {
+  // オート・ズーム: its keys in the clip as played (a key outside the clip as far before or after it, so a
+  // ramp cut by the clip keeps its pace); none when the zoom is off or all of it falls outside the clip.
+  const shot = courtStyle?.zoom ? court?.zoom ?? null : null
+  const keys = shot ? zoomKeys(shot) : null
+  const zoom: ExportZoom | null = shot && keys && keys[3] > r.in && keys[0] < r.out
+    ? { at: shot.at, keys: keys.map(k => (k < r.in ? k - r.in : k > r.out ? played + k - r.out : playedAt(ps, k, 'start'))), scale: courtStyle!.zoomScale ?? ZOOM_SCALE } : null
+  const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => {
+    if (showSb) drawScoreboard(ctx, W, H, data!.scoreboard, overlay.scoreboard, lookTheme(overlay))
+    if (lineup) drawLineup(ctx, W, H, lineup, overlay.lineup, lookTheme(overlay))
+    if (showCap) drawCaption(ctx, W, H, data!.caption, overlay.playerCaption, lookTheme(overlay), packPhotoImage(data!.caption.photo))
+    if (showCount) drawClipCount(ctx, W, H, count!, overlay.clipCount, lookTheme(overlay))
+    if (showMarker) drawMarkerName(ctx, W, H, count!, overlay.markerName, lookTheme(overlay))
+  }
+  const onScreen = showSb || showCap || !!lineup || showCount || showMarker
+  if (zoom) {
+    // Zoomed: the court and the objects close in with the picture; the scoreboard and captions stay on the screen, over it.
+    if (court || always.length) layers.push({ png: await png(ctx => {
+      if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, court.zones, flies ? null : 1, ripples ? null : undefined)
+      for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
+    }) })
+    if (onScreen) layers.push({ screen: true, png: await png(screenStuff) })
+  } else if (court || onScreen || always.length) {
     layers.push({
       png: await png(ctx => {
         // The court lies on the floor: under the scoreboard, the caption and every object.
         if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, court.zones, flies ? null : 1, ripples ? null : undefined)
-        if (showSb) drawScoreboard(ctx, W, H, data!.scoreboard, overlay.scoreboard, lookTheme(overlay))
-        if (lineup) drawLineup(ctx, W, H, lineup, overlay.lineup, lookTheme(overlay))
-        if (showCap) drawCaption(ctx, W, H, data!.caption, overlay.playerCaption, lookTheme(overlay), packPhotoImage(data!.caption.photo))
-        if (showCount) drawClipCount(ctx, W, H, count!, overlay.clipCount, lookTheme(overlay))
-        if (showMarker) drawMarkerName(ctx, W, H, count!, overlay.markerName, lookTheme(overlay))
+        screenStuff(ctx)
         for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
       }),
     })
@@ -225,7 +244,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const sp = data?.speed
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
-    if (played - from > 0.001) layers.push({ from, to: played, png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
+    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
   }
   // Objects with the same window, fades and motion share their layers (and move together).
   const timed = new Map<string, Annotation[]>()
@@ -240,7 +259,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     const parts = k.split('|'), [from, to, fadeIn, fadeOut, drawIn] = parts.map(Number), emphasis = (parts[5] || undefined) as Emphasis | undefined
     layers.push(...await movingLayers(list, { from, to, fadeIn, fadeOut, drawIn, emphasis }, W, H, png, assetImage))
   }
-  return layers
+  return { layers, zoom }
 }
 
 // The layers of objects shown in one window: drawn in step by step (each step its own layer), then

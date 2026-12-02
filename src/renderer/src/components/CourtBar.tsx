@@ -10,6 +10,7 @@ import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
 import { useAnchoredPop } from './anchoredPop'
+import { ZOOM_SCALE, ZOOM_SCALE_RANGE, cleanZoomScale } from '../../../shared/autoZoom'
 
 interface Props {
   match: Match
@@ -158,6 +159,14 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             <input type="number" className="num-short" min={-RIPPLE_LEAD_MAX} max={RIPPLE_LEAD_MAX} step={0.1} value={s.rippleLead ?? 0} aria-label={t('波紋を着弾の何秒前に出すか')}
               onChange={e => { const n = parseFloat(e.target.value); if (!Number.isFinite(n)) return; const { rippleLead: _l, ...rest } = s; const v = Math.round(Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, n)) * 10) / 10; onStyle(v ? { ...rest, rippleLead: v } : rest) }} />
             {t('秒前に出す')}</label>
+        </Layer>
+        <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）')} on={!!s.zoom}
+          onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
+          help={[t('サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、触った 0.8 秒後に元に戻る。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）')]}>
+          <label className="check" title={t('ズームの倍率')}>{t('倍率')}
+            <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
+              onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
+            {t('倍')}</label>
         </Layer>
         <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}

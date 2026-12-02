@@ -3,6 +3,7 @@ import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, cleanSetChart, cleanSetCourt, cle
 import { DEFAULT_CHART, cleanChart, type ChartStyle } from './chart'
 import { isMarkRange, type MarkRange } from './markRange'
 import { isLandingFx, type LandingFx } from './courtFx'
+import { cleanZoomScale } from './autoZoom'
 
 export interface GridStyle {
   grid: boolean
@@ -22,6 +23,8 @@ export interface GridStyle {
   rippleKind?: LandingFx // what plays at the landing when `ripple` is on: the ripple (default), lock, flash or trail (courtFx.ts)
   rippleLead?: number // how many seconds before the landing the ripple starts (the landing is the DVW's, to the second); below 0, after it
   rippleColor?: string // the ripple's colour, unless the usual gold
+  zoom?: boolean // オート・ズーム (autoZoom.ts): the picture closes in on the selected play's player around the touch
+  zoomScale?: number // how far in, unless the usual 1.8x
   heatOpacity?: number // 0..1, the heatmap at its thickest; on slides too
   noLift?: boolean // no dashed line from the floor up to a point in the air
   serveFlights?: boolean // on a serve: all the player's serves flying with it
@@ -161,6 +164,9 @@ export function cleanGridStyle(x: unknown): GridStyle {
   if (o.ripple || (by && typeof by === 'object' && Object.values(by).some(m => m?.ripple))) base.ripple = true
   if (isLandingFx(o.rippleKind) && o.rippleKind !== 'ripple') base.rippleKind = o.rippleKind
   if (typeof o.rippleLead === 'number' && Number.isFinite(o.rippleLead) && o.rippleLead !== 0) base.rippleLead = Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, o.rippleLead))
+  if (o.zoom) base.zoom = true
+  const zoomScale = cleanZoomScale(o.zoomScale)
+  if (zoomScale !== undefined) base.zoomScale = zoomScale
   return by && typeof by === 'object'
     ? { ...base, bySkill: { S: marks(by.S), A: marks(by.A), E: marks(by.E) } }
     : marksBySkill({ ...base, ...marks(o) })
@@ -183,7 +189,7 @@ export const DEFAULT_GRID_STYLE: GridStyle = {
 // settings (sharedSettings.ts) and every video and project uses the last ones set; what is shown (the
 // grid, zones, flights, the effect, the player's marks, which shots) stays each video's own. The grid's
 // 濃さ is the project's (gridOpacity) and a clip's own look (ClipCourtStyle) still wins over these.
-const LOOK_KEYS = ['color', 'lineWidth', 'flightStill', 'forecast', 'resultMark', 'resultTint', 'noLift', 'heatOpacity', 'coneColor', 'rippleKind', 'rippleLead', 'rippleColor'] as const
+const LOOK_KEYS = ['color', 'lineWidth', 'flightStill', 'forecast', 'resultMark', 'resultTint', 'noLift', 'heatOpacity', 'coneColor', 'rippleKind', 'rippleLead', 'rippleColor', 'zoomScale'] as const
 type LookKey = typeof LOOK_KEYS[number]
 export type ChartLookPart = Omit<ChartStyle, 'scope'> // a direction chart's look; which shots it is made of (scope) is what it shows
 export interface MarkLook { chart?: ChartLookPart; setChart?: SetChartStyle; setCourt?: SetCourtStyle }

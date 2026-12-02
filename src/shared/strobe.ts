@@ -6,19 +6,66 @@
 //   somewhere else in most of them), and a copy keeps only what differs from it (by luma, softly between
 //   STROBE_KEY and twice that). The player now is laid back on top the same way, so the copies stay behind them.
 // All of it inside the area around the player; the pixels are RGBA rows of one size (a box of the picture).
-import type { GhostShot } from './afterimage'
+import { drawGhostMask, type GhostShot } from './afterimage'
+import { flightTiming, flightZ, playPoints, setSpotOf } from './court'
+import { shownAbove, type CourtFit, type Ctx, type Pt } from './courtGeometry'
+import { setBefore } from './setChart'
+import type { Play } from './types'
 
 export const STROBE_COUNT = 5
 export const STROBE_HOLD_SEC = 1.2
 export const STROBE_BG_SAMPLES = 9
 export const STROBE_KEY = 24 // luma 0..255
 
-export interface StrobeShot extends GhostShot { stamps: number[] } // endSec: when the copies go
+// Where the copies are kept to: the ground around a player (court units), or a tube along the ball's path
+// (court units across and along, z in metres up).
+export type StrobeArea = { kind: 'player'; at: Pt } | { kind: 'path'; path: { x: number; y: number; z: number }[] }
+// refSec … touchSec: the stretch the copies are taken over; endSec: when they go.
+export interface StrobeShot { area: StrobeArea; refSec: number; touchSec: number; endSec: number; stamps: number[] }
+
+const evenly = (a: number, b: number, n: number) => Array.from({ length: n }, (_, k) => a + ((b - a) * k) / (n - 1))
 
 export function strobeShot(g: GhostShot): StrobeShot {
-  const span = Math.max(0, g.touchSec - g.refSec)
-  const stamps = Array.from({ length: STROBE_COUNT }, (_, k) => g.refSec + (span * k) / (STROBE_COUNT - 1))
-  return { ...g, stamps, endSec: g.touchSec + STROBE_HOLD_SEC }
+  return { area: { kind: 'player', at: g.at }, refSec: g.refSec, touchSec: g.touchSec, stamps: evenly(g.refSec, g.touchSec, STROBE_COUNT), endSec: g.touchSec + STROBE_HOLD_SEC }
+}
+
+// ボールの軌道 (the set): the real ball, cut out along the set's path. The DVW's time is to the second, so
+// the copies are taken over the set's flight with BALL_MARGIN_SEC either side, BALL_COUNT of them: the ball
+// is caught in some of them wherever it really was. The path's tube is BALL_TUBE of the picture's width.
+export const BALL_COUNT = 16
+export const BALL_MARGIN_SEC = 0.6
+export const BALL_HOLD_SEC = 1.5
+export const BALL_TUBE = 0.045
+const PATH_STEPS = 24
+
+// The set for a selected set, or the one before a selected attack; its path from where it was set to the
+// attacker's hit (its own end, else the attack's start), and when it flew. Null when there is no set or no place.
+export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec: number): StrobeShot | null {
+  const set = play.skill === 'E' ? play : play.skill === 'A' ? setBefore(plays, play) : null
+  if (!set) return null
+  const sp = playPoints(set, fit)
+  const i = plays.indexOf(set), next = plays[i + 1]
+  const attack = play.skill === 'A' ? play : next && next.skill === 'A' && next.side === set.side && next.rallyId === set.rallyId ? next : null
+  const end = sp.end ?? (attack ? playPoints(attack, fit).start : null)
+  const start = sp.start ?? setSpotOf(set, fit)?.at ?? null
+  if (!start || !end) return null
+  const p = { ...sp, start, end }
+  const path = Array.from({ length: PATH_STEPS + 1 }, (_, k) => { const s = k / PATH_STEPS; return { x: start.x + (end.x - start.x) * s, y: start.y + (end.y - start.y) * s, z: flightZ(p, s) } })
+  const f = flightTiming(set, offsetSec)
+  const a = f.startSec - BALL_MARGIN_SEC, b = f.startSec + f.sec + BALL_MARGIN_SEC
+  return { area: { kind: 'path', path }, refSec: a, touchSec: b, stamps: evenly(a, b, BALL_COUNT), endSec: b + BALL_HOLD_SEC }
+}
+
+// The area as a soft white shape on transparent (w × h). W × H: the picture's pixels, for the camera.
+export function drawStrobeArea(ctx: Ctx, w: number, h: number, corners: CourtFit['corners'], area: StrobeArea, aspect = { W: w, H: h }): void {
+  if (area.kind === 'player') { drawGhostMask(ctx, w, h, corners, area.at, aspect); return }
+  ctx.save()
+  ctx.filter = `blur(${Math.max(2, w * 0.008).toFixed(1)}px)`
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = w * BALL_TUBE; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+  ctx.beginPath()
+  area.path.forEach((q, i) => { const p = shownAbove(corners, aspect.W, aspect.H, q.x, q.y, q.z); return i ? ctx.lineTo(p.x * w, p.y * h) : ctx.moveTo(p.x * w, p.y * h) })
+  ctx.stroke()
+  ctx.restore()
 }
 
 // The frames the floor is made from: even over the stretch, a little before it to the end of the hold.

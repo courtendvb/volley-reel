@@ -2,6 +2,7 @@
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
 import { zoomShot } from '../../../shared/autoZoom'
 import { ghostShot } from '../../../shared/afterimage'
+import { setPathShot, strobeShot } from '../../../shared/strobe'
 import { setBefore } from '../../../shared/setChart'
 import { chartName } from '../../../shared/chart'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -92,9 +93,11 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             if (!fit || !play) return null
             const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
             const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
-            const set = clipStyle.ghost && play.skill === 'A' ? setBefore(plays!, play) : null
+            const set = clipStyle.ghost && clipStyle.ghostKind !== 'ball' && play.skill === 'A' ? setBefore(plays!, play) : null
             return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
-              ghost: clipStyle.ghost ? ghostShot(play, zones, flight, set ? setFlightSec(set) : null) : null }
+              ghost: clipStyle.ghost ? ghostShot(play, zones, flight, set ? setFlightSec(set) : null) : null,
+              strobe: !clipStyle.ghost ? null : clipStyle.ghostKind === 'ball' ? setPathShot(play, plays!, fit, m.offsetSec)
+                : clipStyle.ghostKind === 'strobe' ? (g => (g ? strobeShot(g) : null))(ghostShot(play, zones, flight, set ? setFlightSec(set) : null)) : null }
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

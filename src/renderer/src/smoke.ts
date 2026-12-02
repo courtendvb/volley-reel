@@ -21,6 +21,7 @@ import { assetImage } from './assets'
 import { cap, t } from '../../shared/i18n'
 import type { AppLatest } from './app/appState'
 import { clipPlayedSec } from '../../shared/timing'
+import { setPathShot } from '../../shared/strobe'
 
 export interface SmokeOpts {
   play: number
@@ -1564,9 +1565,9 @@ export function installSmoke(h: SmokeHost): void {
       const g = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('残像'))?.querySelector('input') ?? null, 5000, 'ghost box')
       if (!g.checked) g.click()
       await sleep(300)
-      if (ghost === 'strobe') {
+      if (ghost === 'strobe' || ghost === 'ball') {
         const kind = await waitFor(() => document.querySelector<HTMLSelectElement>('select[aria-label="' + t('残像の出し方') + '"]'), 5000, 'ghost kind')
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(kind, 'strobe')
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(kind, ghost)
         kind.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300)
       }
     }
@@ -1596,6 +1597,20 @@ export function installSmoke(h: SmokeHost): void {
         playback.pause()
       }
       seen[skill] = { code: r.play.code, touch, at }
+    }
+    if (ghost === 'ball') {
+      // The set's real ball along its path: a set and an attack, each seen paused just after the stretch (all copies up).
+      for (const skill of ['E', 'A']) {
+        const plays = latest.current.dvwsRef![m.id].plays
+        const r = all.find(x => x.play.skill === skill && setPathShot(x.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec))
+        if (!r) continue
+        jump(r)
+        await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, `ball ${skill}`)
+        const s = setPathShot(r.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec)!
+        await playback.seekAndWait(s.touchSec + 0.3); await sleep(8000)
+        await api.smokeShot!(`ball-${skill}.png`)
+        seen[`ball-${skill}`] = { code: r.play.code, from: s.refSec, to: s.touchSec }
+      }
     }
     console.log(`[smoke-zoom] ${JSON.stringify(seen)}`)
     if (exportTo) {

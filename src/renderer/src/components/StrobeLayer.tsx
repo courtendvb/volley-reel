@@ -17,7 +17,7 @@ export function StrobeLayer({ size, matchId, corners, shot, aspect }: { size: { 
     setImg(null)
     void buildStrobe(matchId, shot, corners, aspect, w, h).then(x => { if (live) setImg(x) })
     return () => { live = false }
-  }, [matchId, w, h, corners, shot.at.x, shot.at.y, shot.refSec, shot.touchSec, aspect.W, aspect.H])
+  }, [matchId, w, h, corners, JSON.stringify(shot.area), shot.refSec, shot.touchSec, aspect.W, aspect.H])
 
   useEffect(() => {
     const c = canvas.current, video = c?.parentElement?.querySelector('video')

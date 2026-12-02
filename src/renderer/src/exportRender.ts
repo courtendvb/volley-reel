@@ -9,7 +9,7 @@ import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, ExportStrobe, ExportTrail, ExportZoom, Match } from '../../shared/types'
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
 import { drawGhostMask, type GhostShot } from '../../shared/afterimage'
-import { strobeShot } from '../../shared/strobe'
+import type { StrobeShot } from '../../shared/strobe'
 import { buildStrobe } from './strobeBuild'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
@@ -30,7 +30,7 @@ interface Deps {
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
   markerAnnotations: (sceneId: string, group: Group) => Annotation[] // 表示範囲: マーカー全体
-  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null; ghost?: GhostShot | null } | null // the clip's fitted court, its play's zones, when its ball flies, where its player is (オート・ズーム) and its 残像
+  court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null; ghost?: GhostShot | null; strobe?: StrobeShot | null } | null // the clip's fitted court, its play's zones, when its ball flies, where its player is (オート・ズーム) and its 残像
   courtStyle?: GridStyle // the grid's look, as in the player
 }
 
@@ -254,9 +254,11 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const ghost = courtStyle?.ghost ? court?.ghost ?? null : null
   let trail: ExportTrail | null = null, strobe: ExportStrobe | null = null
   const playedOf = (t: number) => playedAt(ps, Math.max(r.in, Math.min(r.out, t)), 'start')
-  if (ghost && courtStyle?.ghostKind === 'strobe') {
-    // ストロボ: the copies made here from the match's frames; ffmpeg lays them on and the player back over them.
-    const s = strobeShot(ghost), m = d.matches[c.matchId]
+  const sShot = courtStyle?.ghost && courtStyle.ghostKind ? court?.strobe ?? null : null
+  if (sShot) {
+    // ストロボ (the player's, or the set's ball): the copies made here from the match's frames; ffmpeg lays
+    // them on and the picture on screen back over them.
+    const s = sShot, m = d.matches[c.matchId]
     const img = s.endSec > r.in && s.refSec < r.out ? await buildStrobe(c.matchId, s, court!.fit.corners, { W: m?.width || W, H: m?.height || H }, W, H) : null
     if (img) {
       const { box } = img
@@ -272,7 +274,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
       }
       if (stamps.length) strobe = { bg: await full(img.bg as Uint8ClampedArray<ArrayBuffer>, '#000'), area: await full(grey, '#000'), stamps, from: stamps[0].from, to }
     }
-  } else if (ghost && ghost.endSec > r.in && ghost.refSec < r.out) {
+  } else if (ghost && !courtStyle?.ghostKind && ghost.endSec > r.in && ghost.refSec < r.out) {
     const m = d.matches[c.matchId], from = playedAt(ps, Math.max(r.in, ghost.refSec), 'start'), to = playedAt(ps, Math.min(r.out, ghost.endSec), 'end')
     if (to - from > 0.001) trail = { from, to, mask: await png(ctx => {
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H)

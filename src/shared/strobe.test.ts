@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { STROBE_COUNT, STROBE_HOLD_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, stampsShown, strobeShot } from './strobe'
+import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_COUNT, STROBE_HOLD_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown, strobeShot } from './strobe'
+import { STRIKE_HEIGHTS } from './court'
+import { DEFAULT_CORNERS } from './courtGeometry'
+import type { Play } from './types'
 
 const shot = strobeShot({ at: { x: 0.5, y: 0.5 }, refSec: 10, touchSec: 11, endSec: 11.5 })
+
 // RGBA pixels from RGB triples, opaque.
 const px = (...rgb: number[]) => Uint8ClampedArray.from(rgb.flatMap((v, i) => (i % 3 === 2 ? [v, 255] : [v])))
 
@@ -48,5 +52,30 @@ describe('keyAlpha', () => {
   })
   it('makes the copy: the colour with that alpha', () => {
     expect([...keyed(px(1, 2, 3), [77])]).toEqual([1, 2, 3, 77])
+  })
+})
+
+describe('setPathShot', () => {
+  const base = { setNum: 1, score: { home: 0, away: 0 }, setsBefore: { home: 0, away: 0 }, side: '*', rallyId: 1, startZone: null, endZone: null, startSub: null, endSub: null, effect: '#', time: 100 }
+  const set = { ...base, id: 1, skill: 'E', code: '*06EH#', startClick: { u: 0.6, v: 0.45 }, endClick: { u: 0.1, v: 0.4 } } as unknown as Play
+  const attack = { ...base, id: 2, skill: 'A', code: '*12AH#', startClick: { u: 0.1, v: 0.4 }, endClick: { u: 0.5, v: 0.9 } } as unknown as Play
+  const fit = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
+  it('follows the set from the setter\'s hands up and down to the hit, over its flight and a margin', () => {
+    const s = setPathShot(set, [set, attack], fit, 0)!
+    expect(s.area.kind).toBe('path')
+    const path = s.area.kind === 'path' ? s.area.path : []
+    expect(path[0].z).toBeCloseTo(STRIKE_HEIGHTS.set)
+    expect(path[path.length - 1].z).toBeCloseTo(STRIKE_HEIGHTS.attack)
+    expect(Math.max(...path.map(p => p.z))).toBeGreaterThan(STRIKE_HEIGHTS.attack) // a high ball rises above both
+    expect(s.stamps).toHaveLength(BALL_COUNT)
+    expect(s.stamps[0]).toBeCloseTo(100 - BALL_MARGIN_SEC)
+    expect(s.endSec).toBeGreaterThan(s.touchSec)
+  })
+  it('takes the set before a selected attack', () => {
+    expect(setPathShot(attack, [set, attack], fit, 0)?.refSec).toBeCloseTo(100 - BALL_MARGIN_SEC)
+  })
+  it('has none for another play or an attack without a set', () => {
+    expect(setPathShot({ ...attack, skill: 'S' } as Play, [attack], fit, 0)).toBeNull()
+    expect(setPathShot(attack, [attack], fit, 0)).toBeNull()
   })
 })

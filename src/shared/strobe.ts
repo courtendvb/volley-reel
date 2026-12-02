@@ -7,7 +7,7 @@
 //   STROBE_KEY and twice that). The player now is laid back on top the same way, so the copies stay behind them.
 // All of it inside the area around the player; the pixels are RGBA rows of one size (a box of the picture).
 import { drawGhostMask, type GhostShot } from './afterimage'
-import { flightTiming, flightZ, playPoints, setSpotOf } from './court'
+import { flightTiming, flightZ, playPoints, setSpotOf, type Flight } from './court'
 import { shownAbove, type CourtFit, type Ctx, type Pt } from './courtGeometry'
 import { setBefore } from './setChart'
 import type { Play } from './types'
@@ -29,14 +29,44 @@ export function strobeShot(g: GhostShot): StrobeShot {
   return { area: { kind: 'player', at: g.at }, refSec: g.refSec, touchSec: g.touchSec, stamps: evenly(g.refSec, g.touchSec, STROBE_COUNT), endSec: g.touchSec + STROBE_HOLD_SEC }
 }
 
-// ボールの軌道 (the set): the real ball, cut out along the set's path. The DVW's time is to the second, so
-// the copies are taken over the set's flight with BALL_MARGIN_SEC either side, BALL_COUNT of them: the ball
-// is caught in some of them wherever it really was. The path's tube is BALL_TUBE of the picture's width.
-export const BALL_COUNT = 16
+// ボールの軌道 (a serve or a set): the real ball, cut out along its path. The DVW's time is to the second,
+// so the copies are taken over the flight with BALL_MARGIN_SEC either side, one every BALL_STEP_SEC (within
+// BALL_MIN … BALL_MAX of them): the ball is caught in some of them wherever it really was. The path's tube
+// is BALL_TUBE of the picture's width.
+export const BALL_STEP_SEC = 0.12
+export const BALL_MIN = 12
+export const BALL_MAX = 24
 export const BALL_MARGIN_SEC = 0.6
 export const BALL_HOLD_SEC = 1.5
 export const BALL_TUBE = 0.045
 const PATH_STEPS = 24
+
+type PathPoints = { start: Pt; end: Pt; startZ?: number; endZ?: number; arc?: number }
+function ballShot(p: PathPoints, f: Flight): StrobeShot {
+  const path = Array.from({ length: PATH_STEPS + 1 }, (_, k) => { const s = k / PATH_STEPS; return { x: p.start.x + (p.end.x - p.start.x) * s, y: p.start.y + (p.end.y - p.start.y) * s, z: flightZ(p, s) } })
+  const a = f.startSec - BALL_MARGIN_SEC, b = f.startSec + f.sec + BALL_MARGIN_SEC
+  const n = Math.max(BALL_MIN, Math.min(BALL_MAX, Math.round((b - a) / BALL_STEP_SEC) + 1))
+  return { area: { kind: 'path', path }, refSec: a, touchSec: b, stamps: evenly(a, b, n), endSec: b + BALL_HOLD_SEC }
+}
+
+// The ball's path for the selected play: a serve, or the serve a reception answers, from the server's hit to
+// where it landed or was received (its flight: `flight`, with the serve's marked hit and touch when the
+// clip has them, else from the DVW); a set, or the one before an attack (setPathShot). Null for other plays.
+export function ballPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec: number, flight?: Flight | null): StrobeShot | null {
+  if (play.skill === 'S' || play.skill === 'R') {
+    const p = playPoints(play, fit)
+    if (!p.start || !p.end) return null
+    let f = flight ?? flightTiming(play, offsetSec)
+    // A serve is usually logged in the same second as its reception, so unless its hit is marked (the flight
+    // then starts elsewhere than at its DVW time) the flight is taken as ending at the reception's time.
+    if (play.skill === 'S' && Math.abs(f.startSec - (play.time + offsetSec)) < 1e-6) {
+      const next = plays[plays.indexOf(play) + 1]
+      if (next && next.skill === 'R' && next.rallyId === play.rallyId) f = flightTiming(next, offsetSec)
+    }
+    return ballShot({ ...p, start: p.start, end: p.end }, f)
+  }
+  return setPathShot(play, plays, fit, offsetSec)
+}
 
 // The set for a selected set, or the one before a selected attack; its path from where it was set to the
 // attacker's hit (its own end, else the attack's start), and when it flew. Null when there is no set or no place.
@@ -49,11 +79,7 @@ export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec:
   const end = sp.end ?? (attack ? playPoints(attack, fit).start : null)
   const start = sp.start ?? setSpotOf(set, fit)?.at ?? null
   if (!start || !end) return null
-  const p = { ...sp, start, end }
-  const path = Array.from({ length: PATH_STEPS + 1 }, (_, k) => { const s = k / PATH_STEPS; return { x: start.x + (end.x - start.x) * s, y: start.y + (end.y - start.y) * s, z: flightZ(p, s) } })
-  const f = flightTiming(set, offsetSec)
-  const a = f.startSec - BALL_MARGIN_SEC, b = f.startSec + f.sec + BALL_MARGIN_SEC
-  return { area: { kind: 'path', path }, refSec: a, touchSec: b, stamps: evenly(a, b, BALL_COUNT), endSec: b + BALL_HOLD_SEC }
+  return ballShot({ ...sp, start, end }, flightTiming(set, offsetSec))
 }
 
 // The area as a soft white shape on transparent (w × h). W × H: the picture's pixels, for the camera.

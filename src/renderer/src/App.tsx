@@ -67,7 +67,7 @@ import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { ghostShot } from '../../shared/afterimage'
 import { GhostLayer } from './components/GhostLayer'
 import { StrobeLayer } from './components/StrobeLayer'
-import { setPathShot, strobeShot } from '../../shared/strobe'
+import { ballPathShot, strobeShot } from '../../shared/strobe'
 import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setFlightSec, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
@@ -1175,9 +1175,9 @@ export function App() {
   const ghostSet = courtStyle.ghost && match && courtPlay?.skill === 'A' ? setBefore(dvws[match.id]?.plays ?? [], courtPlay) : null
   const ghostNow = match?.court && courtPlay && courtFlight && courtStyle.ghost && !courtFitting && !clickFixing
     ? ghostShot(courtPlay, courtZones, courtFlight, ghostSet ? setFlightSec(ghostSet) : null) : null
-  // The strobe: the player's (from the afterimage's stretch), or the set's real ball along its path.
+  // The strobe: the player's (from the afterimage's stretch), or the real ball along its path (a serve's or a set's).
   const strobeNow = courtStyle.ghostKind === 'ball'
-    ? (match?.court && courtPlay && courtStyle.ghost && !courtFitting && !clickFixing ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null)
+    ? (match?.court && courtPlay && courtStyle.ghost && !courtFitting && !clickFixing ? ballPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec, courtFlight) : null)
     : courtStyle.ghostKind === 'strobe' && ghostNow ? strobeShot(ghostNow) : null
   // With the zoom on, the scoreboard and captions go on the screen above the picture (the zooming part);
   // else under the objects, as they always were.

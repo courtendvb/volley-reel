@@ -2,16 +2,19 @@
 // strobe (連続分解写真). No image recognition, but the picture itself tells the ball from what stays still:
 //   the path is a tube in the picture along the set's flight curve (court.ts flightZ), from where it was set to
 //   the attacker's hit; the floor without the ball is the median of the copies' own frames (the ball is
-//   somewhere else in nearly all of them), and each copy keeps only what differs from it (by luma,
-//   softly between STROBE_KEY and twice that) inside the tube. The picture on screen is laid back on top the
-//   same way, so the copies stay behind what moves now.
+//   somewhere else in nearly all of them), and each copy keeps only what differs from it (softly between
+//   STROBE_KEY and twice that) inside the tube. The difference is the larger of the light's (luma) and the
+//   colour's (the larger of the blue- and red-difference, times STROBE_CHROMA): on a bright floor or a lit board
+//   the ball's light is close to it, its yellow and blue are not. The picture on screen is laid back on top
+//   the same way, so the copies stay behind what moves now.
 // The pixels are RGBA rows of one size (a box of the picture around the tube).
 import { flightTiming, flightZ, playPoints, setSpotOf } from './court'
 import { shownAbove, type CourtFit, type Ctx } from './courtGeometry'
 import { setBefore } from './setChart'
 import type { Play } from './types'
 
-export const STROBE_KEY = 24 // luma 0..255
+export const STROBE_KEY = 24 // 0..255
+export const STROBE_CHROMA = 1.5 // the colour's weight against the light's: more would pick up the video's coarse colour
 
 // path: the ball's path (court units across and along, z in metres up); refSec … touchSec: the stretch the
 // copies are taken over (stamps: their moments); endSec: when they go.
@@ -63,7 +66,13 @@ export function drawStrobeArea(ctx: Ctx, w: number, h: number, corners: CourtFit
 // The copies showing at `t` (their indexes): those already passed, until the end.
 export const stampsShown = (s: Pick<StrobeShot, 'stamps' | 'endSec'>, t: number): number => (t >= s.endSec ? 0 : s.stamps.filter(x => x <= t).length)
 
-const lumaAt = (p: ArrayLike<number>, i: number) => 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]
+// How far two pixels (RGBA at i in each) are apart: the larger of the light's and the colour's difference.
+export function pixelDiff(a: ArrayLike<number>, b: ArrayLike<number>, i: number): number {
+  const dr = a[i] - b[i], dg = a[i + 1] - b[i + 1], db = a[i + 2] - b[i + 2]
+  const y = 0.299 * dr + 0.587 * dg + 0.114 * db
+  const cb = -0.168736 * dr - 0.331264 * dg + 0.5 * db, cr = 0.5 * dr - 0.418688 * dg - 0.081312 * db
+  return Math.max(Math.abs(y), STROBE_CHROMA * Math.max(Math.abs(cb), Math.abs(cr)))
+}
 
 // The median of each channel over the frames (RGBA, the same size), opaque.
 export function medianBackground(frames: ArrayLike<number>[]): Uint8ClampedArray<ArrayBuffer> {
@@ -79,12 +88,12 @@ export function medianBackground(frames: ArrayLike<number>[]): Uint8ClampedArray
   return out
 }
 
-// How much of each pixel of `frame` is something moving (the ball), 0..255: by its luma's distance from the floor's, soft
+// How much of each pixel of `frame` is something moving (the ball), 0..255: by its distance from the floor's (pixelDiff), soft
 // from `key` to twice it, and no more than the area allows (`area`: one alpha per pixel; none: all of it).
 export function keyAlpha(frame: ArrayLike<number>, bg: ArrayLike<number>, area?: ArrayLike<number> | null, key = STROBE_KEY): Uint8ClampedArray<ArrayBuffer> {
   const n = frame.length >> 2, out = new Uint8ClampedArray(n)
   for (let p = 0; p < n; p++) {
-    const d = Math.abs(lumaAt(frame, p * 4) - lumaAt(bg, p * 4))
+    const d = pixelDiff(frame, bg, p * 4)
     const a = Math.max(0, Math.min(1, (d - key) / key))
     out[p] = a * (area ? area[p] : 255)
   }

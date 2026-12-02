@@ -1,17 +1,19 @@
 // What moves on screen, cut out on the graphics card for セットの軌道 (strobe.ts): the video's frame in the
-// tube's box, kept where its luma differs from the floor's (soft from `key` to twice it) inside the tube. The
+// tube's box, kept where it differs from the floor's (soft from `key` to twice it) inside the tube. The
 // frame never comes back to the page (reading it back every frame was what made playback stutter): it goes to
-// a texture and the cut-out is a canvas the 2D layer draws.
-import { STROBE_KEY } from '../../shared/strobe'
+// a texture and the cut-out is a canvas the 2D layer draws. The difference is strobe.ts's pixelDiff.
+import { STROBE_CHROMA, STROBE_KEY } from '../../shared/strobe'
 
 const VERT = `attribute vec2 p; varying vec2 uv;
 void main() { uv = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`
 const FRAG = `precision mediump float; varying vec2 uv;
-uniform sampler2D video, floor, tube; uniform vec4 src; uniform float key;
+uniform sampler2D video, floor, tube; uniform vec4 src; uniform float key, chroma;
 void main() {
   vec4 c = texture2D(video, src.xy + uv * src.zw);
-  vec3 b = texture2D(floor, uv).rgb;
-  float d = abs(dot(c.rgb - b, vec3(0.299, 0.587, 0.114))) * 255.0;
+  vec3 e = (c.rgb - texture2D(floor, uv).rgb) * 255.0;
+  float y = abs(dot(e, vec3(0.299, 0.587, 0.114)));
+  float cb = abs(dot(e, vec3(-0.168736, -0.331264, 0.5))), cr = abs(dot(e, vec3(0.5, -0.418688, -0.081312)));
+  float d = max(y, chroma * max(cb, cr));
   float a = clamp((d - key) / key, 0.0, 1.0) * texture2D(tube, uv).a;
   gl_FragColor = vec4(c.rgb * a, a);
 }`
@@ -42,6 +44,7 @@ export function movingCut(w: number, h: number, floor: Uint8ClampedArray, tube: 
   const tubeRgba = new Uint8Array(w * h * 4); tube.forEach((a, p) => { tubeRgba[p * 4 + 3] = a })
   const tt = texture(2, 'tube'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, tubeRgba)
   gl.uniform1f(gl.getUniformLocation(prog, 'key'), key)
+  gl.uniform1f(gl.getUniformLocation(prog, 'chroma'), STROBE_CHROMA)
   const srcAt = gl.getUniformLocation(prog, 'src')
   gl.viewport(0, 0, w, h)
   return {

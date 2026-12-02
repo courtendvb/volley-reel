@@ -34,6 +34,14 @@ describe('keyAlpha', () => {
     expect(a[1]).toBeLessThan(160)
     expect(a[2]).toBe(255)
   })
+  it('keeps a yellow ball on a bright floor of nearly the same light', () => {
+    const floor = px(225, 225, 225), ball = px(245, 215, 120) // the light within the key of the floor's, the colour not
+    expect(Math.abs(0.299 * 20 + 0.587 * -10 + 0.114 * -105)).toBeLessThan(STROBE_KEY)
+    expect(keyAlpha(ball, floor)[0]).toBe(255)
+  })
+  it('leaves a grey of nearly the same light', () => {
+    expect(keyAlpha(px(232, 232, 232), px(225, 225, 225))[0]).toBe(0)
+  })
   it('keeps to the area', () => {
     const frame = px(0, 0, 0, 0, 0, 0, 0, 0, 0)
     expect([...keyAlpha(frame, bg, [255, 128, 0])]).toEqual([255, 128, 0])

@@ -8,7 +8,7 @@ const zones = (start: { x: number; y: number } | null, end: { x: number; y: numb
 describe('ghostShot', () => {
   it('shows a reception from the serve to just after the touch, around the receiver', () => {
     const g = ghostShot({ skill: 'R' }, zones({ x: 0.5, y: 0 }, { x: 0.3, y: 0.85 }), flight)!
-    expect(g).toEqual({ at: { x: 0.3, y: 0.85 }, refSec: 10, endSec: 11.2 + GHOST_HOLD_SEC })
+    expect(g).toEqual({ at: { x: 0.3, y: 0.85 }, refSec: 10, touchSec: 11.2, endSec: 11.2 + GHOST_HOLD_SEC })
   })
   it('shows an attack from the set\'s release, around the hitter', () => {
     const g = ghostShot({ skill: 'A' }, zones({ x: 0.2, y: 0.45 }, { x: 0.7, y: 0.1 }), flight, 1.3)!

@@ -21,7 +21,7 @@ const GHOST_HEIGHTS = [0, 1, 2] // metres: the feet to the head, so the whole bo
 const DEFAULT_SET_SEC = 1 // an attack with no set before it in the rally
 
 // The player's place on the court (court units, on the floor), the earlier moment and when it is gone (video seconds).
-export interface GhostShot { at: Pt; refSec: number; endSec: number }
+export interface GhostShot { at: Pt; refSec: number; touchSec: number; endSec: number }
 
 // A reception or dig: from the other team's hit (where its flight starts) to the touch; an attack: from
 // the set's release (setSec before the hit; none known: DEFAULT_SET_SEC) to the hit. Other plays have none.
@@ -30,12 +30,12 @@ export function ghostShot(play: { skill: string }, zones: PlayZones | null | und
   if (play.skill === 'R' || play.skill === 'D') {
     if (!p?.end) return null
     const touch = flight.startSec + flight.sec
-    return { at: p.end, refSec: flight.startSec, endSec: touch + GHOST_HOLD_SEC }
+    return { at: p.end, refSec: flight.startSec, touchSec: touch, endSec: touch + GHOST_HOLD_SEC }
   }
   if (play.skill === 'A') {
     if (!p?.start) return null
     const touch = flight.startSec
-    return { at: p.start, refSec: touch - (setSec ?? DEFAULT_SET_SEC), endSec: touch + GHOST_HOLD_SEC }
+    return { at: p.start, refSec: touch - (setSec ?? DEFAULT_SET_SEC), touchSec: touch, endSec: touch + GHOST_HOLD_SEC }
   }
   return null
 }

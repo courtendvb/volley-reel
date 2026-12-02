@@ -395,12 +395,15 @@ export interface ExportLayer {
 
 // 残像 on a clip (afterimage.ts): its area as an opaque grey picture (white: kept), shown from / to seconds into the clip as played.
 export interface ExportTrail { mask: Uint8Array; from: number; to: number }
+// ストロボ on a clip (strobe.ts): the floor without the player and the area (opaque, full frame), and each copy (a
+// transparent full frame) with its window; from / to: when the player on screen is laid back over the copies.
+export interface ExportStrobe { bg: Uint8Array; area: Uint8Array; stamps: { png: Uint8Array; from: number; to: number }[]; from: number; to: number }
 
 // オート・ズーム on a clip (autoZoom.ts): where the player shows (0..1), the four keys in seconds into the clip as played, how far in.
 export interface ExportZoom { at: { x: number; y: number }; keys: number[]; scale: number }
 
 export type ExportItem =
-  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; trail?: ExportTrail } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; trail: the moments just gone laid over the picture, under every layer
+  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; trail?: ExportTrail; strobe?: ExportStrobe } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; trail / strobe: the moments just gone laid over the picture, under every layer
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {

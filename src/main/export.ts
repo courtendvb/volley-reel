@@ -12,6 +12,7 @@ import { compareArgs, type CompareRun } from '../shared/compareExport'
 import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
 import { TRAIL } from '../shared/afterimage'
+import { STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
@@ -197,6 +198,24 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
       on = `tr${k}`
     }
     last = on
+  }
+  // ストロボ: the copies laid on in their windows, then the player on screen laid back over them: the clip's
+  // own frame kept where its luma differs from the floor's (soft from STROBE_KEY to twice it) inside the area.
+  // The floor (RGB, as the page decoded the HD video: BT.709) goes back to BT.709 YUV first, so its luma is the clip's.
+  if (it.strobe) {
+    const st = it.strobe, file = async (name: string, data: Uint8Array) => { const f = join(dir, `clip${i}-${name}.png`); await writeFile(f, data); args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', f); return inputs++ }
+    const bg = await file('strobe-bg', st.bg), area = await file('strobe-area', st.area)
+    fc += `;[${last}]split=3[sc][sk][sb]`
+    let on = 'sb'
+    for (const [k, s] of st.stamps.entries()) {
+      const n = await file(`strobe${k}`, s.png)
+      fc += `;[${on}][${n}:v]overlay=enable='between(t,${s.from.toFixed(3)},${s.to.toFixed(3)})':eof_action=pass[ss${k}]`
+      on = `ss${k}`
+    }
+    fc += `;[sk]format=gray[skg];[${bg}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,format=gray[sbg];[skg][sbg]blend=all_mode=difference,lut=y='clip((val-${STROBE_KEY})*255/${STROBE_KEY},0,255)'[sd]`
+    fc += `;[${area}:v]format=gray[sar];[sd][sar]blend=all_mode=multiply[sm];[sc]format=rgba[sca];[sca][sm]alphamerge[scur]`
+    fc += `;[${on}][scur]overlay=enable='between(t,${st.from.toFixed(3)},${st.to.toFixed(3)})':eof_action=pass[strobe]`
+    last = 'strobe'
   }
   // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
   const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers

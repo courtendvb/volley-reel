@@ -6,9 +6,11 @@ import { exportHeight, lookTheme, type CaptionData, type ClipCount, type Overlay
 import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
-import type { ExportItem, ExportJob, ExportLayer, ExportTrail, ExportZoom, Match } from '../../shared/types'
+import type { ExportItem, ExportJob, ExportLayer, ExportStrobe, ExportTrail, ExportZoom, Match } from '../../shared/types'
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
 import { drawGhostMask, type GhostShot } from '../../shared/afterimage'
+import { strobeShot } from '../../shared/strobe'
+import { buildStrobe } from './strobeBuild'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
@@ -104,9 +106,9 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     const c = p.clip, r = d.range(c, p.sceneId)
     if (!r) continue
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
-    const { layers, zoom, trail } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
+    const { layers, zoom, trail, strobe } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
     items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers,
-      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(trail ? { trail } : {}) })
+      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(trail ? { trail } : {}), ...(strobe ? { strobe } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))
@@ -131,7 +133,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
-  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null; trail: ExportTrail | null }> {
+  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null; trail: ExportTrail | null; strobe: ExportStrobe | null }> {
   const data = d.overlayData(c)
   const o = c.overlayOverride
   const tabStyle = d.courtStyle
@@ -250,8 +252,27 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // 残像: its area as a grey picture for ffmpeg (main/export.ts makes the trail from the clip's own frames),
   // and its window in the clip as played.
   const ghost = courtStyle?.ghost ? court?.ghost ?? null : null
-  let trail: ExportTrail | null = null
-  if (ghost && ghost.endSec > r.in && ghost.refSec < r.out) {
+  let trail: ExportTrail | null = null, strobe: ExportStrobe | null = null
+  const playedOf = (t: number) => playedAt(ps, Math.max(r.in, Math.min(r.out, t)), 'start')
+  if (ghost && courtStyle?.ghostKind === 'strobe') {
+    // ストロボ: the copies made here from the match's frames; ffmpeg lays them on and the player back over them.
+    const s = strobeShot(ghost), m = d.matches[c.matchId]
+    const img = s.endSec > r.in && s.refSec < r.out ? await buildStrobe(c.matchId, s, court!.fit.corners, { W: m?.width || W, H: m?.height || H }, W, H) : null
+    if (img) {
+      const { box } = img
+      const full = (px: Uint8ClampedArray<ArrayBuffer>, under?: string) => png(ctx => { if (under) { ctx.fillStyle = under; ctx.fillRect(0, 0, W, H) } ctx.putImageData(new ImageData(px, box.w, box.h), box.x, box.y) })
+      const grey = new Uint8ClampedArray(img.area.length * 4)
+      img.area.forEach((a, p) => { grey[p * 4] = grey[p * 4 + 1] = grey[p * 4 + 2] = a; grey[p * 4 + 3] = 255 })
+      const to = playedAt(ps, Math.min(r.out, s.endSec), 'end')
+      const stamps = []
+      for (const [k, t] of s.stamps.entries()) {
+        if (t >= r.out) continue
+        const from = playedOf(t)
+        if (to - from > 0.001) stamps.push({ from, to, png: await full(img.stamps[k] as Uint8ClampedArray<ArrayBuffer>) })
+      }
+      if (stamps.length) strobe = { bg: await full(img.bg as Uint8ClampedArray<ArrayBuffer>, '#000'), area: await full(grey, '#000'), stamps, from: stamps[0].from, to }
+    }
+  } else if (ghost && ghost.endSec > r.in && ghost.refSec < r.out) {
     const m = d.matches[c.matchId], from = playedAt(ps, Math.max(r.in, ghost.refSec), 'start'), to = playedAt(ps, Math.min(r.out, ghost.endSec), 'end')
     if (to - from > 0.001) trail = { from, to, mask: await png(ctx => {
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H)
@@ -271,7 +292,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     const parts = k.split('|'), [from, to, fadeIn, fadeOut, drawIn] = parts.map(Number), emphasis = (parts[5] || undefined) as Emphasis | undefined
     layers.push(...await movingLayers(list, { from, to, fadeIn, fadeOut, drawIn, emphasis }, W, H, png, assetImage))
   }
-  return { layers, zoom, trail }
+  return { layers, zoom, trail, strobe }
 }
 
 // The layers of objects shown in one window: drawn in step by step (each step its own layer), then

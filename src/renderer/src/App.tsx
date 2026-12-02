@@ -66,6 +66,8 @@ import { useInternal } from './account'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { ghostShot } from '../../shared/afterimage'
 import { GhostLayer } from './components/GhostLayer'
+import { StrobeLayer } from './components/StrobeLayer'
+import { strobeShot } from '../../shared/strobe'
 import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setFlightSec, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
@@ -1368,7 +1370,9 @@ export function App() {
                 )
                 return (
                   <>
-                    {ghostNow && match.court && <GhostLayer size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {ghostNow && match.court && (courtStyle.ghostKind === 'strobe'
+                      ? <StrobeLayer size={size} matchId={match.id} corners={match.court.corners} shot={strobeShot(ghostNow)} aspect={{ W: match.width || 1280, H: match.height || 720 }} />
+                      : <GhostLayer size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />)}
                     {!courtFitting && court}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (

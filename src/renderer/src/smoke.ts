@@ -51,7 +51,7 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
-  ghost?: boolean // with zoom: 残像 ticked too, each play seen just after its earlier moment
+  ghost?: string // with zoom: 残像 ticked too ('strobe': as the strobe), each play caught near its touch
   zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
@@ -1543,7 +1543,7 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
-  const smokeZoom = async (fitJson: string, exportTo?: string, ghost?: boolean) => {
+  const smokeZoom = async (fitJson: string, exportTo?: string, ghost?: string) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]
     const fit = fitJson === 'auto' ? { corners: await api.detectCourt(m.id), nearSet1: '*' } : JSON.parse(fitJson)
@@ -1564,6 +1564,11 @@ export function installSmoke(h: SmokeHost): void {
       const g = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('残像'))?.querySelector('input') ?? null, 5000, 'ghost box')
       if (!g.checked) g.click()
       await sleep(300)
+      if (ghost === 'strobe') {
+        const kind = await waitFor(() => document.querySelector<HTMLSelectElement>('select[aria-label="' + t('残像の出し方') + '"]'), 5000, 'ghost kind')
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(kind, 'strobe')
+        kind.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300)
+      }
     }
     const seen: Record<string, unknown> = {}
     for (const skill of ['A', 'R', 'S']) {
@@ -1580,7 +1585,11 @@ export function installSmoke(h: SmokeHost): void {
         await api.smokeShot!(`zoom-${skill}-${name}.png`)
       }
       // 残像: it needs the frames before it played, so played from well before the touch and caught near it.
-      if (ghost) {
+      if (ghost === 'strobe') {
+        // The copies are made from frames of their own: seen paused, just after the touch (all of them up).
+        await playback.seekAndWait(touch + 0.3); await sleep(4000)
+        await api.smokeShot!(`zoom-${skill}-strobe.png`)
+      } else if (ghost) {
         await playback.seekAndWait(touch - 1.5); playback.toggle()
         await waitFor(() => (playback.current.time >= touch - 0.15 ? true : null), 8000, 'played to the touch')
         await api.smokeShot!(`zoom-${skill}-trail.png`)

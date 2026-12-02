@@ -2242,4 +2242,8 @@ export const EN: Record<string, string> = {
   "残像": "Afterimage",
   "選んだプレーの選手が動いたあとに、直前の動きを薄い残像で尾のように残す（書き出しも同じ）": "After the selected play's player moves, leave a faint trail of the moves just before (in the export too)",
   "直前 0.4 秒のコマを古いほど薄く重ね、動いた選手が尾を引いて見える（止まっている床や壁は変わらない）。選手のまわり（半径 2 m）だけで、レセプション・ディグは相手が打った瞬間から、アタックはセットが上がった瞬間から、触った 0.5 秒後まで。プレビューでは再生しているときだけ出る（止めた画面や飛んだ直後は出ない）。サーブ・セット・ブロックには出ない（書き出しも同じ）": "The frames of the last 0.4 s are laid on, fainter the older, so the player trails their move (the still floor and walls do not change). Only around the player (2 m around); for a reception or dig from the other team's hit, for an attack from the set's release, until 0.5 s after the touch. In the preview it shows only while playing (not on a paused picture or just after a jump). Not for serves, sets or blocks (in the export too)",
+  "残像の出し方": "How the afterimage shows",
+  "尾を引く": "Trail",
+  "ストロボ（分解写真）": "Strobe (sequence shot)",
+  "ストロボ（分解写真）: 同じ区間を 5 コマに等分し、その瞬間の選手を、再生がそこを過ぎるたびに 1 人ずつはっきり残していく。触った 1.2 秒後まで全員を出したまま。区間の映像から選手のいない床を作り、それと違うところだけを選手として切り抜くので、プレビューでは止めた画面でも出る。今の選手はいつもいちばん上に出る。床の色に近いユニフォームは切り抜きが欠けることがある（書き出しも同じ）": "Strobe (sequence shot): the same stretch cut into 5 even steps, and the player at each step left clearly on the picture, one by one as the play passes it, all of them held until 1.2 s after the touch. The floor without the player is made from the stretch's frames and only what differs from it is cut out as the player, so in the preview it shows on a paused picture too. The player now always stays on top. A shirt close to the floor's colour may be cut out with gaps (in the export too)",
 }

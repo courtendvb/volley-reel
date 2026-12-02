@@ -69,7 +69,7 @@ export function VideoPane({ match, overlay, screen, zoom, editMode, onLook }: { 
           <LookFilter id={lookId} look={match.look} />
           <div className="zoom-view">
             <div className="zoom-stage" ref={stage}>
-              <video ref={ref} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto" style={lookStyle(lookId, match.look)} />
+              <video ref={ref} src={`media://${match.id}/video.mp4`} crossOrigin="anonymous" muted playsInline preload="auto" style={lookStyle(lookId, match.look)} />
               {overlay && box.w > 0 && overlay(box)}
             </div>
           </div>

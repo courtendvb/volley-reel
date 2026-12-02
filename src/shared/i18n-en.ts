@@ -2240,6 +2240,6 @@ export const EN: Record<string, string> = {
   "倍率": "Zoom",
   "倍": "x",
   "残像": "Afterimage",
-  "ボールが相手やセッターの手を離れた瞬間の映像を、選んだプレーの選手のまわりだけ薄く重ねる（書き出しも同じ）": "Lay the picture of the moment the ball left the other team's or the setter's hands faintly over the selected play's player (in the export too)",
-  "レセプション・ディグは相手が打った瞬間、アタックはセットが上がった瞬間の映像を、水色の単色で選手のまわり（半径 2 m）にだけ重ね、触った 0.5 秒後まで残す。その瞬間にどこにいたか・一歩目が出ていたかを、今の動きと見比べられる。時刻は DVW の秒単位からの推定なので、少しずれることがある。サーブ・セット・ブロックには出ない（書き出しも同じ）": "For a reception or dig, the moment the other team hit; for an attack, the moment the set left the setter: that picture in a light-blue monotone, only around the player (2 m around), until 0.5 s after their touch. Compare where they were then, and whether the first step was on time, with how they move now. The time is estimated from the DVW's whole seconds, so it may be a little off. Not for serves, sets or blocks (in the export too)",
+  "選んだプレーの選手が動いたあとに、直前の動きを薄い残像で尾のように残す（書き出しも同じ）": "After the selected play's player moves, leave a faint trail of the moves just before (in the export too)",
+  "直前 0.4 秒のコマを古いほど薄く重ね、動いた選手が尾を引いて見える（止まっている床や壁は変わらない）。選手のまわり（半径 2 m）だけで、レセプション・ディグは相手が打った瞬間から、アタックはセットが上がった瞬間から、触った 0.5 秒後まで。プレビューでは再生しているときだけ出る（止めた画面や飛んだ直後は出ない）。サーブ・セット・ブロックには出ない（書き出しも同じ）": "The frames of the last 0.4 s are laid on, fainter the older, so the player trails their move (the still floor and walls do not change). Only around the player (2 m around); for a reception or dig from the other team's hit, for an attack from the set's release, until 0.5 s after the touch. In the preview it shows only while playing (not on a paused picture or just after a jump). Not for serves, sets or blocks (in the export too)",
 }

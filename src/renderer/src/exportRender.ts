@@ -6,10 +6,9 @@ import { exportHeight, lookTheme, type CaptionData, type ClipCount, type Overlay
 import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
-import type { ExportItem, ExportJob, ExportLayer, ExportZoom, Match } from '../../shared/types'
+import type { ExportItem, ExportJob, ExportLayer, ExportTrail, ExportZoom, Match } from '../../shared/types'
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
-import { GHOST_FADE_SEC, drawGhost, type GhostShot } from '../../shared/afterimage'
-import { grabFrame } from './frameGrab'
+import { drawGhostMask, type GhostShot } from '../../shared/afterimage'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
@@ -105,9 +104,9 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     const c = p.clip, r = d.range(c, p.sceneId)
     if (!r) continue
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
-    const { layers, zoom } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
+    const { layers, zoom, trail } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
     items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers,
-      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}) })
+      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(trail ? { trail } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))
@@ -132,7 +131,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
-  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null }> {
+  png: Png, assetImage: ImageLookup, count: ClipCount | null = null): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null; trail: ExportTrail | null }> {
   const data = d.overlayData(c)
   const o = c.overlayOverride
   const tabStyle = d.courtStyle
@@ -248,16 +247,16 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
     if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
   }
-  // 残像: the earlier moment's frame, tinted and kept to the player, over the picture and under everything
-  // else (first of the layers), from that moment to its end, fading out.
+  // 残像: its area as a grey picture for ffmpeg (main/export.ts makes the trail from the clip's own frames),
+  // and its window in the clip as played.
   const ghost = courtStyle?.ghost ? court?.ghost ?? null : null
+  let trail: ExportTrail | null = null
   if (ghost && ghost.endSec > r.in && ghost.refSec < r.out) {
-    const frame = await grabFrame(c.matchId, ghost.refSec)
     const m = d.matches[c.matchId], from = playedAt(ps, Math.max(r.in, ghost.refSec), 'start'), to = playedAt(ps, Math.min(r.out, ghost.endSec), 'end')
-    if (frame && to - from > 0.001) {
-      layers.unshift({ from, to, fadeOut: Math.min(GHOST_FADE_SEC, (to - from) / 2), png: await png(ctx => drawGhost(ctx, W, H, court!.fit.corners, frame, ghost.at, undefined, { W: m?.width || W, H: m?.height || H })) })
-    }
-    frame?.close()
+    if (to - from > 0.001) trail = { from, to, mask: await png(ctx => {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H)
+      drawGhostMask(ctx, W, H, court!.fit.corners, ghost.at, { W: m?.width || W, H: m?.height || H })
+    }) }
   }
   // Objects with the same window, fades and motion share their layers (and move together).
   const timed = new Map<string, Annotation[]>()
@@ -272,7 +271,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     const parts = k.split('|'), [from, to, fadeIn, fadeOut, drawIn] = parts.map(Number), emphasis = (parts[5] || undefined) as Emphasis | undefined
     layers.push(...await movingLayers(list, { from, to, fadeIn, fadeOut, drawIn, emphasis }, W, H, png, assetImage))
   }
-  return { layers, zoom }
+  return { layers, zoom, trail }
 }
 
 // The layers of objects shown in one window: drawn in step by step (each step its own layer), then

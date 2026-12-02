@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GHOST_FADE_SEC, GHOST_HOLD_SEC, ghostAlpha, ghostArea, ghostShot } from './afterimage'
+import { GHOST_HOLD_SEC, TRAIL, ghostArea, ghostOn, ghostShot } from './afterimage'
 import { DEFAULT_CORNERS, homography, project } from './courtGeometry'
 
 const flight = { startSec: 10, sec: 1.2 }
@@ -25,15 +25,24 @@ describe('ghostShot', () => {
   })
 })
 
-describe('ghostAlpha', () => {
+describe('ghostOn', () => {
   const g = { refSec: 10, endSec: 12 }
-  it('is off before the earlier moment and after the end', () => {
-    expect(ghostAlpha(g, 9.99)).toBe(0)
-    expect(ghostAlpha(g, 12)).toBe(0)
+  it('is on from the earlier moment to the end', () => {
+    expect(ghostOn(g, 9.99)).toBe(false)
+    expect(ghostOn(g, 10)).toBe(true)
+    expect(ghostOn(g, 12)).toBe(false)
   })
-  it('is full from the earlier moment and fades at the end', () => {
-    expect(ghostAlpha(g, 10)).toBe(1)
-    expect(ghostAlpha(g, 12 - GHOST_FADE_SEC / 2)).toBeCloseTo(0.5)
+})
+
+describe('TRAIL', () => {
+  it('goes oldest first, fainter the older, and leaves the picture about half its weight', () => {
+    for (let i = 1; i < TRAIL.length; i++) {
+      expect(TRAIL[i].delay).toBeLessThan(TRAIL[i - 1].delay)
+      expect(TRAIL[i].alpha).toBeGreaterThan(TRAIL[i - 1].alpha)
+    }
+    const kept = TRAIL.reduce((k, e) => k * (1 - e.alpha), 1)
+    expect(kept).toBeGreaterThan(0.4)
+    expect(kept).toBeLessThan(0.6)
   })
 })
 

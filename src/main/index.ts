@@ -42,7 +42,7 @@ if (app.isPackaged) stripDevEnv(process.env)
 
 // media://<matchId>/ streams that match's video with Range support, so <video> can seek.
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ])
 
 // Chromium pauses muted, video-only media when the window is hidden or covered (and Windows
@@ -785,9 +785,6 @@ async function compareFile(src: CompareSource, progress: (p: ImportProgress) => 
   return compares.fileOf(f.token)!
 }
 
-// CORS open: the app's own page reads frames off the video into a canvas (the afterimage, frameGrab.ts),
-// which a cross-origin video would leave unreadable.
-const MEDIA_CORS = { 'Access-Control-Allow-Origin': '*' }
 async function serveMedia(req: Request): Promise<Response> {
   const id = new URL(req.url).hostname
   const file = compares?.fileOf(id) ?? library?.getMatch(id)?.videoPath
@@ -796,7 +793,7 @@ async function serveMedia(req: Request): Promise<Response> {
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '')
   if (!m) {
     return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, {
-      status: 200, headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(size), 'Accept-Ranges': 'bytes', ...MEDIA_CORS },
+      status: 200, headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
     })
   }
   let start = m[1] ? +m[1] : size - +m[2]
@@ -806,7 +803,7 @@ async function serveMedia(req: Request): Promise<Response> {
     status: 206,
     headers: {
       'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
-      'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1), ...MEDIA_CORS,
+      'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1),
     },
   })
 }

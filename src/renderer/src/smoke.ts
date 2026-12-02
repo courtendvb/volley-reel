@@ -1565,7 +1565,6 @@ export function installSmoke(h: SmokeHost): void {
       if (!g.checked) g.click()
       await sleep(300)
     }
-    const ghostOpacity = () => document.querySelector<HTMLElement>('.ghost-layer')?.style.opacity ?? null
     const seen: Record<string, unknown> = {}
     for (const skill of ['A', 'R', 'S']) {
       const r = pick(skill)
@@ -1575,13 +1574,17 @@ export function installSmoke(h: SmokeHost): void {
       const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
       const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
       const at: Record<string, string | null> = {}
-      const marks: [string, number][] = [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]]
-      // 残像: just after the earlier moment (a reception's serve, an attack's set: the flight or the set before the touch).
-      if (ghost) marks.push(['ghost', (r.play.shotCode ? -f.sec : -1) + 0.4])
-      for (const [name, dt] of marks) {
-        await playback.seekAndWait(touch + dt); await sleep(name === 'ghost' ? 1500 : 300)
-        at[name] = transform() + (ghost ? ` ghost=${ghostOpacity()}` : '')
+      for (const [name, dt] of [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]] as const) {
+        await playback.seekAndWait(touch + dt); await sleep(300)
+        at[name] = transform()
         await api.smokeShot!(`zoom-${skill}-${name}.png`)
+      }
+      // 残像: it needs the frames before it played, so played from well before the touch and caught near it.
+      if (ghost) {
+        await playback.seekAndWait(touch - 1.5); playback.toggle()
+        await waitFor(() => (playback.current.time >= touch - 0.15 ? true : null), 8000, 'played to the touch')
+        await api.smokeShot!(`zoom-${skill}-trail.png`)
+        playback.pause()
       }
       seen[skill] = { code: r.play.code, touch, at }
     }

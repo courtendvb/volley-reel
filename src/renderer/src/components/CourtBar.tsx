@@ -168,9 +168,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
             {t('倍')}</label>
         </Layer>
-        <Layer label={t('残像')} title={t('ボールが相手やセッターの手を離れた瞬間の映像を、選んだプレーの選手のまわりだけ薄く重ねる（書き出しも同じ）')} on={!!s.ghost}
+        <Layer label={t('残像')} title={t('選んだプレーの選手が動いたあとに、直前の動きを薄い残像で尾のように残す（書き出しも同じ）')} on={!!s.ghost}
           onToggle={on => { const { ghost: _g, ...rest } = s; onStyle(on ? { ...rest, ghost: true } : rest) }}
-          help={[t('レセプション・ディグは相手が打った瞬間、アタックはセットが上がった瞬間の映像を、水色の単色で選手のまわり（半径 2 m）にだけ重ね、触った 0.5 秒後まで残す。その瞬間にどこにいたか・一歩目が出ていたかを、今の動きと見比べられる。時刻は DVW の秒単位からの推定なので、少しずれることがある。サーブ・セット・ブロックには出ない（書き出しも同じ）')]} />
+          help={[t('直前 0.4 秒のコマを古いほど薄く重ね、動いた選手が尾を引いて見える（止まっている床や壁は変わらない）。選手のまわり（半径 2 m）だけで、レセプション・ディグは相手が打った瞬間から、アタックはセットが上がった瞬間から、触った 0.5 秒後まで。プレビューでは再生しているときだけ出る（止めた画面や飛んだ直後は出ない）。サーブ・セット・ブロックには出ない（書き出しも同じ）')]} />
         <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
           help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />

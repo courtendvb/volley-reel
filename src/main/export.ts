@@ -11,6 +11,7 @@ import { chapterMetadata, chapterText } from '../shared/video'
 import { compareArgs, type CompareRun } from '../shared/compareExport'
 import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
+import { TRAIL } from '../shared/afterimage'
 import { lookFilter } from '../shared/videoLook'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
@@ -180,6 +181,23 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   const rt = retime(it, job.fpsStr)
   if (rt) { fc += `;[v0]${rt}[vt]`; last = 'vt' }
   const dur = clipPlayedSec(it, it.timing)
+  let inputs = 1 // the video; each picture after it is the next input
+  // 残像: the picture split into itself and a copy per step of the trail, each copy held back by its delay
+  // and kept to the player's area at its strength, laid on (oldest first) in the trail's window.
+  if (it.trail) {
+    const mask = join(dir, `clip${i}-trail.png`)
+    await writeFile(mask, it.trail.mask)
+    args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', mask)
+    const m = inputs++, n = TRAIL.length
+    fc += `;[${last}]split=${n + 1}[tc]${TRAIL.map((_, k) => `[t${k}]`).join('')};[${m}:v]format=gray,split=${n}${TRAIL.map((_, k) => `[m${k}]`).join('')}`
+    let on = 'tc'
+    for (const [k, e] of TRAIL.entries()) {
+      fc += `;[t${k}]setpts=PTS+${e.delay.toFixed(3)}/TB,format=rgba[d${k}];[d${k}][m${k}]alphamerge,colorchannelmixer=aa=${e.alpha.toFixed(3)}[e${k}]`
+      fc += `;[${on}][e${k}]overlay=enable='between(t,${it.trail.from.toFixed(3)},${it.trail.to.toFixed(3)})':eof_action=pass[tr${k}]`
+      on = `tr${k}`
+    }
+    last = on
+  }
   // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
   const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
   const zoomAt = it.zoom ? order.findIndex(l => l.screen) : -1 // the zoom goes in before this layer (-1: after them all)
@@ -195,12 +213,13 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
       args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
       const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
       const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
-      fc += `;[${j + 1}:v]format=rgba,${f}[f${j + 1}];[${last}][f${j + 1}]overlay=0:0${enable}[v${j + 1}]`
+      fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[v${j + 1}]`
     } else {
       args.push('-i', png)
-      fc += `;[${last}][${j + 1}:v]overlay=0:0${enable}[v${j + 1}]`
+      fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[v${j + 1}]`
     }
     last = `v${j + 1}`
+    inputs++
   }
   if (zoomAt < 0) zoom()
   const f = fades(job.fadeSec, dur)

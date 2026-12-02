@@ -393,11 +393,14 @@ export interface ExportLayer {
   screen?: boolean // on the screen, not the picture: over the clip's zoom and not zoomed with it (the scoreboard, captions)
 }
 
+// 残像 on a clip (afterimage.ts): its area as an opaque grey picture (white: kept), shown from / to seconds into the clip as played.
+export interface ExportTrail { mask: Uint8Array; from: number; to: number }
+
 // オート・ズーム on a clip (autoZoom.ts): where the player shows (0..1), the four keys in seconds into the clip as played, how far in.
 export interface ExportZoom { at: { x: number; y: number }; keys: number[]; scale: number }
 
 export type ExportItem =
-  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it
+  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; trail?: ExportTrail } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; trail: the moments just gone laid over the picture, under every layer
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {

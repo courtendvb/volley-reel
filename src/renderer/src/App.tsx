@@ -1368,7 +1368,7 @@ export function App() {
                 )
                 return (
                   <>
-                    {ghostNow && match.court && <GhostLayer size={size} matchId={match.id} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {ghostNow && match.court && <GhostLayer size={size} corners={match.court.corners} shot={ghostNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {!courtFitting && court}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (

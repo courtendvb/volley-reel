@@ -787,11 +787,11 @@ export function App() {
     }
     // Only inside this play's window: right after a jump the time can still be the old one.
     if (!run || s.paused || playback.attachedKey !== run.matchId || s.time < run.end || s.time > run.end + 3 || s.time < run.start) return
-    const res = latest.current.results
+    // The rows the list shows (a box or switches on the analysis court keep fewer), deleted ones skipped.
+    const res = latest.current.listRefs ?? latest.current.results
     const i = res.findIndex(x => x.matchId === run.matchId && x.play.id === run.playId)
     // A rally played whole (通し): on to the next listed play in another rally.
-    const next = i < 0 ? undefined : run.rallyId === undefined ? res[i + 1]
-      : res.slice(i + 1).find(x => x.matchId !== run.matchId || x.play.rallyId !== run.rallyId)
+    const next = i < 0 ? undefined : res.slice(i + 1).find(x => !x.play.deleted && (run.rallyId === undefined || x.matchId !== run.matchId || x.play.rallyId !== run.rallyId))
     listRunRef.current = null
     if (next) jumpRef.current(next)
     else { setListRun(false); setFollowPlay(null); playback.pause() }

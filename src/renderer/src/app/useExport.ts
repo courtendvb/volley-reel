@@ -2,7 +2,7 @@
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
 import { zoomShot } from '../../../shared/autoZoom'
 import { ghostShot } from '../../../shared/afterimage'
-import { ballPathShot, strobeShot } from '../../../shared/strobe'
+import { setPathShot, strobeShot } from '../../../shared/strobe'
 import { setBefore } from '../../../shared/setChart'
 import { chartName } from '../../../shared/chart'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -96,7 +96,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             const set = clipStyle.ghost && clipStyle.ghostKind !== 'ball' && play.skill === 'A' ? setBefore(plays!, play) : null
             return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
               ghost: clipStyle.ghost ? ghostShot(play, zones, flight, set ? setFlightSec(set) : null) : null,
-              strobe: !clipStyle.ghost ? null : clipStyle.ghostKind === 'ball' ? ballPathShot(play, plays!, fit, m.offsetSec, flight)
+              strobe: !clipStyle.ghost ? null : clipStyle.ghostKind === 'ball' ? setPathShot(play, plays!, fit, m.offsetSec)
                 : clipStyle.ghostKind === 'strobe' ? (g => (g ? strobeShot(g) : null))(ghostShot(play, zones, flight, set ? setFlightSec(set) : null)) : null }
           },
           courtStyle: gs }, outPath,

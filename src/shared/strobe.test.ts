@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BALL_MARGIN_SEC, BALL_MAX, BALL_MIN, ballPathShot, STROBE_COUNT, STROBE_HOLD_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown, strobeShot } from './strobe'
+import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_COUNT, STROBE_HOLD_SEC, STROBE_KEY, backgroundTimes, keyAlpha, keyed, medianBackground, setPathShot, stampsShown, strobeShot } from './strobe'
 import { STRIKE_HEIGHTS } from './court'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import type { Play } from './types'
@@ -67,8 +67,7 @@ describe('setPathShot', () => {
     expect(path[0].z).toBeCloseTo(STRIKE_HEIGHTS.set)
     expect(path[path.length - 1].z).toBeCloseTo(STRIKE_HEIGHTS.attack)
     expect(Math.max(...path.map(p => p.z))).toBeGreaterThan(STRIKE_HEIGHTS.attack) // a high ball rises above both
-    expect(s.stamps.length).toBeGreaterThanOrEqual(BALL_MIN)
-    expect(s.stamps.length).toBeLessThanOrEqual(BALL_MAX)
+    expect(s.stamps).toHaveLength(BALL_COUNT)
     expect(s.stamps[0]).toBeCloseTo(100 - BALL_MARGIN_SEC)
     expect(s.endSec).toBeGreaterThan(s.touchSec)
   })
@@ -78,28 +77,5 @@ describe('setPathShot', () => {
   it('has none for another play or an attack without a set', () => {
     expect(setPathShot({ ...attack, skill: 'S' } as Play, [attack], fit, 0)).toBeNull()
     expect(setPathShot(attack, [attack], fit, 0)).toBeNull()
-  })
-})
-
-describe('ballPathShot', () => {
-  const base = { setNum: 1, score: { home: 0, away: 0 }, setsBefore: { home: 0, away: 0 }, side: '*', rallyId: 1, startZone: null, endZone: null, startSub: null, endSub: null, effect: '-', time: 200 }
-  const serve = { ...base, id: 1, skill: 'S', code: '*09SQ-', startClick: { u: 0.5, v: -0.05 }, endClick: { u: 0.3, v: 0.8 } } as unknown as Play
-  const fit = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
-  it('follows a serve from the hit, high, down to where it went, over its flight', () => {
-    const s = ballPathShot(serve, [serve], fit, 0, { startSec: 200, sec: 1 })!
-    const path = s.area.kind === 'path' ? s.area.path : []
-    expect(path[0].z).toBeCloseTo(STRIKE_HEIGHTS.jumpServe)
-    expect(path[path.length - 1].z).toBeCloseTo(0)
-    expect(s.refSec).toBeCloseTo(200 - BALL_MARGIN_SEC)
-    expect(s.touchSec).toBeCloseTo(201 + BALL_MARGIN_SEC)
-  })
-  it('takes an unmarked serve as landing at the time of its reception', () => {
-    const rec = { ...serve, id: 2, skill: 'R', code: 'a14RQ+', shotCode: '*09SQ-', startClick: { u: 0.5, v: -0.05 }, endClick: { u: 0.3, v: 0.8 } } as unknown as Play
-    const s = ballPathShot(serve, [serve, rec], fit, 0)!
-    expect(s.touchSec).toBeCloseTo(200 + BALL_MARGIN_SEC) // the reception at 200 ends the flight
-    expect(s.refSec).toBeLessThan(200 - 0.5 - BALL_MARGIN_SEC)
-  })
-  it('has none for a block', () => {
-    expect(ballPathShot({ ...serve, skill: 'B' } as Play, [serve], fit, 0)).toBeNull()
   })
 })

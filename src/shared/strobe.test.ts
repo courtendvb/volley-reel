@@ -46,7 +46,7 @@ describe('keyAlpha', () => {
 describe('setPathShot', () => {
   const base = { setNum: 1, score: { home: 0, away: 0 }, setsBefore: { home: 0, away: 0 }, side: '*', rallyId: 1, startZone: null, endZone: null, startSub: null, endSub: null, effect: '#', time: 100 }
   const set = { ...base, id: 1, skill: 'E', code: '*06EH#', startClick: { u: 0.6, v: 0.45 }, endClick: { u: 0.1, v: 0.4 } } as unknown as Play
-  const attack = { ...base, id: 2, skill: 'A', code: '*12AH#', startClick: { u: 0.1, v: 0.4 }, endClick: { u: 0.5, v: 0.9 } } as unknown as Play
+  const attack = { ...base, id: 2, skill: 'A', code: '*12AH#', time: 101, startClick: { u: 0.1, v: 0.4 }, endClick: { u: 0.5, v: 0.9 } } as unknown as Play
   const fit = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
   it('follows the set from the setter\'s hands up and down to the hit, over its flight and a margin', () => {
     const s = setPathShot(set, [set, attack], fit, 0)!
@@ -55,11 +55,15 @@ describe('setPathShot', () => {
     expect(path[path.length - 1].z).toBeCloseTo(STRIKE_HEIGHTS.attack)
     expect(Math.max(...path.map(p => p.z))).toBeGreaterThan(STRIKE_HEIGHTS.attack) // a high ball rises above both
     expect(s.stamps).toHaveLength(BALL_COUNT)
-    expect(s.stamps[0]).toBeCloseTo(100 - BALL_MARGIN_SEC)
+    expect(s.touchSec).toBeCloseTo(101 + BALL_MARGIN_SEC) // the set arrives at the attack's time
+    expect(s.stamps[0]).toBeLessThan(101 - 0.5 - BALL_MARGIN_SEC)
     expect(s.endSec).toBeGreaterThan(s.touchSec)
   })
   it('takes the set before a selected attack', () => {
-    expect(setPathShot(attack, [set, attack], fit, 0)?.refSec).toBeCloseTo(100 - BALL_MARGIN_SEC)
+    expect(setPathShot(attack, [set, attack], fit, 0)?.touchSec).toBeCloseTo(101 + BALL_MARGIN_SEC)
+  })
+  it('times a set with no attack after it from its own time', () => {
+    expect(setPathShot(set, [set], fit, 0)?.refSec).toBeCloseTo(100 - BALL_MARGIN_SEC)
   })
   it('has none for another play or an attack without a set', () => {
     expect(setPathShot({ ...attack, skill: 'S' } as Play, [attack], fit, 0)).toBeNull()

@@ -90,12 +90,44 @@ export function medianBackground(frames: ArrayLike<number>[]): Uint8ClampedArray
 
 // How much of each pixel of `frame` is something moving (the ball), 0..255: by its distance from the floor's (pixelDiff), soft
 // from `key` to twice it, and no more than the area allows (`area`: one alpha per pixel; none: all of it).
-export function keyAlpha(frame: ArrayLike<number>, bg: ArrayLike<number>, area?: ArrayLike<number> | null, key = STROBE_KEY): Uint8ClampedArray<ArrayBuffer> {
+// `key`: one for every pixel, or each pixel's own (keysOf).
+export function keyAlpha(frame: ArrayLike<number>, bg: ArrayLike<number>, area?: ArrayLike<number> | null, key: number | ArrayLike<number> = STROBE_KEY): Uint8ClampedArray<ArrayBuffer> {
   const n = frame.length >> 2, out = new Uint8ClampedArray(n)
   for (let p = 0; p < n; p++) {
-    const d = pixelDiff(frame, bg, p * 4)
-    const a = Math.max(0, Math.min(1, (d - key) / key))
+    const d = pixelDiff(frame, bg, p * 4), k = typeof key === 'number' ? key : key[p]
+    const a = Math.max(0, Math.min(1, (d - k) / k))
     out[p] = a * (area ? area[p] : 255)
+  }
+  return out
+}
+
+// Each pixel's own key, from how much it moves about over the frames: NOISE_TIMES the upper quartile of its
+// distances from the floor (the ball is in a pixel for a frame or two of them, a flickering board in many),
+// never under KEY_MIN. A still, bright floor gets a low one, so a ball close to it in light and
+// colour still shows; a lit board or the crowd, which change all the time, a high one, so they do not.
+export const KEY_MIN = 12
+export const NOISE_TIMES = 2
+export function keysOf(frames: ArrayLike<number>[], bg: ArrayLike<number>): Float32Array {
+  const n = (frames[0]?.length ?? 0) >> 2, out = new Float32Array(n), d = new Array<number>(frames.length)
+  for (let p = 0; p < n; p++) {
+    for (let f = 0; f < frames.length; f++) d[f] = pixelDiff(frames[f], bg, p * 4)
+    d.sort((a, b) => a - b)
+    out[p] = Math.max(KEY_MIN, NOISE_TIMES * d[Math.floor((d.length - 1) * 0.75)])
+  }
+  return out
+}
+
+// The alpha grown by a pixel (each the largest of its 3 × 3), so a small ball's soft edge is filled out.
+export function grow(alpha: ArrayLike<number>, w: number, h: number): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let m = 0
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy
+      if (yy < 0 || yy >= h) continue
+      for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && alpha[yy * w + xx] > m) m = alpha[yy * w + xx] }
+    }
+    out[y * w + x] = m
   }
   return out
 }

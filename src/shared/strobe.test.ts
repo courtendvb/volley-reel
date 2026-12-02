@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BALL_COUNT, BALL_MARGIN_SEC, STROBE_KEY, keyAlpha, keyed, medianBackground, setPathShot, stampsShown } from './strobe'
+import { BALL_COUNT, BALL_MARGIN_SEC, KEY_MIN, NOISE_TIMES, STROBE_KEY, grow, keysOf, keyAlpha, keyed, medianBackground, setPathShot, stampsShown } from './strobe'
 import { STRIKE_HEIGHTS } from './court'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import type { Play } from './types'
@@ -76,5 +76,27 @@ describe('setPathShot', () => {
   it('has none for another play or an attack without a set', () => {
     expect(setPathShot({ ...attack, skill: 'S' } as Play, [attack], fit, 0)).toBeNull()
     expect(setPathShot(attack, [attack], fit, 0)).toBeNull()
+  })
+})
+
+describe('keysOf', () => {
+  it('keys a still floor low and a flickering one high', () => {
+    const still = Array.from({ length: 9 }, () => px(200, 200, 200, 50, 50, 50))
+    const flicker = still.map((f, i) => Uint8ClampedArray.from([...f.slice(0, 4), ...(i % 2 ? [90, 90, 90, 255] : [50, 50, 50, 255])]))
+    const bg = medianBackground(flicker), k = keysOf(flicker, bg)
+    expect(k[0]).toBe(KEY_MIN)
+    expect(k[1]).toBeGreaterThanOrEqual(NOISE_TIMES * 20)
+  })
+  it('lets a ball close to a still bright floor show where one key for all would lose it', () => {
+    const floor = px(230, 230, 230), ball = px(240, 235, 205) // 15 or so apart
+    expect(keyAlpha(ball, floor)[0]).toBe(0)
+    expect(keyAlpha(ball, floor, null, [KEY_MIN])[0]).toBeGreaterThan(0)
+  })
+})
+
+describe('grow', () => {
+  it('spreads each alpha to its neighbours', () => {
+    expect([...grow([0, 0, 0, 0, 200, 0, 0, 0, 0], 3, 3)]).toEqual(Array(9).fill(200))
+    expect([...grow([0, 0, 0, 0], 2, 2)]).toEqual([0, 0, 0, 0])
   })
 })

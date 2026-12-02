@@ -1,7 +1,7 @@
 // The set ball path's pictures at one size (the preview's or the export's): the floor, the tube and each
 // copy, all in the box around the tube (strobe.ts).
 import type { CourtFit } from '../../shared/courtGeometry'
-import { drawStrobeArea, keyAlpha, keyed, medianBackground, type StrobeShot } from '../../shared/strobe'
+import { drawStrobeArea, grow, keyAlpha, keyed, keysOf, medianBackground, type StrobeShot } from '../../shared/strobe'
 import { grabFrames, pixelsOf, type Box } from './frameGrab'
 import StrobeWorker from './strobeWorker?worker&inline'
 import type { StrobeDone, StrobeJob } from './strobeWorker'
@@ -30,8 +30,8 @@ async function arithmetic(frames: (ImageBitmap | null)[], area: Uint8ClampedArra
     const px = frames.map(b => { if (!b) return null; const p = pixelsOf(b); b.close(); return p })
     const got = px.filter((f): f is Uint8ClampedArray => !!f)
     if (got.length < 3) return { id, bg: null, stamps: [] }
-    const bg = medianBackground(got)
-    return { id, bg, stamps: px.map(f => (f ? keyed(f, keyAlpha(f, bg, area)) : new Uint8ClampedArray(w * h * 4))) }
+    const bg = medianBackground(got), keys = keysOf(got, bg)
+    return { id, bg, stamps: px.map(f => (f ? keyed(f, grow(keyAlpha(f, bg, area, keys), w, h)) : new Uint8ClampedArray(w * h * 4))) }
   }
   return new Promise(resolve => {
     waiting.set(id, resolve)

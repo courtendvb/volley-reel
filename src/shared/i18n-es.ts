@@ -1097,6 +1097,7 @@ export const ES: Record<string, string> = {
   "コートの向きに合わせる": "Según la cancha",
   "クリップの番号（マーカーの中で何本目か）": "Número de clip (cuál de su marcador)",
   "クリップの番号の位置": "Posición del número de clip",
+  "タイトルカード・クリップの番号・マーカー名で共通の設定です": "Un solo ajuste para las portadas, el número del clip y el nombre del marcador",
   "クリップの番号のサイズ": "Tamaño del número de clip",
   "マーカー名（今見ているマーカー）": "Nombre del marcador (el que se está viendo)",
   "マーカー名の位置": "Posición del nombre del marcador",

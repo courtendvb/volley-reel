@@ -26,11 +26,11 @@ const n = (v: number) => (v ? String(v) : '.')
 const signed = (v: number) => (v > 0 ? `+${v}` : v ? String(v) : '.')
 const dateOf = (d: string | null) => (d ? d.split('-').reverse().join('/') : '')
 
-// The five set boxes: the starting zone in a box, an empty box for coming on, nothing for not playing.
-function setBoxes(sets: PlayerLine['sets']): string {
+// The five set boxes: the starting zone in a box (the setter's left white inside), an empty box for coming on, nothing for not playing.
+function setBoxes({ sets, setterSets }: PlayerLine): string {
   return `<span class="sets">${[0, 1, 2, 3, 4].map(i => {
     const v = sets[i]
-    return v === null || v === undefined ? '<i></i>' : v === '*' ? '<b class="sub"></b>' : `<b>${v}</b>`
+    return v === null || v === undefined ? '<i></i>' : v === '*' ? '<b class="sub"></b>' : `<b${setterSets?.includes(i) ? ' class="setter"' : ''}>${v}</b>`
   }).join('')}</span>`
 }
 
@@ -60,7 +60,7 @@ const teamCtx = (links: ReportLinks | undefined, i: 0 | 1, m?: string[]): Ctx =>
 function teamTable(t: TeamReport, several: boolean, i: 0 | 1, poss: boolean, links?: ReportLinks): string {
   const head = `<tr class="h1"><th class="name" rowspan="2">${esc(t.name)}</th><th>${several ? 'Played' : 'Set'}</th><th colspan="3">Points</th><th colspan="${poss ? 6 : 4}" class="g">Serve</th><th colspan="4" class="g">Reception</th><th colspan="5" class="g">Attack</th><th class="g">BK</th></tr>`
     + `<tr class="h2"><th>${several ? 'Rallies%' : `<span class="sets">${[1, 2, 3, 4, 5].map(s => `<em>${s}</em>`).join('')}</span>`}</th><th>Tot</th><th>BP</th><th>W-L</th><th class="g">Tot</th><th>Err</th><th>Pts</th>${poss ? '<th>Poss</th><th>Idx</th>' : ''}<th>BP%</th><th class="g">Tot</th><th>Err</th><th>Ovr</th><th>Pos% (Exc%)</th><th class="g">Tot</th><th>Err</th><th>Blo</th><th>Pts</th><th>Pts%</th><th class="g">Pts</th></tr>`
-  const rows = t.players.map(p => `<tr><td class="name"><span class="no">${String(p.jersey).padStart(2, '0')}</span>${p.libero ? '<span class="lib">L</span>' : '<span class="lib"></span>'}${esc(p.name)}</td><td>${p.played ? playedCell(p) : setBoxes(p.sets)}</td>${cells(p, poss, true, links ? maker({ m: links.matchIds, f: { persons: [p.key] } }) : none)}</tr>`).join('')
+  const rows = t.players.map(p => `<tr><td class="name"><span class="no">${String(p.jersey).padStart(2, '0')}</span>${p.libero ? '<span class="lib">L</span>' : '<span class="lib"></span>'}${esc(p.name)}</td><td>${p.played ? playedCell(p) : setBoxes(p)}</td>${cells(p, poss, true, links ? maker({ m: links.matchIds, f: { persons: [p.key] } }) : none)}</tr>`).join('')
   const total = `<tr class="total"><td class="name">Players total</td><td></td>${cells(t.total, poss, true, maker(teamCtx(links, i)))}</tr>`
   const setHead = `<tr class="h2 sethead"><td class="name"></td><td colspan="4" class="won">Points won <span>Ser</span><span>Atk</span><span>Blo</span><span>Op.Er</span></td><td colspan="${poss ? 16 : 14}"></td></tr>`
   // A set's row has the coaches beside it; a match's (several matches) its opponent.
@@ -101,7 +101,7 @@ function summary(r: MatchReport, poss: boolean, links?: ReportLinks): string {
     + `<tr class="kv">${attackRow(h.kill[k], mkOf(0), KILL[k])}<td></td>${attackRow(v.kill[k], mkOf(1), KILL[k], true)}</tr>`
   return `<table class="summary"><tr><th colspan="2">${esc(h.name)}</th><th>Kill on reception</th><th colspan="2">${esc(v.name)}</th><td rowspan="2" class="legend">`
     + `<div><b>BP</b> Break point</div><div><b>Err</b> Errors</div><div><b>Pos%</b> Positive +#</div><div><b>W-L</b> Won-Lost</div><div><b>Pts</b> Points</div><div><b>Blo</b> Blocked</div><div><b>Exc</b> Excellent</div>${poss ? '<div><b>Poss</b> Possibility</div><div><b>Idx</b> Serve index</div>' : ''}<div><b>Ovr</b> Overpass</div><div><b>BP%</b> Serve → point</div>${r.matches ? '<div><b>Rallies%</b> On court (L: sets)</div>' : ''}`
-    + `<div class="gap"><span class="sets"><b class="sub"></b></span> Substitute</div><div><span class="sets"><b>n</b></span> Starting zone</div></td></tr>`
+    + `<div class="gap"><span class="sets"><b class="sub"></b></span> Substitute</div><div><span class="sets"><b>n</b></span> Starting zone</div><div><span class="sets"><b class="setter">n</b></span> Setter</div></td></tr>`
     + `<tr>${side(h, 0)}<td class="kill"><table>${block('1st Attack AFTER POSITIVE RECEPTION (+#)', 'pos')}${block('1st Attack AFTER NEGATIVE RECEPTION (-!)', 'neg')}${block('Attack on dig', 'dig')}</table></td>${side(v, 1).split('</td>').reverse().filter(Boolean).map(x => `${x}</td>`).join('')}</tr></table>`
 }
 
@@ -145,7 +145,7 @@ export function playerHtml(r: PlayerReport, poss = false, matchIds?: string[]): 
   const mk = (m: string[] | undefined): Mk => (m ? maker({ m, f: { persons: [r.key] } }) : none)
   const head = `<tr class="h1"><th class="name" rowspan="2">Match</th><th>Set</th><th colspan="3">Points</th><th colspan="${poss ? 6 : 4}" class="g">Serve</th><th colspan="4" class="g">Reception</th><th colspan="5" class="g">Attack</th><th class="g">BK</th></tr>`
     + `<tr class="h2"><th><span class="sets">${[1, 2, 3, 4, 5].map(s => `<em>${s}</em>`).join('')}</span></th><th>Tot</th><th>BP</th><th>W-L</th><th class="g">Tot</th><th>Err</th><th>Pts</th>${poss ? '<th>Poss</th><th>Idx</th>' : ''}<th>BP%</th><th class="g">Tot</th><th>Err</th><th>Ovr</th><th>Pos% (Exc%)</th><th class="g">Tot</th><th>Err</th><th>Blo</th><th>Pts</th><th>Pts%</th><th class="g">Pts</th></tr>`
-  const rows = r.rows.map((x, k) => `<tr><td class="name">${esc(x.label)}<div class="pdate">${dateOf(x.date)} <b class="${x.won ? 'win' : 'loss'}">${x.score}</b></div></td><td>${setBoxes(x.line.sets)}</td>${cells(x.line, poss, true, mk(matchIds ? [matchIds[k]] : undefined))}</tr>`).join('')
+  const rows = r.rows.map((x, k) => `<tr><td class="name">${esc(x.label)}<div class="pdate">${dateOf(x.date)} <b class="${x.won ? 'win' : 'loss'}">${x.score}</b></div></td><td>${setBoxes(x.line)}</td>${cells(x.line, poss, true, mk(matchIds ? [matchIds[k]] : undefined))}</tr>`).join('')
   const total = `<tr class="total"><td class="name">Total</td><td>${playedCell(r.total)}</td>${cells(r.total, poss, true, mk(matchIds))}</tr>`
   const won = r.rows.filter(x => x.won).length
   return `<!doctype html><html><head><meta charset="utf-8"><title>Player report</title><style>${CSS}</style></head><body><div class="page">
@@ -156,7 +156,7 @@ ${killTables([r.name], [
   ...r.rows.map((x, i) => ({ name: matchName(x.label, x.date), kills: [x.kill], mks: [kindMk(matchIds ? { m: [matchIds[i]], f: { persons: [r.key] } } : null)] })),
   { name: 'Total', kills: [r.kill], mks: [kindMk(matchIds ? { m: matchIds, f: { persons: [r.key] } } : null)], total: true as const },
 ])}
-<div class="plegend"><b>Total</b> ${r.libero ? 'L: the sets played of the team&#39;s sets' : 'the share of the team&#39;s rallies on court'} · <b>BP</b> Break point · <b>W-L</b> Won-Lost · <b>Err</b> Errors · <b>Pts</b> Points${poss ? ' · <b>Poss</b> Possibility · <b>Idx</b> Serve index' : ''} · <b>BP%</b> Serve → point · <b>Ovr</b> Overpass · <b>Pos%</b> Positive +# · <b>Exc</b> Excellent · <b>Blo</b> Blocked · <span class="sets"><b class="sub"></b></span> Substitute · <span class="sets"><b>n</b></span> Starting zone</div>
+<div class="plegend"><b>Total</b> ${r.libero ? 'L: the sets played of the team&#39;s sets' : 'the share of the team&#39;s rallies on court'} · <b>BP</b> Break point · <b>W-L</b> Won-Lost · <b>Err</b> Errors · <b>Pts</b> Points${poss ? ' · <b>Poss</b> Possibility · <b>Idx</b> Serve index' : ''} · <b>BP%</b> Serve → point · <b>Ovr</b> Overpass · <b>Pos%</b> Positive +# · <b>Exc</b> Excellent · <b>Blo</b> Blocked · <span class="sets"><b class="sub"></b></span> Substitute · <span class="sets"><b>n</b></span> Starting zone · <span class="sets"><b class="setter">n</b></span> Setter</div>
 </div></body></html>`
 }
 
@@ -202,7 +202,7 @@ table.team td.g, table.team th.g { border-left: 1px solid #E2E8F0; }
 table.team tr:nth-child(even):not(.total):not(.set) td { background: #FAFBFC; }
 .no { display: inline-block; width: 16px; } .lib { display: inline-block; width: 10px; font-weight: 700; }
 .sets { display: inline-flex; gap: 1px; } .sets b, .sets i, .sets em { display: inline-block; width: 11px; height: 11px; line-height: 10px; font-size: 8px; font-style: normal; text-align: center; }
-.sets b { border: 1px solid #64748B; background: #E2E8F0; } .sets b.sub { background: #FFFFFF; } .sets em { color: #475569; }
+.sets b { border: 1px solid #64748B; background: #E2E8F0; } .sets b.sub { background: #FFFFFF; } .sets b.setter { background: #FFFFFF; } .sets em { color: #475569; }
 tr.total td { font-weight: 700; border-top: 1px solid #94A3B8; border-bottom: 1px solid #94A3B8; }
 tr.set td { color: #334155; } td.won { text-align: left !important; } td.won b { display: inline-block; width: 32px; } td.won span { display: inline-block; width: 22px; text-align: center; }
 tr.sethead td.won span { color: #64748B; } tr.sethead td.won { color: #475569; }

@@ -1100,6 +1100,7 @@ export const EN: Record<string, string> = {
   "コートの向きに合わせる": "Match the court",
   "クリップの番号（マーカーの中で何本目か）": "Clip number (which clip of its marker)",
   "クリップの番号の位置": "Clip number position",
+  "タイトルカード・クリップの番号・マーカー名で共通の設定です": "One setting for title cards, the clip number and the marker name",
   "クリップの番号のサイズ": "Clip number size",
   "マーカー名（今見ているマーカー）": "Marker name (the marker being watched)",
   "マーカー名の位置": "Marker name position",

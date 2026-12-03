@@ -11,13 +11,32 @@
 // assets/ folder. Drawing it needs the decoded image, so drawAnnotation takes a lookup for it.
 // With a quad its four corners are placed one by one, so the picture (a heatmap from analysis
 // software, say) lies on the court with the camera's perspective; x, y, w, h are then its bounds.
-import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell } from './court'
+import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell, courtCamera, zoneCellQuad } from './court'
 import type { DiscPart } from './disc'
 
 export type AnnotationKind = 'text' | 'arrow' | 'circle' | 'rect' | 'freehand' | 'polyline' | 'polygon' | 'image'
 export type Dash = 'solid' | 'dash' | 'dot'
 export type Heads = 'end' | 'both' | 'none'
 export type Emphasis = 'pulse' | 'blink' | 'ripple'
+
+// A darkened zone's height: how far each of its corners (points, in order) goes up the picture (0..1
+// offsets), so it moves with the shape.
+// inner: the sides (from corner i to the next: far, right, near, left) another darkened zone is beside;
+// no wall stands there, so zones side by side make one block.
+export interface Curtain { rise: [number, number][]; inner?: boolean[] }
+
+const BESIDE: [number, number][] = [[-1, 0], [0, 1], [1, 0], [0, -1]] // row, col past each side
+
+// Every darkened zone told which of its sides it shares with another.
+export function joinCurtains(list: Annotation[]): Annotation[] {
+  const dark = new Set(list.flatMap(a => (a.kind === 'polygon' && a.curtain && a.cell ? [`${a.cell.div}:${a.cell.row}:${a.cell.col}`] : [])))
+  return list.map(a => {
+    if (a.kind !== 'polygon' || !a.curtain || !a.cell) return a
+    const { div, row, col } = a.cell
+    const inner = BESIDE.map(([r, c]) => dark.has(`${div}:${row + r}:${col + c}`))
+    return { ...a, curtain: { rise: a.curtain.rise, ...(inner.some(Boolean) ? { inner } : {}) } }
+  })
+}
 
 interface Base {
   id: string
@@ -77,7 +96,7 @@ export type Annotation = Base & (
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; width: number; heads?: Heads; c1?: [number, number]; c2?: [number, number] }
   | ({ kind: 'circle' | 'rect'; x: number; y: number; w: number; h: number; width: number } & Fillable)
   | { kind: 'freehand' | 'polyline'; points: [number, number][]; width: number }
-  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; reception?: { grade: string; near: boolean }; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
+  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.
@@ -179,6 +198,55 @@ export function withGroups(list: Annotation[], ids: string[]): string[] {
 // on one of them (when it shows, its fades, its format, where it lives) is set on all. The ids that
 // go with this one: the whole zone paint for a painted cell, else just itself.
 export const isZonePaint = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.cell
+export const isZoneDark = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.curtain
+
+// A zone's floor corners and how far each rises to heightM metres, from the court's camera; no rise
+// (the floor alone goes dark) when the corners can't tell the camera. W × H: the picture's shape.
+export function zoneCurtain(corners: CourtFit['corners'], cell: ZoneCell, W: number, H: number, heightM: number): { points: [number, number][]; curtain: Curtain } {
+  const points = zoneCellQuad(corners, cell)
+  const cam = courtCamera(corners.map(c => ({ x: c.x * W, y: c.y * H })) as unknown as Parameters<typeof courtCamera>[0], W, H)
+  const rows = cell.div * 2
+  const at = [[cell.col, cell.row], [cell.col + 1, cell.row], [cell.col + 1, cell.row + 1], [cell.col, cell.row + 1]]
+  const rise = at.map(([u, v], i): [number, number] => {
+    if (!cam) return [0, 0]
+    const p = cam(u / cell.div, v / rows, heightM)
+    return [p.x / W - points[i][0], p.y / H - points[i][1]]
+  })
+  return { points, curtain: { rise } }
+}
+
+const WALL_STEPS = 32
+// How much shows through a dark wall in its n-th step up (from 1): the shade thins from three
+// quarters of its strength at the foot, to under half of it midway, to nothing at the top.
+function clearAt(n: number, strength: number): number {
+  const f = (n - 0.5) / WALL_STEPS
+  if (f >= 1) return 1
+  return 1 - strength * (f < 0.55 ? 0.75 - (0.3 * f) / 0.55 : (0.45 * (1 - f)) / 0.45)
+}
+
+// Shade standing on the zone, thickest at the floor and gone at the top, as a curtain of light is, but dark.
+function drawDarkCurtain(ctx: Ctx, points: [number, number][], curtain: Curtain, color: string, strength: number, W: number, H: number): void {
+  const lo = points.map(([x, y]) => ({ x: x * W, y: y * H }))
+  const hi = points.map(([x, y], i) => { const [dx, dy] = curtain.rise[i % curtain.rise.length]; return { x: (x + dx) * W, y: (y + dy) * H } })
+  const n = parseInt(color.slice(1), 16)
+  const shade = (a: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`
+  const path = (list: { x: number; y: number }[]) => { ctx.beginPath(); list.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath() }
+  path(lo); ctx.fillStyle = shade(strength); ctx.fill()
+  for (let k = 0; k < lo.length; k++) {
+    if (curtain.inner?.[k]) continue
+    const j = (k + 1) % lo.length
+    // Built up from sheets of rising height rather than a gradient, so that the walls of zones side
+    // by side fade alike where they meet and read as one wall.
+    for (let n = 1; n <= WALL_STEPS; n++) {
+      const f = n / WALL_STEPS, up = (m: number) => ({ x: lo[m].x + (hi[m].x - lo[m].x) * f, y: lo[m].y + (hi[m].y - lo[m].y) * f })
+      path([lo[k], lo[j], up(j), up(k)]); ctx.fillStyle = shade(1 - clearAt(n, strength) / clearAt(n + 1, strength)); ctx.fill()
+    }
+  }
+  // The edge round the foot, along the outer sides only.
+  ctx.beginPath()
+  lo.forEach((p, k) => { if (!curtain.inner?.[k]) { const q = lo[(k + 1) % lo.length]; ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y) } })
+  ctx.strokeStyle = shade(Math.min(1, strength + 0.25)); ctx.lineWidth = Math.max(1.5, H / 360); ctx.stroke()
+}
 export const isReception = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.reception
 export function asOneObject(list: Annotation[], id: string): string[] {
   const a = list.find(x => x.id === id)
@@ -188,7 +256,7 @@ export function asOneObject(list: Annotation[], id: string): string[] {
 }
 // The same change made on one object on the others: the keys it changed, set or removed (never its
 // id, place or shape).
-const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'reception', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
+const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'curtain', 'reception', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
 export function sameChange(before: Annotation, after: Annotation, on: Annotation): Annotation {
   const b = before as unknown as Record<string, unknown>, a = after as unknown as Record<string, unknown>
   const next = { ...on } as unknown as Record<string, unknown>
@@ -574,6 +642,7 @@ function drawKind(ctx: Ctx, a: Annotation, W: number, H: number, s: number, imag
       ctx.beginPath()
       ctx.moveTo(a.points[0][0] * W, a.points[0][1] * H)
       for (const [x, y] of a.points.slice(1)) ctx.lineTo(x * W, y * H)
+      if (a.kind === 'polygon' && a.curtain) { drawDarkCurtain(ctx, a.points, a.curtain, a.fill ?? a.color, a.fillOpacity ?? 1, W, H); break }
       if (a.kind === 'polygon') { ctx.closePath(); fillAndStroke(ctx, a, a.width * s) }
       else { ctx.globalAlpha *= a.lineOpacity ?? 1; ctx.lineWidth = a.width * s; setDash(ctx, a.dash, a.width * s); ctx.stroke() }
     }

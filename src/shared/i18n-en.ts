@@ -2319,4 +2319,9 @@ export const EN: Record<string, string> = {
   "レセプション範囲の濃さ": "Strength of the reception areas",
   "設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）": "Shows the reception areas from the settings on the floor of the receiving side (the whole video; matches with the court fitted)",
   "自コートを後ろから見た向きで、上がネットです。1 マスは 50 cm。クリックかドラッグで塗ります。動画では縁を丸めて出します。「自動表示」のレセプション範囲か、描画ツールのボタンで床に出します（描画ツールで出した図形は、定義を変えたら出し直してください）。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "Your half seen from behind it, with the net at the top. Each square is 50 cm. Click or drag to paint. The video shows the edges rounded. Put it on the floor with Reception areas under the automatic display, or with the drawing tools' buttons (shapes put on with those need putting on again after a change). Used by every project on this computer (saved at once).",
+  "ゾーンを暗くする": "Darken zones",
+  "コートのゾーンを選んで、そのエリアを暗い幕で覆う": "Pick court zones and cover those areas with a dark curtain",
+  "暗くしたゾーンをすべて消す（{0}）": "Remove all darkened zones ({0})",
+  "ゾーン暗幕（{0}）": "Dark zones ({0})",
+  "マスをクリック（ドラッグで続けて）すると暗くします。同じ濃さのマスをもう一度押すと元に戻ります。向きは動画と同じ（上が奥のコート）": "Click cells (or drag across them) to darken them. Click a cell of the same strength again to restore it. Same orientation as the video (the far court at the top)",
 }

@@ -70,6 +70,7 @@ export const KIND_LABEL: Record<Annotation['kind'], string> = {
 export function AnnotationTools(p: Props) {
   const [zonesOpen, setZonesOpen] = useState(false) // the zone painter under the tools
   const [zoneColor, setZoneColor] = useState('#EF4444')
+  const [darkOpen, setDarkOpen] = useState(false) // the same panel, darkening zones
   const sel = p.annotations.find(a => a.id === p.selectedId) ?? null
   // On a painted zone the change goes to the whole zone paint (asOneObject); otherwise to the one object.
   // A text on the floor whose words or look change is laid again for its new shape.
@@ -136,6 +137,10 @@ export function AnnotationTools(p: Props) {
             title={t('コートのゾーン（9 分割・81 分割）を、略式のコートで選んで塗る')}>{t('ゾーンを塗る')}</button>
         )}
         {p.court && (
+          <button className={darkOpen ? 'on' : ''} aria-pressed={darkOpen} disabled={p.disabled} onClick={() => setDarkOpen(o => !o)}
+            title={t('コートのゾーンを選んで、そのエリアを暗い幕で覆う')}>{t('ゾーンを暗くする')}</button>
+        )}
+        {p.court && (
           <span className="segmented" role="group" aria-label={t('レセプション範囲')} title={t('設定で決めたレセプションの定義を、コートの床に出す。もう一度押すと消す')}>
             <span className="muted small">{t('レセプション範囲')}</span>
             {([false, true] as const).map(near => {
@@ -177,8 +182,12 @@ export function AnnotationTools(p: Props) {
       </div>
 
       {p.court && zonesOpen && (
-        <ZonePainter annotations={p.annotations} onChange={p.onChange} court={p.court} color={zoneColor} disabled={p.disabled} onClose={() => setZonesOpen(false)}
+        <ZonePainter frame={frame} annotations={p.annotations} onChange={p.onChange} court={p.court} color={zoneColor} disabled={p.disabled} onClose={() => setZonesOpen(false)}
           picker={<ColorPick label={t('ゾーンの色')} value={zoneColor} onChange={setZoneColor} disabled={p.disabled} />} />
+      )}
+
+      {p.court && darkOpen && (
+        <ZonePainter dark frame={frame} annotations={p.annotations} onChange={p.onChange} court={p.court} color="#000000" picker={null} disabled={p.disabled} onClose={() => setDarkOpen(false)} />
       )}
 
       <div className="fmt-grid">

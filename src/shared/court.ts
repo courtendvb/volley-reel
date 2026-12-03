@@ -6,7 +6,7 @@ import type { PlacedChart } from './board'
 import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setPlayKept, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
 import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
 import type { ClickPoint, Play } from './types'
-import { t } from './i18n'
+import { t, getLang, inLang } from './i18n'
 import { DEFAULT_GRID_STYLE, type GridStyle, markStyle } from './courtStyle'
 import { rangePlays, type RangeSource } from './markRange'
 import { drawLandingFx, landingFxStill, type FxTrack } from './courtFx'
@@ -35,7 +35,7 @@ interface ShotMarks extends SlideHeat { plays: Play[] } // points[i] is where pl
 // chartNear: the chart's player is on the near side of the picture (by the camera), for followCourt.
 interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
 // The setter's distribution on the court in the picture, on their team's half (near: by the camera).
-interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook }
+interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook; opacity?: number }
 // x across, y far to near; outside 0–1 is off the court. startZ, endZ: the metres above those spots
 // (a set ends at the hitter's hand; the rest land); arc: how far the ball's path rises above the
 // straight line between them, in metres.
@@ -213,7 +213,7 @@ export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & Z
     ? setChart(play as Play, plays(), source?.setterName, style.setFilter) : null
   const setMarks: PlayerMarks = setsAll ? {
     ...(style.setChart ? { setChart: setsAll } : {}),
-    ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}) } } : {}),
+    ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}), ...(style.setCourt.opacity !== undefined ? { opacity: style.setCourt.opacity } : {}) } } : {}),
   } : {}
   const sets = Object.keys(setMarks).length ? setMarks : null
   if (play.skill !== 'S' && play.skill !== 'A') return sets
@@ -253,6 +253,15 @@ export function servePath(play: Pick<Play, 'startClick' | 'endClick' | 'code'>):
   const a = play.startClick, b = play.endClick
   if (!a || !b) return null
   return { start: { x: 1 - a.u, y: a.v }, end: { x: 1 - b.u, y: b.v }, startZ: strikeHeight(play.code), arc: shotPath(play.code).arc }
+}
+
+// Whether the set distribution (the chart or the court) is among a play's marks, and the marks without
+// it: for an attack's clip, outside the time it is set to show (Clip.setSpan).
+export const hasSetMarks = (zones: PlayZones | null | undefined): boolean => !!(zones?.player?.setChart || zones?.player?.setCourt)
+export function withoutSetMarks(zones: PlayZones): PlayZones {
+  if (!zones.player) return zones
+  const { setChart: _c, setCourt: _s, ...player } = zones.player
+  return { ...zones, player }
 }
 
 // What is drawn for a play: its zones, and its clicks for the 座標 detail.
@@ -658,7 +667,9 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   if (impact && ripple !== null && fxKind === 'ripple') drawRippleFloor(ctx, w, h, fit, null, style.heatOpacity, { sec: ripple ?? still, impact, color: style0.rippleColor })
   if (zones?.player?.cones) drawCones(ctx, w, h, zones.player.cones)
   // The shares are put up last, over the arrows and flights that would otherwise cross them.
-  const shares = zones?.player?.setCourt ? drawSetCourt(ctx, w, h, fit, zones.player.setCourt) : []
+  const setCourt = zones?.player?.setCourt
+  let shares: ShareLabel[] = []
+  if (setCourt) faded(ctx, setCourt.opacity, g => { shares = drawSetCourt(g, w, h, fit, setCourt) })
   const pts = style.detail === 'point' ? zones?.points : null // a click, where the DVW has one, takes the zone's place
   if (style.playZones && zones) {
     ctx.save()
@@ -720,18 +731,38 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   // The shares: standing on poles with the place's name (the usual), or the number alone on the floor,
   // lying or standing (standing needs the camera; without it, lying).
   // This play's set picked out: over the light of the curtains, under every look's labels.
-  const current = () => { if (zones?.player?.setCourt) drawSetCurrent(ctx, w, h, fit, zones.player.setCourt) }
+  const current = (g: Ctx) => { if (zones?.player?.setCourt) drawSetCurrent(g, w, h, fit, zones.player.setCourt) }
   const shareLook = zones?.player?.setCourt?.look, camera = shares.length ? courtCamera(inPixels(fit, w, h), w, h) : null
-  if (shares.length && shareLook === 'curtain' && camera) drawShareCurtains(ctx, shares, camera, Math.max(12, w / 50), current)
-  else {
-    current()
-    if (shares.length && shareLook === 'stand' && camera) drawShareStand(ctx, shares, camera)
-    else if (shares.length && (shareLook === 'floor' || shareLook === 'stand' || shareLook === 'curtain')) drawShareFloor(ctx, shares, Math.max(16, w / 32), at)
-    else if (shares.length) drawSharePoles(ctx, shares, Math.max(11, w / 55), courtCamera(inPixels(fit, w, h), w, h))
-  }
-  if (zones?.player?.setCourt) drawSetCourtNote(ctx, w, h, zones.player.setCourt)
+  // Names and shares too, at the strength set for the distribution.
+  faded(ctx, setCourt?.opacity, g => {
+    if (shares.length && shareLook === 'curtain' && camera) drawShareCurtains(g, shares, camera, Math.max(12, w / 50), () => current(g))
+    else {
+      current(g)
+      if (shares.length && shareLook === 'stand' && camera) drawShareStand(g, shares, camera)
+      else if (shares.length && (shareLook === 'floor' || shareLook === 'stand' || shareLook === 'curtain')) drawShareFloor(g, shares, Math.max(16, w / 32), at)
+      else if (shares.length) drawSharePoles(g, shares, Math.max(11, w / 55), courtCamera(inPixels(fit, w, h), w, h))
+    }
+  })
+  if (setCourt) drawSetCourtNote(ctx, w, h, setCourt, style0.setNoteLang) // always solid: the 濃さ is not the note's
   if (zones?.player?.setChart) drawSetChart(ctx, zones.player.setChart, setChartBox(w, h, style.setChart ?? DEFAULT_SET_CHART), style.setChart?.view, !!style.setChart?.flip)
   if (zones?.player?.chart) drawChart(ctx, zones.player.chart, chartBox(w, h, style.chart?.corner ?? 'tr', style.chart?.scale, zones.player.chart.look.name), chartFlipped(style.chart, zones.player.chartNear))
+}
+
+// Draws at the strength given (missing or 1: as it is): on a layer of its own, solid, laid on the
+// picture see-through, so the parts' own see-through and overlaps stay as they are among themselves.
+function faded(ctx: Ctx, strength: number | undefined, draw: (g: Ctx) => void): void {
+  if (strength === undefined || strength >= 1) { draw(ctx); return }
+  const pic = ctx.canvas as { width: number; height: number }
+  const layer = typeof OffscreenCanvas !== 'undefined' && pic.width > 0 && pic.height > 0 ? new OffscreenCanvas(pic.width, pic.height).getContext('2d') : null
+  ctx.save()
+  if (layer) {
+    layer.setTransform(ctx.getTransform())
+    draw(layer)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = strength
+    ctx.drawImage(layer.canvas, 0, 0)
+  } else { ctx.globalAlpha = strength; draw(ctx) }
+  ctx.restore()
 }
 
 // セット位置: a disc marked S on the floor where the set was given from, and a dashed line on the floor
@@ -893,7 +924,10 @@ function drawSetCurrent(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCou
 // What the distribution on the court is, in the picture's bottom right on a dark plate: which
 // rotations, reception or transition (and from which receptions), the setter calls and anything else
 // it is kept to, and how many sets it counts. Not the setter: the player caption already names them.
-function drawSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt): void {
+function drawSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt, lang?: 'ja' | 'en'): void {
+  inLang(lang ?? getLang(), () => writeSetCourtNote(ctx, w, h, s))
+}
+function writeSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt): void {
   const c = s.chart, k = c.kept ?? {}, f = Math.max(11, h / 40), pad = f * 0.6, edge = h * 0.03
   const phase = k.phases?.[0] === 't' ? t('トランジション')
     : k.recs?.length ? `${t('レセプション')} ${k.recs.join('')}`
@@ -1126,10 +1160,9 @@ function drawShareCurtains(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v
 // SetShareLook 'stand': each place's share, the number alone standing upright on the floor at the
 // place's middle like a cut-out sign, its face square to the court's length (read from the camera's
 // end), SHARE_STAND_M tall: nearer ones larger, as the camera sees them. White with a dark edge and a
-// soft shadow under its foot, a little see-through (SHARE_STAND_ALPHA) so a player behind it still
-// shows. Numbers that would overlap on the picture are made smaller together; any still overlapping
+// soft shadow under its foot. Numbers that would overlap on the picture are made smaller together; any still overlapping
 // are drawn far to near, so the nearer stands in front.
-export const SHARE_STAND_M = 0.9, SHARE_STAND_ALPHA = 0.7
+export const SHARE_STAND_M = 0.9
 function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: number, z: number) => Pt): void {
   const F = 100, cap = F * 0.72 // the number drawn at F px; its digits' height
   ctx.save()
@@ -1153,12 +1186,7 @@ function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: n
     if (signs.every((p, i) => signs.every((q, j) => j <= i || !clash(p, q)))) break
   }
   const order = labels.map((_, i) => i).sort((i, j) => signs[i].y1 - signs[j].y1) // far (higher on the picture) first
-  // The numbers go on a layer of their own, solid, and the layer onto the picture see-through: so the
-  // dark edge doesn't show through the white, and a nearer number still hides the one behind it.
-  const pic = ctx.canvas as { width: number; height: number }
-  const layer = typeof OffscreenCanvas !== 'undefined' && pic.width > 0 && pic.height > 0 ? new OffscreenCanvas(pic.width, pic.height).getContext('2d') : null
-  const g: Ctx = layer ?? ctx
-  if (layer) { layer.setTransform(ctx.getTransform()); layer.font = ctx.font } else ctx.globalAlpha = SHARE_STAND_ALPHA
+  const g = ctx // solid, as the other looks: the distribution's 濃さ is what makes them see-through
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'
   for (const i of order) {
     const s = signs[i], fw = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)
@@ -1176,6 +1204,5 @@ function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: n
     g.fillStyle = '#FFFFFF'; g.fillText(labels[i].share, 0, 0)
     g.restore()
   }
-  if (layer) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = SHARE_STAND_ALPHA; ctx.drawImage(layer.canvas, 0, 0) }
   ctx.restore()
 }

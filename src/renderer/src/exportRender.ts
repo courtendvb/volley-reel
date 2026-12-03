@@ -13,7 +13,7 @@ import type { StrobeShot } from '../../shared/strobe'
 import { buildStrobe } from './strobeBuild'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
-import { FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
+import { hasSetMarks, withoutSetMarks, FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
 import { pieces, playedAt, playedSec } from '../../shared/timing'
 import { packPhotoImage, preloadAssets, preloadPackPhotos } from './assets'
 
@@ -183,23 +183,37 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   }
   const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => drawParts(ctx, W, H, parts, overlay, lookTheme(overlay))
   const onScreen = showSb || showCap || !!lineup || showCount || showMarker
-  if (zoom) {
-    // Zoomed: the court and the objects close in with the picture; the scoreboard and captions stay on the screen, over it.
-    if (court || always.length) layers.push({ png: await png(ctx => {
-      if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, court.zones, flies ? null : 1, ripples ? null : undefined)
-      for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
-    }) })
-    if (onScreen) layers.push({ screen: true, png: await png(screenStuff) })
-  } else if (court || onScreen || always.length) {
-    layers.push({
-      png: await png(ctx => {
-        // The court lies on the floor: under the scoreboard, the caption and every object.
-        if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, court.zones, flies ? null : 1, ripples ? null : undefined)
-        screenStuff(ctx)
-        for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
-      }),
-    })
+  // An attack's set distribution can be timed (Clip.setSpan): the layer with the court is then cut
+  // into the stretches before, during and after, with it only in the middle one.
+  type Cut = { from?: number; to?: number; zones: PlayZones | null }
+  const span = c.setSpan
+  let cuts: Cut[] = [{ zones: court?.zones ?? null }]
+  if (span && court?.zones?.skill === 'A' && hasSetMarks(court.zones)) {
+    const at = (t: number | undefined, edge: 'start' | 'end', usual: number) => (t === undefined || (edge === 'start' ? t <= r.in : t >= r.out) ? usual : playedAt(ps, Math.max(r.in, Math.min(r.out, t)), edge))
+    const from = at(span.from, 'start', 0), to = Math.max(from, at(span.to, 'end', played)), off = withoutSetMarks(court.zones)
+    cuts = [{ from: 0, to: from, zones: off }, { from, to, zones: court.zones }, { from: to, to: played, zones: off }].filter(x => x.to - x.from > 0.001)
   }
+  for (const cut of cuts) {
+    const when = cut.from === undefined ? {} : { from: cut.from, to: cut.to }
+    if (zoom) {
+      // Zoomed: the court and the objects close in with the picture; the scoreboard and captions stay on the screen, over it.
+      if (court || always.length) layers.push({ ...when, png: await png(ctx => {
+        if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, cut.zones, flies ? null : 1, ripples ? null : undefined)
+        for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
+      }) })
+    } else if (court || onScreen || always.length) {
+      layers.push({
+        ...when,
+        png: await png(ctx => {
+          // The court lies on the floor: under the scoreboard, the caption and every object.
+          if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, cut.zones, flies ? null : 1, ripples ? null : undefined)
+          screenStuff(ctx)
+          for (const a of always) drawAnnotation(ctx, a, W, H, assetImage)
+        }),
+      })
+    }
+  }
+  if (zoom && onScreen) layers.push({ screen: true, png: await png(screenStuff) })
   // The curve grows in steps, each its own layer in its time window (slow and holds stretch them),
   // and the last stays to the end of the clip.
   if (flies) {

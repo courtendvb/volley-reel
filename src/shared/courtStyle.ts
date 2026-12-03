@@ -29,6 +29,7 @@ export interface GridStyle {
   zoomSec?: number // how long it lasts, unless the usual 1.6
   setBall?: boolean // セットの軌道 (strobe.ts): on the selected set, or the set before the selected attack, the real ball cut out along its path
   heatOpacity?: number // 0..1, the heatmap at its thickest; on slides too
+  setNoteLang?: 'ja' | 'en' // the language of the note saying what the set distribution on the court is; none: the interface's
   noLift?: boolean // no dashed line from the floor up to a point in the air
   serveFlights?: boolean // on a serve: all the player's serves flying with it
   landings?: boolean // on a serve or attack: where the player's shots landed, as points
@@ -169,6 +170,7 @@ export function cleanGridStyle(x: unknown): GridStyle {
   if (typeof o.rippleLead === 'number' && Number.isFinite(o.rippleLead) && o.rippleLead !== 0) base.rippleLead = Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, o.rippleLead))
   if (o.zoom) base.zoom = true
   if (o.setBall) base.setBall = true
+  if (o.setNoteLang === 'ja' || o.setNoteLang === 'en') base.setNoteLang = o.setNoteLang
   const zoomScale = cleanZoomScale(o.zoomScale)
   if (zoomScale !== undefined) base.zoomScale = zoomScale
   const zoomBefore = cleanZoomBefore(o.zoomBefore), zoomSec = cleanZoomSec(o.zoomSec)
@@ -196,7 +198,7 @@ export const DEFAULT_GRID_STYLE: GridStyle = {
 // settings (sharedSettings.ts) and every video and project uses the last ones set; what is shown (the
 // grid, zones, flights, the effect, the player's marks, which shots) stays each video's own. The grid's
 // 濃さ is the project's (gridOpacity) and a clip's own look (ClipCourtStyle) still wins over these.
-const LOOK_KEYS = ['color', 'lineWidth', 'flightStill', 'forecast', 'resultMark', 'resultTint', 'noLift', 'heatOpacity', 'coneColor', 'rippleKind', 'rippleLead', 'rippleColor', 'zoomScale', 'zoomBefore', 'zoomSec'] as const
+const LOOK_KEYS = ['color', 'lineWidth', 'flightStill', 'forecast', 'resultMark', 'resultTint', 'noLift', 'heatOpacity', 'setNoteLang', 'coneColor', 'rippleKind', 'rippleLead', 'rippleColor', 'zoomScale', 'zoomBefore', 'zoomSec'] as const
 type LookKey = typeof LOOK_KEYS[number]
 export type ChartLookPart = Omit<ChartStyle, 'scope'> // a direction chart's look; which shots it is made of (scope) is what it shows
 export interface MarkLook { chart?: ChartLookPart; setChart?: SetChartStyle; setCourt?: SetCourtStyle }

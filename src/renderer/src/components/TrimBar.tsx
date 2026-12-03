@@ -28,10 +28,13 @@ interface Props {
   selectedObjectId: string | null
   onSelectObject: (id: string) => void
   onObjectSpan: (id: string, edge: 'from' | 'to', t: number | null) => void // null = the clip's edge
+  setsSpan: TimelineObject | null // an attack's set distribution: when it shows; null: none to time
   timing: ClipTiming | undefined // slow stretches and holds (video times)
   onTiming: (timing: ClipTiming) => void
   onFrameSlide: () => void // the picture on screen as a slide right after this clip
 }
+
+export const SETS_SPAN_ID = '__sets' // the set distribution's own lane among the objects'
 
 export interface TimelineObject { id: string; label: string; from: number; to: number; set: boolean }
 
@@ -39,7 +42,7 @@ const CONTEXT_SEC = 4 // track shows this much beyond the clip and its default r
 
 // IN/OUT editor for the active clip (design §3.5): drag the handles, press [ / ] at the playhead,
 // or type seconds relative to the key play. The clip loops while this bar is shown.
-export function TrimBar({ label, keyTime, range, def, durationSec, overrides, overlapLabels, onTrim, speed, onSpeed, touchTime, onTouchTime, skillTime, onSkillTime, loop, onLoop, objects, selectedObjectId, onSelectObject, onObjectSpan, timing, onTiming, onFrameSlide }: Props) {
+export function TrimBar({ label, keyTime, range, def, durationSec, overrides, overlapLabels, onTrim, speed, onSpeed, touchTime, onTouchTime, skillTime, onSkillTime, loop, onLoop, objects, selectedObjectId, onSelectObject, onObjectSpan, setsSpan, timing, onTiming, onFrameSlide }: Props) {
   const [lanesOpen, setLanesOpen] = useState(false)
   // While a show / hide time sticks to another time: that time, drawn as a guide line.
   const [snapGuide, setSnapGuide] = useState<number | null>(null)
@@ -164,6 +167,30 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
         <Playhead lo={lo} hi={hi} />
         {snapGuide !== null && <div className="trim-snap" style={{ left: pct(snapGuide) }} />}
       </div>
+
+      {setsSpan && (
+        <div>
+          {/* The whole width, as the track above, so a time sits at the same place on both. */}
+          <div className="trim-lane" onPointerMove={onMove} onPointerUp={() => { objDrag.current = null; setSnapGuide(null) }}>
+            <div className="trim-lane-clip" style={{ left: pct(range.in), width: `calc(${pct(range.out)} - ${pct(range.in)})` }} />
+            {span(setsSpan, false)}
+            <Playhead lo={lo} hi={hi} />
+            {snapGuide !== null && <div className="trim-snap" style={{ left: pct(snapGuide) }} />}
+          </div>
+          <div className="trim-timing">
+            <span className="field-label" title={t('アタックのセット配分が出る時刻と消える時刻。バーの両端をドラッグ')}>{setsSpan.label}</span>
+            {(['from', 'to'] as const).map(edge => (
+              <span key={edge} className="trim-timing-item">
+                {edge === 'from' ? t('出る') : t('消える')}
+                <SecField value={rel(setsSpan[edge])} label={edge === 'from' ? t('配分が出る時刻（キープレーからの秒）') : t('配分が消える時刻（キープレーからの秒）')}
+                  onType={v => onObjectSpan(SETS_SPAN_ID, edge, Math.max(range.in, Math.min(range.out, keyTime + v)))}
+                  onNow={() => onObjectSpan(SETS_SPAN_ID, edge, Math.max(range.in, Math.min(range.out, Math.round(playback.current.time * 100) / 100)))} />
+              </span>
+            ))}
+            {setsSpan.set && <button className="link" onClick={() => { onObjectSpan(SETS_SPAN_ID, 'from', null); onObjectSpan(SETS_SPAN_ID, 'to', null) }}>{t('既定に戻す')}</button>}
+          </div>
+        </div>
+      )}
 
       <div className="trim-lanes-head">
         <button className="link" aria-expanded={lanesOpen} onClick={() => setLanesOpen(o => !o)} disabled={!objects.length}>

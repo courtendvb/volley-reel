@@ -118,6 +118,8 @@ describe('the set chart', () => {
     expect(cleanSetCourt({ layer: 'shares', look: 'stand' })).toEqual({ layer: 'shares', look: 'stand' })
     expect(cleanSetCourt({ layer: 'shares', look: 'curtain' })).toEqual({ layer: 'shares', look: 'curtain' })
     expect(cleanSetCourt({ layer: 'shares', look: 'up' })).toEqual({ layer: 'shares' })
+    expect(cleanSetCourt({ layer: 'shares', opacity: 0.4 })).toEqual({ layer: 'shares', opacity: 0.4 })
+    expect(cleanSetCourt({ layer: 'shares', opacity: 0 })).toEqual({ layer: 'shares' })
   })
   it('names Zone2/1 as Zone2 or Zone1 when its sets were all from one row, and draws that zone alone', () => {
     const rows = [

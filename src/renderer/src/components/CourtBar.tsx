@@ -5,7 +5,7 @@ import { DEFAULT_CHART, type ChartScope } from '../../../shared/chart'
 import { CourtRuleDialog } from './CourtRuleDialog'
 import { CONE_COLOR, DEFAULT_CORNERS, HEAT_OPACITY, RIPPLE_COLOR, RIPPLE_LEAD_MAX, markSkill, type CourtFit, type GridStyle, type MarkSkill, type PlayerMarkStyle } from '../../../shared/court'
 import type { Match } from '../../../shared/types'
-import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, setFilterCount, type SetChartView, type SetCourtLayer, type SetFilter, type SetPhase, type SetShareLook } from '../../../shared/setChart'
+import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, SET_COURT_OPACITY_MIN, setFilterCount, type SetChartView, type SetCourtLayer, type SetFilter, type SetPhase, type SetShareLook } from '../../../shared/setChart'
 import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
@@ -286,7 +286,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             )}
           </Layer>
         )}
-        {tab === 'E' && (
+        {tab !== 'S' && (
           <Layer label={t('コートのセット配分')} title={t('そのセッターのそのローテーションのセット配分を、動画のコートにそのまま重ねる')} on={!!m.setCourt} onToggle={on => put('setCourt', on ? DEFAULT_SET_COURT : undefined)}
             help={[t('このローテーションのセット配分を、動画のコートに重ねます。'), t('・「配分」: 割合が高いほど濃く塗ります。最多は赤枠、最少は青枠です。'), t('・「トスの位置」: セットを上げた位置を点で出します。DVW にセットの座標が必要です。')]}>
             {m.setCourt && (
@@ -296,9 +296,21 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             )}
             {m.setCourt?.layer === 'shares' && (
               <select aria-label={t('割合の書き方')} title={t('割合の書き方。ポール: エリア名と割合を札にしてポールで立てる。光のカーテン: エリアの縁から光を立ち上げ、高さで割合を表す。床: 割合の数字だけを床に書く。立てる: 割合の数字だけを床の上に立てる')} value={m.setCourt.look ?? 'poles'}
-                onChange={e => put('setCourt', { layer: 'shares', ...(e.target.value !== 'poles' ? { look: e.target.value as SetShareLook } : {}) })}>
+                onChange={e => { const { look: _l, ...rest } = m.setCourt!; put('setCourt', e.target.value !== 'poles' ? { ...rest, look: e.target.value as SetShareLook } : rest) }}>
                 <option value="poles">{t('ポール')}</option><option value="curtain">{t('光のカーテン')}</option><option value="floor">{t('床に数字')}</option><option value="stand">{t('床に立てる')}</option>
               </select>
+            )}
+            {m.setCourt && (
+              <label className="check" title={t('コートのセット配分の濃さ（色・名前・割合）。下げると透けて床や選手が見えます')}>{t('濃さ')}
+                <input type="range" min={SET_COURT_OPACITY_MIN} max={1} step={0.05} value={m.setCourt.opacity ?? 1} aria-label={t('コートのセット配分の濃さ')}
+                  onChange={e => { const { opacity: _o, ...rest } = m.setCourt!; const v = +e.target.value; put('setCourt', v < 1 ? { ...rest, opacity: v } : rest) }} /> {Math.round((m.setCourt.opacity ?? 1) * 100)}%</label>
+            )}
+            {m.setCourt && (
+              <label className="check" title={t('右下に出る、配分の内容を説明するテロップの言語。アタックとセットで共通です')}>{t('テロップの言語')}
+                <select value={s.setNoteLang ?? ''} aria-label={t('テロップの言語')}
+                  onChange={e => { const { setNoteLang: _l, ...rest } = s; const v = e.target.value; onStyle(v === 'ja' || v === 'en' ? { ...rest, setNoteLang: v } : rest) }}>
+                  <option value="">{t('画面と同じ')}</option><option value="ja">日本語</option><option value="en">English</option>
+                </select></label>
             )}
           </Layer>
         )}

@@ -27,8 +27,12 @@ export interface Clip {
   tag?: string // a short note ("1", "A") to sort a group's clips by hand; never played or exported
   timing?: ClipTiming // slow stretches and holds (shared/timing.ts); video times like inSec / outSec
   speedKmh?: number // a serve's speed through the air, estimated by hand: how fast its flight goes
+  setSpan?: SetSpan // on an attack: when the set distribution (chart and court) shows; missing: the whole clip
   skillSec?: number // when the play really happens, moved by hand from the DVW's whole second (the red line); starts the ball's flight
 }
+
+// Video times like inSec / outSec; a missing end is the clip's edge.
+export interface SetSpan { from?: number; to?: number }
 
 // "keyplay": key play ± seconds. "toEnd": from just before the key play to the end of its rally.
 export type ClipMode = 'keyplay' | 'toEnd'
@@ -542,6 +546,18 @@ export function setTiming(reel: Reel, clipId: string, timing: ClipTiming): Reel 
 // Where the red line of a clip is: a video time, or null back on the DVW's time.
 export function setSkillTime(reel: Reel, clipId: string, sec: number | null): Reel {
   return patchClip(reel, clipId, ({ skillSec: _old, ...rest }) => (sec === null ? rest : { ...rest, skillSec: sec }))
+}
+
+// When an attack's set distribution comes and goes; null for an end puts it back on the clip's edge,
+// and an end that would cross the other is not taken.
+export function setSetSpan(reel: Reel, clipId: string, span: { from?: number | null; to?: number | null }): Reel {
+  return patchClip(reel, clipId, c => {
+    const { setSpan: old, ...rest } = c
+    const from = span.from === undefined ? old?.from : span.from ?? undefined
+    const to = span.to === undefined ? old?.to : span.to ?? undefined
+    if (from !== undefined && to !== undefined && to <= from) return c
+    return from === undefined && to === undefined ? rest : { ...rest, setSpan: { ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) } }
+  })
 }
 
 // A serve's speed for its flight, or null back on the default.

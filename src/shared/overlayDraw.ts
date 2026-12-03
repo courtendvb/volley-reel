@@ -328,10 +328,17 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
   }
   names.forEach((n, i) => text(ctx, n, px + cut + 14 * q, y + h / 2 + (i - more / 2) * 34 * q, nameFont, D.text, 0.08 * 28 * q))
   ctx.restore()
-  return { x, y: top, w: total, h: fullH }
+  return { x, y: top, w: total, h: fullH, scale: q / (k * 3) }
 }
 
-export interface Box { x: number; y: number; w: number; h: number }
+// scale: a title's size as drawn, under the layout's own when a long name was shrunk to fit.
+export interface Box { x: number; y: number; w: number; h: number; scale?: number }
+
+// The largest size this card's title can be shown at where the layout puts it. The card editor stops
+// there: a size over it changes nothing on this card, only on the others sharing the layout.
+export function maxTitleScale(ctx: Ctx, card: Parameters<typeof drawTitleCard>[3], layout: CardLayout, s: OverlaySettings['titleCard'], theme: LookTheme, most = 3): number {
+  return drawTitleCard(ctx, 1280, 720, { ...card, layout: { ...layout, scale: most } }, s, theme).scale ?? most
+}
 export const cardKind = (d: { marker: number | null; video?: boolean }): CardKind => (d.video ? 'video' : d.marker === null ? 'scene' : 'marker')
 
 // A card or a slide (a card with `slide`). Returns the title's box, or null for a slide.
@@ -389,7 +396,7 @@ function drawSceneCard(ctx: Ctx, W: number, H: number, k0: number, name: string,
   if (match) text(ctx, match, x, y - 26 * k, matchFont, D.muted, 0.4 * 12 * k)
   labels.forEach((l, i) => text(ctx, l, px + cut + 18 * k, y + h / 2 + (i - more / 2) * 44 * k, nameFont, D.text, 0.08 * 36 * k))
   D.begin(ctx)
-  return { x, y: top, w: Math.max(total, mw), h: above + h }
+  return { x, y: top, w: Math.max(total, mw), h: above + h, scale: k / k0 }
 }
 
 // ---- design patterns of the scoreboard, the caption and the serve speed plate -----------------------

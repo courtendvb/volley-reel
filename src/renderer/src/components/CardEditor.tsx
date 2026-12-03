@@ -4,7 +4,7 @@ import { restyleBoard } from '../../../shared/board'
 import { ChartShow } from './BoardDialog'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { DEFAULT_MARKER_LAYOUT, lookTheme, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, type CardLayout, type OverlaySettings } from '../../../shared/overlay'
-import { cardBackground, cardKind, drawCard, type Box } from '../../../shared/overlayDraw'
+import { cardBackground, cardKind, drawCard, maxTitleScale, type Box } from '../../../shared/overlayDraw'
 import { drawFlights, drawSlideMarks } from '../../../shared/court'
 import type { Slide } from '../../../shared/reel'
 import type { Card } from '../../../shared/video'
@@ -13,6 +13,7 @@ import { prepareCanvas } from '../canvas'
 import { t } from '../../../shared/i18n'
 import type { AlignChoice } from '../../../shared/cardAlign'
 import type { CardKind } from '../../../shared/overlay'
+import type { CardScope } from '../app/useCardEdit'
 
 interface Props {
   size: { w: number; h: number }
@@ -21,6 +22,7 @@ interface Props {
   settings: OverlaySettings
   onChange: (s: OverlaySettings) => void
   onOwn: (l: CardLayout | undefined) => void // this card's own title place and size; undefined: back with its kind
+  scope: CardScope // who a move or resize is for
   active: boolean // the title can be grabbed (else the objects on the card are being edited)
 }
 
@@ -29,8 +31,8 @@ type Drag = { mode: 'move' | 'scale'; from: [number, number]; start: CardLayout;
 const HANDLE = 9 // px, the resize corner
 
 // The title card drawn over the video window, with its title in a frame: drag it to move, drag the
-// corner to resize (a slide is only drawn: it has no title). Changes the video's layout for that kind of card (all scene cards, or all marker cards), or the card's own when it has one.
-export function CardEditor({ heatOpacity, size, card, settings, onChange, onOwn, active }: Props) {
+// corner to resize (a slide is only drawn: it has no title). Changes this card's own layout, or the video's for that kind of card (all scene cards, or all marker cards): see writeTitle.
+export function CardEditor({ heatOpacity, size, card, settings, onChange, onOwn, scope, active }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<Box | null>(null)
   const drag = useRef<Drag | null>(null)
@@ -61,7 +63,7 @@ export function CardEditor({ heatOpacity, size, card, settings, onChange, onOwn,
     const r = canvas.current!.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  const set = (l: CardLayout) => (card.layout ? onOwn(l) : onChange({ ...settings, titleCard: { ...settings.titleCard, [kind]: l } }))
+  const set = (l: CardLayout) => writeTitle(card, scope, l, settings, onChange, onOwn)
 
   const onDown = (e: PointerEvent) => {
     const b = boxRef.current
@@ -81,9 +83,9 @@ export function CardEditor({ heatOpacity, size, card, settings, onChange, onOwn,
       set({ ...d.start, x: clamp(d.start.x + (x - d.from[0]) / size.w, 0, 1), y: clamp(d.start.y + (y - d.from[1]) / size.h, 0, 1) })
       return
     }
-    // Resize by the corner: the title grows from its top-left.
+    // Resize by the corner: the title grows from its top-left, from the size it is shown at.
     const w0 = d.box.w, w1 = x - d.box.x
-    if (w0 > 0) set({ ...d.start, scale: clamp(d.start.scale * (w1 / w0), 0.3, 3) })
+    if (w0 > 0) set({ ...d.start, scale: clampTitle((d.box.scale ?? d.start.scale) * (w1 / w0), fitOf(card, d.start, settings)) })
   }
   const onUp = () => { drag.current = null }
 
@@ -92,6 +94,22 @@ export function CardEditor({ heatOpacity, size, card, settings, onChange, onOwn,
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
   )
 }
+
+// A move or resize written where it belongs: this card's own layout, or the one every card of its
+// kind shares (this card then follows it again). A video has one opening card, so it has no choice.
+function writeTitle(card: Card, scope: CardScope, l: CardLayout, settings: OverlaySettings, onChange: (s: OverlaySettings) => void, onOwn: (l: CardLayout | undefined) => void) {
+  const shared = () => onChange({ ...settings, titleCard: { ...settings.titleCard, [layoutKey(card)]: l } })
+  if (card.video) { if (card.layout) onOwn(l); else shared(); return }
+  if (scope === 'card') { onOwn(l); return }
+  shared()
+  if (card.layout) onOwn(undefined)
+}
+// The largest size this card's title can be shown at (measured off screen), and a size kept within it.
+const fitOf = (card: Card, l: CardLayout, settings: OverlaySettings) => {
+  const ctx = document.createElement('canvas').getContext('2d')
+  return ctx ? maxTitleScale(ctx, card, l, settings.titleCard, lookTheme(settings)) : 3
+}
+const clampTitle = (v: number, fit: number) => clamp(v, 0.3, Math.max(0.3, fit))
 
 const layoutKey = (card: Card): 'videoLayout' | 'sceneLayout' | 'markerLayout' => (card.video ? 'videoLayout' : card.marker === null ? 'sceneLayout' : 'markerLayout')
 // A scene or video card's layout as a top-left (one saved as a centre is read as one), so what the
@@ -109,8 +127,9 @@ export interface CardPhotoChoice { key: string; label: string; own: boolean; pac
 export interface CardInserts { photos: CardPhotoChoice[]; logos: { code: string; label: string }[]; onPhoto: (pack: string, photo: string) => void; onLogo: (code: string) => void
   onFrame: () => void } // a photo frame: filled with the card's player with the most clips when it plays
 
-export function CardEditBar({ card, settings, onChange, onOwn, onDone, tool, onTool, shown, onShown, title, nameTitle, onTitle, inserts, hiddenCount = 0, onShowHidden, onAlign }: {
+export function CardEditBar({ card, settings, onChange, onOwn, scope, onScope, kindCount, onDone, tool, onTool, shown, onShown, title, nameTitle, onTitle, inserts, hiddenCount = 0, onShowHidden, onAlign }: {
   card: Card; settings: OverlaySettings; onChange: (s: OverlaySettings) => void; onOwn: (l: CardLayout | undefined) => void; onDone: () => void
+  scope: CardScope; onScope: (s: CardScope) => void; kindCount: number // cards of this kind in the video
   tool: 'objects' | 'title'; onTool: (t: 'objects' | 'title') => void; shown: boolean; onShown: (on: boolean) => void
   title: string; nameTitle: string; onTitle: (t: string) => void // title '' = the name (nameTitle)
   inserts?: CardInserts
@@ -121,8 +140,12 @@ export function CardEditBar({ card, settings, onChange, onOwn, onDone, tool, onT
   const kind = layoutKey(card), def = defaultLayout(card)
   const shared = asTopLeft(card, settings.titleCard[kind] ?? def), own = !!card.layout
   const layout = card.layout ? asTopLeft(card, card.layout) : shared
-  const set = (l: CardLayout) => (own ? onOwn(l) : onChange({ ...settings, titleCard: { ...settings.titleCard, [kind]: l } }))
+  const set = (l: CardLayout) => writeTitle(card, scope, l, settings, onChange, onOwn)
   const what = cardKindName(card)
+  const kindOfWhat = card.video ? t('動画の') : card.marker === null ? t('シーンの') : t('マーカーの')
+  const forAll = !card.video && scope === 'all'
+  const fit = tool === 'title' ? fitOf(card, layout, settings) : 3
+  const shownScale = Math.min(layout.scale, Math.max(0.3, fit))
   return (
     <div className="card-edit-bar">
       <div className="card-row">
@@ -142,12 +165,24 @@ export function CardEditBar({ card, settings, onChange, onOwn, onDone, tool, onT
       {settings.titleCard.background && <button className="link" title={t('配色（テーマ）から決まる色に戻す')}
         onClick={() => { const { background: _bg, ...rest } = settings.titleCard; onChange({ ...settings, titleCard: rest }) }}>{t('配色に戻す')}</button>}
       </div>
+      {!card.video && (
+        <div className="card-row">
+          <span title={t('タイトルをドラッグしたり大きさを変えたりするときの相手。図形や画像は、選ぶと出る「適用先」で決める')}>{t('タイトルの適用先')}</span>
+          <div className="segmented" role="radiogroup" aria-label={t('タイトルの適用先')}>
+            <button role="radio" aria-checked={!forAll} className={forAll ? '' : 'on'} onClick={() => onScope('card')}>{t('このカードだけ')}</button>
+            <button role="radio" aria-checked={forAll} className={forAll ? 'on' : ''} onClick={() => onScope('all')}>
+              {kindCount ? t('すべての{0}カード（{1} 枚）', kindOfWhat, kindCount) : t('すべての{0}カード', kindOfWhat)}</button>
+          </div>
+          {own && <span className="muted">{forAll ? t('このカードは別の位置と大きさです。変えると、すべてのカードがその位置と大きさになります（ほかに別にしたカードはそのまま）') : t('このカードは別の位置と大きさです')}</span>}
+          {own && !forAll && <button className="link" onClick={() => onOwn(undefined)}>{t('ほかのカードと同じに戻す')}</button>}
+        </div>
+      )}
       <div className="card-row">
       <div className="segmented" role="radiogroup" aria-label={t('カードの編集')}>
         <button role="radio" aria-checked={tool === 'objects'} className={tool === 'objects' ? 'on' : ''} onClick={() => onTool('objects')}
           title={t('このカードに文字・画像・図形を置く')}>{t('図形・文字')}</button>
         <button role="radio" aria-checked={tool === 'title'} className={tool === 'title' ? 'on' : ''} onClick={() => onTool('title')}
-          title={t('タイトルの位置と大きさ（この動画のすべての{0}のカード。「このカードだけ」にもできる）', what)}>{t('タイトルの位置')}</button>
+          title={t('タイトルの位置と大きさ')}>{t('タイトルの位置')}</button>
       </div>
       {tool === 'objects' && inserts && (
         <>
@@ -175,14 +210,13 @@ export function CardEditBar({ card, settings, onChange, onOwn, onDone, tool, onT
       )}
       {tool === 'title' && (
         <>
-          <label className="check" title={t('このカードだけ別の位置と大きさにする（文字が長くて崩れるときなど）。外すと同じ種類のカードの設定に戻る')}>
-            <input type="checkbox" checked={own} onChange={e => onOwn(e.target.checked ? layout : undefined)} /> {t('このカードだけ')}</label>
-          <span className="muted">{own ? t('ドラッグで移動、右下の角で大きさ（このカードだけ）') : <>{t('ドラッグで移動、右下の角で大きさ（すべての')}{what}{t('のカード）')}</>}</span>
+          <span className="muted">{forAll || card.video ? <>{t('ドラッグで移動、右下の角で大きさ（すべての')}{what}{t('のカード）')}</> : t('ドラッグで移動、右下の角で大きさ（このカードだけ）')}</span>
           <label className="check">{t('大きさ')}
-            <input type="range" aria-label={t('タイトルの大きさ')} min={30} max={300} step={5} value={Math.round(layout.scale * 100)}
-              onChange={e => set({ ...layout, scale: +e.target.value / 100 })} />
-            <span>{Math.round(layout.scale * 100)}%</span></label>
-          {!own && <button onClick={() => set(def)}>{t('元に戻す')}</button>}
+            <input type="range" aria-label={t('タイトルの大きさ')} min={30} max={300} step={5} value={Math.round(shownScale * 100)}
+              onChange={e => set({ ...layout, scale: clampTitle(+e.target.value / 100, fit) })} />
+            <span>{Math.round(shownScale * 100)}%</span></label>
+          {fit < 3 && layout.scale >= fit - 0.001 && <span className="muted">{t('この文字の長さではこれが最大です')}</span>}
+          {(forAll || card.video) && <button onClick={() => (card.video && own ? onOwn(undefined) : set(def))}>{t('元に戻す')}</button>}
         </>
       )}
       {tool === 'objects' && hiddenCount > 0 && onShowHidden && (

@@ -396,8 +396,8 @@ export function AnnotationTools(p: Props) {
                 <select aria-label={t('カードの表示範囲')} value={p.cardScope.of(sel.id)} className={`scope-${p.cardScope.of(sel.id) === 'all' ? 'video' : 'clip'}`}
                   title={t('このカードだけに置くか、この動画のすべての{0}カードに置くか', p.cardScope.kindName)}
                   onChange={e => p.cardScope!.set(sel.id, e.target.value as 'card' | 'all')}>
-                  <option value="card">{t('表示: このカードだけ')}</option>
-                  <option value="all">{t('表示: すべての{0}カード', p.cardScope.kindName)}</option>
+                  <option value="card">{t('適用先: このカードだけ')}</option>
+                  <option value="all">{t('適用先: すべての{0}カード', p.cardScope.kindName)}</option>
                 </select>
                 {p.cardScope.of(sel.id) === 'all' && (
                   <button onClick={() => p.cardScope!.hide(sel.id)} title={t('この図形を、このカードでだけ出さない（ほかのカードには出る）')}>{t('このカードでは出さない')}</button>

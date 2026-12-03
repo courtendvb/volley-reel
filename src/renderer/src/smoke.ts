@@ -850,6 +850,7 @@ export function installSmoke(h: SmokeHost): void {
     editCard(a.id, 1); await sleep(400)
     const radio = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.card-edit-bar button')].find(b => b.textContent === label)!
     radio('タイトルの位置').click(); await sleep(200)
+    titleScope(1).click(); await sleep(200) // the drag below is for every marker card
     const ed = await waitFor(() => document.querySelector<HTMLCanvasElement>('[data-testid=card-editor]'), 5000, 'card editor')
     const eb = ed.getBoundingClientRect()
     const ept = (fx: number, fy: number) => ({ clientX: eb.left + fx * eb.width, clientY: eb.top + fy * eb.height, bubbles: true, pointerId: 1 })
@@ -1193,6 +1194,14 @@ export function installSmoke(h: SmokeHost): void {
   // originals, on another clip lands in place with the show time moved to that clip's IN.
   // Player photos (add-on packs): a pack read in, the play's player found in it and put on the clip
   // by a click; a photo set for a player the pack has none for, then taken off with ↺.
+  // The card bar's タイトルの適用先 (0: this card, 1: every card of the kind) and its size slider.
+  const titleScope = (i: number) => document.querySelectorAll<HTMLButtonElement>(`.card-edit-bar [aria-label="${t('タイトルの適用先')}"] button`)[i]
+  const titleSize = async (percent: number) => {
+    const range = document.querySelector<HTMLInputElement>('.card-edit-bar input[type=range]')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, String(percent))
+    range.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+  }
+
   // The card bar's ＋ 選手の写真 and ＋ ロゴ: a pack and a logo for the first play's team, a marker card
   // of a scene of that play, then a photo and the logo picked from the bar's lists.
   const smokeSceneTitle = async (res: PlayRef[]) => {
@@ -1210,9 +1219,14 @@ export function installSmoke(h: SmokeHost): void {
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.16, 0.53))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.18, 0.55))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointerup', ept(0.18, 0.55))); await sleep(300)
-    const lay = latest.current.overlay.titleCard.sceneLayout
+    const lay = latest.current.reel!.cardLayout
+    if (latest.current.overlay.titleCard.sceneLayout) throw new Error('a drag on one card changed every scene card')
     if (!lay || lay.origin !== 'tl' || Math.abs(lay.x - 0.15) > 0.01 || Math.abs(lay.y - 0.45) > 0.01) throw new Error(`scene layout after the drag: ${JSON.stringify(lay)}`)
-    return { sceneLayout: { x: +lay.x.toFixed(3), y: +lay.y.toFixed(3), scale: lay.scale, origin: lay.origin } }
+    await titleSize(300)
+    const capped = latest.current.reel!.cardLayout!.scale
+    if (!(capped < 2)) throw new Error(`a long title's size went past what fits: ${capped}`)
+    await api.smokeShot!('card-long.png')
+    return { sceneLayout: { x: +lay.x.toFixed(3), y: +lay.y.toFixed(3), scale: lay.scale, origin: lay.origin }, capped: +capped.toFixed(3) }
   }
 
   const smokeCardInsert = async (res: PlayRef[], spec: string) => {
@@ -1903,8 +1917,8 @@ export function installSmoke(h: SmokeHost): void {
     return { courtPoints: { counts, shots, exported } }
   }
 
-  // 「このカードだけ」: marker 1's card gets its own title place and size; marker 2's and the shared
-  // layout stay, and unticking goes back to the shared one.
+  // タイトルの適用先: by default marker 1's card gets its own title size, marker 2's and the shared layout
+  // stay; it can go back to the shared one, and 「すべての…カード」 changes every card.
   const smokeCardOwn = async (res: PlayRef[]) => {
     const { reel: added, ids } = addClips(newReel('card smoke'), res.slice(0, 2).map(r => ({ matchId: r.matchId, play: r.play })))
     const built = toggleMarker(toggleMarker(added, ids[0], 1, () => ['0', 0]), ids[1], 2, () => ['0', 0])
@@ -1916,15 +1930,19 @@ export function installSmoke(h: SmokeHost): void {
     editCard(built.id, 1); await sleep(500)
     const pick = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.card-edit-bar button')].find(b => b.textContent === label)!
     pick(t('タイトルの位置')).click(); await sleep(300)
-    const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.card-edit-bar label')].find(l => l.textContent?.includes(t('このカードだけ')))?.querySelector('input') ?? null, 5000, 'own box')
-    box.click(); await sleep(300)
-    const range = document.querySelector<HTMLInputElement>('.card-edit-bar input[type=range]')!
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, '60')
-    range.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+    await titleSize(60)
     const own = { cards: cards(), shared: shared(), saved: latest.current.reel!.markerCardLayouts ?? null }
+    if (own.shared || own.saved?.[1]?.scale !== 0.6 || own.saved?.[2]) throw new Error(`this card only: ${JSON.stringify(own)}`)
     await api.smokeShot!('card-own.png')
-    box.click(); await sleep(300)
-    return { cardOwn: { own, back: { cards: cards(), shared: shared() } } }
+    pick(t('ほかのカードと同じに戻す')).click(); await sleep(300)
+    if (latest.current.reel!.markerCardLayouts?.[1]) throw new Error('the card kept its own layout')
+    await titleSize(60)
+    titleScope(1).click(); await sleep(200)
+    await titleSize(80)
+    const all = { cards: cards(), shared: shared() }
+    if (all.shared?.scale !== 0.8 || all.cards.some(c => c.layout)) throw new Error(`every card: ${JSON.stringify(all)}`)
+    await api.smokeShot!('card-all.png')
+    return { cardOwn: { own, all } }
   }
 
   // The caption's name for a player across the video: typed on one clip (whole video, the default),

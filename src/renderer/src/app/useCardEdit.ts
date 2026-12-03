@@ -39,6 +39,8 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
   // The edit mode: the side columns put away, the stage (a slide, a card or a clip) and its editing as large as can be.
   const [focusEdit, setFocusEdit] = useState(false)
   const [cardTool, setCardTool] = useState<'objects' | 'title'>('objects') // what the pointer edits on the card
+  // Who a change to the title's place and size is for. Each card opens on itself alone.
+  const [titleScope, setTitleScope] = useState<CardScope>('card')
   const [cardToolsOpen, setCardToolsOpen] = useState(false) // the object tools under a card or slide: folded until wanted
   useEffect(() => { if (cardEdit && selectedAnn) setCardToolsOpen(true) }, [cardEdit, selectedAnn]) // an object picked on it opens them
   const cardEditCard = useMemo((): Card | null => {
@@ -162,7 +164,15 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
     const sc = reels.find(x => x.id === cardEdit.sceneId)
     if (sc) updateReel({ ...sc, markerCards: { ...sc.markerCards, [cardEdit.marker]: on }, updatedAt: new Date().toISOString() })
   }
+  // How many cards of the open card's kind the video shows: what 「すべての…カード」 changes.
+  const cardKindCount = useMemo(() => {
+    if (!cardEdit || cardEdit.slideId || cardEdit.sceneId === null) return 0
+    const scenes = (video?.sceneIds ?? []).flatMap(id => reels.find(r => r.id === id) ?? [])
+    if (cardEdit.marker === null) return scenes.filter(r => r.sceneCard ?? overlay.titleCard.sceneCards).length
+    return scenes.reduce((n, r) => n + Object.entries(r.groups).filter(([m, ids]) => ids.length && markerCardOn(r, Number(m) as Marker, overlay.titleCard.enabled)).length, 0)
+  }, [cardEdit, video, reels, overlay])
   const editCard = (sceneId: string | null, marker: Marker | null, slideId?: string) => {
+    setTitleScope('card')
     playback.stopSequence(); playback.pause(); setSelectedAnn(null); setCardTool('objects'); setCardToolsOpen(false); setCardEdit({ sceneId, marker, ...(slideId ? { slideId } : {}) })
   }
   // A slide that was removed (or undone away) while open: back to the clips.
@@ -204,6 +214,7 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
   }, [updateReel, updateVideo])
 
   return {
+    titleScope, setTitleScope, cardKindCount,
     cardEdit, setCardEdit, focusEdit, setFocusEdit, cardTool, setCardTool, cardToolsOpen, setCardToolsOpen,
     cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardShown, setCardShown, alignCards,
     editCard, editingSlide, editingSource,

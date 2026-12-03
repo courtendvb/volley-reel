@@ -263,8 +263,9 @@ function drawCaptionPhoto(ctx: Ctx, photo: Photo, a: Anchor, cap: Box, k: number
 }
 
 // The cards' background: the video's choice, else a darker shade of the theme's base.
-export function cardBackground(s: OverlaySettings['titleCard'], theme: OverlayTheme): string {
-  return s.background ?? mix(theme.base, '#000000', 0.4)
+export function cardBackground(s: OverlaySettings['titleCard'], theme: OverlayTheme, video = false): string {
+  const own = video && s.videoBackground !== undefined ? s.videoBackground : s.background
+  return own ?? mix(theme.base, '#000000', 0.4)
 }
 
 // A card's text, one entry per line (a line break in the name starts a new line).
@@ -282,7 +283,7 @@ const titleLines = (name: string, fallback: string): string[] => {
 export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: number | null; name: string; match: string | null; video?: boolean; layout?: CardLayout }, s: OverlaySettings['titleCard'], theme: LookTheme): Box {
   const k = H / 720
   ctx.save()
-  fillRect(ctx, cardBackground(s, theme), 0, 0, W, H)
+  fillRect(ctx, cardBackground(s, theme, d.video), 0, 0, W, H)
   if (d.marker === null) {
     // The video's opening card is drawn like a scene card, larger by default, with its own layout.
     const L = sceneTopLeft(d.layout ?? (d.video ? s.videoLayout ?? DEFAULT_VIDEO_LAYOUT : s.sceneLayout ?? DEFAULT_SCENE_LAYOUT))

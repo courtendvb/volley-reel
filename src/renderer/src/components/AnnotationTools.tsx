@@ -33,7 +33,8 @@ interface Props {
   cardMode?: boolean // objects on a title card: no clip timing, no display scope
   // On a title card: whether an object is on this card only or on every card of its kind (kindName:
   // 「マーカーの」…), and leaving one of every card off this card.
-  cardScope?: { of: (id: string) => 'card' | 'all'; set: (id: string, to: 'card' | 'all') => void; kindName: string; hide: (id: string) => void }
+  cardScope?: { of: (id: string) => 'card' | 'all'; set: (id: string, to: 'card' | 'all') => void; kindName: string; hide: (id: string) => void
+    both: (id: string) => void } // put on every scene card and every marker card
   extraIds?: string[] // objects picked with Shift+click besides the selected one
   editPoints: boolean
   onEditPoints: (on: boolean) => void
@@ -399,6 +400,7 @@ export function AnnotationTools(p: Props) {
                   <option value="card">{t('適用先: このカードだけ')}</option>
                   <option value="all">{t('適用先: すべての{0}カード', p.cardScope.kindName)}</option>
                 </select>
+                <button onClick={() => p.cardScope!.both(sel.id)} title={t('この図形を、すべてのシーンのカードとマーカーのカードに置く。直したあとは、もう一度押すと両方がそろう')}>{t('シーンとマーカーの両方に置く')}</button>
                 {p.cardScope.of(sel.id) === 'all' && (
                   <button onClick={() => p.cardScope!.hide(sel.id)} title={t('この図形を、このカードでだけ出さない（ほかのカードには出る）')}>{t('このカードでは出さない')}</button>
                 )}

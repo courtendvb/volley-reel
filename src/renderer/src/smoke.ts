@@ -1171,7 +1171,10 @@ export function installSmoke(h: SmokeHost): void {
     await sleep(200)
     const theme = latest.current.overlay.theme
 
-    if (mode === 'dialog') { updateReel(setOverlayOverride(latest.current.reel!, ids[0], undefined)); await sleep(200); setOverlayOpen(true); await sleep(500); return { shown, hidden, rewritten, theme, data } }
+    if (mode === 'dialog') { updateReel(setOverlayOverride(latest.current.reel!, ids[0], undefined)); await sleep(200); setOverlayOpen(true); await sleep(500)
+      for (const [i, tab] of [...document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')].entries()) { tab.click(); await sleep(300); await api.smokeShot!(`settings-tab-${i}.png`) }
+      return { shown, hidden, rewritten, theme, data }
+    }
 
     const t0 = performance.now()
     const timeline: { kind: string; at: number }[] = []

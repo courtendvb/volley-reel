@@ -442,6 +442,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .help-pop p { margin: 0; }
 .help-pop p + p { margin-top: var(--space-3); }
 .overlay-modal { width: min(1060px, 96vw); }
+.ov-tabs { align-self: flex-start; flex: none; }
 .ov-body { display: flex; gap: var(--space-6); min-height: 0; overflow-y: auto; }
 .ov-preview { flex: none; display: flex; flex-direction: column; gap: var(--space-4); }
 .ov-preview canvas { border-radius: var(--radius-md); background: #000; }

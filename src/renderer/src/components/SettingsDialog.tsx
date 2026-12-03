@@ -8,17 +8,16 @@ import { HEADLINE_SIZE, type HeadlineStyle } from '../../../shared/annotation'
 import type { ProjectSettings } from '../../../shared/types'
 import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
 import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMode } from '../appearance'
+import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
 import { TeamLogos } from './TeamLogos'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
-import { IS_MAC, keyName } from '../../../shared/keys'
+import { IS_MAC } from '../../../shared/keys'
 import { FONTS } from '../fonts'
-import { SET_STOP_MAX_SEC, arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec, setSetStopLook, setSetStopRecs, setSetStopSec, setStopLook, setStopRecs, setStopSec, type SetStopLook } from '../keys'
+import { SET_STOP_MAX_SEC, setSetStopLook, setSetStopRecs, setSetStopSec, setStopLook, setStopRecs, setStopSec, type SetStopLook } from '../keys'
 import { FREEZE_RECEPTION_CHOICES } from '../../../shared/courtFollow'
 import type { SharedGroup, SharedSettings } from '../../../shared/sharedSettings'
 import { ScopeChoice } from './ScopeChoice'
-
-const api = window.api
 
 // Fonts every computer of its kind has; the list a project's headline can pick from.
 
@@ -33,15 +32,7 @@ interface Props {
   onLanguage: (l: Lang) => void // saves the edits, then shows the app in that language
 }
 
-// 自チームのチームコード、オーバーレイの配色、チームのロゴ (design §3.2), add-on packs, and the app's own look.
-// The manual's chapters (site/manual/ja/), opened from the Help page of the settings.
-const MANUAL_CHAPTERS: [string, string][] = [
-  ['01-start.html', '1. はじめに'], ['02-import.html', '2. 試合を取り込む'], ['03-project.html', '3. プロジェクトを作る'],
-  ['04-find.html', '4. プレーを探す'], ['05-scene.html', '5. シーンと動画を作る'], ['06-draw.html', '6. 動画に描く'],
-  ['07-court.html', '7. コートの表示'], ['08-data.html', '8. データスライドとレポート'], ['09-compare.html', '9. 比較動画'],
-  ['10-export.html', '10. 書き出しの詳細'], ['11-help.html', '11. 困ったとき'],
-]
-
+// 自チームのチームコード、オーバーレイの配色、チームのロゴ (design §3.2), add-on packs, and the app's own look and language.
 export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage }: Props) {
   const [code, setCode] = useState(settings.ourTeamCodes[0] ?? '') // one target team per project
   // The app's look shows at once and is kept at once, like the logos (it isn't part of the project).
@@ -76,10 +67,9 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
   const page = (id: string) => ({ 'data-section': id, hidden: here !== id })
   const NAV: [string, [string, string][]][] = [
     [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
-    [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値')], ['tabLook', t('表示タブの見た目')]]],
+    [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
-    [t('このパソコン'), [['lang', 'Language / 言語'], ['keys', t('キー操作')], ['through', t('通しで見る')], ['reception', t('レセプションの定義')], ['look', t('アプリの見た目')]]],
-    [t('ヘルプ'), [['manual', t('マニュアル')]]],
+    [t('このパソコン'), [['through', t('通しで見る')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -153,7 +143,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <p className="hint">{t('スコアボード・テロップなどの表示の初期値。新しく作る動画はこの表示から始まり、動画を開いていないとき（左の一覧のプレーを見るとき）もこれで表示します。「動画の設定」の「初期値にする」ボタンで変えます（動画だけの配色は引き継ぎません）。')}</p>
         </section>
 
-        <section {...page('tabLook')}>
+        <section {...page('display')}>
           <span className="field-label wide">{t('表示タブの見た目')}</span>
           <ScopeChoice name={t('表示タブの見た目')} {...scope('tabLook', () => setTabLook(shared.tabLook))} />
           <div><button className="link" onClick={() => setTabLook(defaultTabLook())}>{t('標準に戻す')}</button></div>
@@ -209,35 +199,13 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <p className="hint">{t('リーグの選手写真などを別ファイル（.vrpack）で足します。倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。写真は右の「選手写真」から入れます。')}</p>
         </section>
 
-        <section {...page('manual')}>
-          <span className="field-label wide">{t('マニュアル')}</span>
-          <div className="filter-row"><button className="primary" onClick={() => void api.openManual()}>{t('マニュアルを開く')}</button></div>
-          <ul className="manual-chapters">
-            {MANUAL_CHAPTERS.map(([file, title]) => <li key={file}><button className="link" onClick={() => void api.openManual(file)}>{title}</button></li>)}
-          </ul>
-          <p className="hint">{t('使い方の説明を、パソコンのブラウザで開きます。アプリに入っているので、インターネットにつながっていなくても読めます（今は日本語だけです）。')}</p>
-        </section>
-
-        <section {...page('lang')}>
+        <section {...page('look')}>
           {/* Both names, so it can be found whichever language is showing. */}
           <label className="field-label wide" htmlFor="app-lang">Language / 言語</label>
           <select id="app-lang" value={getLang()} onChange={e => onLanguage(e.target.value as Lang)}>
             {LANGS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <p className="hint">{t('アプリの表示の言語。このパソコンのすべてのプロジェクトに使います（変えると画面を読み直します。編集中の内容は保存されます）。')}</p>
-        </section>
-
-        <section {...page('keys')}>
-          <span className="field-label wide">{t('キー操作')}</span>
-          <div className="filter-row">
-            <label className="field-label" htmlFor="arrow-sec">{t('← →')}</label>
-            <input id="arrow-sec" type="number" min={0.1} max={60} step={0.1} defaultValue={arrowSec()}
-              onChange={e => { const n = +e.target.value; if (n > 0 && n <= 60) setArrowSec(n) }} />
-            <label className="field-label" htmlFor="ctrl-arrow-sec">{keyName(t('Ctrl + ← →'))}</label>
-            <input id="ctrl-arrow-sec" type="number" min={0.1} max={60} step={0.5} defaultValue={ctrlArrowSec()}
-              onChange={e => { const n = +e.target.value; if (n > 0 && n <= 60) setCtrlArrowSec(n) }} />
-          </div>
-          <p className="hint">{t('動画が動く秒数。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。Shift + ← → は 1 フレームのままです。')}</p>
         </section>
 
         <section {...page('through')}>
@@ -297,6 +265,11 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
             </div>
           </div>
           <p className="hint">{t('ボタンや選択中の行の色と、画面の明るさ。このパソコンのすべてのプロジェクトに使います（すぐ反映・保存されます）。書き出す動画には影響しません。')}</p>
+        </section>
+
+        <section {...page('info')}>
+          <span className="field-label wide">{t('アプリの情報')}</span>
+          <AppInfo />
         </section>
         </div>
         </div>

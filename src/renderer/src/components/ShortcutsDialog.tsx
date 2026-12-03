@@ -1,16 +1,16 @@
-import { Fragment } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
-import { arrowSec, ctrlArrowSec } from '../keys'
+import { arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec } from '../keys'
 
 // Every keyboard shortcut in one place, by what they are for. Keep in sync with useShortcuts.
-const groups = (): { title: string; keys: [string, string][] }[] => [
+const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
   {
     title: t('再生'),
     keys: [
       ['Space', t('再生 / 一時停止')],
-      ['← / →', t('{0} 秒戻る / 進む', arrowSec())],
-      ['Ctrl + ← / →', t('{0} 秒戻る / 進む', ctrlArrowSec())],
+      ['← / →', <Seconds label={keyName('← / →')} read={arrowSec} write={setArrowSec} step={0.1} />],
+      ['Ctrl + ← / →', <Seconds label={keyName('Ctrl + ← / →')} read={ctrlArrowSec} write={setCtrlArrowSec} step={0.5} />],
       ['Shift + ← / →', t('1 フレーム戻る / 進む')],
       ['M', t('動画を最大化 / 元に戻す')],
       ['Ctrl + B', t('右の欄をたたむ / 開く')],
@@ -71,6 +71,17 @@ const groups = (): { title: string; keys: [string, string][] }[] => [
   },
 ]
 
+// How far an arrow key moves the video: changed where the key is listed, and kept at once.
+function Seconds({ label, read, write, step }: { label: string; read: () => number; write: (sec: number) => void; step: number }) {
+  const [sec, setSec] = useState(() => String(read()))
+  return <>
+    <input type="number" aria-label={label} min={0.1} max={60} step={step} value={sec} style={{ width: 64 }}
+      onChange={e => { setSec(e.target.value); const n = +e.target.value; if (n > 0 && n <= 60) write(n) }}
+      onBlur={() => setSec(String(read()))} />
+    {' '}{t('秒戻る / 進む')}
+  </>
+}
+
 // A key name as key caps: "Ctrl + Z" → [Ctrl] + [Z], "← / →" → [←] / [→].
 function Keys({ text }: { text: string }) {
   return <>{keyName(text).split(/( \+ | \/ )/).map((part, i) => (i % 2 ? <Fragment key={i}>{part}</Fragment> : <kbd key={i}>{part}</kbd>))}</>
@@ -86,12 +97,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             <section key={g.title}>
               <h3>{g.title}</h3>
               <dl>
-                {g.keys.map(([k, what]) => <Fragment key={`${k}-${what}`}><dt><Keys text={k} /></dt><dd>{what}</dd></Fragment>)}
+                {g.keys.map(([k, what], i) => <Fragment key={`${g.title}-${i}`}><dt><Keys text={k} /></dt><dd>{what}</dd></Fragment>)}
               </dl>
             </section>
           ))}
         </div>
-        <p className="hint">{t('文字を入力している間は、キー操作は入力欄に送られます。← → の秒数は「設定」で変えられます。')}</p>
+        <p className="hint">{t('文字を入力している間は、キー操作は入力欄に送られます。← → の秒数はここで変えられます（このパソコンのすべてのプロジェクトに使い、すぐ保存されます）。')}</p>
         <div className="modal-actions"><button className="primary" onClick={onClose}>{t('閉じる')}</button></div>
       </div>
     </div>

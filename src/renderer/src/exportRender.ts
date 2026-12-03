@@ -32,6 +32,7 @@ interface Deps {
   markerAnnotations: (sceneId: string, group: Group) => Annotation[] // 表示範囲: マーカー全体
   court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null; ball?: StrobeShot | null } | null // the clip's fitted court, its play's zones, when its ball flies, where its player is (オート・ズーム) and its set's ball path
   courtStyle?: GridStyle // the grid's look, as in the player
+  reception?: (c: Clip) => Annotation[] // 自動表示's reception areas on the clip's court
 }
 
 // 720p (1080p when picked and every source is that high, exportHeight) at the source aspect, at the source frame
@@ -165,6 +166,9 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   drawParts(measure, W, H, sizes, overlay, lookTheme(overlay), 'none', boxes)
   const anns = clearHeadline(measure, saved, boxes, W, H)
   const layers: ExportLayer[] = []
+  // 自動表示's reception areas first: on the floor, under the court's lines and everything else.
+  const reception = overlay.reception.enabled ? d.reception?.(c) ?? [] : []
+  if (reception.length) layers.push({ png: await png(ctx => { for (const a of reception) drawAnnotation(ctx, a, W, H) }) })
   const always = anns.filter(whole)
   const flies = !!court?.flight && flightMoves(courtStyle!, court.zones)
   const ripples = !!court?.flight && !!rippleImpact(courtStyle!, court.zones)

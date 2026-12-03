@@ -1,3 +1,4 @@
+import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type ReceptionAreas } from '../../shared/reception'
 import type { KeyboardEvent } from 'react'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
@@ -44,3 +45,12 @@ export const setStopLook = (): SetStopLook => {
 export const setSetStopLook = (look: SetStopLook) => { try { localStorage.setItem('vr.setStopLook', look) } catch { /* not kept */ } }
 export const setStopCourt = (look: SetStopLook): SetCourtStyle =>
   look === 'spots' ? { layer: 'spots' } : look === 'poles' ? { layer: 'shares' } : { layer: 'shares', look }
+// The team's reception areas (reception.ts) and how strong they show. Kept on this computer.
+export const receptionAreas = (): ReceptionAreas => {
+  try { return cleanReception(localStorage.getItem('vr.receptionAreas')) } catch { return cleanReception(null) }
+}
+export const setReceptionAreas = (areas: ReceptionAreas) => { try { localStorage.setItem('vr.receptionAreas', areas) } catch { /* not kept */ } }
+export const receptionOpacity = (): number => {
+  try { const n = Number(localStorage.getItem('vr.receptionOpacity')); return n >= RECEPTION_OPACITY_MIN && n <= 1 ? n : RECEPTION_OPACITY } catch { return RECEPTION_OPACITY }
+}
+export const setReceptionOpacity = (n: number) => { try { localStorage.setItem('vr.receptionOpacity', String(n)) } catch { /* not kept */ } }

@@ -19,7 +19,7 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { setStopCourt, setStopLook, setStopRecs, setStopSec } from './keys'
+import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec } from './keys'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
 import { AnnotationLayer, type AnnStyle, type Tool } from './components/AnnotationLayer'
@@ -33,10 +33,12 @@ import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
 import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
-import { ClipOverlayRow, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
+import { ReceptionLayer } from './components/ReceptionLayer'
+import { autoReception } from '../../shared/reception'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
-import { isZonePaint, type ImageLookup } from '../../shared/annotation'
+import { isReception, isZonePaint, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { FadeLayer } from './components/FadeLayer'
@@ -927,8 +929,8 @@ export function App() {
   const listServe = listPlayOpen ? serveInfo(match, selectedPlay, null) : null
   // The clip's own objects on the timelines under 編集 and 図形.
   // A zone paint is one lane, however many cells it has.
-  const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !(isZonePaint(a) && a.groupId && all.findIndex(x => isZonePaint(x) && x.groupId === a.groupId) < i)).map(a => ({
-    id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isZonePaint(a) && a.groupId ? t('ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
+  const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !((isZonePaint(a) || isReception(a)) && a.groupId && all.findIndex(x => (isZonePaint(x) || isReception(x)) && x.groupId === a.groupId) < i)).map(a => ({
+    id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isReception(a) ? t('レセプション範囲') : isZonePaint(a) && a.groupId ? t('ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
     from: a.showFrom ?? activeInfo.range!.in, to: a.showTo ?? activeInfo.range!.out, set: a.showFrom !== undefined || a.showTo !== undefined,
   })) : []
   // An attack's clip can time its set distribution: a lane of its own under 編集's bar.
@@ -1397,6 +1399,10 @@ export function App() {
                     </>
                   )
                 }
+                // 自動表示's reception areas: for the clip on screen (while 通し plays, the one playing), else the play shown in the list.
+                const receptionPlay = courtClip?.matchId === match.id ? dvws[match.id]?.plays[courtClip.playId] : courtPlay
+                const reception = overlay.reception.enabled && match.court && receptionPlay && !courtFitting
+                  ? autoReception(receptionAreas(), receptionOpacity(), match.court, dvws[match.id]?.plays ?? [], receptionPlay) : []
                 const court = match.court && (
                   <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
                     setSpan={courtPlay?.skill === 'A' && courtClip?.matchId === match.id && courtClip.playId === courtPlay.id ? courtClip.setSpan : null}
@@ -1408,6 +1414,7 @@ export function App() {
                     {/* Every layer here has a key of its own: two siblings sharing one (the court and the scoreboard both had
                         lineKey) leave old court layers on screen once layers before them come and go. */}
                     {ballNow && match.court && <StrobeLayer key="ball" size={size} matchId={match.id} corners={match.court.corners} shot={ballNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
+                    {reception.length > 0 && <ReceptionLayer key="reception" size={size} shapes={reception} />}
                     {!courtFitting && court}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
@@ -1512,7 +1519,7 @@ export function App() {
             {!cardEdit && match && (
               <div className="stage-panel" hidden={stagePanel !== 'view' && !courtFitting}>
               {!(active && activeInfo?.ref && activeInfo.range && active.matchId === matchId) && (
-                <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} />{video && <button className="link look-link" onClick={() => setOverlayOpen(true)} title={t('出すかどうかはここで、位置・大きさ・デザイン・配色は「動画の設定」で決めます')}>{t('見た目は「動画の設定」')}</button>}</div>
+                <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />{video && <button className="link look-link" onClick={() => setOverlayOpen(true)} title={t('出すかどうかはここで、位置・大きさ・デザイン・配色は「動画の設定」で決めます')}>{t('見た目は「動画の設定」')}</button>}</div>
               )}
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }

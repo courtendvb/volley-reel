@@ -2,6 +2,8 @@ import { PaletteColor } from './PaletteColor'
 import { FONTS } from '../fonts'
 import { useState, type ReactNode } from 'react'
 import { ZonePainter } from './ZonePainter'
+import { receptionAnnotations } from '../../../shared/reception'
+import { receptionAreas, receptionOpacity } from '../keys'
 import { Help } from './CourtControls'
 import { reshapeDisc, syncDiscSides } from '../../../shared/disc'
 import {
@@ -132,6 +134,21 @@ export function AnnotationTools(p: Props) {
         {p.court && (
           <button className={zonesOpen ? 'on' : ''} aria-pressed={zonesOpen} disabled={p.disabled} onClick={() => setZonesOpen(o => !o)}
             title={t('コートのゾーン（9 分割・81 分割）を、略式のコートで選んで塗る')}>{t('ゾーンを塗る')}</button>
+        )}
+        {p.court && (
+          <span className="segmented" role="group" aria-label={t('レセプション範囲')} title={t('設定で決めたレセプションの定義を、コートの床に出す。もう一度押すと消す')}>
+            <span className="muted small">{t('レセプション範囲')}</span>
+            {([false, true] as const).map(near => {
+              const on = p.annotations.some(a => a.kind === 'polygon' && a.reception?.near === near)
+              return (
+                <button key={String(near)} className={on ? 'on' : ''} aria-pressed={on} disabled={p.disabled} onClick={() => {
+                  const rest = p.annotations.filter(a => !(a.kind === 'polygon' && a.reception?.near === near))
+                  // On the floor: under every other object.
+                  p.onChange(on ? rest : [...receptionAnnotations(receptionAreas(), p.court!, near, crypto.randomUUID(), () => crypto.randomUUID(), receptionOpacity()), ...rest])
+                }}>{near ? t('手前') : t('奥')}</button>
+              )
+            })}
+          </span>
         )}
         {sel && sel.kind !== 'text' && sel.kind !== 'arrow' && sel.kind !== 'image' && (
           <button className={p.editPoints ? 'on' : ''} aria-pressed={p.editPoints} disabled={p.disabled}

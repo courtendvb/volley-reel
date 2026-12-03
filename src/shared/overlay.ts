@@ -40,6 +40,8 @@ export interface OverlaySettings {
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
+  // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.
+  reception: { enabled: boolean }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
   clipCount: { enabled: boolean; anchor: Anchor; scale: number }
   // The name of the clip's marker (a telop on its own plate), so the viewer can tell what is being watched. Nothing for a clip without a marker or a name.
@@ -123,6 +125,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   playerCaption: { enabled: true, anchor: 'bl', scale: 1, showNumber: true, showName: true, showSkill: true, showEvaluation: true, photo: false },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
+  reception: { enabled: false },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   markerName: { enabled: false, anchor: 'bc', scale: 1 },
   titleCard: { enabled: false, sceneCards: true, durationSec: 2, showMarkerName: true, showMatch: true },
@@ -146,6 +149,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     playerCaption: { ...DEFAULT_OVERLAY.playerCaption, ...(s.playerCaption ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
+    reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },
     titleCard: { ...DEFAULT_OVERLAY.titleCard, ...(s.titleCard ?? {}) },

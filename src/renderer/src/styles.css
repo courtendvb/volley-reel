@@ -465,6 +465,9 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .banner.export.error { background: var(--danger-bg); color: var(--danger-text); }
 .banner.export.cancelled { background: var(--warn-bg); color: var(--warn-text); }
 .banner.export button { padding: var(--space-1) var(--space-4); }
+/* The buttons inherit the bar's light text, so on the default white fill they showed only a white frame. */
+.banner.export.running button:not(.link), .banner.export.preparing button:not(.link) { background: transparent; color: #F8FAFC; border-color: #94A3B8; }
+.banner.export.running button:not(.link):hover, .banner.export.preparing button:not(.link):hover { background: rgba(248, 250, 252, 0.12); border-color: #F8FAFC; }
 .banner.export.running button.link, .banner.export.preparing button.link { color: #fff; }
 
 .save-state { font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }

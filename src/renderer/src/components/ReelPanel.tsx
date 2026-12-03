@@ -304,7 +304,8 @@ export function ReelPanel(p: Props) {
             {p.videoSceneIds ? (
               <>
                 <optgroup label={t('この動画のシーン')}>
-                  {p.reels.filter(r => p.videoSceneIds!.includes(r.id)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  {/* in the video's composition order, so reordering there reorders here */}
+                  {[...new Set(p.videoSceneIds)].flatMap(id => p.reels.filter(r => r.id === id)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </optgroup>
                 <optgroup label={t('ほかのシーン（この動画には入っていない）')}>
                   {p.reels.filter(r => !p.videoSceneIds!.includes(r.id)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}

@@ -1177,7 +1177,7 @@ export function App() {
   const paneZoom = zoomShotNow ? { shot: zoomShotNow, keys: zoomKeys(zoomShotNow, courtStyle), scale: courtStyle.zoomScale ?? ZOOM_SCALE } : null
   // セットの軌道: the court's set (or the set before its attack), its real ball along its path.
   const ballNow = match?.court && courtPlay && courtStyle.setBall && !courtFitting && !clickFixing
-    ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null
+    ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec, playTimes(serveMarkOf(match, courtPlay), active?.matchId === match.id && active.playId === courtPlay.id ? active : null).skillSec) : null
   // With the zoom on, the scoreboard and captions go on the screen above the picture (the zooming part);
   // else under the objects, as they always were.
   const zoomLayout = !!courtStyle.zoom

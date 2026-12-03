@@ -73,6 +73,10 @@ describe('setPathShot', () => {
   it('times a set with no attack after it from its own time', () => {
     expect(setPathShot(set, [set], fit, 0)?.refSec).toBeCloseTo(100 - BALL_MARGIN_SEC)
   })
+  it('goes by the selected play\'s time fixed by hand', () => {
+    expect(setPathShot(set, [set, attack], fit, 0, 98)?.refSec).toBeCloseTo(98 - BALL_MARGIN_SEC) // where the set left
+    expect(setPathShot(attack, [set, attack], fit, 0, 103)?.touchSec).toBeCloseTo(103 + BALL_MARGIN_SEC) // when it arrived
+  })
   it('has none for another play or an attack without a set', () => {
     expect(setPathShot({ ...attack, skill: 'S' } as Play, [attack], fit, 0)).toBeNull()
     expect(setPathShot(attack, [attack], fit, 0)).toBeNull()

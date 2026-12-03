@@ -92,7 +92,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
             const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
             return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
-              ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec) : null }
+              ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec, playTimes(serveMarkOf(m, play), c).skillSec) : null }
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

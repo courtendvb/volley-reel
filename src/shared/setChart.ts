@@ -26,7 +26,7 @@ export interface SetChart {
   filtered: string // what else it is kept to (setter calls, the other team's rotations), for the title; '' for nothing
   kept?: SetFilter // what it is kept to besides the rotations, as asked (missing: nothing; charts on older slides lack it)
   // Zone2/1's sets all from one row: the front (Zone2) or the back (Zone1), as in one rotation, where
-  // the opposite is in one row or the other; then the place is named and drawn as that zone alone.
+  // the opposite is in one row or the other (with only S2–S4, always the back); then the place is named and drawn as that zone alone.
   // Missing: both rows (as over several rotations), or not known.
   rightRow?: 'front' | 'back'
   // Where the set of the play the chart is for went (its row too, on the right side, when known), to
@@ -58,11 +58,17 @@ export type SetCourtLayer = 'spots' | 'shares'
 export type SetShareLook = 'poles' | 'floor' | 'stand' | 'curtain'
 const SHARE_LOOKS: readonly SetShareLook[] = ['floor', 'stand', 'curtain']
 export const isShareLook = (x: unknown): x is SetShareLook => x === 'poles' || SHARE_LOOKS.includes(x as SetShareLook)
-export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook }
+// opacity: how strong the whole of it is (colours, names and shares; not the note), against the usual 1.
+export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook; opacity?: number }
+export const SET_COURT_OPACITY_MIN = 0.1
 export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares' }
 export const cleanSetCourt = (x: unknown): SetCourtStyle => {
   const o = x as Partial<SetCourtStyle> | null
-  return { layer: o?.layer === 'spots' ? 'spots' : 'shares', ...(SHARE_LOOKS.includes(o?.look as SetShareLook) ? { look: o!.look } : {}) }
+  const a = o?.opacity
+  return {
+    layer: o?.layer === 'spots' ? 'spots' : 'shares', ...(SHARE_LOOKS.includes(o?.look as SetShareLook) ? { look: o!.look } : {}),
+    ...(typeof a === 'number' && a >= SET_COURT_OPACITY_MIN && a < 1 ? { opacity: a } : {}),
+  }
 }
 
 // Where a set went, as a place: the set's own target attacker (the 9th character of its code, as the
@@ -245,10 +251,13 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
     scores ? `Pts ${scores.map(b => SCORE_BANDS.find(x => x.band === b)!.label).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
   const kept: SetFilter = { ...(calls ? { calls } : {}), ...(opp ? { oppRots: opp } : {}), ...(phases ? { phases } : {}), ...(recs ? { recs } : {}), ...(scores ? { scores } : {}) }
-  const row = rows.size === 1 ? [...rows][0] : null
+  // Kept to rotations with the setter in the front row only (S2, S3, S4): the opposite is in the back,
+  // so the whole right side is named and drawn as Zone1, a set attacked as zone 2 too.
+  const setterFront = !!rots?.every(r => r === 2 || r === 3 || r === 4)
+  const row = setterFront && by.right.n ? 'back' : rows.size === 1 ? [...rows][0] : null
   // This play's own set: where it went.
   const at0 = plays.indexOf(set), at = at0 >= 0 ? at0 : plays.findIndex(p => p.id === set.id && p.rallyId === set.rallyId && p.time === set.time && p.playerKey === set.playerKey), went = at >= 0 ? attackOfContact(plays, at) : null
-  const target = went ? setTarget(went, setter, set) : null, wentRow = target === 'right' && went ? rowOf(went.startZone, rotation) : null
+  const target = went ? setTarget(went, setter, set) : null, wentRow = target === 'right' && went ? (setterFront ? 'back' : rowOf(went.startZone, rotation)) : null
   const current = target ? { target, ...(wentRow ? { row: wentRow } : {}) } : null
   return total ? { title: nameOf(set), rotation, rotLabel, filtered, ...(Object.keys(kept).length ? { kept } : {}), ...(row ? { rightRow: row } : {}), ...(current ? { current } : {}), dots, total, kills, errors, by } : null
 }

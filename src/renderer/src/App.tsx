@@ -8,7 +8,7 @@ import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter
 import type { Pin } from '../../shared/analysisPick'
 import { effectName, playLabel, shortEffectName, shortSkillName } from '../../shared/labels'
 import {
-  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSlide, setTag, setTiming, spotAt, toggleMarker, trimClip,
+  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSetSpan, setSlide, setTag, setTiming, spotAt, toggleMarker, trimClip,
   type Clip, type ClipMode, type Group, type Marker, type Reel, type Slide,
 } from '../../shared/reel'
 import type { ImportProgress, Match, ParsedDVW, Play, ProjectInfo, ProjectSettings } from '../../shared/types'
@@ -32,6 +32,7 @@ import { FORECAST_AHEAD_SEC, courtWindows, setFreezes, type CourtWindow } from '
 import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
 import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
+import { SETS_SPAN_ID } from './components/TrimBar'
 import { ClipOverlayRow, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
@@ -71,7 +72,7 @@ import { useInternal } from './account'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
-import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
+import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, hasSetMarks, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
@@ -930,6 +931,10 @@ export function App() {
     id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isZonePaint(a) && a.groupId ? t('ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
     from: a.showFrom ?? activeInfo.range!.in, to: a.showTo ?? activeInfo.range!.out, set: a.showFrom !== undefined || a.showTo !== undefined,
   })) : []
+  // An attack's clip can time its set distribution: a lane of its own under 編集's bar.
+  const setsSpan = active && activeInfo?.range && activeInfo.ref?.play.skill === 'A' && courtPlay?.id === activeInfo.ref.play.id && match?.id === active.matchId && hasSetMarks(courtZones)
+    ? { id: SETS_SPAN_ID, label: t('セット配分'), from: active.setSpan?.from ?? activeInfo.range.in, to: active.setSpan?.to ?? activeInfo.range.out, set: !!active.setSpan }
+    : null
   const loopIn = activeInfo?.range?.in, loopOut = activeInfo?.range?.out
   // The active clip loops while it's being trimmed; a through-play overrides the loop.
   useEffect(() => {
@@ -1383,6 +1388,7 @@ export function App() {
                 }
                 const court = match.court && (
                   <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
+                    setSpan={courtPlay?.skill === 'A' && courtClip?.matchId === match.id && courtClip.playId === courtPlay.id ? courtClip.setSpan : null}
                     onCorners={corners => match.court && setCourt(match.id, { ...match.court, corners })}
                     onPoint={!courtFitting && !seqPlaying && annTool === 'select' && stagePanel !== 'objects' ? courtClick : undefined} />
                 )
@@ -1544,8 +1550,16 @@ export function App() {
                 }}
                 timing={active.timing} onTiming={tm => { const r = latest.current.reel; if (r) updateReel(setTiming(r, active.id, tm)) }}
                 objects={timelineObjects}
-                selectedObjectId={selectedAnn} onSelectObject={id => { setAnnTool('select'); setSelectedAnn(id) }}
-                onObjectSpan={(id, edge, t) => setObjectSpan(id, { [edge]: t })}
+                selectedObjectId={selectedAnn} onSelectObject={id => { if (id === SETS_SPAN_ID) return; setAnnTool('select'); setSelectedAnn(id) }}
+                setsSpan={setsSpan}
+                onObjectSpan={(id, edge, t) => {
+                  if (id !== SETS_SPAN_ID) { setObjectSpan(id, { [edge]: t }); return }
+                  const r = latest.current.reel
+                  if (!r) return
+                  const next = setSetSpan(r, active.id, { [edge]: t })
+                  latest.current.reel = next // two ends cleared one after the other build on each other
+                  updateReel(next)
+                }}
               />
               </div>
             )}

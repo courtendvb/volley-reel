@@ -659,7 +659,6 @@ export const ES: Record<string, string> = {
   "左下": "Abajo a la izquierda",
   "下中央": "Abajo al centro",
   "右下": "Abajo a la derecha",
-  "動画の設定（スコアボード・テロップ・タイトルカード・フェード）": "Configuración del video (marcador de puntos, rótulos, tarjetas de título, fundidos)",
   "配色": "Colores",
   "配色はプロジェクト全体の設定です。上部の「設定」で変えます。": "Los colores son una configuración del proyecto. Cámbialos en Configuración, arriba.",
   "スコアボードの位置": "Posición del marcador de puntos",
@@ -2284,4 +2283,9 @@ export const ES: Record<string, string> = {
   "動画のカードは変わりません": "La tarjeta del video no cambia",
   "反映する": "Aplicar",
   "見た目の大きさがそろうように、％は種類ごとに変わります": "El porcentaje cambia según el tipo para que se vean del mismo tamaño",
+  "動画の流れ": "Secuencia",
+  "画面に出すもの": "En pantalla",
+  "見た目": "Aspecto",
+  "カードに載せるもの": "En las tarjetas",
+  "補助の表示": "Indicadores adicionales",
 }

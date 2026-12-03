@@ -1,5 +1,5 @@
 import { PaletteColor } from './PaletteColor'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
 import { cardBackground, drawCaption, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
@@ -21,14 +21,23 @@ interface Props {
 const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上中央')], ['tr', t('右上')], ['bl', t('左下')], ['bc', t('下中央')], ['br', t('右下')]]
 const PREVIEW_W = 560, PREVIEW_H = 315
 
-// Reel-wide settings for the automatic overlays (design §3.7): every element separately, plus colors.
+// The tabs, from what shapes the whole video down to its parts; the colors and design last.
+type Tab = 'flow' | 'parts' | 'look'
+const TABS: [Tab, string][] = [['flow', t('動画の流れ')], ['parts', t('画面に出すもの')], ['look', t('見た目')]]
+type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCount' | 'markerName'
+
+// Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
+// every element separately, and the colors.
 // Changes apply at once; the preview draws on the current video frame.
 export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThemeScope, onClose, sample }: Props) {
+  const [tab, setTab] = useState<Tab>('flow')
   const frame = useRef<HTMLCanvasElement>(null)
   const card = useRef<HTMLCanvasElement>(null)
   const set = <K extends Exclude<keyof OverlaySettings, 'look' | 'palette'>>(k: K, patch: Partial<OverlaySettings[K]>) => onChange({ ...s, [k]: { ...s[k], ...patch } })
 
   useEffect(() => {
+    const cc = card.current
+    if (cc) drawTitleCard(cc.getContext('2d')!, cc.width, cc.height, sample.card, s.titleCard, lookTheme(s))
     const c = frame.current
     if (!c) return
     const ctx = c.getContext('2d')!
@@ -41,9 +50,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     if (s.clipCount.enabled) drawClipCount(ctx, c.width, c.height, { n: 2, total: 5, marker: 1 }, s.clipCount, lookTheme(s))
     if (s.markerName.enabled) drawMarkerName(ctx, c.width, c.height, { n: 2, total: 5, marker: 1, name: 'MARKER' }, s.markerName, lookTheme(s))
     if (s.lineup.enabled) drawLineup(ctx, c.width, c.height, { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } }, s.lineup, lookTheme(s))
-    const t = card.current
-    if (t) drawTitleCard(t.getContext('2d')!, t.width, t.height, sample.card, s.titleCard, lookTheme(s))
-  }, [s, sample])
+  }, [s, sample, tab])
 
   const check = (label: string, value: boolean, on: (v: boolean) => void) => (
     <label className="check"><input type="checkbox" checked={value} onChange={e => on(e.target.checked)} /> {label}</label>
@@ -57,54 +64,66 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     <span className="ov-scale"><input type="range" min={0.6} max={1.6} step={0.1} value={value} aria-label={label} onChange={e => on(+e.target.value)} />{Math.round(value * 100)}%</span>
   )
 
+  // A part drawn over the clips: on or off; its place and size only while it is on.
+  const part = (key: Part, label: string, names: [position: string, size: string], hint?: string, extra?: ReactNode) => (
+    <section>
+      <div className="filter-row" title={hint}>{check(label, s[key].enabled, v => set(key, { enabled: v }))}<span className="spacer" />
+        {s[key].enabled && <>{anchor(s[key].anchor, v => set(key, { anchor: v }), names[0])}{scale(s[key].scale, v => set(key, { scale: v }), names[1])}</>}</div>
+      {s[key].enabled && extra}
+    </section>
+  )
+  const cards = !!s.titleCard.videoCard || s.titleCard.sceneCards || s.titleCard.enabled
+  const cardPreview = <canvas ref={card} width={PREVIEW_W * 2} height={PREVIEW_H * 2} style={tab === 'flow' ? { width: PREVIEW_W, height: PREVIEW_H } : { width: PREVIEW_W / 2, height: PREVIEW_H / 2 }} />
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal overlay-modal" role="dialog" aria-label={t('動画の設定')} onClick={e => e.stopPropagation()}>
-        <h2>{t('動画の設定（スコアボード・テロップ・タイトルカード・フェード）')}</h2>
+        <h2>{t('動画の設定')}</h2>
+        <div className="segmented ov-tabs" role="tablist" aria-label={t('動画の設定')}>
+          {TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+        </div>
         <div className="ov-body">
           <div className="ov-preview">
-            <canvas ref={frame} width={PREVIEW_W * 2} height={PREVIEW_H * 2} style={{ width: PREVIEW_W, height: PREVIEW_H }} />
-            {(s.titleCard.enabled || s.titleCard.sceneCards) && <canvas ref={card} width={PREVIEW_W} height={PREVIEW_H} style={{ width: PREVIEW_W / 2, height: PREVIEW_H / 2 }} />}
+            {tab !== 'flow' && <canvas ref={frame} width={PREVIEW_W * 2} height={PREVIEW_H * 2} style={{ width: PREVIEW_W, height: PREVIEW_H }} />}
+            {(tab === 'flow' || tab === 'look') && cards && cardPreview}
           </div>
 
           <div className="ov-settings">
-            <section>
-              <span className="field-label">{t('配色')}</span>
-              <div className="filter-row" role="radiogroup" aria-label={t('テロップの色')}>
-                <label className="check"><input type="radio" name="ov-palette" checked={s.palette !== 'video'}
-                  onChange={() => { const { palette: _p, ...rest } = s; onChange(rest) }} /> {t('チームカラー')}</label>
-                <label className="check"><input type="radio" name="ov-palette" checked={s.palette === 'video'}
-                  onChange={() => onChange({ ...s, palette: 'video' })} /> {t('この動画だけの配色')}</label>
-              </div>
-              {s.palette === 'video' ? <>
-                <ThemePicker value={s.theme} onChange={th => onChange({ ...s, theme: th })} />
-                <p className="hint">{t('この動画だけの色です。どのチームのテロップもこの色になります。')}</p>
-              </> : <>
-                <ThemePicker value={s.theme} onChange={onTheme} />
-                <p className="hint">{t('札の色は、下で選んだ保存先のすべての動画に使います。背番号の札やサーブ速度などのアクセントは、各チームの色（設定の「チームのロゴ・色」で決めた色）になります。色のないチームはここのアクセントです。')}</p>
-                <ScopeChoice name={t('配色')} own={themeOwn} onChange={own => onThemeScope(own)} onPush={() => onThemeScope(false, true)} />
-              </>}
-            </section>
+            {tab === 'flow' && <>
+              <section>
+                <div className="filter-row">
+                  {check(t('切り替えでフェード（イン・アウト。クリップとカードの頭と終わり）'), s.transition.fade, v => set('transition', { fade: v }))}<span className="spacer" />
+                  {s.transition.fade && <label className="check"><input type="number" min={0.1} max={2} step={0.1} value={s.transition.durationSec} aria-label={t('フェードの秒数')}
+                    onChange={e => { const n = parseFloat(e.target.value); if (n >= 0.1 && n <= 2) set('transition', { durationSec: n }) }} /> {t('秒')}</label>}</div>
+              </section>
 
-            <section>
-              <span className="field-label">{t('デザイン')}</span>
-              <div className="ov-looks" role="radiogroup" aria-label={t('スコアボード・テロップ・サーブ速度・タイトルカードのデザイン')}>
-                {TELOP_LOOKS.map(l => (
-                  <LookButton key={l.look} name={l.name} on={(s.look ?? 'slant') === l.look} settings={{ ...s, look: l.look }} sample={sample}
-                    onPick={() => onChange(l.look === 'slant' ? (({ look: _l, ...rest }) => rest)(s) : { ...s, look: l.look })} />
-                ))}
-              </div>
-            </section>
+              <section>
+                <div className="filter-row"><span className="field-label wide">{t('タイトルカード')}</span><span className="spacer" />
+                  {cards && <label className="check"><input type="number" min={1} max={8} step={0.5} value={s.titleCard.durationSec} aria-label={t('タイトルカードの秒数')} title={t('シーンとマーカーのカードの秒数（一括）')}
+                    onChange={e => { const n = parseFloat(e.target.value); if (n >= 1 && n <= 8) set('titleCard', { durationSec: n }) }} /> {t('秒')}</label>}</div>
+                <div className="filter-row indent">
+                  {check(t('動画の頭（動画名）'), !!s.titleCard.videoCard, v => set('titleCard', { videoCard: v }))}
+                  {check(t('シーンの頭（シーン名。動画のシーン一覧の「カード」でシーンごとに変えられる）'), s.titleCard.sceneCards, v => set('titleCard', { sceneCards: v }))}
+                  {check(t('マーカーの頭（マーカー名。シーンの「カード」でマーカーごとに変えられる）'), s.titleCard.enabled, v => set('titleCard', { enabled: v }))}
+                </div>
+                {cards && <>
+                  <span className="muted">{t('カードに載せるもの')}</span>
+                  <div className="filter-row indent">
+                    {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}
+                    {check(t('マーカー名'), s.titleCard.showMarkerName, v => set('titleCard', { showMarkerName: v }))}
+                    {check(t('試合名'), s.titleCard.showMatch, v => set('titleCard', { showMatch: v }))}
+                    <label className="check" title={t('シーン・マーカーのカードと無地のスライドの背景色（この動画）')}>{t('背景')}
+                      <PaletteColor label={t('カードの背景色')} value={cardBackground(s.titleCard, s.theme)} onChange={c => onChange({ ...s, titleCard: setCardBackground(s.titleCard, c, false) })} /></label>
+                    {s.titleCard.background && <button className="link" onClick={() => onChange({ ...s, titleCard: setCardBackground(s.titleCard, undefined, false) })}>{t('配色に戻す')}</button>}
+                  </div>
+                </>}
+              </section>
+            </>}
 
-            <section>
-              <div className="filter-row">{check(t('スコアボード'), s.scoreboard.enabled, v => set('scoreboard', { enabled: v }))}<span className="spacer" />
-                {anchor(s.scoreboard.anchor, v => set('scoreboard', { anchor: v }), t('スコアボードの位置'))}{scale(s.scoreboard.scale, v => set('scoreboard', { scale: v }), t('スコアボードのサイズ'))}</div>
-              <div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}</div>
-            </section>
-
-            <section>
-              <div className="filter-row">{check(t('選手テロップ'), s.playerCaption.enabled, v => set('playerCaption', { enabled: v }))}<span className="spacer" />
-                {anchor(s.playerCaption.anchor, v => set('playerCaption', { anchor: v }), t('テロップの位置'))}{scale(s.playerCaption.scale, v => set('playerCaption', { scale: v }), t('テロップのサイズ'))}</div>
+            {tab === 'parts' && <>
+              {part('scoreboard', t('スコアボード'), [t('スコアボードの位置'), t('スコアボードのサイズ')], undefined,
+                <div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}</div>)}
+              {part('playerCaption', t('選手テロップ'), [t('テロップの位置'), t('テロップのサイズ')], undefined,
               <div className="filter-row indent">
                 {check(t('背番号'), s.playerCaption.showNumber, v => set('playerCaption', { showNumber: v }))}
                 {check(t('名前'), s.playerCaption.showName, v => set('playerCaption', { showName: v }))}
@@ -113,53 +132,43 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 <span title={t('テロップの横に、その試合でのその選手の数字を出す。サーブ: ミス率・BP%／アタック: 決定率・効果率／レセプション: #+%・#%（それぞれ本数も）')}>
                   {check(t('統計'), !!s.playerCaption.showStats, v => set('playerCaption', { showStats: v }))}</span>
                 {check(t('写真（選手写真パックから。下のテロップは上に、上のテロップは下に出す）'), s.playerCaption.photo, v => set('playerCaption', { photo: v }))}
-              </div>
-            </section>
+              </div>)}
+              {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
+              <span className="field-label">{t('補助の表示')}</span>
+              {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
+              {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'))}
+              {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'))}
+            </>}
 
-            <section>
-              <div className="filter-row">{check(t('サーブ速度'), s.serveSpeed.enabled, v => set('serveSpeed', { enabled: v }))}<span className="spacer" />
-                {anchor(s.serveSpeed.anchor, v => set('serveSpeed', { anchor: v }), t('サーブ速度の位置'))}{scale(s.serveSpeed.scale, v => set('serveSpeed', { scale: v }), t('サーブ速度のサイズ'))}</div>
-              <p className="hint">{t('ヒットとタッチを打ったサーブに、タッチのコマから出ます')}</p>
-            </section>
+            {tab === 'look' && <>
+              <section>
+                <span className="field-label">{t('配色')}</span>
+                <div className="filter-row" role="radiogroup" aria-label={t('テロップの色')}>
+                  <label className="check"><input type="radio" name="ov-palette" checked={s.palette !== 'video'}
+                    onChange={() => { const { palette: _p, ...rest } = s; onChange(rest) }} /> {t('チームカラー')}</label>
+                  <label className="check"><input type="radio" name="ov-palette" checked={s.palette === 'video'}
+                    onChange={() => onChange({ ...s, palette: 'video' })} /> {t('この動画だけの配色')}</label>
+                </div>
+                {s.palette === 'video' ? <>
+                  <ThemePicker value={s.theme} onChange={th => onChange({ ...s, theme: th })} />
+                  <p className="hint">{t('この動画だけの色です。どのチームのテロップもこの色になります。')}</p>
+                </> : <>
+                  <ThemePicker value={s.theme} onChange={onTheme} />
+                  <p className="hint">{t('札の色は、下で選んだ保存先のすべての動画に使います。背番号の札やサーブ速度などのアクセントは、各チームの色（設定の「チームのロゴ・色」で決めた色）になります。色のないチームはここのアクセントです。')}</p>
+                  <ScopeChoice name={t('配色')} own={themeOwn} onChange={own => onThemeScope(own)} onPush={() => onThemeScope(false, true)} />
+                </>}
+              </section>
 
-            <section>
-              <div className="filter-row">{check(t('ローテーション（6人の並び）'), s.lineup.enabled, v => set('lineup', { enabled: v }))}<span className="spacer" />
-                {anchor(s.lineup.anchor, v => set('lineup', { anchor: v }), t('ローテーションの位置'))}{scale(s.lineup.scale, v => set('lineup', { scale: v }), t('ローテーションのサイズ'))}</div>
-              <p className="hint">{t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）')}</p>
-            </section>
-
-            <section>
-              <div className="filter-row">{check(t('クリップの番号（マーカーの中で何本目か）'), s.clipCount.enabled, v => set('clipCount', { enabled: v }))}<span className="spacer" />
-                {anchor(s.clipCount.anchor, v => set('clipCount', { anchor: v }), t('クリップの番号の位置'))}{scale(s.clipCount.scale, v => set('clipCount', { scale: v }), t('クリップの番号のサイズ'))}</div>
-              <p className="hint">{t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か')}</p>
-            </section>
-
-            <section>
-              <div className="filter-row">{check(t('マーカー名（今見ているマーカー）'), s.markerName.enabled, v => set('markerName', { enabled: v }))}<span className="spacer" />
-                {anchor(s.markerName.anchor, v => set('markerName', { anchor: v }), t('マーカー名の位置'))}{scale(s.markerName.scale, v => set('markerName', { scale: v }), t('マーカー名のサイズ'))}</div>
-              <p className="hint">{t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません')}</p>
-            </section>
-
-            <section>
-              <div className="filter-row"><span className="field-label wide">{t('タイトルカード')}</span>
-                {check(t('動画の頭（動画名）'), !!s.titleCard.videoCard, v => set('titleCard', { videoCard: v }))}
-                {check(t('シーンの頭（シーン名。動画のシーン一覧の「カード」でシーンごとに変えられる）'), s.titleCard.sceneCards, v => set('titleCard', { sceneCards: v }))}
-                {check(t('マーカーの頭（マーカー名。シーンの「カード」でマーカーごとに変えられる）'), s.titleCard.enabled, v => set('titleCard', { enabled: v }))}<span className="spacer" />
-                <label className="check"><input type="number" min={1} max={8} step={0.5} value={s.titleCard.durationSec} aria-label={t('タイトルカードの秒数')} title={t('シーンとマーカーのカードの秒数（一括）')}
-                  onChange={e => { const n = parseFloat(e.target.value); if (n >= 1 && n <= 8) set('titleCard', { durationSec: n }) }} /> {t('秒')}</label></div>
-              <div className="filter-row">
-                {check(t('切り替えでフェード（イン・アウト。クリップとカードの頭と終わり）'), s.transition.fade, v => set('transition', { fade: v }))}<span className="spacer" />
-                {s.transition.fade && <label className="check"><input type="number" min={0.1} max={2} step={0.1} value={s.transition.durationSec} aria-label={t('フェードの秒数')}
-                  onChange={e => { const n = parseFloat(e.target.value); if (n >= 0.1 && n <= 2) set('transition', { durationSec: n }) }} /> {t('秒')}</label>}</div>
-              <div className="filter-row indent">
-                {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}
-                {check(t('マーカー名'), s.titleCard.showMarkerName, v => set('titleCard', { showMarkerName: v }))}
-                {check(t('試合名'), s.titleCard.showMatch, v => set('titleCard', { showMatch: v }))}
-                <label className="check" title={t('すべてのタイトルカードと無地のスライドの背景色')}>{t('背景')}
-                  <PaletteColor label={t('カードの背景色')} value={cardBackground(s.titleCard, s.theme)} onChange={c => onChange({ ...s, titleCard: setCardBackground(s.titleCard, c, false) })} /></label>
-                {s.titleCard.background && <button className="link" onClick={() => onChange({ ...s, titleCard: setCardBackground(s.titleCard, undefined, false) })}>{t('配色に戻す')}</button>}
-              </div>
-            </section>
+              <section>
+                <span className="field-label">{t('デザイン')}</span>
+                <div className="ov-looks" role="radiogroup" aria-label={t('スコアボード・テロップ・サーブ速度・タイトルカードのデザイン')}>
+                  {TELOP_LOOKS.map(l => (
+                    <LookButton key={l.look} name={l.name} on={(s.look ?? 'slant') === l.look} settings={{ ...s, look: l.look }} sample={sample}
+                      onPick={() => onChange(l.look === 'slant' ? (({ look: _l, ...rest }) => rest)(s) : { ...s, look: l.look })} />
+                  ))}
+                </div>
+              </section>
+            </>}
           </div>
         </div>
         <div className="modal-actions"><button className="primary" onClick={onClose}>{t('閉じる')}</button></div>

@@ -661,7 +661,6 @@ export const EN: Record<string, string> = {
   "左下": "Bottom left",
   "下中央": "Bottom center",
   "右下": "Bottom right",
-  "動画の設定（スコアボード・テロップ・タイトルカード・フェード）": "Video settings (scoreboard, captions, title cards, fades)",
   "配色": "Colors",
   "配色はプロジェクト全体の設定です。上部の「設定」で変えます。": "Colors are a project setting. Change them in Settings at the top.",
   "スコアボードの位置": "Scoreboard position",
@@ -2284,4 +2283,9 @@ export const EN: Record<string, string> = {
   "動画のカードは変わりません": "The video card does not change",
   "反映する": "Apply",
   "見た目の大きさがそろうように、％は種類ごとに変わります": "The percentage differs by kind so that they look the same size",
+  "動画の流れ": "Flow",
+  "画面に出すもの": "On screen",
+  "見た目": "Look",
+  "カードに載せるもの": "On the cards",
+  "補助の表示": "Extra displays",
 }

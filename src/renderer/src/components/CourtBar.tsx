@@ -131,23 +131,24 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
   )
   const ripple = s.ripple
   const forecast = (
-    <label className="check" title={t('サーブ・アタックの前に、放物線の予告線、着弾点とゾーン、打つ直前のカウントを出す。クリップの頭から、次に何が起こるかが分かる（書き出しも同じ）')}>
+    <label className="check" title={t('サーブ・アタックの前に、放物線の予告線、着弾点とゾーン、打つ直前のカウントを出す。クリップの頭から、次に何が起こるかが分かる')}>
       <input type="checkbox" checked={s.forecast !== false} onChange={e => { const { forecast: _f, ...rest } = s; onStyle(e.target.checked ? rest : { ...rest, forecast: false }) }} /> {t('先読み')}</label>
   )
   return (
     <div className="court-bar">
+      <p className="muted small">{t('ここの表示は書き出しにも出ます')}</p>
       {/* 1. What the one selected play shows. */}
       <Fold id="one" title={t('選んだ1本')} tip={t('一覧やシーンで選んだプレー 1 本の表示')} count={[s.playZones, s.ripple, s.setSpot].filter(Boolean).length}>
         {pin && (
           <div className="ann-row">
-            <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）を自分の設定にする。オンにした時点の設定が入り、あとから「表示」を変えてもこのクリップは変わらない。書き出しも同じ')}>
+            <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）を自分の設定にする。オンにした時点の設定が入り、あとから「表示」を変えてもこのクリップは変わらない')}>
               <input type="checkbox" checked={pinned} onChange={e => pin.onChange(e.target.checked)} /> {t('このクリップだけ別の表示')}</label>
             {pinned && <span className="muted small">{t('下の変更は、このクリップだけに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
           </div>
         )}
         <div className="court-layers">
         <Layer label={t('ゾーン')} title={t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）')} on={s.playZones} onToggle={on => onStyle({ ...s, playZones: on })}
-          help={[t('サブゾーン: ゾーンを4分割した A〜D で塗り、矢印もその中心から中心へ。DVW にサブゾーンがないところはゾーン全体。座標: スカウトがクリックした位置を点で出す（レセプション・ディグはボールが来た位置）。サーブ・アタックは打点の高さ（既定はジャンプサーブ 3.1 m、フローター 3 m、アタック 3.15 m。設定の「打点の高さ」で変えられる）の空中から矢印が出る。セットは 2.4 m からアタッカーの打点まで（セットの開始座標がない DVW はセットのゾーンの中央、ゾーンもなければネット際のセッター位置から）。座標がないプレーはゾーンを塗り、ゾーンの中央を近似の位置として白抜きの点で出す（軌道は破線）')]}>
+          help={[t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）を塗ります。'), t('・サブゾーン: ゾーンを A〜D の4つに分けて塗ります。DVW にない場合はゾーン全体です。'), t('・座標: スカウトがクリックした位置を点で出します。レセプションとディグは、ボールが来た位置です。'), t('・打点の高さは設定の「打点の高さ」で変えられます。'), t('・座標がないプレーは、ゾーンの中央を白抜きの点と破線で示します。')]}>
           <select value={s.detail} aria-label={t('ゾーンの細かさ')} title={t('ゾーンの細かさ')} onChange={e => onStyle({ ...s, detail: e.target.value as GridStyle['detail'] })}>
             <option value="zone">{t('ゾーン')}</option>
             <option value="sub">{t('サブゾーン')}</option>
@@ -159,14 +160,14 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
                 <input type="checkbox" checked={!!s.flight} onChange={e => onStyle({ ...s, flight: e.target.checked })} /> {t('軌道（放物線）')}</label>
               {s.flight && animate}
               {s.flight && !s.flightStill && forecast}
-              <label className="check" title={t('サーブ・アタックの打点は空中にあるので、真下の床からそこまで点線を引き、床に輪を出す（書き出しも同じ）')}>
+              <label className="check" title={t('サーブ・アタックの打点は空中にあるので、真下の床からそこまで点線を引き、床に輪を出す')}>
                 <input type="checkbox" checked={!s.noLift} onChange={e => onStyle({ ...s, noLift: !e.target.checked })} /> {t('打点の高さの線')}</label>
             </>
           )}
         </Layer>
-        <Layer label={t('着弾の演出')} title={t('選んだサーブ・アタックの着弾点に演出を出す（書き出しも同じ）')} on={!!ripple}
+        <Layer label={t('着弾の演出')} title={t('選んだサーブ・アタックの着弾点に演出を出す')} on={!!ripple}
           onToggle={on => { const { ripple: _r, ...rest } = s; onStyle(on ? { ...rest, ripple: true } : rest) }}
-          help={[t('選んだサーブ・アタックの着弾点から光の波紋が床に広がり（0.8 秒）、着弾の印を残して 3 秒で消える。ヒートマップとは別に動き、ヒートマップはいつもどおり出たまま（書き出しも同じ）'), t('波紋を着弾の何秒前に出すか。着弾の時刻は DVW の秒単位からの推定なので、映像に合わせて調整する。0 で推定の着弾と同時、マイナスにすると着弾のあと（書き出しも同じ）')]}>
+          help={[t('選んだサーブ・アタックの着弾点に、約3秒の演出を出します。'), t('・調整: 着弾の時刻は推定です。映像とずれるときは「秒前」を変えます（マイナスで遅らせます）。')]}>
           <select aria-label={t('着弾の演出の種類')} value={s.rippleKind ?? 'ripple'} onChange={e => { const { rippleKind: _k, ...rest } = s; onStyle(e.target.value === 'ripple' ? rest : { ...rest, rippleKind: e.target.value as GridStyle['rippleKind'] }) }}>
             <option value="ripple">{t('波紋')}</option><option value="lock">{t('ロックオン')}</option><option value="flash">{t('閃光')}</option><option value="trail">{t('軌跡の残光')}</option>
           </select>
@@ -176,9 +177,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const n = parseFloat(e.target.value); if (!Number.isFinite(n)) return; const { rippleLead: _l, ...rest } = s; const v = Math.round(Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, n)) * 10) / 10; onStyle(v ? { ...rest, rippleLead: v } : rest) }} />
             {t('秒前に出す')}</label>
         </Layer>
-        <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）')} on={!!s.zoom}
+        <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる')} on={!!s.zoom}
           onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
-          help={[t('サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、1.6 秒で元に戻る（始める時刻と長さは右で変えられる。DVW の時刻は秒単位で、映像が少し遅れて見えることが多いので、遅れるときは秒前を大きくする）。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）')]}>
+          help={[t('ボールに触る前後だけ、その選手に映像を寄せます。'), t('・調整: 寄るのが遅いときは「秒前から」を大きくします。'), t('・位置はスカウトの入力をもとにするため、選手が中央からずれることがあります。'), t('・スコアボードと字幕は拡大されません。')]}>
           <label className="check" title={t('ズームの倍率')}>{t('倍率')}
             <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
@@ -191,15 +192,15 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const v = cleanZoomSec(parseFloat(e.target.value)); if (v === undefined) return; const { zoomSec: _v, ...rest } = s; onStyle(v === ZOOM_SEC ? rest : { ...rest, zoomSec: v }) }} />
             {t('秒間')}</label>
         </Layer>
-        <Layer label={t('セットの軌道')} title={t('選んだセット（アタックなら直前のセット）の実際のボールを、軌道に沿って点々と並べる（書き出しも同じ）')} on={!!s.setBall}
+        <Layer label={t('セットの軌道')} title={t('選んだセット（アタックなら直前のセット）の実際のボールを、軌道に沿って点々と並べる')} on={!!s.setBall}
           onToggle={on => { const { setBall: _b, ...rest } = s; onStyle(on ? { ...rest, setBall: true } : rest) }}
-          help={[t('セットを上げた位置からアタッカーの打点までの放物線に沿った帯の中で、実際の映像のボールを 16 コマ分切り抜いて並べ、触った 1.5 秒後まで残す。トスの高さ・速さ・頂点の位置が映像のまま見られる。止めた画面でも出る（コマを取り出すので、選んでから数秒かかる）。DVW の時刻は秒単位なので、セットの前後 0.6 秒も含めて撮る。帯を横切るセッターの手やアタッカーも一緒に写ることがある。セットの座標がない DVW は、ゾーンから推定した帯になる。カメラが動く映像では使えない（書き出しも同じ）')]} />
-        <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
+          help={[t('セットの実際のボールを、軌道に沿って並べます。アタックを選ぶと、直前のセットが対象です。'), t('・表示まで数秒かかります。'), t('・使えないとき: カメラが動く映像。'), t('・手前を横切るセッターの手やアタッカーが、一緒に写ることがあります。')]} />
+        <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
-          help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />
+          help={[t('アタックの前のセットを上げた位置に、S の印を出します。'), t('・DVW にセットの座標がないときは、ゾーンの中央に白抜きの印を出します。ゾーンもないときは出ません。')]} />
         </div>
         <div className="ann-row court-sub">
-          <span className="court-sub-label" title={t('選んだサーブ・アタックが着弾したあとに、DVW の評価から結果を出す（書き出しも同じ）')}>{t('着弾のあと')}</span>
+          <span className="court-sub-label" title={t('選んだサーブ・アタックが着弾したあとに、DVW の評価から結果を出す')}>{t('着弾のあと')}</span>
           {([
             ['resultMark', '結果アイコン', '着弾点の上に結果を出す。エース・決定は星、ミスは×、ブロックされたは盾、続行は評価記号（+ ! − /）そのもの'],
             ['resultTint', '色分け', '着弾の瞬間から、軌跡と着弾点を結果の色にする（エース・決定は緑、ミス・ブロックされたは赤。続行は変えない）'],
@@ -229,7 +230,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           </div>
           <label className="check" title={t('下の表示に使うプレーの範囲。ふだんは選手の全試合の全本')}>{t('対象')}
             <select value={m.range ?? 'all'} aria-label={t('表示に使うプレーの範囲')} className={m.range ? 'on' : ''}
-              title={t('ヒートマップ・落下点・軌道・コーン・チャート・トスのチャートを、どのプレーから作るか。シーン・マーカーは、いま開いているクリップのシーンやマーカーの中のプレーだけ（書き出しも同じ）')}
+              title={t('ヒートマップ・落下点・軌道・コーン・チャート・セット配分チャートを、どのプレーから作るか。シーン・マーカーは、いま開いているクリップのシーンやマーカーの中のプレーだけ')}
               onChange={e => put('range', e.target.value === 'all' ? undefined : e.target.value as MarkRange)}>
               <option value="all">{t('全試合の全本')}</option>
               <option value="match">{t('この試合だけ')}</option>
@@ -244,34 +245,34 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         <div className="court-layers">
         {tab !== 'E' && (
           <Layer label={t('ヒートマップ')} on={!!m.heat} onToggle={on => put('heat', on || undefined)}
-            title={tab === 'S' ? t('その選手のサーブの落下点の多さを、同じスタートゾーンのものから色で出す。コートをクリックすると近い 5 本を出す（書き出しも同じ）') : t('その選手のアタックの落下点の多さを、同じアタックコードのものから色で出す。コートをクリックすると近い 5 本を出す（書き出しも同じ）')}>
-            <label className="check" title={t('ヒートマップの濃さ。下げると透けて床や選手が見えます。スライドのヒートマップも同じ（書き出しも同じ）')}>{t('濃さ')}
+            title={tab === 'S' ? t('その選手のサーブの落下点の多さを、同じスタートゾーンのものから色で出す。コートをクリックすると近い 5 本を出す') : t('その選手のアタックの落下点の多さを、同じアタックコードのものから色で出す。コートをクリックすると近い 5 本を出す')}>
+            <label className="check" title={t('ヒートマップの濃さ。下げると透けて床や選手が見えます。スライドのヒートマップも同じ')}>{t('濃さ')}
               <input type="range" min={0.1} max={1} step={0.05} value={s.heatOpacity ?? HEAT_OPACITY} aria-label={t('ヒートマップの濃さ')} onChange={e => onStyle({ ...s, heatOpacity: +e.target.value })} /> {Math.round((s.heatOpacity ?? HEAT_OPACITY) * 100)}%</label>
           </Layer>
         )}
         {tab === 'S' && (
-          <Layer label={t('サーブ軌道')} title={t('その選手のサーブの軌道をすべて、そのサーブと一緒に飛ばす（書き出しも同じ）')} on={!!m.serveFlights} onToggle={on => put('serveFlights', on || undefined)}>
+          <Layer label={t('サーブ軌道')} title={t('その選手のサーブの軌道をすべて、そのサーブと一緒に飛ばす')} on={!!m.serveFlights} onToggle={on => put('serveFlights', on || undefined)}>
             {!(points && s.flight) && animate}
           </Layer>
         )}
         {tab !== 'E' && (
           <Layer label={t('落下点')} on={!!m.landings} onToggle={on => put('landings', on || undefined)}
-            title={tab === 'S' ? t('その選手のサーブの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ（書き出しも同じ）') : t('その選手の同じアタックコードのアタックの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ（書き出しも同じ）')} />
+            title={tab === 'S' ? t('その選手のサーブの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ') : t('その選手の同じアタックコードのアタックの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ')} />
         )}
         {tab === 'A' && (
-          <Layer label={t('コーン')} title={t('その選手の同じアタックコードのアタックが、打った位置から相手コートのどの方向へ行ったかを 5 つのコーンと割合で出す。多いコーンほど濃い（書き出しも同じ）')} on={!!m.cones} onToggle={on => put('cones', on || undefined)}>
+          <Layer label={t('コーン')} title={t('その選手の同じアタックコードのアタックが、打った位置から相手コートのどの方向へ行ったかを 5 つのコーンと割合で出す。多いコーンほど濃い')} on={!!m.cones} onToggle={on => put('cones', on || undefined)}>
             <PaletteColor label={t('コーンの色')} value={s.coneColor ?? CONE_COLOR} onChange={c => onStyle({ ...s, coneColor: c })} />
           </Layer>
         )}
         {tab !== 'E' && (
-          <Layer label={t('チャート')} title={t('その選手のディレクションチャートを動画に重ねる。落ちた位置を結果ごとの色で出し、本数・決定率なども出す（書き出しも同じ）')} on={!!m.chart} onToggle={on => put('chart', on ? DEFAULT_CHART : undefined)}>
+          <Layer label={t('チャート')} title={t('その選手のディレクションチャートを動画に重ねる。落ちた位置を結果ごとの色で出し、本数・決定率なども出す')} on={!!m.chart} onToggle={on => put('chart', on ? DEFAULT_CHART : undefined)}>
             {m.chart && <ChartOptions chart={m.chart} onChange={chart => put('chart', chart)} />}
           </Layer>
         )}
         {tab !== 'S' && (
-          <Layer label={tab === 'E' ? t('チャート') : t('トスのチャート')} on={!!m.setChart} onToggle={on => put('setChart', on ? DEFAULT_SET_CHART : undefined)}
-            title={tab === 'E' ? t('そのセッターのそのローテーションのトスを、動画の隅にチャートで出す（全試合の分。書き出しも同じ）') : t('アタックの前にトスを上げたセッターの、そのローテーションのトスのチャートを出す（書き出しも同じ）')}
-            help={tab === 'E' ? [t('そのセッターのそのローテーションのトスを、動画の隅にチャートで出す。点はトスを上げた位置、色は上げた先（Zone4 青・Zone3 緑・Zone2/1 赤・Pipe 紫・SD 黄）、塗りは決定、白抜きは決まらず、×は失点。コートの上に配分（いちばん多い先は赤枠、少ない先は青枠）（全試合の分。書き出しも同じ）')] : undefined}>
+          <Layer label={t('セット配分チャート')} on={!!m.setChart} onToggle={on => put('setChart', on ? DEFAULT_SET_CHART : undefined)}
+            title={tab === 'E' ? t('そのセッターのそのローテーションのトスを、動画の隅にチャートで出す（対象の範囲の分）') : t('アタックの前にトスを上げたセッターの、そのローテーションのセット配分チャートを出す')}
+            help={tab === 'E' ? [t('このローテーションのセットの配分を、動画の隅に出します（対象の範囲の分）。'), t('・点の色: Zone4 青、Zone3 緑、Zone2/1 赤、Pipe 紫、SD 黄。'), t('・塗りは決定、白抜きは続行、×は失点です。'), t('・最も多い先は赤枠、少ない先は青枠です。')] : undefined}>
             {m.setChart && (
               <>
                 <select value={m.setChart.view ?? 'auto'} aria-label={t('セット配分の見せ方')} title={t('点はトスを上げた位置（DVW にセットの座標が要る）。ゾーンはアタックのゾーンだけで、行き先ごとの割合を塗る。自動は、座標のあるセットが半分以上なら点')}
@@ -286,8 +287,8 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           </Layer>
         )}
         {tab === 'E' && (
-          <Layer label={t('セット配分')} title={t('そのセッターのそのローテーションのセット配分を、動画のコートにそのまま重ねる（書き出しも同じ）')} on={!!m.setCourt} onToggle={on => put('setCourt', on ? DEFAULT_SET_COURT : undefined)}
-            help={[t('そのセッターのそのローテーションのセット配分を、動画のコートにそのまま重ねる。「配分」は上げた先のエリアを割合の濃さで塗り、いちばん多い先を赤枠、少ない先を青枠で囲む。「トスの位置」はトスを上げた位置を点で出す（DVW にセットの座標が要る。書き出しも同じ）')]}>
+          <Layer label={t('コートのセット配分')} title={t('そのセッターのそのローテーションのセット配分を、動画のコートにそのまま重ねる')} on={!!m.setCourt} onToggle={on => put('setCourt', on ? DEFAULT_SET_COURT : undefined)}
+            help={[t('このローテーションのセット配分を、動画のコートに重ねます。'), t('・「配分」: 割合が高いほど濃く塗ります。最多は赤枠、最少は青枠です。'), t('・「トスの位置」: セットを上げた位置を点で出します。DVW にセットの座標が必要です。')]}>
             {m.setCourt && (
               <select aria-label={t('コートに重ねるもの')} value={m.setCourt.layer} onChange={e => put('setCourt', { ...m.setCourt!, layer: e.target.value as SetCourtLayer })}>
                 <option value="shares">{t('配分')}</option><option value="spots">{t('トスの位置')}</option>
@@ -320,7 +321,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           {fitting && <button onClick={() => onFit({ ...fit, corners: DEFAULT_CORNERS })} title={t('四隅を画面の中の初めの位置に戻します')}>{t('四隅をリセット')}</button>}
           <label className="check"><input type="checkbox" checked={s.grid} onChange={e => onStyle({ ...s, grid: e.target.checked })} /> {t('グリッドを出す')}</label>
           {s.grid && (
-            <select aria-label={t('グリッドを出す範囲')} title={t('グリッドを出す範囲。上半分は奥側（画面の上）、下半分は手前側（画面の下）だけ（書き出しも同じ）')} value={s.gridSide ?? ''}
+            <select aria-label={t('グリッドを出す範囲')} title={t('グリッドを出す範囲。上半分は奥側（画面の上）、下半分は手前側（画面の下）だけ')} value={s.gridSide ?? ''}
               onChange={e => { const { gridSide: _g, ...rest } = s; onStyle(e.target.value ? { ...rest, gridSide: e.target.value as 'top' | 'bottom' } : rest) }}>
               <option value="">{t('コート全体')}</option><option value="top">{t('上半分')}</option><option value="bottom">{t('下半分')}</option>
             </select>

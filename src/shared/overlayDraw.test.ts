@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type TelopLook } from './overlay'
-import { drawTitleCard, maxTitleScale } from './overlayDraw'
+import { drawParts, drawTitleCard, maxTitleScale, type ScreenParts } from './overlayDraw'
 
 // A 2D context that does nothing but measure text (0.5 × font px per character) and note where
 // pictures go.
@@ -127,5 +127,53 @@ describe('maxTitleScale', () => {
   })
   it('leaves a short title the whole range', () => {
     expect(maxTitleScale(fakeCtx().ctx, card('ab', null), { x: 0.1, y: 0.3, scale: 1, origin: 'tl' }, tc, theme)).toBeCloseTo(3)
+  })
+})
+
+describe('drawParts', () => {
+  const o = overlaySettings(undefined), theme = lookTheme(o)
+  // The text drawn, with where.
+  const run = (parts: ScreenParts, over: Partial<typeof o> = {}, only?: 'speed' | 'rest') => {
+    const at: Record<string, [number, number]> = {}
+    const { ctx } = fakeCtx()
+    const spy = new Proxy(ctx, {
+      get: (c, k) => (k === 'fillText' ? (t: string, x: number, y: number) => { at[t] = [x, y] } : Reflect.get(c, k)),
+      set: (c, k, v) => Reflect.set(c, k, v),
+    })
+    drawParts(spy, 1280, 720, parts, { ...o, ...over }, theme, only)
+    return at
+  }
+  const count = { n: 2, total: 5, marker: 1 as const, name: 'KILLS' }
+  const caption = { number: 7, name: 'ARAI', line: 'SERVE' }
+  const scoreboard = { left: 'HTH', right: 'VOR', ptsL: 15, ptsR: 13, setsL: 0, setsR: 0, winner: 'L' as const }
+  const lineup = { left: { code: 'AAA', jerseys: [1, 2, 3, 4, 5, 6] }, right: { code: 'BBB', jerseys: [1, 2, 3, 4, 5, 6] } }
+  const tl = { clipCount: { ...o.clipCount, anchor: 'tl' as const }, markerName: { ...o.markerName, anchor: 'tl' as const }, lineup: { ...o.lineup, anchor: 'tl' as const } }
+
+  it('lines up parts at one place, from the frame\'s edge inwards', () => {
+    const at = run({ scoreboard, marker: count }, tl)
+    expect(at.K[1]).toBeGreaterThan(at.H[1] + 40) // letter by letter (spaced): the first of KILLS under HTH's
+  })
+  it('hangs the lineup from the scoreboard', () => {
+    expect(run({ scoreboard, lineup }, tl).A[1]).toBeGreaterThan(run({ scoreboard }, tl).H[1])
+  })
+  it('puts the marker\'s name and the clip count on one plate when they share a place', () => {
+    const at = run({ count, marker: count }, tl)
+    expect(at['2'][1]).toBeCloseTo(at[' / 5'][1], -1)
+    expect(Object.keys(at).filter(k => k === '1')).toHaveLength(1)
+    expect(at['2'][0]).toBeGreaterThan(at.K[0])
+  })
+  it('keeps them apart when their places differ', () => {
+    const at = run({ count, marker: count }, { ...tl, clipCount: { ...o.clipCount, anchor: 'br' } })
+    expect(at['2'][1]).toBeGreaterThan(600)
+    expect(at.K[1]).toBeLessThan(100)
+  })
+  it('joins the serve speed to the caption\'s side without moving the caption, alone on its own layer too', () => {
+    const speed = { kmh: 98 }, over = { serveSpeed: { ...o.serveSpeed, anchor: o.playerCaption.anchor } }
+    const with_ = run({ caption, speed }, over), without = run({ caption }, over)
+    expect(with_.A).toEqual(without.A)
+    expect(with_['98'][0]).toBeGreaterThan(with_.A[0])
+    expect(Math.abs(with_['98'][1] - with_.A[1])).toBeLessThan(20)
+    expect(run({ caption, speed }, over, 'speed')).toMatchObject({ '98': with_['98'] })
+    expect(run({ caption, speed }, over, 'speed').A).toBeUndefined()
   })
 })

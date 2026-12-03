@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clipRangeSource } from '../../shared/markRange'
 import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter'
+import type { Pin } from '../../shared/analysisPick'
 import { effectName, playLabel, shortEffectName, shortSkillName } from '../../shared/labels'
 import {
   DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSlide, setTag, setTiming, spotAt, toggleMarker, trimClip,
@@ -139,6 +140,9 @@ export function App() {
   useEffect(() => setMatchOrder('new'), [project?.path])
   useEffect(() => { setCourtFix(false); setFilterModal(false) }, [project?.path]) // a project opens with the plain list
   const [filter, setFilter] = useState<PlayFilter>(EMPTY_FILTER)
+  // A number of the 分析 window that names its plays: the list shows just those, until the filter is changed (a new filter object) or it is lifted.
+  const [pinned, setPinned] = useState<{ pin: Pin; label: string; filter: PlayFilter } | null>(null)
+  const pin = pinned && pinned.filter === filter ? pinned : null
   const packs = usePacks() // player photos, for the caption's photo
   const packsRef = useRef(packs)
   packsRef.current = packs
@@ -481,7 +485,7 @@ export function App() {
     const codes = new Set(Object.values(targetDvws).flatMap(d => d.plays.filter(p => p.skill === 'E').map(setterCall)).filter(Boolean))
     return [...codes].sort().map(code => ({ code, ...(names[code] ? { name: names[code] } : {}) }))
   }, [targetDvws])
-  const { refsByMatch, scopeRefs, results, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches)
+  const { refsByMatch, scopeRefs, results, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches, pin?.pin ?? null)
   // The analysis mode's points: the searched plays of the skill it shows, each with its point of the kind picked.
   const analysing = courtFix && subMode === 'analysis'
   const subSkill = useMemo(() => (analysing ? mainSkill(filter.skills, results.map(r => r.play)) : null), [analysing, filter.skills, results])
@@ -1288,6 +1292,7 @@ export function App() {
                   <button className="small" disabled={!listRefs.some(x => !x.play.deleted)} onClick={() => addPlays(listRefs.filter(x => !x.play.deleted))}>{t('結果をシーンに追加')}</button></div>
               </>
             )}
+            {pin && <div className="pin-note"><span title={pin.label}>{t('分析の数字: {0}', pin.label)}</span><span className="spacer" /><button className="small" onClick={() => setPinned(null)}>{t('絞り込みを解除')}</button></div>}
             {(() => { const panel = (<FilterPanel
               filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
               range={listRange} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
@@ -1633,9 +1638,15 @@ export function App() {
         <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && internal && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && internal && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
-        <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setAnalysisOpen(false)} />
+        <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setAnalysisOpen(false)}
+          onPick={(p, label) => {
+            const f = { ...EMPTY_FILTER, ...p.f }
+            setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
+            setFilter(f); setPinned(p.pin ? { pin: p.pin, label, filter: f } : null)
+            setFocusEdit(false); setAnalysisOpen(false)
+          }} />
       )}
       {pptxPick && (
         <SlidePickDialog slides={pptxPick.slides} current={pptxPick.current} thumbs={slideThumbs} onSave={savePptx} onClose={() => setPptxPick(null)} />

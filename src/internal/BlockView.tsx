@@ -1,5 +1,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { percent } from '../shared/analysis'
+import { pinPick } from '../shared/analysisPick'
+import { JTd } from '../renderer/src/components/AnalysisJump'
 import type { ReportMatch } from '../shared/report'
 import { t } from '../shared/i18n'
 import { BLOCK_TYPE_MIN, BLOCK_ZONES, blockReport, effRate, type BlockSection, type BlockType, type BlockZone } from './blockReport'
@@ -54,7 +56,7 @@ function BlockTable({ zone, groups }: { zone: BlockZone; groups: { type: BlockTy
         {groups.flatMap(g => g.type.blockers.map(b => (
           <tr key={`${g.type.code}|${b.key}`} style={style(zone, g.fill)}>
             <th title={b.name}>{`#${String(b.jersey).padStart(2, '0')} ${b.name}`}</th>
-            <td>{g.label}</td><td>{b.attack.att}</td><td>{percent(b.attack.kill, b.attack.att)}</td><td>{effRate(b.attack).replace('-', '−')}</td>
+            <td>{g.label}</td><JTd pick={pinPick(b.plays)} label={`${t(TITLE[zone])} — #${String(b.jersey).padStart(2, '0')} ${b.name} — ${g.label}`}>{b.attack.att}</JTd><td>{percent(b.attack.kill, b.attack.att)}</td><td>{effRate(b.attack).replace('-', '−')}</td>
           </tr>
         )))}
       </tbody>

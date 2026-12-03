@@ -119,6 +119,12 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <span className="field-label wide">{t('見出し')}</span>
           <ScopeChoice name={t('見出し')} {...scope('headline', () => setHeadline(shared.headline ?? {}))} />
           <div className="filter-row">
+            <label className="field-label" htmlFor="headline-position">{t('位置')}</label>
+            <select id="headline-position" value={headline.position ?? ''} title={t('これから入れる見出しの位置。テロップと重なるときは、自動で内側にずれます')}
+              onChange={e => { const { position: _p, ...rest } = headline; setHeadline(e.target.value ? { ...rest, position: 'bottom' } : rest) }}>
+              <option value="">{t('上中央')}</option>
+              <option value="bottom">{t('下中央')}</option>
+            </select>
             <label className="field-label" htmlFor="headline-font">{t('フォント')}</label>
             <select id="headline-font" value={headline.font ?? ''} onChange={e => { const { font: _f, ...rest } = headline; setHeadline(e.target.value ? { ...rest, font: e.target.value } : rest) }}>
               <option value="">{t('標準')}</option>

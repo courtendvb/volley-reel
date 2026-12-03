@@ -72,7 +72,7 @@ export type Annotation = Base & (
   // align center: x is the middle of the text. quick: the clip's headline from the text field in the tools.
   // quad: the text lies on the court's floor, drawn onto these corners (x, y stay where it stood flat);
   // stand: it stands upright on the floor instead, a board with its foot on the floor.
-  | { kind: 'text'; x: number; y: number; text: string; size: number; bold?: boolean; outline?: boolean; box?: TextBox | null; align?: 'center'; quick?: boolean; font?: string; quad?: Quad; stand?: true }
+  | { kind: 'text'; x: number; y: number; text: string; size: number; bold?: boolean; outline?: boolean; box?: TextBox | null; align?: 'center'; quick?: boolean; home?: number; font?: string; quad?: Quad; stand?: true }
   // c1 / c2: a curved arrow, a cubic Bézier from (x1, y1) to (x2, y2) pulled toward these two points.
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; width: number; heads?: Heads; c1?: [number, number]; c2?: [number, number] }
   | ({ kind: 'circle' | 'rect'; x: number; y: number; w: number; h: number; width: number } & Fillable)
@@ -146,6 +146,7 @@ export interface HeadlineStyle {
   bold?: boolean
   outline?: boolean
   box?: string // the plate's color behind the text; missing: no plate
+  position?: 'bottom' // new headlines go to the bottom middle; missing: the top middle (headline.ts)
 }
 export const HEADLINE_SIZE = 48
 
@@ -160,6 +161,7 @@ export function cleanHeadline(x: unknown): HeadlineStyle | undefined {
     ...(typeof o.bold === 'boolean' ? { bold: o.bold } : {}),
     ...(typeof o.outline === 'boolean' ? { outline: o.outline } : {}),
     ...(hex(o.box) ? { box: o.box } : {}),
+    ...(o.position === 'bottom' ? { position: 'bottom' as const } : {}),
   }
   return Object.keys(out).length ? out : undefined
 }

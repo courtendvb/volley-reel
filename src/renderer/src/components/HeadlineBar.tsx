@@ -1,4 +1,5 @@
 import { DEFAULT_TEXT_BOX, HEADLINE_SIZE, applyStyle, type Annotation, type HeadlineStyle } from '../../../shared/annotation'
+import { headlineSpot } from '../../../shared/headline'
 import { playback } from '../playback'
 import { textStyle, type AnnStyle } from './AnnotationLayer'
 import { composing } from '../keys'
@@ -15,7 +16,7 @@ interface Props {
   compact?: boolean // beside the tabs: the field and 書式 only (its times are on the timelines under 編集 and 図形)
 }
 
-// The headline, apart from the object tools: one centered text at the top middle (48 px at 720p unless 設定 says otherwise),
+// The headline, apart from the object tools: one centered text at the top (or bottom) middle (48 px at 720p unless 設定 says otherwise),
 // kept in step with this field. Typing creates it, clearing the field removes it.
 export function HeadlineBar({ annotations, onChange, onFormat, style, headline: h = {}, disabled, clipIn, compact }: Props) {
   const quick = annotations.find(a => a.kind === 'text' && a.quick) as Extract<Annotation, { kind: 'text' }> | undefined
@@ -30,12 +31,12 @@ export function HeadlineBar({ annotations, onChange, onFormat, style, headline: 
     if (quick) { onChange(annotations.map(a => (a.id === quick.id ? { ...quick, text } : a))); return }
     const ts = { ...textStyle(style), size: h.size ?? HEADLINE_SIZE, ...(h.color ? { color: h.color } : {}), ...(h.bold !== undefined ? { bold: h.bold } : {}),
       ...(h.outline !== undefined ? { outline: h.outline } : {}), ...(h.box ? { box: { ...DEFAULT_TEXT_BOX, fill: h.box } } : {}) }
-    onChange([...annotations, applyStyle({ id: crypto.randomUUID(), kind: 'text', color: ts.color, x: 0.5, y: 0.05, text, size: ts.size, align: 'center', quick: true, ...(h.font ? { font: h.font } : {}) }, ts)])
+    onChange([...annotations, applyStyle({ id: crypto.randomUUID(), kind: 'text', color: ts.color, x: 0.5, ...headlineSpot(h.position, ts.size), text, size: ts.size, align: 'center', quick: true, ...(h.font ? { font: h.font } : {}) }, ts)])
   }
   return (
     <div className={`headline-bar${disabled ? ' disabled' : ''}`}>
       <label className="field-label" htmlFor="headline">{t('見出し')}</label>
-      <input id="headline" aria-label={t('見出し')} value={quick?.text ?? ''} placeholder={t('ここに入力すると、動画の中央上部に表示します')} disabled={disabled}
+      <input id="headline" aria-label={t('見出し')} value={quick?.text ?? ''} placeholder={h.position === 'bottom' ? t('ここに入力すると、動画の中央下部に表示します') : t('ここに入力すると、動画の中央上部に表示します')} disabled={disabled}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.key === 'Enter' || e.key === 'Escape') && !composing(e)) e.currentTarget.blur() }} />
       {quick && !compact && (
         <span className="headline-times">

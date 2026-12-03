@@ -2288,4 +2288,7 @@ export const EN: Record<string, string> = {
   "見た目": "Look",
   "カードに載せるもの": "On the cards",
   "補助の表示": "Extra displays",
+  "ここに入力すると、動画の中央下部に表示します": "Type here to show it at the bottom middle of the video",
+  "これから入れる見出しの位置。テロップと重なるときは、自動で内側にずれます": "Where new headlines go. One that would cover an overlay moves inward by itself",
+  "位置": "Position",
 }

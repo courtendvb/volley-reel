@@ -1,4 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { packPhotoImage } from './assets'
+import { lookTheme } from '../../shared/overlay'
+import { clearHeadline, restoreHeadline } from '../../shared/headline'
+import { clipParts, drawParts, type Box } from '../../shared/overlayDraw'
 import { clipRangeSource } from '../../shared/markRange'
 import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter'
 import type { Pin } from '../../shared/analysisPick'
@@ -1186,6 +1190,15 @@ export function App() {
     <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
       caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
   )
+  // The clip's objects as shown: a headline keeps clear of the parts on screen (as exported).
+  const headlineShown = (size: { w: number; h: number }) => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    if (!ctx) return activeAnns
+    const boxes: Box[] = []
+    const parts = clipParts(overlay, activeOverlay, active?.overlayOverride, activeCount, speedPlate, c => packPhotoImage(c.photo))
+    drawParts(ctx, size.w, size.h, parts, overlay, lookTheme(overlay), 'none', boxes)
+    return clearHeadline(ctx, activeAnns, boxes, size.w, size.h)
+  }
   const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
 
   return (
@@ -1382,9 +1395,9 @@ export function App() {
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}
-                        size={size} annotations={activeAnns} scopeOf={activeScopeOf} clip={here} floor={match.court?.corners ?? null}
+                        size={size} annotations={headlineShown(size)} scopeOf={activeScopeOf} clip={here} floor={match.court?.corners ?? null}
                         editable={!seqPlaying} tool={annTool} style={annStyle}
-                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={id => { selectAnn(id); if (id) showObjects() }} onChange={setAnns}
+                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={id => { selectAnn(id); if (id) showObjects() }} onChange={list => setAnns(restoreHeadline(list, activeAnns, headlineShown(size)))}
                       />
                     )}
                     {!zoomLayout && fadeLayer(here)}

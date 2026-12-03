@@ -2313,7 +2313,6 @@ export const EN: Record<string, string> = {
   "設定で決めたレセプションの定義を、コートの床に出す。もう一度押すと消す": "Lays the reception areas set in the settings on the court floor. Press again to remove",
   "塗る評価": "Grade to paint",
   "消しゴム": "Eraser",
-  "標準の # に戻す": "Reset to the usual #",
   "すべて消す": "Clear all",
   "ネット": "Net",
   "レセプション範囲の濃さ": "Strength of the reception areas",

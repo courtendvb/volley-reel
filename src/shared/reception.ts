@@ -14,13 +14,17 @@ export const RECEPTION_OPACITY_MIN = 0.1
 export type ReceptionAreas = string // a character a square, row by row: a grade, or '.' for none
 
 const SIZE = RECEPTION_CELLS * RECEPTION_CELLS
-const CELL_M = 9 / RECEPTION_CELLS
 
-// The usual # to start from: a half circle of 1 m on the net, between zones 2 and 3 (3 m in from the right sideline).
-export const DEFAULT_RECEPTION: ReceptionAreas = Array.from({ length: SIZE }, (_, i) => {
-  const x = ((i % RECEPTION_CELLS) + 0.5) * CELL_M, y = (Math.floor(i / RECEPTION_CELLS) + 0.5) * CELL_M
-  return Math.hypot(x - 6, y) <= 1 ? '#' : '.'
-}).join('')
+// The usual areas to start from: a # wedge on the net between zones 2 and 3, edged with +, row by row from the net.
+const DEFAULT_ROWS = [
+  '.....+++######+++.',
+  '......+++####+++..',
+  '.......+++##+++...',
+  '........++++++....',
+  '.........++++.....',
+  '..........++......',
+]
+export const DEFAULT_RECEPTION: ReceptionAreas = DEFAULT_ROWS.join('').padEnd(SIZE, '.')
 export const EMPTY_RECEPTION: ReceptionAreas = '.'.repeat(SIZE)
 
 export const cleanReception = (x: unknown): ReceptionAreas => (typeof x === 'string' && x.length === SIZE && /^[#+!.-]*$/.test(x) ? x : DEFAULT_RECEPTION)

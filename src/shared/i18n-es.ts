@@ -2313,7 +2313,6 @@ export const ES: Record<string, string> = {
   "設定で決めたレセプションの定義を、コートの床に出す。もう一度押すと消す": "Coloca en el suelo de la pista las zonas de recepción de los ajustes. Pulsa otra vez para quitarlas",
   "塗る評価": "Valoración a pintar",
   "消しゴム": "Borrador",
-  "標準の # に戻す": "Volver al # habitual",
   "すべて消す": "Borrar todo",
   "ネット": "Red",
   "レセプション範囲の濃さ": "Intensidad de las zonas de recepción",

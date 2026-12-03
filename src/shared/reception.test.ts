@@ -8,10 +8,11 @@ let n = 0
 const id = () => String(n++)
 
 describe('reception areas', () => {
-  it('starts from a half circle on the net, 3 m in from the right sideline', () => {
+  it('starts from a # wedge on the net, edged with +', () => {
     const [loop] = receptionLoops(DEFAULT_RECEPTION, '#')
     const xs = loop.map(p => p[0]), ys = loop.map(p => p[1])
-    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([10, 14, 0, 2])
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([8, 14, 0, 3])
+    expect(receptionLoops(DEFAULT_RECEPTION, '+').length).toBeGreaterThan(0)
   })
 
   it('outlines squares side by side as one, and keeps a hole as its own loop', () => {
@@ -29,7 +30,7 @@ describe('reception areas', () => {
     expect(mean(far[0], 0)).toBeLessThan(0.5)
     expect(mean(far[0], 1)).toBeLessThan(mean(near[0], 1))
     const two = receptionAnnotations(paintReception(DEFAULT_RECEPTION, 323, '-'), DEFAULT_CORNERS, true, 'g', id)
-    expect(asOneObject(two, two[0].id)).toHaveLength(2)
+    expect(asOneObject(two, two[0].id)).toHaveLength(near.length + 1)
   })
 
   it('falls back to the usual for anything unreadable', () => {

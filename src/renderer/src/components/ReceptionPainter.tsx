@@ -27,7 +27,7 @@ export function ReceptionPainter() {
           ))}
           <button role="radio" aria-checked={grade === '.'} className={grade === '.' ? 'on' : ''} onClick={() => setGrade('.')}>{t('消しゴム')}</button>
         </div>
-        <button onClick={() => keep(DEFAULT_RECEPTION)}>{t('標準の # に戻す')}</button>
+        <button onClick={() => keep(DEFAULT_RECEPTION)}>{t('標準に戻す')}</button>
         <button onClick={() => keep(EMPTY_RECEPTION)}>{t('すべて消す')}</button>
       </div>
       <label className="check">{t('濃さ')}

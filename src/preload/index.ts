@@ -46,6 +46,7 @@ const api: Api = {
     ipcRenderer.on('update:event', h)
     return () => ipcRenderer.off('update:event', h)
   },
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   updateHelp: what => ipcRenderer.invoke('update:help', what),
   openManual: page => ipcRenderer.invoke('app:manual', page),

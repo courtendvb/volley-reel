@@ -22,7 +22,7 @@ import { join } from 'node:path'
 import { app, net, shell, type BrowserWindow } from 'electron'
 import electronUpdater, { type UpdateInfo } from 'electron-updater'
 import { bundleOf, canWrite, cannotReplace, downloadChecked, fileUrl, pickMacZip, stagedAppExists, startSwap, unpackApp } from './macUpdate'
-import type { UpdateEvent } from '../shared/types'
+import type { UpdateCheck, UpdateEvent } from '../shared/types'
 import { t } from '../shared/i18n'
 
 const { autoUpdater } = electronUpdater
@@ -32,6 +32,8 @@ let send: (ev: UpdateEvent) => void = () => {}
 let downloaded: string | null = null // the installer, once downloaded and checked
 let staged: string | null = null // Mac: the new .app, unpacked and checked, waiting to be swapped in
 let installing = false
+let started = false // this copy looks for updates (startUpdates)
+let staging = false // Mac: a download is under way
 const mac = process.platform === 'darwin'
 const TEST_SERVER = 'http://127.0.0.1:8766/' // dev-app-update.yml
 
@@ -55,6 +57,7 @@ export function startUpdates(win: BrowserWindow): void {
   autoUpdater.logger = { info: m => log('info', m), warn: m => log('warn', m), error: m => log('error', m), debug: () => {} }
   autoUpdater.autoDownload = !mac // a Mac downloads its own way (macUpdate.ts)
   autoUpdater.autoInstallOnAppQuit = false // installed here instead (see above)
+  started = true
   send = ev => { if (!win.isDestroyed()) win.webContents.send('update:event', ev) }
   log('info', `SyncScout Video Editor ${app.getVersion()} looking for updates`)
   autoUpdater.on('update-available', info => {
@@ -63,7 +66,9 @@ export function startUpdates(win: BrowserWindow): void {
     const why = cannotReplace(bundleOf(process.execPath), canWrite)
     if (why) { log('info', `announcing only: ${why}`); send({ type: 'manual', version: info.version }); return }
     send({ type: 'available', version: info.version })
-    void stageMac(info, test).catch(e => { log('error', e); send({ type: 'manual', version: info.version }) })
+    if (staging) return
+    staging = true
+    void stageMac(info, test).catch(e => { log('error', e); send({ type: 'manual', version: info.version }) }).finally(() => { staging = false })
   })
   autoUpdater.on('download-progress', p => send({ type: 'progress', ratio: p.percent / 100 }))
   autoUpdater.on('update-downloaded', info => {
@@ -81,6 +86,21 @@ export function startUpdates(win: BrowserWindow): void {
     if (downloaded && existsSync(downloaded)) startInstaller(downloaded, false)
     else if (stagedAppExists(staged)) { try { swapMac(staged, false) } catch (e) { log('error', e) } }
   })
+}
+
+// 設定's 更新を確認: look again now. A newer version goes the same way as at the start (the events above,
+// then the banner); one already downloaded is only offered again, even after あとで.
+export async function checkNow(): Promise<UpdateCheck> {
+  if (!started) return { state: 'off' }
+  const ready = (downloaded && existsSync(downloaded)) || stagedAppExists(staged)
+  try {
+    const found = await autoUpdater.checkForUpdates()
+    if (!found?.isUpdateAvailable) return { state: ready ? 'found' : 'latest' }
+    return { state: 'found', version: found.updateInfo.version }
+  } catch (e) {
+    log('error', e)
+    return { state: 'failed' }
+  }
 }
 
 // The banner's button, after the renderer has saved: install and start the new version. Resolves to

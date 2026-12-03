@@ -22,7 +22,7 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
 import { Exporter } from './export'
-import { RELEASES_PAGE, installUpdate, startUpdates, updateLogPath } from './updater'
+import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
@@ -501,6 +501,7 @@ function registerIpc(): void {
   ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('update:check', () => checkNow())
   ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state() }))
   ipcMain.handle('account:sendCode', (_e, email: string) => withAccount(() => account.sendCode(email)))
   ipcMain.handle('account:signIn', (_e, email: string, code: string) => withAccount(() => account.signIn(email, code)))

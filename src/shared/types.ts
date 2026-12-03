@@ -274,6 +274,7 @@ export interface Api {
   cancelExport(): Promise<void>
   onExportEvent(cb: (e: ExportEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
+  checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version
   updateHelp(what: 'page' | 'log'): Promise<void> // the releases page in the browser, or update.log in its folder
   openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name, or the index)
@@ -421,6 +422,9 @@ type CourtCorners = [{ x: number; y: number }, { x: number; y: number }, { x: nu
 export type UpdateEvent = { type: 'available'; version: string } | { type: 'progress'; ratio: number } | { type: 'ready'; version: string }
   | { type: 'manual'; version: string } // a newer version to get from the download page (Mac)
   | { type: 'error'; message: string } // the update couldn't be installed (the download page still works)
+
+// off: this copy doesn't look for updates (a development run).
+export type UpdateCheck = { state: 'off' | 'latest' | 'failed' } | { state: 'found'; version?: string }
 
 export type ExportEvent =
   | { type: 'progress'; ratio: number; item: number; items: number; elapsedSec: number }

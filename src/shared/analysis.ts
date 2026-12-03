@@ -14,8 +14,8 @@ export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of)
 // ---- what the reports below share -------------------------------------------------------------
 // Each rally played to a point: who served, who won, both teams' rotations, each team's reception
 // and its first attack in the reception phase (the attack the reception was set for).
-interface RallyFact { set: number; server: Side | null; wonBy: Side; rot: Record<Side, number | null>; rec: Partial<Record<Side, Play>>; first: Partial<Record<Side, Play>>; plays: Play[] }
-function rallyFacts(d: ParsedDVW): RallyFact[] {
+export interface RallyFact { set: number; server: Side | null; wonBy: Side; rot: Record<Side, number | null>; rec: Partial<Record<Side, Play>>; first: Partial<Record<Side, Play>>; plays: Play[] }
+export function rallyFacts(d: ParsedDVW): RallyFact[] {
   const by = new Map<number, Play[]>()
   for (const p of d.plays) if (p.rallyId !== null) by.set(p.rallyId, [...(by.get(p.rallyId) ?? []), p])
   return d.rallies.flatMap((r): RallyFact[] => {
@@ -28,7 +28,7 @@ function rallyFacts(d: ParsedDVW): RallyFact[] {
     return [{ set: r.setNum, server: ps.find(p => p.skill === 'S')?.side ?? null, wonBy: r.wonBy, rot: { '*': ps[0]?.homeRot ?? null, a: ps[0]?.awayRot ?? null }, rec, first, plays: ps }]
   })
 }
-const other = (s: Side): Side => (s === '*' ? 'a' : '*')
+export const other = (s: Side): Side => (s === '*' ? 'a' : '*')
 
 // Adds b's numbers into a, through nested objects (arrays of numbers too).
 function addInto<T>(a: T, b: T): T {
@@ -43,7 +43,7 @@ function addInto<T>(a: T, b: T): T {
 // Reception evaluations as DataVolley codes them: # perfect, + positive, ! fair, - poor, / overpass, = error.
 export const GRADES = ['#', '+', '!', '-', '/', '='] as const
 export type Grade = typeof GRADES[number]
-const isGrade = (e: string): e is Grade => (GRADES as readonly string[]).includes(e)
+export const isGrade = (e: string): e is Grade => (GRADES as readonly string[]).includes(e)
 const byGrade = <T,>(make: () => T) => Object.fromEntries(GRADES.map(g => [g, make()])) as Record<Grade, T>
 
 // An attack's outcome: attempts, kills (#), errors (=), blocked (/), positive (+: the attack was kept up, no point).
@@ -160,17 +160,25 @@ export interface RunReport { rows: RunRow[]; total: RunRow; rotations: RunRotati
 const runZero = (): RunCounts => ({ runs: 0, longest: 0, points: 0, by: Array<number>(RUN_TOP - RUN_MIN + 1).fill(0) })
 const addRun = (c: RunCounts, n: number) => { c.runs++; c.points += n; c.longest = Math.max(c.longest, n); c.by[Math.min(n, RUN_TOP) - RUN_MIN]++ }
 
+// Every run of RUN_MIN or more rallies won in a row within a set, in order: the rallies and the last one.
+export interface RunSpan { facts: RallyFact[]; last: RallyFact; n: number }
+export function runSpans(facts: RallyFact[]): RunSpan[] {
+  const out: RunSpan[] = []
+  let start = 0
+  for (let i = 1; i <= facts.length; i++) {
+    if (i < facts.length && facts[i].wonBy === facts[start].wonBy && facts[i].set === facts[start].set) continue
+    const n = i - start
+    if (n >= RUN_MIN) out.push({ facts: facts.slice(start, i), last: facts[i - 1], n })
+    start = i
+  }
+  return out
+}
+
 export function runReport(list: ReportMatch[], totalLabel = 'TOTAL'): RunReport {
   const rotations: RunRotation[] = [1, 2, 3, 4, 5, 6].map(rot => ({ rot, for: runZero(), against: runZero() }))
   const rows = list.map((m): RunRow => {
     const row: RunRow = { label: m.label, for: runZero(), against: runZero() }
-    const facts = rallyFacts(m.d)
-    let start = 0
-    for (let i = 1; i <= facts.length; i++) {
-      if (i < facts.length && facts[i].wonBy === facts[start].wonBy && facts[i].set === facts[start].set) continue
-      const n = i - start, last = facts[i - 1]
-      start = i
-      if (n < RUN_MIN) continue
+    for (const { last, n } of runSpans(rallyFacts(m.d))) {
       const k = last.wonBy === m.side ? 'for' : 'against'
       addRun(row[k], n)
       const r = rotations.find(x => x.rot === last.rot[m.side])

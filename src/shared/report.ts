@@ -123,7 +123,7 @@ export function matchReport(d: ParsedDVW): MatchReport {
 // ---- several matches -------------------------------------------------------------------------
 // One team over several matches: its players added up (each with the share of the team's rallies
 // they were on court for), a row per match in place of the sets, and the opponents together as the other side.
-export interface ReportMatch { d: ParsedDVW; label: string; side: Side } // side: the team's in this match
+export interface ReportMatch { d: ParsedDVW; label: string; side: Side; id?: string } // side: the team's in this match; id: the project's match, for a report whose numbers are clicked (analysisPick.ts)
 
 const sumInto = <T extends object>(a: T, b: T): T => {
   for (const k of Object.keys(b) as (keyof T)[]) {

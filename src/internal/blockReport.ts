@@ -6,8 +6,9 @@
 import type { ReportMatch } from '../shared/report'
 import type { ParsedDVW, Play, PlayerRole } from '../shared/types'
 import { addAttack, attackZero, type AttackCount } from '../shared/analysis'
+import type { Pin } from '../shared/analysisPick'
 
-export interface BlockerLine { key: string; name: string; jersey: number; attack: AttackCount }
+export interface BlockerLine { key: string; name: string; jersey: number; attack: AttackCount; plays: Pin } // plays: those attacks, by match (the 分析 window shows them when the number is clicked)
 export interface BlockType { code: string; name: string; attack: AttackCount; blockers: BlockerLine[] }
 // One section of the report: every attack hit from the zone, then the same by attack type.
 export interface BlockSection { all: BlockType; types: BlockType[] }
@@ -54,8 +55,9 @@ export function blockReport(list: ReportMatch[]): BlockReport {
           const role = mine.get(key)
           if (!role || !ZONE_ROLES[zone].includes(role)) continue
           let line = target.by.get(key)
-          if (!line) { line = { key, ...name(m.d, key, m.side), attack: attackZero() }; target.by.set(key, line) }
+          if (!line) { line = { key, ...name(m.d, key, m.side), attack: attackZero(), plays: {} }; target.by.set(key, line) }
           addAttack(line.attack, p)
+          if (m.id) (line.plays[m.id] ??= []).push(p.id)
         }
       }
     }

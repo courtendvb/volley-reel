@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react'
 import { ANALYSIS_REPORTS, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type SideOutRow } from '../../../shared/analysis'
+import { attackerPicks, receiverPicks, recGradePicks, rotationPicks, runPicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { Block } from '../../../internal/BlockView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { useInternal } from '../account'
+import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
 const TITLES = { pointError: '得点率・ミス率', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
 
-export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
+export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
+  onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes
 }) {
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
@@ -23,7 +26,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
     const codes = ourCodes.map(c => c.toUpperCase())
     return matches.flatMap((m): ReportMatch[] => {
       const d = dvws[m.id], i = d ? d.teams.findIndex(x => codes.includes(x.code.toUpperCase())) : -1
-      return d && i >= 0 ? [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }] : []
+      return d && i >= 0 ? [{ id: m.id, d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }] : []
     }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? ''))
   }, [matches, dvws, ourCodes])
   const team = ourCodes[0] ?? ''
@@ -39,6 +42,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
           <button onClick={onClose}>{t('閉じる')}</button>
         </div>
         <div className="analysis-body">
+          <JumpContext.Provider value={onPick}>
           {!team ? <p className="muted">{t('設定で対象チームを決めると分析できます')}</p>
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
@@ -47,6 +51,8 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
+          </JumpContext.Provider>
+          {team && ours.length > 0 && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
         </div>
       </div>
     </div>
@@ -58,12 +64,12 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose }: {
 // above the columns, each spanning some of them.
 type Cell = string | number
 interface Col { head: string; cls?: string; title?: string }
-interface Line { label: string; cells: Cell[]; title?: string }
+interface Line { label: string; cells: Cell[]; title?: string; picks?: Pick[] } // picks: what each cell shows when clicked
 function Table({ caption, groups, cols, rows, total, rowHead = '' }: { caption: string; groups?: { head: string; span: number }[]; cols: Col[]; rows: Line[]; total?: Line; rowHead?: string }) {
   const line = (r: Line, isTotal = false) => (
     <tr key={r.label} className={isTotal ? 'total' : ''}>
       <th title={r.title ?? r.label}>{r.label}</th>
-      {r.cells.map((c, i) => <td key={i} className={cols[i]?.cls}>{c}</td>)}
+      {r.cells.map((c, i) => <JTd key={i} cls={cols[i]?.cls} pick={r.picks?.[i]} label={`${caption} — ${r.label} — ${cols[i]?.head ?? ''}`}>{c}</JTd>)}
     </tr>
   )
   return (
@@ -90,17 +96,17 @@ function SideOut({ list, team }: { list: ReportMatch[]; team: string }) {
     { head: t('1 本目で得点') }, { head: t('1 本目 SO%'), cls: 'pct', title: t('レセプションからの最初の攻撃で決めた割合') },
     { head: t('サーブ') }, { head: t('BP 得点') }, { head: 'BP%', cls: 'key' },
   ]
-  const main = (x: SideOutRow): Line => ({ label: x.label, cells: [x.oppServe, x.soWon, percent(x.soWon, x.oppServe), x.rec, x.recWon, percent(x.recWon, x.rec), x.firstKill, percent(x.firstKill, x.rec), x.serve, x.bpWon, percent(x.bpWon, x.serve)] })
+  const main = (x: SideOutRow, picks: Pick[]): Line => ({ label: x.label, picks, cells: [x.oppServe, x.soWon, percent(x.soWon, x.oppServe), x.rec, x.recWon, percent(x.recWon, x.rec), x.firstKill, percent(x.firstKill, x.rec), x.serve, x.bpWon, percent(x.bpWon, x.serve)] })
   const gradeCols: Col[] = GRADES.flatMap(g => [{ head: t('本数') }, { head: 'SO%', cls: 'pct' }])
-  const grades = (x: SideOutRow): Line => ({ label: x.label, cells: GRADES.flatMap(g => [x.grades[g].n, percent(x.grades[g].won, x.grades[g].n)]) })
+  const grades = (x: SideOutRow, picks: Pick[]): Line => ({ label: x.label, picks, cells: GRADES.flatMap(g => [x.grades[g].n, percent(x.grades[g].won, x.grades[g].n)]) })
   const groups = GRADES.map(g => ({ head: g, span: 2 }))
-  const sides = [[team, r.team], [t('相手チーム'), r.opponents]] as const
+  const sides = [[team, r.team, 'team'], [t('相手チーム'), r.opponents, 'opp']] as const
   return (
     <>
-      {sides.map(([who, s]) => (
-        <div key={who} className="analysis-pair">
-          <Table caption={t('サイドアウト・ブレイク — {0}', who)} cols={cols} rows={s.rows.map(main)} total={main(s.total)} />
-          <Table caption={t('レセプション評価別のサイドアウト — {0}', who)} groups={groups} cols={gradeCols} rows={s.rows.map(grades)} total={grades(s.total)} />
+      {sides.map(([name, s, who]) => (
+        <div key={name} className="analysis-pair">
+          <Table caption={t('サイドアウト・ブレイク — {0}', name)} cols={cols} rows={s.rows.map((x, i) => main(x, sideOutPicks([list[i]], who)))} total={main(s.total, sideOutPicks(list, who))} />
+          <Table caption={t('レセプション評価別のサイドアウト — {0}', name)} groups={groups} cols={gradeCols} rows={s.rows.map((x, i) => grades(x, sideOutGradePicks([list[i]], who)))} total={grades(s.total, sideOutGradePicks(list, who))} />
         </div>
       ))}
       <p className="hint">{t('SO%: 相手のサーブで取ったラリーの割合（相手のサーブミスを含む）。レセプション SO%: レセプションしたラリーのうち取った割合。1 本目 SO%: レセプションからの最初の攻撃で決めた割合。BP%: 自分のサーブで取ったラリーの割合')}</p>
@@ -121,27 +127,27 @@ function RecAttack({ list, team }: { list: ReportMatch[]; team: string }) {
     { head: t('打数') }, { head: t('決定') }, { head: t('ミス') }, { head: t('被ブロック') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key', title: t('（決定 − ミス − 被ブロック）÷ 打数') },
     ...posCols,
   ]
-  const byGrade = (lines: Record<Grade, RecGradeLine>) => {
+  const byGrade = (lines: Record<Grade, RecGradeLine>, who: Who) => {
     const sum: RecGradeLine = { n: 0, won: 0, attack: { att: 0, kill: 0, err: 0, blo: 0, pos: 0 } }
     for (const g of GRADES) { sum.n += lines[g].n; sum.won += lines[g].won; for (const k of ['att', 'kill', 'err', 'blo', 'pos'] as const) sum.attack[k] += lines[g].attack[k] }
-    const line = (label: string, x: RecGradeLine): Line => ({ label, cells: [x.n, percent(x.n, sum.n), percent(x.won, x.n), ...attackCells(x.attack), ...posCells(x.attack)] })
-    return { rows: GRADES.map(g => line(g, lines[g])), total: line('TOTAL', sum) }
+    const line = (label: string, x: RecGradeLine, g: Grade | null): Line => ({ label, picks: recGradePicks(list, who, g, internal), cells: [x.n, percent(x.n, sum.n), percent(x.won, x.n), ...attackCells(x.attack), ...posCells(x.attack)] })
+    return { rows: GRADES.map(g => line(g, lines[g], g)), total: line('TOTAL', sum, null) }
   }
   const recCols: Col[] = [{ head: t('本数') }, ...GRADES.map(g => ({ head: g })), { head: '#+%', cls: 'pct', title: t('# と + の割合') }, { head: 'SO%', cls: 'key' }]
   const span = 3 + (internal ? 1 : 0)
   const groups = [...ATTACK_GRADES.map(g => ({ head: g, span })), { head: t('合計'), span }, { head: t('切り返し（トランジション）'), span }]
   const atkCols: Col[] = groups.flatMap(() => [{ head: t('打数') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key' }, ...(internal ? [{ head: t('ポジ率'), cls: 'pct', title: posTitle }] : [])])
   const three = (a: AttackCount): Cell[] => [a.att, percent(a.kill, a.att), efficiency(a), ...(internal ? [percent(a.pos, a.att)] : [])]
-  const sides = [[team, r.team], [t('相手チーム'), r.opponents]] as const
+  const sides = [[team, r.team, 'team'], [t('相手チーム'), r.opponents, 'opp']] as const
   return (
     <>
       <div className="analysis-pair">
-        {sides.map(([who, lines]) => <Table key={who} caption={t('レセプション評価別の攻撃 — {0}', who)} rowHead={t('レセプション')} cols={cols} {...byGrade(lines)} />)}
+        {sides.map(([name, lines, who]) => <Table key={name} caption={t('レセプション評価別の攻撃 — {0}', name)} rowHead={t('レセプション')} cols={cols} {...byGrade(lines, who)} />)}
       </div>
       <Table caption={t('レシーバー別 — {0}', team)} cols={recCols}
-        rows={r.receivers.map(x => ({ label: x.name, cells: [x.n, ...GRADES.map(g => x.grades[g]), percent(x.grades['#'] + x.grades['+'], x.n), percent(x.won, x.n)] }))} />
+        rows={r.receivers.map(x => ({ label: x.name, cells: [x.n, ...GRADES.map(g => x.grades[g]), percent(x.grades['#'] + x.grades['+'], x.n), percent(x.won, x.n)], picks: receiverPicks(list, x.key) }))} />
       <Table caption={t('アタッカー別（レセプションからの最初の攻撃）— {0}', team)} groups={groups} cols={atkCols}
-        rows={r.attackers.map(x => ({ label: x.name, cells: [...ATTACK_GRADES.flatMap(g => three(x.grades[g])), ...three(x.all), ...three(x.trans)] }))} />
+        rows={r.attackers.map(x => ({ label: x.name, cells: [...ATTACK_GRADES.flatMap(g => three(x.grades[g])), ...three(x.all), ...three(x.trans)], picks: attackerPicks(list, x.key, ATTACK_GRADES, internal) }))} />
       <p className="hint">{t('攻撃は、レセプションのあと自チームが最初に打ったアタック（ツーアタックを含む）。効果率は（決定 − ミス − 被ブロック）÷ 打数。SO% は相手のサーブをレセプションしたラリーのうち取った割合。選手の表は対象チームだけ（全試合の合計）。アタッカー別はレセプションの評価ごと（/ と = のあとはレセプションからの攻撃がない）')}</p>
       <p className="hint">{t('切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。')}{internal && ` ${t('ポジ率は、打数のうち + （ポジティブ）だった割合。')}`}</p>
     </>
@@ -174,7 +180,7 @@ function Rotations({ list, team }: { list: ReportMatch[]; team: string }) {
   return (
     <>
       <Table caption={t('ローテーション別 — {0}', team)} rowHead={t('ローテ')} groups={groups} cols={[...so, ...bp, ...sum]}
-        rows={r.rows.map(x => ({ label: `P${x.rot}`, title: t('ローテーション {0}（DVW の番号。セッターのいる位置）', x.rot), cells: cells(x) }))} total={{ label: 'TOTAL', cells: cells(r.total) }} />
+        rows={r.rows.map(x => ({ label: `P${x.rot}`, title: t('ローテーション {0}（DVW の番号。セッターのいる位置）', x.rot), cells: cells(x), picks: rotationPicks(list, x.rot) }))} total={{ label: 'TOTAL', cells: cells(r.total), picks: rotationPicks(list, null) }} />
       <p className="hint">{t('ローテーションはサーブの時点の対象チームのもの（DVW の番号。P1 はセッターが 1 の位置）。全試合の合計。SO%: 相手のサーブで取ったラリーの割合（相手のサーブミスを含む）。1 本目 SO%: レセプションからの最初の攻撃で決めた割合。BP%: 自分のサーブで取ったラリーの割合。切り返しは自分のサーブのラリーでのディグ・チャンスボールからのアタック。効果率は（決定 − ミス − 被ブロック）÷ 打数')}</p>
     </>
   )
@@ -186,13 +192,13 @@ function Runs({ list, team }: { list: ReportMatch[]; team: string }) {
   const part = (c: RunCounts): Cell[] => [c.runs, c.longest || '', c.points, ...c.by]
   const sizes = Array.from({ length: RUN_TOP - RUN_MIN + 1 }, (_, i) => RUN_MIN + i)
   const half: Col[] = [{ head: t('回数'), cls: 'key' }, { head: t('最長') }, { head: t('点数'), cls: 'sum' }, ...sizes.map(n => ({ head: n === RUN_TOP ? t('{0} 点以上', n) : t('{0} 点', n) }))]
-  const line = (x: RunRow): Line => ({ label: x.label, cells: [...part(x.for), ...part(x.against)] })
+  const line = (x: RunRow, from: ReportMatch[]): Line => ({ label: x.label, cells: [...part(x.for), ...part(x.against)], picks: runPicks(from, null) })
   const pair = [{ head: t('連続得点'), span: half.length }, { head: t('連続失点'), span: half.length }]
   return (
     <>
-      <Table caption={t('{0} 点以上の連続得点・連続失点 — {1}', RUN_MIN, team)} groups={pair} cols={[...half, ...half]} rows={r.rows.map(line)} total={line(r.total)} />
+      <Table caption={t('{0} 点以上の連続得点・連続失点 — {1}', RUN_MIN, team)} groups={pair} cols={[...half, ...half]} rows={r.rows.map((x, i) => line(x, [list[i]]))} total={line(r.total, list)} />
       <Table caption={t('ローテーション別 — {0}', team)} rowHead={t('ローテ')} groups={pair} cols={[...half, ...half]}
-        rows={r.rotations.map(x => ({ label: String(x.rot), title: t('ローテーション {0}（DVW の番号）', x.rot), cells: [...part(x.for), ...part(x.against)] }))} />
+        rows={r.rotations.map(x => ({ label: String(x.rot), title: t('ローテーション {0}（DVW の番号）', x.rot), cells: [...part(x.for), ...part(x.against)], picks: runPicks(list, x.rot) }))} />
       <p className="hint">{t('同じセットの中で、どちらかのチームが {0} 点以上続けて取ったものを数えます。ローテーションは、その連続の最後のラリーでの対象チームのローテーション（連続得点ならサーブを打っていたローテ、連続失点ならサイドアウトできなかったローテ）', RUN_MIN)}</p>
     </>
   )

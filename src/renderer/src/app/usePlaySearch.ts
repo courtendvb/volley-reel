@@ -3,11 +3,12 @@
 // the scenes still use (sceneMatches) get rows, labels and an order too, for their clips, but are
 // never in scope: the list searches the project's own matches.
 import { useMemo } from 'react'
+import type { Pin } from '../../../shared/analysisPick'
 import { applyFilter, buildRefs, detailOptions, listPeople, type PlayFilter, type PlayRef } from '../../../shared/filter'
 import type { Match, ParsedDVW, ProjectInfo } from '../../../shared/types'
 import { labelMatches } from './appState'
 
-export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, ParsedDVW>, matchIds: string[], matchOrder: 'old' | 'new', filter: PlayFilter, sceneMatches: Match[] = []) {
+export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, ParsedDVW>, matchIds: string[], matchOrder: 'old' | 'new', filter: PlayFilter, sceneMatches: Match[] = [], pin: Pin | null = null) {
   const settings = project?.settings
   const refsByMatch = useMemo(() => {
     const out: Record<string, PlayRef[]> = {}
@@ -19,13 +20,19 @@ export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, 
     const ms = (project?.matches ?? []).filter(m => !matchIds.length || matchIds.includes(m.id)) // oldest first
     return (matchOrder === 'new' ? [...ms].reverse() : ms).flatMap(m => refsByMatch[m.id] ?? [])
   }, [matchIds, refsByMatch, project, matchOrder])
-  const results = useMemo(() => applyFilter(scopeRefs, filter), [scopeRefs, filter])
+  // A number of the 分析 window that names its plays (shared/analysisPick.ts): only those plays, on top of the filter.
+  const pinned = useMemo(() => (pin ? Object.fromEntries(Object.entries(pin).map(([m, ids]) => [m, new Set(ids)])) : null), [pin])
+  const results = useMemo(() => {
+    const found = applyFilter(scopeRefs, filter)
+    return pinned ? found.filter(r => pinned[r.matchId]?.has(r.play.id)) : found
+  }, [scopeRefs, filter, pinned])
   // Plays a correction took out, in the matches in scope, as the filter would show them (the list shows them faded).
   const deletedResults = useMemo(() => {
     if (!settings) return []
     const ms = (project?.matches ?? []).filter(m => (!matchIds.length || matchIds.includes(m.id)) && dvws[m.id]?.deleted?.length)
-    return applyFilter(ms.flatMap(m => buildRefs(m.id, { ...dvws[m.id], plays: dvws[m.id].deleted! }, settings, m.court)), filter)
-  }, [dvws, settings, project, matchIds, filter])
+    const found = applyFilter(ms.flatMap(m => buildRefs(m.id, { ...dvws[m.id], plays: dvws[m.id].deleted! }, settings, m.court)), filter)
+    return pinned ? [] : found // a pin names plays of the file; the ones a correction took out are not among them
+  }, [dvws, settings, project, matchIds, filter, pinned])
   const people = useMemo(() => listPeople(scopeRefs), [scopeRefs])
   // Detailed search choices: those found in the plays in scope (of the chosen skills, when any).
   const details = useMemo(() => detailOptions(filter.skills.length ? scopeRefs.filter(r => filter.skills.includes(r.play.skill)) : scopeRefs), [scopeRefs, filter.skills])

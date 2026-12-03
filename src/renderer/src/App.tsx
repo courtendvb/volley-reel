@@ -8,7 +8,7 @@ import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter
 import type { Pin } from '../../shared/analysisPick'
 import { effectName, playLabel, shortEffectName, shortSkillName } from '../../shared/labels'
 import {
-  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSetSpan, setSlide, setTag, setTiming, spotAt, toggleMarker, trimClip,
+  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSetSpan, setSlide, soleSkillSec, withKeySec, setTag, setTiming, spotAt, toggleMarker, trimClip,
   type Clip, type ClipMode, type Group, type Marker, type Reel, type Slide,
 } from '../../shared/reel'
 import type { ImportProgress, Match, ParsedDVW, Play, ProjectInfo, ProjectSettings } from '../../shared/types'
@@ -19,7 +19,7 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec } from './keys'
+import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec, skillSec } from './keys'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
 import { AnnotationLayer, type AnnStyle, type Tool } from './components/AnnotationLayer'
@@ -150,6 +150,11 @@ export function App() {
   useEffect(() => setMatchOrder('new'), [project?.path])
   useEffect(() => { setCourtFix(false); setFilterModal(false) }, [project?.path]) // a project opens with the plain list
   const [filter, setFilter] = useState<PlayFilter>(EMPTY_FILTER)
+  // The settings' seconds for the one skill the search picks, if it has them: the list plays and adds its plays that long.
+  const [skillSecs, setSkillSecs] = useState(skillSec)
+  const soleSec = soleSkillSec(filter.skills, skillSecs)
+  const soleSecRef = useRef(soleSec)
+  soleSecRef.current = soleSec
   // A number of the 分析 window that names its plays: the list shows just those, until the filter is changed (a new filter object) or it is lifted.
   const [pinned, setPinned] = useState<{ pin: Pin; label: string; filter: PlayFilter } | null>(null)
   const pin = pinned && pinned.filter === filter ? pinned : null
@@ -562,7 +567,7 @@ export function App() {
     return {
       ref: refsByMatch[c.matchId]?.[c.playId],
       range: d && m ? clipRange(c, d, m.offsetSec, defaults) : null,
-      def: d && m && play ? defaultRange(d, play, m.offsetSec, defaults, c.mode) : null,
+      def: d && m && play ? defaultRange(d, play, m.offsetSec, withKeySec(defaults ?? DEFAULT_RANGE, c.keySec), c.mode) : null,
       matchLabel: matchLabels[c.matchId] ?? '?',
       matchKey: matchRank[c.matchId] ?? '9999',
     }
@@ -642,7 +647,7 @@ export function App() {
   }, [reel])
 
   const addPlays = useCallback((refs: PlayRef[], group: Group = 'none') => {
-    withReel(r => addClips(r, refs.map(x => ({ matchId: x.matchId, play: x.play })), group, extractRef.current).reel)
+    withReel(r => addClips(r, refs.map(x => ({ matchId: x.matchId, play: x.play })), group, extractRef.current, soleSecRef.current).reel)
   }, [withReel])
   // The court's marks on a slide: taken from the play selected in the list, and fixed there.
   const slideTarget = selectedPlay && match?.court ? `#${selectedPlay.jersey} ${playLabel(selectedPlay.skill, selectedPlay.effect)}` : null
@@ -702,7 +707,7 @@ export function App() {
   // The 1–6 buttons on a list row: add the play to the scene with that marker (again: clear it).
   const markPlay = useCallback((ref: PlayRef, m: Marker) => {
     withReel(r => {
-      const { reel: next, ids } = addClips(r, [{ matchId: ref.matchId, play: ref.play }], 'none', extractRef.current)
+      const { reel: next, ids } = addClips(r, [{ matchId: ref.matchId, play: ref.play }], 'none', extractRef.current, soleSecRef.current)
       return toggleMarker(next, ids[0], m, whenIn(next))
     })
   }, [withReel])
@@ -777,7 +782,7 @@ export function App() {
       return
     }
     if (extractRef.current === 'keyplay') {
-      const d = rangeOf(latest.current.reel, latest.current.settings)
+      const d = withKeySec(rangeOf(latest.current.reel, latest.current.settings), soleSecRef.current)
       listRunRef.current = { matchId: r.matchId, playId: r.play.id, start: t - d.keyBefore, end: t + d.keyAfter }
       setListRun(true)
       playback.seekIn(r.matchId, Math.max(0, t - d.keyBefore), { play: true })
@@ -874,7 +879,7 @@ export function App() {
     if (!ref) return
     let added = ''
     withReel(cur => {
-      const { reel: next, ids } = addClips(cur, [{ matchId: s.matchId, play: ref.play }], 'none', extractRef.current)
+      const { reel: next, ids } = addClips(cur, [{ matchId: s.matchId, play: ref.play }], 'none', extractRef.current, soleSecRef.current)
       added = ids[0]
       return toggleMarker(next, added, m, whenIn(next))
     })
@@ -902,7 +907,7 @@ export function App() {
     const ref = refsByMatchRef.current[s.matchId]?.[s.playId]
     if (!ref) return
     // Into marker 1, in match order like a marker key puts it.
-    const { reel: next, ids } = addClips(target, [{ matchId: s.matchId, play: ref.play }], 'none', extractRef.current)
+    const { reel: next, ids } = addClips(target, [{ matchId: s.matchId, play: ref.play }], 'none', extractRef.current, soleSecRef.current)
     updateReel(toggleMarker(next, ids[0], 1, whenIn(next)))
     setActionNotice({ text: t('シーン {0}「{1}」のマーカー 1 に入れました', n, name) })
   }, [updateReel])
@@ -968,7 +973,7 @@ export function App() {
     // 通し: the rally's serves, receptions and attacks as each happens, whatever the list shows. Else the
     // play picked, for the whole of its window (what the list plays of it), from its start.
     const defaults = listRange
-    const pick = !listThrough && selectedPlay ? defaultRange(d, selectedPlay, match.offsetSec, defaults, extract) : null
+    const pick = !listThrough && selectedPlay ? defaultRange(d, selectedPlay, match.offsetSec, withKeySec(defaults, soleSec), extract) : null
     const windows = listThrough
       ? followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), match.offsetSec, defaults.keyAfter)
       : pick && selectedPlay ? [{ from: pick.in, to: pick.out, playId: selectedPlay.id }] : []
@@ -992,7 +997,7 @@ export function App() {
         return v
       },
     }
-  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange, telopColors]) // settingsOpen: the set stop's length is read again once the settings close
+  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange, soleSec, telopColors]) // settingsOpen: the set stop's length is read again once the settings close
   followDataRef.current = followData
   // 通し stops the picture before a set after a good reception, for the set distribution to be read.
   useEffect(() => {
@@ -1340,7 +1345,7 @@ export function App() {
             {courtFixOn && (
               <>
                 <FilterPanel quick filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
-                  range={listRange} onRange={null} shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(results)} saved={[]} onSaved={() => {}} />
+                  range={listRange} skillSec={soleSec} onRange={null} shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(results)} saved={[]} onSaved={() => {}} />
                 <div className="filter-folded"><button className="small" onClick={() => setFilterModal(true)}>{t('フィルター')}…</button><span className="muted small">{listRefs.filter(x => !x.play.deleted).length} / {scopeRefs.length}</span>
                   <span className="spacer" />
                   <button className="small" disabled={!listRefs.some(x => !x.play.deleted)} onClick={() => addPlays(listRefs.filter(x => !x.play.deleted))}>{t('結果をシーンに追加')}</button></div>
@@ -1349,7 +1354,7 @@ export function App() {
             {pin && <div className="pin-note"><span title={pin.label}>{t('分析の数字: {0}', pin.label)}</span><span className="spacer" /><button className="small" onClick={() => setPinned(null)}>{t('絞り込みを解除')}</button></div>}
             {(() => { const panel = (<FilterPanel
               filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
-              range={listRange} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
+              range={listRange} skillSec={soleSec} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
               shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
               onAddAll={() => addPlays(results)}
               saved={settings?.filters ?? []} onSaved={filters => { if (settings) void saveSettings({ ...settings, filters }, false) }}
@@ -1734,7 +1739,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && settings && (
-        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => setSettingsOpen(false)}
+        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()) }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
     </div>

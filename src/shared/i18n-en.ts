@@ -2338,4 +2338,11 @@ export const EN: Record<string, string> = {
   "秒戻る / 進む": "s back / forward",
   "表示の初期値と見た目": "Display defaults and look",
   "開発版では、更新を確認しません。": "Development runs don't check for updates.",
+  "設定の「スキル別の長さ」で決めた秒数。スキルを 1 つだけ選んでいる間、シーンの秒数の代わりに使います": "Seconds set under Length by skill in the settings. While only one skill is picked, they replace the scene's.",
+  "{0}の設定: キープレー −{1}": "{0} setting: key play −{1}",
+  " 〜 +{0}": " to +{0}",
+  "スキル別の長さ": "Length by skill",
+  "フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "When the filter picks only one skill, the list plays and the clips added to a scene use that skill's seconds here (in place of the cut's key play − and +). A skill left off, or two or more skills picked, keeps the scene's seconds. Used for every project on this computer (saved at once).",
+  "{0}: キープレーの何秒前から": "{0}: seconds before the key play",
+  "{0}: キープレーの何秒後まで": "{0}: seconds after the key play",
 }

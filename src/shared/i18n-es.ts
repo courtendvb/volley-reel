@@ -2338,4 +2338,11 @@ export const ES: Record<string, string> = {
   "秒戻る / 進む": "s atrás / adelante",
   "表示の初期値と見た目": "Pantalla: valores y aspecto",
   "開発版では、更新を確認しません。": "Las versiones de desarrollo no buscan actualizaciones.",
+  "設定の「スキル別の長さ」で決めた秒数。スキルを 1 つだけ選んでいる間、シーンの秒数の代わりに使います": "Segundos fijados en Duración por fundamento en los ajustes. Mientras solo hay un fundamento elegido, sustituyen a los de la escena.",
+  "{0}の設定: キープレー −{1}": "Ajuste de {0}: jugada clave −{1}",
+  " 〜 +{0}": " a +{0}",
+  "スキル別の長さ": "Duración por fundamento",
+  "フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "Cuando el filtro elige un solo fundamento, la lista se reproduce y los clips que se añaden a una escena usan aquí los segundos de ese fundamento (en lugar de − y + de la jugada clave del corte). Un fundamento desactivado, o dos o más elegidos, mantiene los segundos de la escena. Se usa en todos los proyectos de este equipo (se guarda al instante).",
+  "{0}: キープレーの何秒前から": "{0}: segundos antes de la jugada clave",
+  "{0}: キープレーの何秒後まで": "{0}: segundos después de la jugada clave",
 }

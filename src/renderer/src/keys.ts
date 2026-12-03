@@ -1,5 +1,7 @@
 import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type ReceptionAreas } from '../../shared/reception'
 import type { KeyboardEvent } from 'react'
+import { cleanSkillSec, type SkillSec } from '../../shared/reel'
+import { SKILL_CODES } from '../../shared/labels'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
 
@@ -54,3 +56,8 @@ export const receptionOpacity = (): number => {
   try { const n = Number(localStorage.getItem('vr.receptionOpacity')); return n >= RECEPTION_OPACITY_MIN && n <= 1 ? n : RECEPTION_OPACITY } catch { return RECEPTION_OPACITY }
 }
 export const setReceptionOpacity = (n: number) => { try { localStorage.setItem('vr.receptionOpacity', String(n)) } catch { /* not kept */ } }
+// Seconds around the key play by skill, used when the search picks that skill alone. Kept on this computer.
+export const skillSec = (): SkillSec => {
+  try { return cleanSkillSec(JSON.parse(localStorage.getItem('vr.skillSec') ?? '{}'), SKILL_CODES) } catch { return {} }
+}
+export const setSkillSec = (sec: SkillSec) => { try { localStorage.setItem('vr.skillSec', JSON.stringify(sec)) } catch { /* not kept */ } }

@@ -29,6 +29,7 @@ export interface Clip {
   speedKmh?: number // a serve's speed through the air, estimated by hand: how fast its flight goes
   setSpan?: SetSpan // on an attack: when the set distribution (chart and court) shows; missing: the whole clip
   skillSec?: number // when the play really happens, moved by hand from the DVW's whole second (the red line); starts the ball's flight
+  keySec?: KeySec // seconds around the key play, from the settings' for its skill when the search picked that skill alone; missing: the scene's
 }
 
 // Video times like inSec / outSec; a missing end is the clip's edge.
@@ -141,14 +142,14 @@ export function findClip(reel: Reel, matchId: string, playId: number): Clip | un
 }
 
 // Adds plays not already in the reel; returns the ids of the clips (new or existing) in input order.
-export function addClips(reel: Reel, items: { matchId: string; play: Play }[], group: Group = 'none', mode?: ClipMode): { reel: Reel; ids: string[] } {
+export function addClips(reel: Reel, items: { matchId: string; play: Play }[], group: Group = 'none', mode?: ClipMode, keySec?: KeySec): { reel: Reel; ids: string[] } {
   const clips = { ...reel.clips }
   const groups = { ...reel.groups, [group]: [...reel.groups[group]] }
   const ids: string[] = []
   for (const { matchId, play } of items) {
     const existing = Object.values(clips).find(c => c.matchId === matchId && c.playId === play.id)
     if (existing) { ids.push(existing.id); continue }
-    const c: Clip = { id: uid(), matchId, playId: play.id, fingerprint: play.fingerprint, inSec: null, outSec: null, annotations: [], ...(mode ? { mode } : {}) }
+    const c: Clip = { id: uid(), matchId, playId: play.id, fingerprint: play.fingerprint, inSec: null, outSec: null, annotations: [], ...(mode ? { mode } : {}), ...(keySec ? { keySec } : {}) }
     clips[c.id] = c
     groups[group].push(c.id)
     ids.push(c.id)
@@ -478,6 +479,31 @@ export function cleanRange(x: unknown): Partial<RangeDefaults> {
   return out
 }
 
+// Seconds before and after the key play for one skill, set in the settings: used when the search
+// picks that skill alone, in place of the scene's.
+export interface KeySec { before: number; after: number }
+export type SkillSec = Partial<Record<string, KeySec>>
+
+const okSec = (n: unknown): n is number => typeof n === 'number' && isFinite(n) && n >= 0 && n <= 30
+export function cleanSkillSec(x: unknown, skills: readonly string[]): SkillSec {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, out: SkillSec = {}
+  for (const k of skills) {
+    const v = o[k] as Record<string, unknown> | undefined
+    if (v && okSec(v.before) && okSec(v.after)) out[k] = { before: v.before, after: v.after }
+  }
+  return out
+}
+
+// The skill whose own seconds apply: the search's one skill, when it has a setting.
+export function soleSkillSec(skills: readonly string[], sec: SkillSec): KeySec | undefined {
+  return skills.length === 1 ? sec[skills[0]] : undefined
+}
+
+// The scene's seconds with a clip's (or the search's) own around the key play.
+export function withKeySec(d: RangeDefaults, k: KeySec | undefined): RangeDefaults {
+  return k ? { ...d, keyBefore: k.before, keyAfter: k.after } : d
+}
+
 // Reels saved before M4 have no rangeDefaults.
 export function rangeDefaults(r: Reel): RangeDefaults {
   return { ...DEFAULT_RANGE, ...(r.rangeDefaults ?? {}) }
@@ -495,7 +521,7 @@ export function defaultRange(dvw: ParsedDVW, play: Play, offsetSec: number, d: R
 export function clipRange(c: Clip, dvw: ParsedDVW, offsetSec: number, d: RangeDefaults = DEFAULT_RANGE): { in: number; out: number } | null {
   const play = dvw.plays[c.playId]
   if (!play) return null
-  const def = defaultRange(dvw, play, offsetSec, d, c.mode)
+  const def = defaultRange(dvw, play, offsetSec, withKeySec(d, c.keySec), c.mode)
   return { in: c.inSec ?? def.in, out: c.outSec ?? def.out }
 }
 

@@ -360,7 +360,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .reel-defaults { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; font-size: var(--fs-label); color: var(--sub); }
 .reel-defaults input[type=number] { width: 46px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .extract-sec { gap: var(--space-3); font-size: var(--fs-label); color: var(--sub); }
-.extract-sec input[type=number] { width: 46px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.extract-sec input[type=number], .skill-secs input[type=number] { width: 46px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 
 .trim { flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
 .trim-head { display: flex; align-items: center; gap: var(--space-5); font-size: var(--fs-label); }

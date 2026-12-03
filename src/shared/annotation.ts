@@ -77,7 +77,7 @@ export type Annotation = Base & (
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; width: number; heads?: Heads; c1?: [number, number]; c2?: [number, number] }
   | ({ kind: 'circle' | 'rect'; x: number; y: number; w: number; h: number; width: number } & Fillable)
   | { kind: 'freehand' | 'polyline'; points: [number, number][]; width: number }
-  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; disc: part of a disc on the court
+  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; reception?: { grade: string; near: boolean }; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.
@@ -179,13 +179,16 @@ export function withGroups(list: Annotation[], ids: string[]): string[] {
 // on one of them (when it shows, its fades, its format, where it lives) is set on all. The ids that
 // go with this one: the whole zone paint for a painted cell, else just itself.
 export const isZonePaint = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.cell
+export const isReception = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.reception
 export function asOneObject(list: Annotation[], id: string): string[] {
   const a = list.find(x => x.id === id)
+  // The reception areas of a half, likewise; each grade keeps its own colour.
+  if (a && isReception(a) && a.groupId) return list.filter(x => x.groupId === a.groupId && isReception(x)).map(x => x.id)
   return a && isZonePaint(a) && a.groupId ? list.filter(x => x.groupId === a.groupId && isZonePaint(x)).map(x => x.id) : [id]
 }
 // The same change made on one object on the others: the keys it changed, set or removed (never its
 // id, place or shape).
-const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
+const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'reception', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
 export function sameChange(before: Annotation, after: Annotation, on: Annotation): Annotation {
   const b = before as unknown as Record<string, unknown>, a = after as unknown as Record<string, unknown>
   const next = { ...on } as unknown as Record<string, unknown>

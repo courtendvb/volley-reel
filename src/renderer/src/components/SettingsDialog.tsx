@@ -1,3 +1,4 @@
+import { ReceptionPainter } from './ReceptionPainter'
 import { useMemo, useState } from 'react'
 import { ChartPreview } from './ChartPreview'
 import { PaletteColor } from './PaletteColor'
@@ -77,7 +78,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
     [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
     [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値')], ['tabLook', t('表示タブの見た目')]]],
     [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
-    [t('このパソコン'), [['lang', 'Language / 言語'], ['keys', t('キー操作')], ['through', t('通しで見る')], ['look', t('アプリの見た目')]]],
+    [t('このパソコン'), [['lang', 'Language / 言語'], ['keys', t('キー操作')], ['through', t('通しで見る')], ['reception', t('レセプションの定義')], ['look', t('アプリの見た目')]]],
     [t('ヘルプ'), [['manual', t('マニュアル')]]],
   ]
 
@@ -268,6 +269,11 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           </div>
           <p className="hint">{t('見せ方は、ポール: エリア名と割合を札にしてポールで立てる。光のカーテン: エリアの縁から光が立ち上がり、上に向かって消えていく。いちばん多い先を 2.2 m として高さで割合を表す。床に数字・立てる: 割合の数字だけを床に書くか立てる。トスの位置: トスを上げた位置を点で出す（DVW にセットの座標が要る）。')}</p>
           <p className="hint">{t('ラリーを通しで見るとき、選んだ評価のレセプション（はじめは # + !）からのセットで映像を止め、そのローテーションのセット配分をコートに出します。再生が始まると消えます。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。')}</p>
+        </section>
+
+        <section {...page('reception')}>
+          <span className="field-label wide">{t('レセプションの定義')}</span>
+          <ReceptionPainter />
         </section>
 
         <section {...page('look')}>

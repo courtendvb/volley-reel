@@ -1,5 +1,7 @@
 // Export (design §3.8): the job is built here (PNG layers drawn with the preview's functions) and
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
+import { autoReception } from '../../../shared/reception'
+import { receptionAreas, receptionOpacity } from '../keys'
 import { zoomShot } from '../../../shared/autoZoom'
 import { setPathShot } from '../../../shared/strobe'
 import { chartName } from '../../../shared/chart'
@@ -93,6 +95,10 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
             return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
               ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec, playTimes(serveMarkOf(m, play), c).skillSec) : null }
+          },
+          reception: c => {
+            const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
+            return fit && plays && play ? autoReception(receptionAreas(), receptionOpacity(), fit, plays, play) : []
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

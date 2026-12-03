@@ -81,6 +81,7 @@ export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, a
         <input type="checkbox" checked={!o?.courtMarks?.hidden} onChange={e => write({ ...o, courtMarks: { hidden: !e.target.checked } })} /> {t('分析表示')}</label>
       <ServeSpeedCheck overlay={s} onOverlay={onOverlay} />
       <LineupCheck overlay={s} onOverlay={onOverlay} />
+      <ReceptionCheck overlay={s} onOverlay={onOverlay} />
       <input className="ov-text" value={name} placeholder={fallback} aria-label={t('テロップの名前（空欄で自動）')} list={nameChoices.length ? listId : undefined}
         title={t('姓・名・名 姓は入力欄の候補から選べます')}
         onChange={e => setName(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) commit() }} />
@@ -150,5 +151,13 @@ export function LineupCheck({ overlay: s, onOverlay }: { overlay: OverlaySetting
   return (
     <label className="check" title={t('両チームのコート上の6人を、小さなコートに背番号で出します（この動画のすべて。位置と大きさは「動画の設定」）')}>
       <input type="checkbox" checked={s.lineup.enabled} onChange={e => onOverlay({ ...s, lineup: { ...s.lineup, enabled: e.target.checked } })} /> {t('ローテーション')}</label>
+  )
+}
+
+// The team's reception areas on the receiving half (the video's setting).
+export function ReceptionCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
+  return (
+    <label className="check" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>
+      <input type="checkbox" checked={s.reception.enabled} onChange={e => onOverlay({ ...s, reception: { enabled: e.target.checked } })} /> {t('レセプション範囲')}</label>
   )
 }

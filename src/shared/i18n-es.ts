@@ -2288,4 +2288,7 @@ export const ES: Record<string, string> = {
   "見た目": "Aspecto",
   "カードに載せるもの": "En las tarjetas",
   "補助の表示": "Indicadores adicionales",
+  "ここに入力すると、動画の中央下部に表示します": "Escriba aquí para mostrarlo abajo en el centro del video",
+  "これから入れる見出しの位置。テロップと重なるときは、自動で内側にずれます": "Dónde van los titulares nuevos. Si taparía un rótulo, se desplaza solo hacia dentro",
+  "位置": "Posición",
 }

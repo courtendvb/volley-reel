@@ -3,7 +3,7 @@
 // the export. Layout is authored at 720p and scaled by H / 720 × the element's own scale.
 import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
-import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
+import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { SlideBg } from './reel'
 
 
@@ -289,12 +289,26 @@ export interface ScreenParts {
   speed?: { kmh: number; color?: string } | null
 }
 
+// The parts a clip has on screen under the video's settings and the clip's own switches.
+export function clipParts(o: OverlaySettings, d: { scoreboard?: ScoreboardData | null; caption?: CaptionData | null } | null,
+  override: ClipOverlayOverride | undefined, count: ClipCount | null | undefined, speed: ScreenParts['speed'], photoOf: (c: CaptionData) => Photo | null | undefined): ScreenParts {
+  const board = override?.scoreboard?.hidden ? null : d?.scoreboard ?? null
+  const caption = o.playerCaption.enabled && !override?.playerCaption?.hidden ? d?.caption ?? null : null
+  return {
+    scoreboard: o.scoreboard.enabled ? board : null, lineup: o.lineup.enabled ? board?.lineup : null,
+    caption, photo: caption ? photoOf(caption) : null,
+    count: o.clipCount.enabled ? count : null, marker: o.markerName.enabled ? count : null,
+    speed: o.serveSpeed.enabled ? speed : null,
+  }
+}
+
 // Every part drawn, so that those set to the same place don't cover each other: they line up from
 // the frame's edge inwards, and some become one: the marker's name takes the clip count onto its
 // plate, the lineup hangs from the scoreboard at its width, and the serve speed joins the caption's
 // side. The speed comes up during the clip, so it is placed last and moves nothing else.
-// only: draw just the speed, or all but it (the export has the speed on a layer of its own).
-export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'rest'): void {
+// only: draw just the speed, or all but it (the export has the speed on a layer of its own), or
+// none. boxes: filled with where each part is.
+export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'rest' | 'none', boxes?: Box[]): void {
   const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
   let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, last: Anchor | null = null
   // The next free spot at an anchor. join: right against the part before it.
@@ -305,9 +319,10 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     used[anchor] = off + h + beyond
     last = anchor
     keep?.({ ...spot, w, h })
+    boxes?.push({ x: spot.x, y: anchor[0] === 't' ? spot.y : spot.y - beyond, w, h: h + beyond })
     return paint ? spot : null
   }
-  const rest = only !== 'speed'
+  const rest = only !== 'speed' && only !== 'none'
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }))
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
@@ -321,7 +336,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   if (p.speed && only !== 'rest') {
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed
-    let at = stack(anchor, true)
+    let at = stack(anchor, only !== 'none')
     if (c && anchor === o.playerCaption.anchor) {
       // As tall as the caption, on its free side; stacked as usual when the frame has no room there.
       const joined = { ...s, scale: c.h / (50 * (H / 720)) }, stacked = at, join = 4 * (H / 720)
@@ -329,7 +344,8 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
       const beside: At = w => {
         const x = anchor[1] === 'r' ? c.x - join - w : c.x + c.w + join
         fits = x >= 0 && x + w <= W
-        return fits ? { x, y: c.y } : null
+        if (fits) boxes?.push({ x, y: c.y, w, h: c.h })
+        return fits && only !== 'none' ? { x, y: c.y } : null
       }
       drawServeSpeed(ctx, W, H, p.speed.kmh, joined, theme, p.speed.color, beside)
       if (fits) return

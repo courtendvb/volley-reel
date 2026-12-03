@@ -15,6 +15,7 @@
 // kind of habit looks at, the surer each must be (Benjamini–Hochberg within its kind), so a kind with
 // many places to look (a setter's combinations, an attacker's zones) doesn't fill the list with what
 // chance alone would show. Pure, so it is unit-tested.
+import { headlineSpot } from './headline'
 import type { PlayRef } from './filter'
 import { MARKERS, addClips, newReel, type ClipMode, type Marker, type Reel } from './reel'
 import { personOf, playerLabel, rotationOf, type WonBy } from './rotationSplit'
@@ -445,7 +446,7 @@ export function insightHeadline(i: Insight, h: HeadlineStyle = {}): Annotation {
   const wide = [...text].reduce((w, ch) => w + (/[ -~]/.test(ch) ? 0.6 : 1), 0)
   const size = Math.max(20, Math.min(h.size ?? HEADLINE_SIZE, Math.floor(HEADLINE_ROOM / wide)))
   return {
-    id: globalThis.crypto.randomUUID(), kind: 'text', color: h.color ?? '#FFFFFF', x: 0.5, y: 0.05, text, size, align: 'center', quick: true,
+    id: globalThis.crypto.randomUUID(), kind: 'text', color: h.color ?? '#FFFFFF', x: 0.5, ...headlineSpot(h.position, size), text, size, align: 'center', quick: true,
     ...(h.bold !== undefined ? { bold: h.bold } : {}), ...(h.outline !== undefined ? { outline: h.outline } : {}), ...(h.font ? { font: h.font } : {}),
     box: { ...DEFAULT_TEXT_BOX, ...(h.box ? { fill: h.box } : {}) },
   }

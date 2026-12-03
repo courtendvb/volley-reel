@@ -10,6 +10,7 @@ import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
 import { useAnchoredPop } from './anchoredPop'
+import { ZOOM_BEFORE_RANGE, ZOOM_BEFORE_SEC, ZOOM_SCALE, ZOOM_SCALE_RANGE, ZOOM_SEC, ZOOM_SEC_RANGE, cleanZoomBefore, cleanZoomScale, cleanZoomSec } from '../../../shared/autoZoom'
 
 interface Props {
   match: Match
@@ -175,6 +176,24 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               onChange={e => { const n = parseFloat(e.target.value); if (!Number.isFinite(n)) return; const { rippleLead: _l, ...rest } = s; const v = Math.round(Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, n)) * 10) / 10; onStyle(v ? { ...rest, rippleLead: v } : rest) }} />
             {t('秒前に出す')}</label>
         </Layer>
+        <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる（書き出しも同じ）')} on={!!s.zoom}
+          onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
+          help={[t('サーブ・アタック・セットは打った位置、レセプション・ディグ・ブロックはボールが来た位置の選手に、触る 0.8 秒前から寄り始め、1.6 秒で元に戻る（始める時刻と長さは右で変えられる。DVW の時刻は秒単位で、映像が少し遅れて見えることが多いので、遅れるときは秒前を大きくする）。位置はスカウトのクリック（なければゾーンの中央）なので、選手が真ん中からずれることがある。スコアボードや字幕は寄らずにそのまま出る（書き出しも同じ）')]}>
+          <label className="check" title={t('ズームの倍率')}>{t('倍率')}
+            <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
+              onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
+            {t('倍')}</label>
+          <label className="check" title={t('ズームを始める時刻と長さ。映像が DVW の時刻より遅れて見えるときは、秒前を大きくする')}>{t('触る')}
+            <input type="number" className="num-short" min={ZOOM_BEFORE_RANGE.min} max={ZOOM_BEFORE_RANGE.max} step={ZOOM_BEFORE_RANGE.step} value={s.zoomBefore ?? ZOOM_BEFORE_SEC} aria-label={t('ズームを触る何秒前から始めるか')}
+              onChange={e => { const v = cleanZoomBefore(parseFloat(e.target.value)); if (v === undefined) return; const { zoomBefore: _v, ...rest } = s; onStyle(v === ZOOM_BEFORE_SEC ? rest : { ...rest, zoomBefore: v }) }} />
+            {t('秒前から')}
+            <input type="number" className="num-short" min={ZOOM_SEC_RANGE.min} max={ZOOM_SEC_RANGE.max} step={ZOOM_SEC_RANGE.step} value={s.zoomSec ?? ZOOM_SEC} aria-label={t('ズームを何秒間出すか')}
+              onChange={e => { const v = cleanZoomSec(parseFloat(e.target.value)); if (v === undefined) return; const { zoomSec: _v, ...rest } = s; onStyle(v === ZOOM_SEC ? rest : { ...rest, zoomSec: v }) }} />
+            {t('秒間')}</label>
+        </Layer>
+        <Layer label={t('セットの軌道')} title={t('選んだセット（アタックなら直前のセット）の実際のボールを、軌道に沿って点々と並べる（書き出しも同じ）')} on={!!s.setBall}
+          onToggle={on => { const { setBall: _b, ...rest } = s; onStyle(on ? { ...rest, setBall: true } : rest) }}
+          help={[t('セットを上げた位置からアタッカーの打点までの放物線に沿った帯の中で、実際の映像のボールを 16 コマ分切り抜いて並べ、触った 1.5 秒後まで残す。トスの高さ・速さ・頂点の位置が映像のまま見られる。止めた画面でも出る（コマを取り出すので、選んでから数秒かかる）。DVW の時刻は秒単位なので、セットの前後 0.6 秒も含めて撮る。帯を横切るセッターの手やアタッカーも一緒に写ることがある。セットの座標がない DVW は、ゾーンから推定した帯になる。カメラが動く映像では使えない（書き出しも同じ）')]} />
         <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
           help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />

@@ -1,5 +1,7 @@
 // Export (design §3.8): the job is built here (PNG layers drawn with the preview's functions) and
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
+import { zoomShot } from '../../../shared/autoZoom'
+import { setPathShot } from '../../../shared/strobe'
 import { chartName } from '../../../shared/chart'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Clip, Group, Marker, Reel } from '../../../shared/reel'
@@ -86,7 +88,11 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             // The clip's own look when it pins one, and without the player's marks when it leaves them off.
             const pinned = play ? clipCourtStyle(gs, play.skill, c.overlayOverride?.court) : gs
             const clipStyle = c.overlayOverride?.courtMarks?.hidden ? withoutPlayerMarks(pinned) : pinned
-            return fit && play ? { fit, zones: playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays }), flight: flightTiming(play, ms[c.matchId].offsetSec, playTimes(serveMarkOf(ms[c.matchId], play), c)) } : null
+            if (!fit || !play) return null
+            const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
+            const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
+            return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
+              ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec) : null }
           },
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);

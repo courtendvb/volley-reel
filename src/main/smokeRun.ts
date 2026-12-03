@@ -146,6 +146,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_COURT=1: fit the court grid by dragging a corner, save it with the match, swap the near side, light a play's zones,
 //  lay a picture on the near half with perspective and drag a corner, move its transparency slider with the real
 //  mouse and keys; with VR_SMOKE_EXPORT=<out.mp4> also export the clip with the court]
+// [VR_SMOKE_ZOOM=<CourtFit JSON>|auto [VR_SMOKE_EXPORT=<out.mp4>] [VR_SMOKE_BALL=1: the set's ball path too]: オート・ズーム ticked, a play before, at and after its touch, exported]
 // [VR_SMOKE_SETTER=reception|rotation|rot|serve|attack: a setter's data slide made from the dialog (serve: a server's, with the starts; attack: an attacker's, its three columns)]
 // [VR_SMOKE_CARDINSERT=<pack.vrpack>|<logo image>: a player's photo and a team logo put on a marker card from its bar]
 // [VR_SMOKE_PRESETSIDEOUT=1: side-out as one scene and by rotation scenes with each marking, the serve preset's starting lineup, in the dialog's preview]
@@ -208,6 +209,8 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       captionPhoto: !!process.env.VR_SMOKE_CAPTIONPHOTO,
       captionNames: !!process.env.VR_SMOKE_CAPTIONNAMES,
       courtPoints: process.env.VR_SMOKE_COURTPOINTS,
+      zoom: process.env.VR_SMOKE_ZOOM,
+      ball: !!process.env.VR_SMOKE_BALL,
       cardOwn: !!process.env.VR_SMOKE_CARDOWN,
       flightStill: !!process.env.VR_SMOKE_FLIGHTSTILL,
       slowHold: !!process.env.VR_SMOKE_SLOWHOLD,

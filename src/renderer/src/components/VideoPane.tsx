@@ -6,15 +6,38 @@ import { toggleMaximized, useMaximized } from '../maximize'
 import { t } from '../../../shared/i18n'
 import type { VideoLook } from '../../../shared/videoLook'
 import { LookButton, LookFilter, lookStyle } from './VideoLook'
+import { zoomAmount, zoomView, type ZoomShot } from '../../../shared/autoZoom'
+
+// オート・ズーム on the preview: the shot (where and when, in video time) and how far in.
+export interface PaneZoom { shot: ZoomShot; keys: number[]; scale: number }
 
 // The video sits in a box with its exact aspect ratio, so an overlay (annotations) laid over the
 // box lines up with the picture — normalized 0..1 coordinates map straight onto it.
 // editMode: the edit mode's pencil, left of the maximize button: the stage alone, the side columns put away.
 // onLook: the ☀ button for the match's picture correction (match.look), drawn on the video here.
-export function VideoPane({ match, overlay, editMode, onLook }: { match: Match; overlay?: (size: { w: number; h: number }) => ReactNode; editMode?: { on: boolean; onToggle: () => void }; onLook?: (look: VideoLook | null) => void }) {
+// zoom: the picture and the layers on it (overlay) close in on a player around their touch; the layers
+// of `screen` (the scoreboard, captions) stay where they are on the screen, over it.
+export function VideoPane({ match, overlay, screen, zoom, editMode, onLook }: { match: Match; overlay?: (size: { w: number; h: number }) => ReactNode;
+  screen?: (size: { w: number; h: number }) => ReactNode; zoom?: PaneZoom | null; editMode?: { on: boolean; onToggle: () => void }; onLook?: (look: VideoLook | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
+
+  // Set on the stage straight from the clock (every frame shown), without a render.
+  const zoomKey = zoom ? `${zoom.shot.at.x},${zoom.shot.at.y},${zoom.keys.join(',')},${zoom.scale}` : ''
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    if (!zoom) { el.style.transform = ''; return }
+    let last = ''
+    const off = playback.subscribe(s => {
+      const v = zoomView(zoom.shot.at, zoomAmount(zoom.keys, s.time), zoom.scale)
+      const k = 1 / v.size, tf = v.size >= 1 ? '' : `scale(${k.toFixed(4)}) translate(${(-v.x * 100).toFixed(3)}%, ${(-v.y * 100).toFixed(3)}%)`
+      if (tf !== last) { el.style.transform = tf; last = tf }
+    })
+    return () => { off(); el.style.transform = '' }
+  }, [zoomKey])
 
   useEffect(() => {
     playback.attach(ref.current, match.fps, match.id)
@@ -44,8 +67,13 @@ export function VideoPane({ match, overlay, editMode, onLook }: { match: Match; 
       <div className="video-frame" ref={frame} style={{ aspectRatio: ratio }}>
         <div className="video-box" style={{ width: box.w, height: box.h }}>
           <LookFilter id={lookId} look={match.look} />
-          <video ref={ref} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto" style={lookStyle(lookId, match.look)} />
-          {overlay && box.w > 0 && overlay(box)}
+          <div className="zoom-view">
+            <div className="zoom-stage" ref={stage}>
+              <video ref={ref} src={`media://${match.id}/video.mp4`} crossOrigin="anonymous" muted playsInline preload="auto" style={lookStyle(lookId, match.look)} />
+              {overlay && box.w > 0 && overlay(box)}
+            </div>
+          </div>
+          {screen && box.w > 0 && screen(box)}
         </div>
       </div>
       <Transport editMode={editMode} look={onLook ? { value: match.look, onChange: onLook } : undefined} />

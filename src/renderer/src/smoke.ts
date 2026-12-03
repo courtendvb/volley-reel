@@ -21,6 +21,10 @@ import { assetImage } from './assets'
 import { cap, t } from '../../shared/i18n'
 import type { AppLatest } from './app/appState'
 import { clipPlayedSec } from '../../shared/timing'
+import { setPathShot } from '../../shared/strobe'
+import { strobeStats } from './components/StrobeLayer'
+import { buildStats } from './strobeBuild'
+import { grabStats } from './frameGrab'
 
 export interface SmokeOpts {
   play: number
@@ -51,6 +55,8 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
+  ball?: boolean // with zoom: セットの軌道 ticked too, a set and an attack seen with their ball, plays changed while playing
+  zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
   savedFilters?: boolean // the filter saved under a name, put back, saved again, removed and the removal undone
@@ -177,6 +183,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.captionNames) return smokeCaptionNames(res)
     if (opts.cardOwn) return smokeCardOwn(res)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
+    if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ball)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
@@ -1540,6 +1547,159 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
+  const smokeZoom = async (fitJson: string, exportTo?: string, ball?: boolean) => {
+    const p0 = await api.getProject()
+    const m = p0!.matches[0]
+    const fit = fitJson === 'auto' ? { corners: await api.detectCourt(m.id), nearSet1: '*' } : JSON.parse(fitJson)
+    if (!fit.corners) throw new Error('no court found in the video')
+    await api.setMatchCourt(m.id, fit)
+    await loadProject(await api.getProject())
+    setFilter(EMPTY_FILTER)
+    await waitFor(() => (latest.current.results.length && latest.current.matches[m.id]?.court ? true : null), 20000, 'plays and court')
+    const all = latest.current.results
+    const pick = (skill: string) => all.find(r => r.play.skill === skill && r.play.startClick && r.play.endClick) ?? all.find(r => r.play.skill === skill)!
+    const transform = () => document.querySelector<HTMLElement>('.zoom-stage')?.style.transform ?? null
+    jump(pick('A')); await sleep(800); playback.pause()
+    await openPanel('court')
+    const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('オート・ズーム'))?.querySelector('input') ?? null, 5000, 'zoom box')
+    if (!box.checked) box.click()
+    await sleep(300)
+    if (ball) {
+      const b = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input') ?? null, 5000, 'ball box')
+      if (!b.checked) b.click()
+      await sleep(300)
+    }
+    const seen: Record<string, unknown> = {}
+    for (const skill of ['A', 'R', 'S']) {
+      const r = pick(skill)
+      jump(r)
+      await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, skill)
+      await sleep(500); playback.pause()
+      const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
+      const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
+      const at: Record<string, string | null> = {}
+      for (const [name, dt] of [['before', -1.2], ['in', -0.5], ['touch', 0], ['after', 1.2]] as const) {
+        await playback.seekAndWait(touch + dt); await sleep(300)
+        at[name] = transform()
+        await api.smokeShot!(`zoom-${skill}-${name}.png`)
+      }
+      seen[skill] = { code: r.play.code, touch, at }
+    }
+    {
+      // The zoom's timing set on the tab: 1.5 s before the touch, 3 s long; 1.2 s before the touch it has started.
+      const r = pick('A')
+      jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'zoom timing')
+      await sleep(500); playback.pause()
+      const setNum = (label: string, v: string) => {
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="' + t(label) + '"]')!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      setNum('ズームを触る何秒前から始めるか', '1.5'); await sleep(300)
+      setNum('ズームを何秒間出すか', '3'); await sleep(300)
+      const f = flightTiming(r.play, latest.current.matches[m.id].offsetSec)
+      const touch = r.play.shotCode ? f.startSec + f.sec : f.startSec
+      const at: Record<string, string | null> = {}
+      for (const [name, dt] of [['early', -1.2], ['late', 1.3], ['gone', 1.6]] as const) { await playback.seekAndWait(touch + dt); await sleep(300); at[name] = transform() }
+      seen.timing = at
+      if (!at.early || !at.late || at.gone) throw new Error(`zoom timing not as set: ${JSON.stringify(at)}`)
+      setNum('ズームを触る何秒前から始めるか', '0.8'); await sleep(300)
+      setNum('ズームを何秒間出すか', '1.6'); await sleep(300)
+    }
+    if (ball) {
+      // The set's real ball along its path: a set and an attack, each seen paused just after the stretch (all copies up).
+      for (const skill of ['E', 'A']) {
+        const plays = latest.current.dvwsRef![m.id].plays
+        const r = all.find(x => x.play.skill === skill && setPathShot(x.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec))
+        if (!r) continue
+        jump(r)
+        await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, `ball ${skill}`)
+        const s = setPathShot(r.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec)!
+        await playback.seekAndWait(s.touchSec + 0.3); await sleep(8000)
+        await api.smokeShot!(`ball-${skill}.png`)
+        seen[`ball-${skill}`] = { code: r.play.code, from: s.refSec, to: s.touchSec }
+      }
+    }
+    if (ball) {
+      // Playing a set through with the path on and off: the time the layer takes a frame, and the frames the video drops.
+      const plays = latest.current.dvwsRef![m.id].plays
+      const r = all.find(x => x.play.skill === 'E' && setPathShot(x.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec))!
+      const sp = setPathShot(r.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec)!
+      const ballBox = () => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input')
+      const video = document.querySelector<HTMLVideoElement>('.zoom-stage video')!
+      const run = async () => {
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'set to play')
+        await sleep(6000) // the copies made
+        await playback.seekAndWait(sp.refSec - 1)
+        const q0 = video.getVideoPlaybackQuality(), f0 = strobeStats.frames, ms0 = strobeStats.ms
+        playback.toggle()
+        await waitFor(() => (playback.current.time >= sp.endSec ? true : null), 15000, 'played through the set')
+        playback.pause()
+        const q1 = video.getVideoPlaybackQuality(), n = strobeStats.frames - f0
+        return { dropped: q1.droppedVideoFrames - q0.droppedVideoFrames, shown: q1.totalVideoFrames - q0.totalVideoFrames, layerFrames: n, msPerFrame: n ? +((strobeStats.ms - ms0) / n).toFixed(2) : 0 }
+      }
+      // The clip's start: the set selected while playing, the copies made meanwhile, with the path on and off. The page's
+      // frame gaps (requestAnimationFrame) over 4 s: how long the longest was, and how many were over 50 ms.
+      const clipStart = async () => {
+        const other = all.find(x => x.play.skill === 'S')! // another play first, so the set's copies are made anew
+        jump(other); await waitFor(() => (latest.current.selected?.playId === other.play.id ? true : null), 10000, 'another play'); await sleep(500)
+        buildStats.area = buildStats.grab = buildStats.compute = 0; grabStats.longestDraw = grabStats.longestSeek = 0
+        await playback.seekAndWait(sp.refSec - 4); playback.toggle(); await sleep(300)
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'set while playing')
+        if (playback.current.paused) playback.toggle()
+        const gaps: number[] = []
+        let last = performance.now(), on = true
+        const tick = (now: number) => { gaps.push(now - last); last = now; if (on) requestAnimationFrame(tick) }
+        requestAnimationFrame(tick)
+        const q0 = video.getVideoPlaybackQuality()
+        await sleep(4000); on = false
+        playback.pause()
+        const q1 = video.getVideoPlaybackQuality()
+        return { build: Object.fromEntries(Object.entries({ ...buildStats, ...grabStats }).map(([k, v]) => [k, Math.round(v)])), longestGapMs: Math.round(Math.max(...gaps)), over50: gaps.filter(g => g > 50).length, dropped: q1.droppedVideoFrames - q0.droppedVideoFrames }
+      }
+      const startOn = await clipStart()
+      ballBox()?.click(); await sleep(500)
+      const startOff = await clipStart()
+      ballBox()?.click(); await sleep(500)
+      seen.clipStart = { on: startOn, off: startOff }
+      const on = await run()
+      ballBox()?.click(); await sleep(500)
+      const offRun = await run()
+      ballBox()?.click(); await sleep(500)
+      seen.playing = { on, off: offRun }
+    }
+    if (ball) {
+      // Plays one after another while playing, then the zones off: the stage keeps one court layer, and no old play's zones stay up.
+      const rows = all.filter(x => ['E', 'A', 'R', 'S'].includes(x.play.skill)).slice(0, 6)
+      for (const r of rows) {
+        jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'next play')
+        if (playback.current.paused) playback.toggle()
+        await sleep(2500)
+      }
+      playback.pause()
+      const zoneBox = [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('ゾーン'))?.querySelector('input')
+      zoneBox?.click(); await sleep(800)
+      await api.smokeShot!('plays-zones-off.png')
+      const courts = document.querySelectorAll('.zoom-stage .court-layer').length
+      seen.courtLayers = courts
+      if (courts !== 1) throw new Error(`${courts} court layers on the stage after ${rows.length} plays`)
+    }
+    console.log(`[smoke-zoom] ${JSON.stringify(seen)}`)
+    if (exportTo) {
+      const { reel: added } = addClips(newReel('zoom smoke'), [pick('A'), pick('R')].map(r => ({ matchId: r.matchId, play: r.play })))
+      const built = { ...added, scope: 'all' as const }
+      const v = newVideo('zoom smoke', [built.id])
+      setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
+      await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'zoom reel')
+      setOverlay({ ...latest.current.overlay, court: { enabled: true } }); await sleep(400)
+      const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'zoom smoke' })
+      if (!job) throw new Error(`export did not start: ${JSON.stringify(latest.current.exportState)}`)
+      await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'zoom export done')
+      const clips = job.items.flatMap(i => (i.kind === 'clip' ? [{ in: i.in, out: i.out, zoom: i.zoom ?? null, screen: i.layers.filter(l => l.screen).length, layers: i.layers.length }] : []))
+      console.log(`[smoke-zoom-export] ${JSON.stringify({ state: latest.current.exportState, clips })}`)
+    }
+  }
+
   const smokeCourtPoints = async (fitJson: string, exportTo?: string, still?: boolean) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]

@@ -10,6 +10,8 @@ import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/
 import { chapterMetadata, chapterText } from '../shared/video'
 import { compareArgs, type CompareRun } from '../shared/compareExport'
 import { clipPlayedSec } from '../shared/timing'
+import { zoomFilter } from '../shared/autoZoom'
+import { STROBE_CHROMA, STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
@@ -179,7 +181,33 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   const rt = retime(it, job.fpsStr)
   if (rt) { fc += `;[v0]${rt}[vt]`; last = 'vt' }
   const dur = clipPlayedSec(it, it.timing)
-  for (const [j, l] of it.layers.entries()) {
+  let inputs = 1 // the video; each picture after it is the next input
+  // セットの軌道: the copies laid on in their windows, then the picture on screen laid back over them: the
+  // clip's own frame kept where it differs from the floor's (the larger of the light's and the colour's difference,
+  // as strobe.ts pixelDiff; soft from STROBE_KEY to twice it) inside the tube. The floor (RGB, as the page decoded
+  // the HD video: BT.709) goes back to BT.709 YUV first, so its planes are read the way the clip's are.
+  if (it.strobe) {
+    const st = it.strobe, file = async (name: string, data: Uint8Array) => { const f = join(dir, `clip${i}-${name}.png`); await writeFile(f, data); args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', f); return inputs++ }
+    const bg = await file('strobe-bg', st.bg), area = await file('strobe-area', st.area)
+    fc += `;[${last}]split=3[sc][sk][sb]`
+    let on = 'sb'
+    for (const [k, s] of st.stamps.entries()) {
+      const n = await file(`strobe${k}`, s.png)
+      fc += `;[${on}][${n}:v]overlay=enable='between(t,${s.from.toFixed(3)},${s.to.toFixed(3)})':eof_action=pass[ss${k}]`
+      on = `ss${k}`
+    }
+    fc += `;[sk]format=yuv444p[sky];[${bg}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv444p[sby];[sky][sby]blend=all_mode=difference,extractplanes=y+u+v[sdy][sdu][sdv]`
+    fc += `;[sdu][sdv]blend=all_expr='max(A,B)'[sduv];[sdy][sduv]blend=all_expr='max(A,B*${STROBE_CHROMA})',lut=y='clip((val-${STROBE_KEY})*255/${STROBE_KEY},0,255)'[sd]`
+    fc += `;[${area}:v]format=gray[sar];[sd][sar]blend=all_mode=multiply[sm];[sc]format=rgba[sca];[sca][sm]alphamerge[scur]`
+    fc += `;[${on}][scur]overlay=enable='between(t,${st.from.toFixed(3)},${st.to.toFixed(3)})':eof_action=pass[strobe]`
+    last = 'strobe'
+  }
+  // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
+  const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
+  const zoomAt = it.zoom ? order.findIndex(l => l.screen) : -1 // the zoom goes in before this layer (-1: after them all)
+  const zoom = () => { if (!it.zoom) return; fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`; last = 'vz' }
+  for (const [j, l] of order.entries()) {
+    if (j === zoomAt) zoom()
     const png = join(dir, `clip${i}-layer${j}.png`)
     await writeFile(png, l.png)
     const from = l.from ?? 0, to = l.to ?? dur
@@ -189,13 +217,15 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
       args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
       const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
       const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
-      fc += `;[${j + 1}:v]format=rgba,${f}[f${j + 1}];[${last}][f${j + 1}]overlay=0:0${enable}[v${j + 1}]`
+      fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[v${j + 1}]`
     } else {
       args.push('-i', png)
-      fc += `;[${last}][${j + 1}:v]overlay=0:0${enable}[v${j + 1}]`
+      fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[v${j + 1}]`
     }
     last = `v${j + 1}`
+    inputs++
   }
+  if (zoomAt < 0) zoom()
   const f = fades(job.fadeSec, dur)
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
   return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]

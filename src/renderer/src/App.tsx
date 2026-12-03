@@ -64,6 +64,9 @@ import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
+import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
+import { StrobeLayer } from './components/StrobeLayer'
+import { setPathShot } from '../../shared/strobe'
 import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
@@ -1166,6 +1169,24 @@ export function App() {
     )
   }
 
+  // When the court's play's ball flies (the moving curve), and オート・ズーム on its player: not while the
+  // court or a play's clicks are being fitted, which need the picture as it is.
+  const courtFlight = match && courtPlay ? flightTiming(courtPlay, match.offsetSec, playTimes(serveMarkOf(match, courtPlay), active?.matchId === match.id && active.playId === courtPlay.id ? active : null)) : null
+  const zoomShotNow = match?.court && courtPlay && courtFlight && courtStyle.zoom && !courtFitting && !clickFixing
+    ? zoomShot(courtPlay, courtZones, match.court, courtFlight, match.width || 1280, match.height || 720) : null
+  const paneZoom = zoomShotNow ? { shot: zoomShotNow, keys: zoomKeys(zoomShotNow, courtStyle), scale: courtStyle.zoomScale ?? ZOOM_SCALE } : null
+  // セットの軌道: the court's set (or the set before its attack), its real ball along its path.
+  const ballNow = match?.court && courtPlay && courtStyle.setBall && !courtFitting && !clickFixing
+    ? setPathShot(courtPlay, dvws[match.id]?.plays ?? [], match.court, match.offsetSec) : null
+  // With the zoom on, the scoreboard and captions go on the screen above the picture (the zooming part);
+  // else under the objects, as they always were.
+  const zoomLayout = !!courtStyle.zoom
+  const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
+    <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
+      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
+  )
+  const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
+
   return (
     <div className="app">
       <header className="topbar">
@@ -1325,7 +1346,13 @@ export function App() {
                 clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} float={{ onDock: () => setFocusEdit(false) }} />
             )}
             {match && (
-              <VideoPane key={match.id} match={match} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f) }} overlay={size => {
+              <VideoPane key={match.id} match={match} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f) }} zoom={paneZoom}
+                screen={cardEditCard || !zoomLayout ? undefined : size => {
+                  // On the screen, not on the picture: they stay put while it zooms, over everything on the picture (as the export has them).
+                  const here = active && activeInfo?.range && active.matchId === match.id ? { key: active.matchId, ...activeInfo.range } : null
+                  return <>{scoreLayer(size, here)}{fadeLayer(here)}</>
+                }}
+                overlay={size => {
                 stageBox.current = size
                 const here = active && activeInfo?.range && active.matchId === match.id ? { key: active.matchId, ...activeInfo.range } : null
                 if (cardEditCard) {
@@ -1341,15 +1368,17 @@ export function App() {
                   )
                 }
                 const court = match.court && (
-                  <CourtLayer key={lineKey} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtPlay ? flightTiming(courtPlay, match.offsetSec, playTimes(serveMarkOf(match, courtPlay), active?.matchId === match.id && active.playId === courtPlay.id ? active : null)) : null} fitting={courtFitting}
+                  <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
                     onCorners={corners => match.court && setCourt(match.id, { ...match.court, corners })}
                     onPoint={!courtFitting && !seqPlaying && annTool === 'select' && stagePanel !== 'objects' ? courtClick : undefined} />
                 )
                 return (
                   <>
+                    {/* Every layer here has a key of its own: two siblings sharing one (the court and the scoreboard both had
+                        lineKey) leave old court layers on screen once layers before them come and go. */}
+                    {ballNow && match.court && <StrobeLayer key="ball" size={size} matchId={match.id} corners={match.court.corners} shot={ballNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {!courtFitting && court}
-                    <OverlayLayer key={lineKey} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-                      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
+                    {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}
                         size={size} annotations={activeAnns} scopeOf={activeScopeOf} clip={here} floor={match.court?.corners ?? null}
@@ -1357,7 +1386,7 @@ export function App() {
                         selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={id => { selectAnn(id); if (id) showObjects() }} onChange={setAnns}
                       />
                     )}
-                    {seqPlaying && overlay.transition.fade && <FadeLayer range={here} sec={overlay.transition.durationSec} />}
+                    {!zoomLayout && fadeLayer(here)}
                     {courtFitting && court}
                     {clickFixing && match.court && selectedPlay && (
                       <ClickFixLayer size={size} fit={match.court} near={nearSide(match.court, selectedPlay) === selectedPlay.side} cells={selectedPlay.cells}

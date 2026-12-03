@@ -3,7 +3,7 @@
 import { BLINK_ON, drawAnnotation, emphasisOf, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../shared/overlayDraw'
+import { drawCard, drawParts } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, ExportStrobe, ExportZoom, Match } from '../../shared/types'
@@ -170,13 +170,12 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const keys = shot ? zoomKeys(shot, courtStyle || undefined) : null
   const zoom: ExportZoom | null = shot && keys && keys[3] > r.in && keys[0] < r.out
     ? { at: shot.at, keys: keys.map(k => (k < r.in ? k - r.in : k > r.out ? played + k - r.out : playedAt(ps, k, 'start'))), scale: courtStyle!.zoomScale ?? ZOOM_SCALE } : null
-  const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => {
-    if (showSb) drawScoreboard(ctx, W, H, data!.scoreboard, overlay.scoreboard, lookTheme(overlay))
-    if (lineup) drawLineup(ctx, W, H, lineup, overlay.lineup, lookTheme(overlay))
-    if (showCap) drawCaption(ctx, W, H, data!.caption, overlay.playerCaption, lookTheme(overlay), packPhotoImage(data!.caption.photo))
-    if (showCount) drawClipCount(ctx, W, H, count!, overlay.clipCount, lookTheme(overlay))
-    if (showMarker) drawMarkerName(ctx, W, H, count!, overlay.markerName, lookTheme(overlay))
+  const parts = {
+    scoreboard: showSb ? data!.scoreboard : null, lineup,
+    caption: showCap ? data!.caption : null, photo: showCap ? packPhotoImage(data!.caption.photo) : null,
+    count: showCount ? count : null, marker: showMarker ? count : null,
   }
+  const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => drawParts(ctx, W, H, parts, overlay, lookTheme(overlay))
   const onScreen = showSb || showCap || !!lineup || showCount || showMarker
   if (zoom) {
     // Zoomed: the court and the objects close in with the picture; the scoreboard and captions stay on the screen, over it.
@@ -246,7 +245,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const sp = data?.speed
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
-    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawServeSpeed(ctx, W, H, sp.kmh, overlay.serveSpeed, lookTheme(overlay), sp.color)) })
+    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp }, overlay, lookTheme(overlay), 'speed')) })
   }
   // セットの軌道: the copies made here from the match's frames; ffmpeg lays them on and the picture on
   // screen back over them.

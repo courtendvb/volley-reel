@@ -1,7 +1,7 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
-import { cardBackground, drawCaption, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
+import { cardBackground, drawCaption, drawParts, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
 import { ThemePicker } from './ThemePicker'
@@ -44,12 +44,14 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     ctx.fillStyle = '#6B5136'; ctx.fillRect(0, 0, c.width, c.height)
     const v = document.querySelector<HTMLVideoElement>('.video-box video')
     if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, c.width, c.height)
-    if (s.scoreboard.enabled) drawScoreboard(ctx, c.width, c.height, sample.scoreboard, s.scoreboard, lookTheme(s))
-    if (s.playerCaption.enabled) drawCaption(ctx, c.width, c.height, sample.caption, s.playerCaption, lookTheme(s), packPhotoImage(sample.caption.photo))
-    if (s.serveSpeed.enabled) drawServeSpeed(ctx, c.width, c.height, 98, s.serveSpeed, lookTheme(s), sample.caption.color)
-    if (s.clipCount.enabled) drawClipCount(ctx, c.width, c.height, { n: 2, total: 5, marker: 1 }, s.clipCount, lookTheme(s))
-    if (s.markerName.enabled) drawMarkerName(ctx, c.width, c.height, { n: 2, total: 5, marker: 1, name: 'MARKER' }, s.markerName, lookTheme(s))
-    if (s.lineup.enabled) drawLineup(ctx, c.width, c.height, { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } }, s.lineup, lookTheme(s))
+    const count = { n: 2, total: 5, marker: 1 as const }
+    drawParts(ctx, c.width, c.height, {
+      scoreboard: s.scoreboard.enabled ? sample.scoreboard : null,
+      lineup: s.lineup.enabled ? { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } } : null,
+      caption: s.playerCaption.enabled ? sample.caption : null, photo: s.playerCaption.enabled ? packPhotoImage(sample.caption.photo) : null,
+      count: s.clipCount.enabled ? count : null, marker: s.markerName.enabled ? { ...count, name: 'MARKER' } : null,
+      speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
+    }, s, lookTheme(s))
   }, [s, sample, tab])
 
   const check = (label: string, value: boolean, on: (v: boolean) => void) => (

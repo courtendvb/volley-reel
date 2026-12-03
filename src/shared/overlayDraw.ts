@@ -14,7 +14,7 @@ const TEXT = '#FFFFFF'
 const SUB = '#BDBDBD'
 const MUTED = '#8F8F8F'
 
-export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme): void {
+export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme, at?: At): void {
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = (s.showSets ? 56 : 46) * k, slant = 14 * k, padIn = 20 * k, padOut = 26 * k
   const teamFont = font(19 * k), ptsFont = font(26 * k), setsFont = font(10 * k, 400)
@@ -29,7 +29,9 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   const setsText = `SET ${d.setsL} · ${d.setsR}`
   const centerW = Math.max(pW + dW + qW + gap * 2, s.showSets ? measure(ctx, setsText, setsFont, 0.3 * 10 * k) : 0) + 32 * k
   const total = wL + centerW + wR
-  const { x, y } = place(s.anchor, total, h, W, H)
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
 
   // Left plate (slanted outer edge), center block, right plate.
   // In the float look a team's plate has its rule in the team's color.
@@ -63,7 +65,7 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
 }
 
 // photo: the player's photo (when the caption shows one), put above a caption at the bottom, below one at the top.
-export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: OverlaySettings['playerCaption'], themeIn: LookTheme, photo?: Photo | null): void {
+export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: OverlaySettings['playerCaption'], themeIn: LookTheme, photo?: Photo | null, at?: At): void {
   if (d.number === null && !d.name && !d.line) return
   const theme = withAccent(themeIn, d.color) // the player's team's color, when it has one
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
@@ -85,7 +87,9 @@ export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: O
   const statsW = stats ? stats.reduce((w, st) => w + statW(st), 0) + statGap * (stats.length - 1) + 2 * statPad + L.cut(slant) : 0
   const join = stats ? 4 * k : 0
   const total = numW + plateW - overlap + join + statsW
-  const { x, y } = place(s.anchor, total, h, W, H)
+  const spot = at ? at(total, h, photo && s.photo ? (PHOTO_H + PHOTO_GAP) * k : 0) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
 
   // Plate first so the number block's slanted edge sits on top of it.
   const px = x + numW - overlap
@@ -135,19 +139,21 @@ export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: O
 // the one above has it on the picture's right.
 const LOWER_CELL: Record<number, [number, number]> = { 4: [0, 0], 3: [1, 0], 2: [2, 0], 5: [0, 1], 6: [1, 1], 1: [2, 1] } // [column, row]; row 0 is next to the net
 const UPPER_CELL: Record<number, [number, number]> = { 2: [0, 1], 3: [1, 1], 4: [2, 1], 1: [0, 0], 6: [1, 0], 5: [2, 0] } // row 1 is next to the net
-export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: OverlaySettings['lineup'], theme: LookTheme): void {
+export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: OverlaySettings['lineup'], theme: LookTheme, at?: At, minW = 0): void {
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const pitchX = 40 * k, pitchY = 34 * k, disc = 15 * k, pad = 12 * k, head = 22 * k, netGap = 12 * k
-  const half = pitchY * 2, w = pad * 2 + pitchX * 3, h = head * 2 + half * 2 + netGap
+  const half = pitchY * 2, own = pad * 2 + pitchX * 3, w = Math.max(own, minW), h = head * 2 + half * 2 + netGap
   const numFont = font(17 * k), codeFont = font(12 * k, 400)
   const light = (theme.look ?? 'slant') === 'light'
-  const { x, y } = place(s.anchor, w, h, W, H)
+  const spot = at ? at(w, h) : place(s.anchor, w, h, W, H)
+  if (!spot) return
+  const { x, y } = spot
   ctx.save()
   L.begin(ctx)
   L.shape(ctx, 'plate', x, y, w, h, { tl: 12 * k, br: 12 * k }, { l: true, r: true })
   L.texts(ctx)
   ctx.textBaseline = 'middle'
-  const gx = x + pad, floor = light ? '#E4E4E4' : mix(theme.base, '#FFFFFF', 0.1)
+  const gx = x + (w - own) / 2 + pad, floor = light ? '#E4E4E4' : mix(theme.base, '#FFFFFF', 0.1)
   const upTop = y + head, lowTop = upTop + half + netGap
   fillRect(ctx, floor, gx - 4 * k, upTop, pitchX * 3 + 8 * k, half)
   fillRect(ctx, floor, gx - 4 * k, lowTop, pitchX * 3 + 8 * k, half)
@@ -172,7 +178,7 @@ export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: Ove
 
 // A serve's speed on its own plate: an accent block saying what it is, the number large on the plate.
 // color: the serving team's, as the accent.
-export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: OverlaySettings['serveSpeed'], themeIn: LookTheme, color?: string): void {
+export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: OverlaySettings['serveSpeed'], themeIn: LookTheme, color?: string, at?: At): void {
   const theme = withAccent(themeIn, color)
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = 50 * k, slant = 12 * k
@@ -184,7 +190,9 @@ export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: O
   const nW = measure(ctx, num, numFont, 0), uW = measure(ctx, unit, unitFont, 0.05 * 13 * k)
   const plateW = nW + 6 * k + uW + 40 * k
   const total = tagW + plateW - 6 * k
-  const { x, y } = place(s.anchor, total, h, W, H)
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
   const px = x + tagW - 6 * k
   L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true })
   L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
@@ -201,7 +209,7 @@ export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: O
 
 // The clip's place in its marker group: the marker's number on the accent block (none for unmarked
 // clips), then "2 / 5" on the plate.
-export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['clipCount'], theme: LookTheme): void {
+export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['clipCount'], theme: LookTheme, at?: At): void {
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = 40 * k, slant = 10 * k
   const tagFont = font(22 * k), numFont = font(24 * k), ofFont = font(16 * k, 400)
@@ -212,7 +220,9 @@ export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: O
   const nW = measure(ctx, num, numFont, 0), oW = measure(ctx, of, ofFont, 0)
   const plateW = nW + oW + 32 * k
   const total = tagW ? tagW + plateW - 6 * k : plateW
-  const { x, y } = place(s.anchor, total, h, W, H)
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
   const px = tagW ? x + tagW - 6 * k : x
   L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true, l: !tagW })
   if (tagW) L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
@@ -226,8 +236,8 @@ export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: O
 }
 
 // The marker's name: its number on the accent block (when the clip has one), then the name on the plate.
-// Nothing without a name.
-export function drawMarkerName(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['markerName'], theme: LookTheme): void {
+// Nothing without a name. counted: the clip count in the same place, on the same plate ("2 / 5" after the name).
+export function drawMarkerName(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['markerName'], theme: LookTheme, at?: At, counted = false): void {
   if (!d.name) return
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = 40 * k, slant = 10 * k
@@ -236,25 +246,103 @@ export function drawMarkerName(ctx: Ctx, W: number, H: number, d: ClipCount, s: 
   ctx.save()
   L.begin(ctx)
   const tagW = tag ? measure(ctx, tag, tagFont, 0) + 26 * k : 0
-  const plateW = measure(ctx, d.name, nameFont, 0.04 * 22 * k) + 36 * k
+  const nameW = measure(ctx, d.name, nameFont, 0.04 * 22 * k)
+  const numFont = font(20 * k), ofFont = font(14 * k, 400), num = String(d.n), of = ` / ${d.total}`
+  const nW = counted ? measure(ctx, num, numFont, 0) : 0
+  const countW = counted ? 16 * k + nW + measure(ctx, of, ofFont, 0) : 0
+  const plateW = nameW + countW + 36 * k
   const total = tagW ? tagW + plateW - 6 * k : plateW
-  const { x, y } = place(s.anchor, total, h, W, H)
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
   const px = tagW ? x + tagW - 6 * k : x
   L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true, l: !tagW })
   if (tagW) L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
   L.texts(ctx)
   ctx.textBaseline = 'middle'
   if (tagW) { ctx.textAlign = 'center'; text(ctx, tag, x + tagW / 2 - 3 * k, y + h / 2, tagFont, L.onAccent, 0); ctx.textAlign = 'left' }
-  text(ctx, d.name, px + L.cut(slant) + (L.cut(slant) ? 10 : 16) * k, y + h / 2, nameFont, L.text, 0.04 * 22 * k)
+  const tx = px + L.cut(slant) + (L.cut(slant) ? 10 : 16) * k
+  text(ctx, d.name, tx, y + h / 2, nameFont, L.text, 0.04 * 22 * k)
+  if (counted) {
+    const cx = tx + nameW + 16 * k
+    text(ctx, num, cx, y + h / 2, numFont, L.text, 0)
+    text(ctx, of, cx + nW, y + h * 0.54, ofFont, L.sub, 0)
+  }
   ctx.restore()
 }
 
 type Photo = CanvasImageSource & { width: number; height: number }
+const PHOTO_H = 132, PHOTO_GAP = 6 // at 720p
+
+// Where a part goes, given its size (and the room it needs beyond it, away from the frame's edge:
+// the caption's photo). null: only measured, nothing drawn.
+export type At = (w: number, h: number, beyond?: number) => { x: number; y: number } | null
+
+// What is on screen with a clip. A part is there when given.
+export interface ScreenParts {
+  scoreboard?: ScoreboardData | null
+  lineup?: LineupData | null
+  caption?: CaptionData | null
+  photo?: Photo | null // the caption's
+  count?: ClipCount | null // the clip count
+  marker?: ClipCount | null // the marker's name
+  speed?: { kmh: number; color?: string } | null
+}
+
+// Every part drawn, so that those set to the same place don't cover each other: they line up from
+// the frame's edge inwards, and some become one: the marker's name takes the clip count onto its
+// plate, the lineup hangs from the scoreboard at its width, and the serve speed joins the caption's
+// side. The speed comes up during the clip, so it is placed last and moves nothing else.
+// only: draw just the speed, or all but it (the export has the speed on a layer of its own).
+export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'rest'): void {
+  const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
+  let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, last: Anchor | null = null
+  // The next free spot at an anchor. join: right against the part before it.
+  const stack = (anchor: Anchor, paint: boolean, keep?: (b: Box) => void, join = false): At => (w, h, beyond = 0) => {
+    const base = place(anchor, w, h, W, H), before = used[anchor]
+    const off = before === undefined ? 0 : before + (join ? 0 : gap)
+    const spot = { x: base.x, y: anchor[0] === 't' ? base.y + off : base.y - off }
+    used[anchor] = off + h + beyond
+    last = anchor
+    keep?.({ ...spot, w, h })
+    return paint ? spot : null
+  }
+  const rest = only !== 'speed'
+  if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }))
+  if (p.lineup) {
+    const board = sb as (Box & { anchor: Anchor }) | null
+    const hung = !!board && board.anchor === o.lineup.anchor && last === o.lineup.anchor
+    drawLineup(ctx, W, H, p.lineup, o.lineup, theme, stack(o.lineup.anchor, rest, undefined, hung), hung ? board!.w : 0)
+  }
+  if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { cap = b }))
+  const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
+  if (p.marker) drawMarkerName(ctx, W, H, p.marker, o.markerName, theme, stack(o.markerName.anchor, rest), one)
+  if (p.count && !one) drawClipCount(ctx, W, H, p.count, o.clipCount, theme, stack(o.clipCount.anchor, rest))
+  if (p.speed && only !== 'rest') {
+    const anchor = o.serveSpeed.anchor, c = cap as Box | null
+    const s = o.serveSpeed
+    let at = stack(anchor, true)
+    if (c && anchor === o.playerCaption.anchor) {
+      // As tall as the caption, on its free side; stacked as usual when the frame has no room there.
+      const joined = { ...s, scale: c.h / (50 * (H / 720)) }, stacked = at, join = 4 * (H / 720)
+      let fits = false
+      const beside: At = w => {
+        const x = anchor[1] === 'r' ? c.x - join - w : c.x + c.w + join
+        fits = x >= 0 && x + w <= W
+        return fits ? { x, y: c.y } : null
+      }
+      drawServeSpeed(ctx, W, H, p.speed.kmh, joined, theme, p.speed.color, beside)
+      if (fits) return
+      at = stacked
+    }
+    drawServeSpeed(ctx, W, H, p.speed.kmh, s, theme, p.speed.color, at)
+  }
+}
 
 // The photo as it is (cut-outs keep their transparent background), lined up with the caption's side
 // (left, center or right), with an accent edge on the side that faces it.
 function drawCaptionPhoto(ctx: Ctx, photo: Photo, a: Anchor, cap: Box, k: number, theme: OverlayTheme): void {
-  const ph = 132 * k, pw = ph * (photo.width / photo.height), gap = 6 * k, edge = 3 * k
+  const ph = PHOTO_H * k, pw = ph * (photo.width / photo.height), gap = PHOTO_GAP * k, edge = 3 * k
   const x = a[1] === 'l' ? cap.x : a[1] === 'r' ? cap.x + cap.w - pw : cap.x + (cap.w - pw) / 2
   const below = a[0] === 't'
   const y = below ? cap.y + cap.h + gap : cap.y - gap - ph

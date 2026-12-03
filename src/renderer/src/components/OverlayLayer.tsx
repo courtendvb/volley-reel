@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followAt, lookTheme, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { drawCaption, drawCard, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed } from '../../../shared/overlayDraw'
+import { drawCard, drawParts } from '../../../shared/overlayDraw'
 import { drawAnnotation } from '../../../shared/annotation'
 import { drawFlights, drawSlideMarks, flightsProgress } from '../../../shared/court'
 import { assetImage, packPhotoImage, subscribeAssets } from '../assets'
@@ -85,13 +85,15 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
       if (flights) drawFlights(ctx, size.w, size.h, flights, progress)
       return
     }
-    if (speed && settings.serveSpeed.enabled && inSpeed) drawServeSpeed(ctx, size.w, size.h, speed.kmh, settings.serveSpeed, lookTheme(settings), speed.color)
-    if (!inClip) return
-    if (scoreboard && settings.scoreboard.enabled && !override?.scoreboard?.hidden) drawScoreboard(ctx, size.w, size.h, scoreboard, settings.scoreboard, lookTheme(settings))
-    if (scoreboard?.lineup && settings.lineup.enabled && !override?.scoreboard?.hidden) drawLineup(ctx, size.w, size.h, scoreboard.lineup, settings.lineup, lookTheme(settings))
-    if (caption && settings.playerCaption.enabled && !override?.playerCaption?.hidden) drawCaption(ctx, size.w, size.h, caption, settings.playerCaption, lookTheme(settings), packPhotoImage(caption.photo))
-    if (count && !f && settings.clipCount.enabled) drawClipCount(ctx, size.w, size.h, count, settings.clipCount, lookTheme(settings))
-    if (count && !f && settings.markerName.enabled) drawMarkerName(ctx, size.w, size.h, count, settings.markerName, lookTheme(settings))
+    const speedNow = speed && settings.serveSpeed.enabled && inSpeed ? speed : null
+    const board = inClip && !override?.scoreboard?.hidden ? scoreboard : null
+    const said = inClip && settings.playerCaption.enabled && !override?.playerCaption?.hidden ? caption : null
+    const counted = inClip && !f ? count : null
+    drawParts(ctx, size.w, size.h, {
+      scoreboard: settings.scoreboard.enabled ? board : null, lineup: settings.lineup.enabled ? board?.lineup : null,
+      caption: said, photo: said ? packPhotoImage(said.photo) : null,
+      count: settings.clipCount.enabled ? counted : null, marker: settings.markerName.enabled ? counted : null, speed: speedNow,
+    }, settings, lookTheme(settings))
   }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, count?.n, count?.total, count?.marker, count?.name])
 
   return <canvas ref={canvas} className="overlay-layer" data-testid="overlay-canvas" style={{ width: size.w, height: size.h }} />

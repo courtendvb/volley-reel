@@ -18,6 +18,10 @@ import { SET_STOP_MAX_SEC, setSetStopLook, setSetStopRecs, setSetStopSec, setSto
 import { FREEZE_RECEPTION_CHOICES } from '../../../shared/courtFollow'
 import type { SharedGroup, SharedSettings } from '../../../shared/sharedSettings'
 import { ScopeChoice } from './ScopeChoice'
+import { SecInput } from './ReelPanel'
+import { SKILL_CODES, skillName } from '../../../shared/labels'
+import { DEFAULT_RANGE, type SkillSec } from '../../../shared/reel'
+import { setSkillSec, skillSec } from '../keys'
 
 // Fonts every computer of its kind has; the list a project's headline can pick from.
 
@@ -69,7 +73,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
     [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
     [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
-    [t('このパソコン'), [['through', t('通しで見る')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -239,6 +243,12 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <p className="hint">{t('ラリーを通しで見るとき、選んだ評価のレセプション（はじめは # + !）からのセットで映像を止め、そのローテーションのセット配分をコートに出します。再生が始まると消えます。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。')}</p>
         </section>
 
+        <section {...page('skillsec')}>
+          <span className="field-label wide">{t('スキル別の長さ')}</span>
+          <SkillSecs />
+          <p className="hint">{t('フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。')}</p>
+        </section>
+
         <section {...page('reception')}>
           <span className="field-label wide">{t('レセプションの定義')}</span>
           <ReceptionPainter />
@@ -279,6 +289,32 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <button className="primary" onClick={save} disabled={saving}>{t('保存')}</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// Each skill's seconds around the key play, for a search that picks it alone (off: the scene's). Kept at once.
+function SkillSecs() {
+  const [sec, setSec] = useState<SkillSec>(skillSec)
+  const keep = (next: SkillSec) => { setSec(next); setSkillSec(next) }
+  return (
+    <div className="skill-secs">
+      {SKILL_CODES.map(k => {
+        const v = sec[k]
+        return (
+          <div className="filter-row" key={k}>
+            <label className="check" style={{ minWidth: 120 }}>
+              <input type="checkbox" checked={!!v} onChange={e => {
+                const { [k]: _off, ...rest } = sec
+                keep(e.target.checked ? { ...rest, [k]: { before: DEFAULT_RANGE.keyBefore, after: DEFAULT_RANGE.keyAfter } } : rest)
+              }} /> {skillName(k)}</label>
+            {v && <>
+              <span>{t('キープレー −')}<SecInput v={v.before} label={t('{0}: キープレーの何秒前から', skillName(k))} onChange={n => keep({ ...sec, [k]: { ...v, before: n } })} />{t('秒')}</span>
+              <span>{t('〜 +')}<SecInput v={v.after} label={t('{0}: キープレーの何秒後まで', skillName(k))} onChange={n => keep({ ...sec, [k]: { ...v, after: n } })} />{t('秒')}</span>
+            </>}
+          </div>
+        )
+      })}
     </div>
   )
 }

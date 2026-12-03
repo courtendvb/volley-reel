@@ -3,7 +3,7 @@ import { parseDVW } from './dvw'
 import {
   addClips, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
   setServeSpeed, setSkillTime, setClipCourt, setOverlayOverride, toggleMarker, trimClip, findOverlaps, rangeDefaults, DEFAULT_RANGE, MIN_CLIP_SEC, parseFingerprint, type Reel,
-  chronological, groupRows, newSlide, putSlides, removeSlide, setSlide, spotAt, setTag, sortByTag, clipEdits, withAllMarkers, cleanRange,
+  chronological, groupRows, newSlide, putSlides, removeSlide, setSlide, spotAt, setTag, sortByTag, clipEdits, withAllMarkers, cleanRange, cleanSkillSec, soleSkillSec,
 } from './reel'
 
 const DVW = `[3TEAMS]
@@ -198,6 +198,22 @@ describe('range defaults and trimming', () => {
     expect(defaultRange(d, d.plays[0], 0, DEFAULT_RANGE, 'toEnd')).toEqual({ in: 97, out: 106.5 }) // serve at 100 → rally end
     const { reel, c } = reelWith([2])
     expect(clipRange({ ...reel.clips[c[0]], mode: 'keyplay' }, d, 0)).toEqual({ in: 101, out: 108 })
+  })
+
+  it('cuts a clip by the seconds of its skill when it was added with them', () => {
+    const { reel, c } = reelWith([2])
+    expect(clipRange({ ...reel.clips[c[0]], mode: 'keyplay', keySec: { before: 1, after: 2 } }, d, 0)).toEqual({ in: 103, out: 106 })
+    const added = addClips(newReel('k'), [{ matchId: 'm', play }], 'none', 'keyplay', { before: 1, after: 2 })
+    expect(added.reel.clips[added.ids[0]].keySec).toEqual({ before: 1, after: 2 })
+  })
+
+  it("takes the settings' seconds by skill only when the search picks that one skill", () => {
+    expect(cleanSkillSec({ A: { before: 1, after: 2 }, S: { before: 1, after: 31 }, X: { before: 1, after: 1 }, R: 3 }, ['S', 'R', 'A'])).toEqual({ A: { before: 1, after: 2 } })
+    expect(cleanSkillSec(null, ['A'])).toEqual({})
+    const sec = { A: { before: 1, after: 2 } }
+    expect(soleSkillSec(['A'], sec)).toEqual({ before: 1, after: 2 })
+    expect(soleSkillSec(['A', 'S'], sec)).toBeUndefined()
+    expect(soleSkillSec(['S'], sec)).toBeUndefined()
   })
 
   it('reads reels saved before range defaults existed', () => {

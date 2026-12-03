@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballName, hitName, skillName, tempoName } from '../../../shared/labels'
 import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
-import type { ClipMode, RangeDefaults } from '../../../shared/reel'
+import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
 import { CheckPicker } from './CheckPicker'
 import { ZoneCourts } from './ZoneCourts'
 import { SecInput } from './ReelPanel'
@@ -18,6 +18,7 @@ interface Props {
   onExtract: (m: ClipMode) => void
   range: RangeDefaults // the open scene's seconds (the defaults when there is no scene yet)
   onRange: ((d: RangeDefaults) => void) | null // null: no scene to keep them in
+  skillSec?: KeySec // the settings' seconds for the one skill picked: they stand in for the scene's around the key play
   shown: number
   total: number
   targetCode: string // the project's target team, shown on the team button
@@ -33,7 +34,7 @@ const EFFECT_KEYS = ['#', '+', '!', '-', '/', '=']
 const NEAR_SKILLS = [...SKILL_CODES, 'F']
 const nearSkillName = (s: string) => s === 'F' ? freeballName() : skillName(s)
 
-export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, shown, total, teamFilterLimited, dirUnknown, onAddAll, saved, onSaved, quick }: Props) {
+export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, skillSec, shown, total, teamFilterLimited, dirUnknown, onAddAll, saved, onSaved, quick }: Props) {
   const set = (patch: Partial<PlayFilter>) => onChange({ ...f, ...patch })
   const effectHint = f.skills.length === 1 ? effectNames(f.skills[0]) : null
   const detailCount = f.tempos.length + f.combos.length + f.hits.length + f.startZones.length + f.endZones.length
@@ -84,7 +85,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       <div className="filter-row">
         <button className="link" aria-expanded={extractOpen} onClick={() => setExtractOpen(o => !o)}
           title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
-          {extractOpen ? '▾' : '▸'} {t('切り出し')}: {extract === 'keyplay' ? `${t('プレー前後')} −${d.keyBefore} 〜 +${d.keyAfter}` : `${t('ラリー終わりまで')} +${d.rallyTail}`}{t('秒')}{through ? ` · ${t('通しで見る')}` : ''}</button>
+          {extractOpen ? '▾' : '▸'} {t('切り出し')}: {extract === 'keyplay' ? `${t('プレー前後')} −${skillSec?.before ?? d.keyBefore} 〜 +${skillSec?.after ?? d.keyAfter}` : `${t('ラリー終わりまで')} +${d.rallyTail}`}{t('秒')}{through ? ` · ${t('通しで見る')}` : ''}</button>
       </div>
       {extractOpen && (
         <div className="filter-detail">
@@ -94,9 +95,11 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       </div>
       <div className="filter-row extract-sec">
         <span className="field-label" />
-        <span>{t('キープレー −')}<SecInput v={d.keyBefore} label={t('キープレーの何秒前から')} disabled={!onRange} onChange={n => onRange?.({ ...d, keyBefore: n })} />{t('秒')}</span>
+        {skillSec
+          ? <span title={t('設定の「スキル別の長さ」で決めた秒数。スキルを 1 つだけ選んでいる間、シーンの秒数の代わりに使います')}>{t('{0}の設定: キープレー −{1}', skillName(f.skills[0]), skillSec.before)}{extract === 'keyplay' ? t(' 〜 +{0}', skillSec.after) : ''}{t('秒')}</span>
+          : <span>{t('キープレー −')}<SecInput v={d.keyBefore} label={t('キープレーの何秒前から')} disabled={!onRange} onChange={n => onRange?.({ ...d, keyBefore: n })} />{t('秒')}</span>}
         {extract === 'keyplay'
-          ? <span>{t('〜 +')}<SecInput v={d.keyAfter} label={t('キープレーの何秒後まで')} disabled={!onRange} onChange={n => onRange?.({ ...d, keyAfter: n })} />{t('秒')}</span>
+          ? skillSec ? null : <span>{t('〜 +')}<SecInput v={d.keyAfter} label={t('キープレーの何秒後まで')} disabled={!onRange} onChange={n => onRange?.({ ...d, keyAfter: n })} />{t('秒')}</span>
           : <span>{t('〜 ラリー終わり +')}<SecInput v={d.rallyTail} label={t('最後のプレーの何秒後まで')} disabled={!onRange} onChange={n => onRange?.({ ...d, rallyTail: n })} />{t('秒')}</span>}
         <label className="check" title={t('リストのプレーをラリーごとに、サーブからラリーの終わりまで 1 回ずつ再生する。ラリーの間はリストの選択はそのままで、画面にはサーブ・レセプション・アタックのテロップだけが順に出る。オフ: リストどおり 1 プレーずつ再生する')}>
           <input type="checkbox" checked={through} onChange={e => onThrough(e.target.checked)} /> {t('通しで見る')}</label>

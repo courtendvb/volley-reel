@@ -177,3 +177,26 @@ describe('drawParts', () => {
     expect(run({ caption, speed }, over, 'speed').A).toBeUndefined()
   })
 })
+
+describe('a bright base color', () => {
+  // The color each text is drawn in.
+  const colors = (base: string, look?: TelopLook) => {
+    const out: Record<string, string> = {}
+    const { ctx } = fakeCtx()
+    const spy = new Proxy(ctx, {
+      get: (c, k) => (k === 'fillText' ? (t: string) => { out[t] = String(Reflect.get(c, 'fillStyle')) } : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : Reflect.get(c, k)),
+      set: (c, k, v) => Reflect.set(c, k, v),
+    })
+    drawParts(spy, 1280, 720, { caption: { number: 7, name: 'X', line: 'Y' } }, overlaySettings(undefined), { base, accent: '#C8102E', look })
+    return out
+  }
+  it('takes dark text, a dark base white text', () => {
+    for (const look of ['slant', 'box'] as const) {
+      expect(Object.values(colors('#F5F5F5', look))).toContain('#111111')
+      expect(Object.values(colors('#111111', look))).not.toContain('#111111')
+    }
+  })
+  it('leaves the float look, which has no plates, as it is', () => {
+    expect(colors('#F5F5F5', 'float')).toEqual(colors('#111111', 'float'))
+  })
+})

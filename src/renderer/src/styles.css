@@ -423,6 +423,12 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 /* One thing that can be shown: its checkbox in a fixed column, its own settings beside it. */
 .court-layer-row { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: var(--space-4); min-height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
 .court-layer-row.on { background: color-mix(in srgb, var(--primary-light) 45%, transparent); }
+/* Layers sit side by side as chips; one with its settings open takes the whole row. */
+.court-layers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.court-layers > .court-layer-row { display: flex; align-items: center; gap: var(--space-3); }
+.court-layers > .court-layer-row.wide { flex: 1 1 100%; display: grid; }
+.court-fold > summary { cursor: pointer; }
+.court-fold:not([open]) { gap: 0; }
 .court-layer-row .layer-main { font-weight: 600; }
 .layer-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 /* "?": the long explanation of a setting, opened on demand. */

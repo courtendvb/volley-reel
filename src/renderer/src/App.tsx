@@ -910,7 +910,9 @@ export function App() {
     return { mark, times, measured: measuredSpeed(play, times.skillSec ?? play.time + m.offsetSec, times.touchSec) }
   }
   const activeServe = active && activeInfo?.ref ? serveInfo(matches[active.matchId], activeInfo.ref.play, active) : null
-  const listServe = match && selectedPlay && !(active && activeInfo?.range && active.matchId === match.id && active.playId === selectedPlay.id) ? serveInfo(match, selectedPlay, null) : null
+  // The play picked in the list with no clip of it open: its bar is the only way to fix its time.
+  const listPlayOpen = !!(match && selectedPlay && !(active && activeInfo?.range && active.matchId === match.id && active.playId === selectedPlay.id))
+  const listServe = listPlayOpen ? serveInfo(match, selectedPlay, null) : null
   // The clip's own objects on the timelines under 編集 and 図形.
   // A zone paint is one lane, however many cells it has.
   const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !(isZonePaint(a) && a.groupId && all.findIndex(x => isZonePaint(x) && x.groupId === a.groupId) < i)).map(a => ({
@@ -1438,8 +1440,8 @@ export function App() {
               </div>
             )}
             {focusEdit && courtFixPanel()}
-            {!cardEdit && match && listServe && selectedPlay && (
-              <ServeMarkBar keyTime={selectedPlay.time + match.offsetSec} mark={listServe.mark} measured={listServe.measured}
+            {!cardEdit && match && selectedPlay && stagePanel !== 'view' && (listServe || listPlayOpen) && (
+              <ServeMarkBar serve={!!listServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={listServe ? listServe.mark : serveMarkOf(match, selectedPlay)} measured={listServe?.measured ?? null}
                 onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
             )}
             {!cardEdit && match && (
@@ -1485,11 +1487,10 @@ export function App() {
                 onSpeed={kmh => { const r = latest.current.reel; if (r) updateReel(setServeSpeed(r, active.id, kmh)) }}
                 touchTime={activeServe?.mark?.touch ?? null}
                 onTouchTime={sec => setServeMark(active.matchId, activeInfo.ref!.play.fingerprint, { touch: sec })}
-                skillTime={activeServe ? activeServe.times.skillSec ?? null : active.skillSec ?? null}
+                skillTime={playTimes(serveMarkOf(matches[active.matchId], activeInfo.ref.play), active).skillSec ?? null}
                 onSkillTime={sec => {
                   const r = latest.current.reel
-                  if (!activeServe) { if (r) updateReel(setSkillTime(r, active.id, sec)); return }
-                  // A serve's hit belongs to the play: every clip of it, and the list, use it.
+                  // A play's time belongs to the play: every clip of it, and the list, use it.
                   setServeMark(active.matchId, activeInfo.ref!.play.fingerprint, { hit: sec })
                   if (r && active.skillSec !== undefined) updateReel(setSkillTime(r, active.id, null))
                 }}

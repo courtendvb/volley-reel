@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FULL_VIEW, cleanZoomBefore, cleanZoomSec, cleanZoomScale, zoomAmount, zoomFilter, zoomKeys, zoomShot, zoomView } from './autoZoom'
-import { DEFAULT_CORNERS, homography, project } from './courtGeometry'
+import { DEFAULT_CORNERS, homography, project, shownAbove } from './courtGeometry'
 
 const fit = { corners: DEFAULT_CORNERS }
 const flight = { startSec: 10, sec: 1.2 }
@@ -20,6 +20,14 @@ describe('zoomShot', () => {
   it('raises the point from the floor to the body', () => {
     const s = zoomShot({ skill: 'D' }, zones(null, { x: 0.5, y: 0.9 }), fit, flight, 1280, 720)!
     expect(s.at.y).toBeLessThan(project(homography(DEFAULT_CORNERS), 0.5, 0.9).y - 0.02) // above where the feet show
+  })
+  it('looks 0.3 m higher at a set or an attack on the near half only', () => {
+    const y = (skill: string, v: number) => zoomShot({ skill }, zones({ x: 0.5, y: v }, null), fit, flight, 1280, 720)!.at.y
+    const body = (z: number, v: number) => shownAbove(DEFAULT_CORNERS, 1280, 720, 0.5, v, z).y
+    expect(y('E', 0.8)).toBeCloseTo(body(1.3, 0.8), 6)
+    expect(y('A', 0.8)).toBeCloseTo(body(1.9, 0.8), 6)
+    expect(y('E', 0.2)).toBeCloseTo(body(1, 0.2), 6) // the far half is as before
+    expect(y('S', 0.8)).toBeCloseTo(body(1, 0.8), 6) // so is a serve
   })
   it('has none without a place or for another kind of play', () => {
     expect(zoomShot({ skill: 'A' }, zones(null, { x: 0.5, y: 0.5 }), fit, flight, 1280, 720)).toBeNull()

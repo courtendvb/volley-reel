@@ -31,7 +31,10 @@ export interface ZoomView { x: number; y: number; size: number }
 export const FULL_VIEW: ZoomView = { x: 0, y: 0, size: 1 }
 
 // How high the middle of the body is, in metres: a jumping attacker or blocker higher up.
-const bodyZ = (skill: string) => (skill === 'A' || skill === 'B' ? 1.6 : 1)
+// A set or an attack on the near half is looked at 0.3 m higher: the near court's picture is large and the
+// eye goes to the hands and the ball above the body (v: 0 far end line .. 1 near end line).
+const NEAR_LIFT = 0.3
+const bodyZ = (skill: string, v: number) => (skill === 'A' || skill === 'B' ? 1.6 : 1) + ((skill === 'A' || skill === 'E') && v > 0.5 ? NEAR_LIFT : 0)
 
 // The shot for a play: a serve, an attack or a set from where it was played (the start), a reception,
 // a dig or a block where the ball came to (the end); none for another kind of play or without a place.
@@ -44,7 +47,7 @@ export function zoomShot(play: { skill: string; shotCode?: string }, zones: Play
   const atEnd = play.skill === 'R' || play.skill === 'D' || play.skill === 'B'
   const spot = atStart ? p?.start : atEnd ? p?.end : null
   if (!spot) return null
-  const at = shownAbove(fit.corners, W, H, spot.x, spot.y, bodyZ(play.skill))
+  const at = shownAbove(fit.corners, W, H, spot.x, spot.y, bodyZ(play.skill, spot.y))
   if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null
   const sec = play.shotCode ? flight.startSec + flight.sec : flight.startSec
   return { at: { x: Math.max(0, Math.min(1, at.x)), y: Math.max(0, Math.min(1, at.y)) }, sec }

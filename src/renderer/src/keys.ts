@@ -2,6 +2,7 @@ import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type Receptio
 import type { KeyboardEvent } from 'react'
 import { cleanSkillSec, type SkillSec } from '../../shared/reel'
 import { SKILL_CODES } from '../../shared/labels'
+import { cleanSkillShift, type SkillShift } from '../../shared/skillShift'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
 
@@ -61,3 +62,8 @@ export const skillSec = (): SkillSec => {
   try { return cleanSkillSec(JSON.parse(localStorage.getItem('vr.skillSec') ?? '{}'), SKILL_CODES) } catch { return {} }
 }
 export const setSkillSec = (sec: SkillSec) => { try { localStorage.setItem('vr.skillSec', JSON.stringify(sec)) } catch { /* not kept */ } }
+// Each skill's correction of its key time (the scouter's habit), seconds added to the DVW's. Kept on this computer.
+export const skillShift = (): SkillShift => {
+  try { return cleanSkillShift(JSON.parse(localStorage.getItem('vr.skillShift') ?? '{}'), SKILL_CODES) } catch { return {} }
+}
+export const setSkillShift = (s: SkillShift) => { try { localStorage.setItem('vr.skillShift', JSON.stringify(s)) } catch { /* not kept */ } }

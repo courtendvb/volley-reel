@@ -2345,4 +2345,8 @@ export const ES: Record<string, string> = {
   "フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "Cuando el filtro elige un solo fundamento, la lista se reproduce y los clips que se añaden a una escena usan aquí los segundos de ese fundamento (en lugar de − y + de la jugada clave del corte). Un fundamento desactivado, o dos o más elegidos, mantiene los segundos de la escena. Se usa en todos los proyectos de este equipo (se guarda al instante).",
   "{0}: キープレーの何秒前から": "{0}: segundos antes de la jugada clave",
   "{0}: キープレーの何秒後まで": "{0}: segundos después de la jugada clave",
+  "キータイムの補正": "Corrección del tiempo clave",
+  "入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。": "Corrige un fundamento que el estadístico suele registrar antes o después de que ocurra. Un valor positivo toma como momento de la jugada uno posterior al tiempo del archivo de scout; uno negativo, uno anterior. Se aplica a los cortes, la reproducción de la lista, las trayectorias en la cancha y los rótulos, sin importar qué fundamentos estén elegidos. Los tiempos corregidos a mano (la línea roja) y las jugadas añadidas desde el vídeo no cambian. Se aplica al cerrar los ajustes.",
+  "{0}: キータイムの補正（秒）": "{0}: corrección del tiempo clave (segundos)",
+  "スキル別の長さ・補正": "Duración y tiempo por fundamento",
 }

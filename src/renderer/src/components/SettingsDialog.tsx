@@ -21,7 +21,8 @@ import { ScopeChoice } from './ScopeChoice'
 import { SecInput } from './ReelPanel'
 import { SKILL_CODES, skillName } from '../../../shared/labels'
 import { DEFAULT_RANGE, type SkillSec } from '../../../shared/reel'
-import { setSkillSec, skillSec } from '../keys'
+import { setSkillSec, setSkillShift, skillSec, skillShift } from '../keys'
+import { SKILL_SHIFT_MAX, type SkillShift } from '../../../shared/skillShift'
 
 // Fonts every computer of its kind has; the list a project's headline can pick from.
 
@@ -73,7 +74,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
     [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
     [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
-    [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -247,6 +248,9 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <span className="field-label wide">{t('スキル別の長さ')}</span>
           <SkillSecs />
           <p className="hint">{t('フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。')}</p>
+          <span className="field-label wide">{t('キータイムの補正')}</span>
+          <ShiftInputs />
+          <p className="hint">{t('入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。')}</p>
         </section>
 
         <section {...page('reception')}>
@@ -315,6 +319,29 @@ function SkillSecs() {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// Each skill's key time correction (skillShift.ts), in tenths of a second. Kept at once; applied when the settings close.
+function ShiftInputs() {
+  const [shift, setShift] = useState<SkillShift>(skillShift)
+  return (
+    <div className="skill-secs">
+      {SKILL_CODES.map(k => (
+        <div className="filter-row" key={k}>
+          <span className="check" style={{ minWidth: 120 }}>{skillName(k)}</span>
+          <input type="number" min={-SKILL_SHIFT_MAX} max={SKILL_SHIFT_MAX} step={0.1} defaultValue={shift[k] ?? 0} aria-label={t('{0}: キータイムの補正（秒）', skillName(k))}
+            onChange={e => {
+              const n = Math.round(parseFloat(e.target.value) * 10) / 10
+              if (!isFinite(n) || Math.abs(n) > SKILL_SHIFT_MAX) return
+              const { [k]: _old, ...rest } = shift
+              const next = n ? { ...rest, [k]: n } : rest
+              setShift(next); setSkillShift(next)
+            }} />
+          <span>{t('秒')}</span>
+        </div>
+      ))}
     </div>
   )
 }

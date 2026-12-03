@@ -33,7 +33,9 @@ const PATH_STEPS = 24
 
 // The set for a selected set, or the one before a selected attack; its path from where it was set to the
 // attacker's hit (its own end, else the attack's start), and when it flew (back from the attack's time). Null when there is no set or no place.
-export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec: number): StrobeShot | null {
+// hitSec: the selected play's own time fixed by hand (video seconds): where the set left when the play is the set,
+// when it arrived when the play is the attack; the DVW's second is only good to a second or two.
+export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec: number, hitSec?: number): StrobeShot | null {
   const set = play.skill === 'E' ? play : play.skill === 'A' ? setBefore(plays, play) : null
   if (!set) return null
   const sp = playPoints(set, fit)
@@ -47,7 +49,8 @@ export function setPathShot(play: Play, plays: Play[], fit: CourtFit, offsetSec:
   // The attack's time is when the set arrived: scouts agree on it far more than on the set's own (often typed
   // with the attack, in the same second). With no attack after it, the set's time is where the set left.
   const own = flightTiming(set, offsetSec)
-  const f = attack ? { startSec: attack.time + offsetSec - own.sec, sec: own.sec } : own
+  const f = hitSec !== undefined ? { startSec: play.skill === 'E' ? hitSec : hitSec - own.sec, sec: own.sec }
+    : attack ? { startSec: attack.time + offsetSec - own.sec, sec: own.sec } : own
   const a = f.startSec - BALL_MARGIN_SEC, b = f.startSec + f.sec + BALL_MARGIN_SEC
   return { path, refSec: a, touchSec: b, stamps: evenly(a, b, BALL_COUNT), endSec: b + BALL_HOLD_SEC }
 }

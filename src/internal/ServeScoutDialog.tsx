@@ -9,7 +9,8 @@ import { setterScoutXlsx } from './setterScoutXlsx'
 import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from './serveScoutHtml'
 import { serveScoutXlsx, type Pic } from './serveScoutXlsx'
 import { findPhoto } from '../shared/pack'
-import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
+import { ROLES, roleName } from '../shared/roles'
+import type { Match, ParsedDVW, Player, PlayerRole } from '../shared/types'
 import { t } from '../shared/i18n'
 import { usePacks } from '../renderer/src/packs'
 
@@ -75,8 +76,9 @@ async function courtPng(svg: string): Promise<Pic> {
 
 // The serve scouting sheet (the team's own, for the accounts allowed it: src/internal/README.md): one
 // team's servers over the project's matches, as an A4 landscape page, saved as a PDF or an Excel file.
-export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
+export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
+  onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   onClose: () => void
 }) {
   // Every team in the project's matches: the target team first, then by how many matches they played.
@@ -121,6 +123,19 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
   }
   // The chosen team's matches.
   const played = useMemo(() => matches.filter(m => dvws[m.id]?.teams.some(x => x.code.toUpperCase() === team)), [matches, dvws, team])
+  // The team's players over the chosen matches, to set their positions by hand (the latest match's number).
+  const roster = useMemo(() => {
+    const by = new Map<string, Player>()
+    for (const m of played) {
+      const d = dvws[m.id], i = d.teams.findIndex(x => x.code.toUpperCase() === team), side = i === 0 ? '*' : 'a'
+      for (const p of Object.values(d.players)) if (p.side === side) by.set(p.key, p)
+    }
+    return [...by.values()].sort((a, b) => a.jersey - b.jersey)
+  }, [played, dvws, team])
+  const setRole = (key: string, role: PlayerRole | '') => {
+    const { [key]: _old, ...rest } = roles
+    onRoles(role ? { ...rest, [key]: role } : rest); setSaved(null)
+  }
   const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
@@ -242,6 +257,21 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onClose }: {
           <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
           <button onClick={onClose}>{t('閉じる')}</button>
         </div>
+        <details className="preset-roles">
+          <summary title={t('DVW の選手表にポジションがないときは、ここで選びます')}>{t('ポジション（{0} 人）', roster.length)}{roster.some(p => !(roles[p.key] ?? p.role)) && <span className="muted small"> {t('— 未設定の選手がいます')}</span>}</summary>
+          <p className="hint">{t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（プリセットのポジションと同じものです）。')}</p>
+          <div className="preset-role-list">
+            {roster.map(p => (
+              <label key={p.key} className="preset-role">
+                <span>{p.jersey} {[p.lastName, p.firstName].filter(Boolean).join(' ')}</span>
+                <select value={roles[p.key] ?? ''} onChange={e => setRole(p.key, e.target.value as PlayerRole | '')}>
+                  <option value="">{p.role ? t('DVW のまま（{0}）', roleName(p.role)) : t('未設定')}</option>
+                  {ROLES.map(x => <option key={x} value={x}>{roleName(x)}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        </details>
         {html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料作成')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}

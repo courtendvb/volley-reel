@@ -144,7 +144,7 @@ export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: Ove
   const pitchX = 40 * k, pitchY = 34 * k, disc = 15 * k, pad = 12 * k, head = 22 * k, netGap = 12 * k
   const half = pitchY * 2, own = pad * 2 + pitchX * 3, w = Math.max(own, minW), h = head * 2 + half * 2 + netGap
   const numFont = font(17 * k), codeFont = font(12 * k, 400)
-  const light = (theme.look ?? 'slant') === 'light'
+  const light = paleplates(theme)
   const spot = at ? at(w, h) : place(s.anchor, w, h, W, H)
   if (!spot) return
   const { x, y } = spot
@@ -391,7 +391,7 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
   if (d.marker === null) {
     // The video's opening card is drawn like a scene card, larger by default, with its own layout.
     const L = sceneTopLeft(d.layout ?? (d.video ? s.videoLayout ?? DEFAULT_VIDEO_LAYOUT : s.sceneLayout ?? DEFAULT_SCENE_LAYOUT))
-    const box = drawSceneCard(ctx, W, H, k, d.name, s.showMatch ? d.match : null, theme, L)
+    const box = drawSceneCard(ctx, W, H, k, d.name, s.showMatch ? d.match : null, theme, L, cardBackground(s, theme, d.video))
     ctx.restore()
     return box
   }
@@ -426,7 +426,7 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
   D.shape(ctx, 'plate2', px, y, plateW, h, { tl: cut, br: D.cut(14 * q) }, { r: true })
   D.shape(ctx, 'accent', x, y, numW, h, { br: cut }, { l: true })
   D.texts(ctx)
-  if (match) text(ctx, match, x, top + 8 * q, matchFont, D.muted, 0.4 * 12 * q)
+  if (match) text(ctx, match, x, top + 8 * q, matchFont, onBackground(cardBackground(s, theme, d.video), D.muted), 0.4 * 12 * q)
   if (showNum) {
     const nw = measure(ctx, String(d.marker), numFont, 0)
     text(ctx, String(d.marker), x + (numW - cut - nw) / 2, y + h / 2, numFont, D.onAccent, 0)
@@ -470,9 +470,12 @@ function drawSlide(ctx: Ctx, W: number, H: number, bg: SlideBg, cardBg: string, 
   ctx.restore()
 }
 
+// The match line's color on the card's background: a bright background takes a dark gray.
+const onBackground = (bg: string, muted: string): string => (onColor(bg) === '#111111' ? '#444444' : muted)
+
 // The scene title (with the match line above it), its top-left at the layout's point
 // (sceneTopLeft): a longer title grows to the right, and is made smaller to stay inside the frame.
-function drawSceneCard(ctx: Ctx, W: number, H: number, k0: number, name: string, match: string | null, theme: LookTheme, L: CardLayout): Box {
+function drawSceneCard(ctx: Ctx, W: number, H: number, k0: number, name: string, match: string | null, theme: LookTheme, L: CardLayout, bg: string): Box {
   const labels = titleLines(name, 'SCENE')
   const more = labels.length - 1 // each further line makes the plate 44 (× k) taller
   const x = W * L.x, top = H * L.y
@@ -498,7 +501,7 @@ function drawSceneCard(ctx: Ctx, W: number, H: number, k0: number, name: string,
   D.shape(ctx, 'accent', x, y, blockW, h, { br: cut }, { l: true })
   D.texts(ctx)
   ctx.textBaseline = 'middle'
-  if (match) text(ctx, match, x, y - 26 * k, matchFont, D.muted, 0.4 * 12 * k)
+  if (match) text(ctx, match, x, y - 26 * k, matchFont, onBackground(bg, D.muted), 0.4 * 12 * k)
   labels.forEach((l, i) => text(ctx, l, px + cut + 18 * k, y + h / 2 + (i - more / 2) * 44 * k, nameFont, D.text, 0.08 * 36 * k))
   D.begin(ctx)
   return { x, y: top, w: Math.max(total, mw), h: above + h, scale: k / k0 }
@@ -511,22 +514,27 @@ function drawSceneCard(ctx: Ctx, W: number, H: number, k0: number, name: string,
 type Role = 'plate' | 'plate2' | 'accent'
 type Cuts = { tl?: number; tr?: number; bl?: number; br?: number } // how far each corner's edge is slanted in
 
+const paleplates = (theme: LookTheme): boolean =>
+  theme.look === 'light' || (theme.look !== 'float' && onColor(theme.base) === '#111111')
+
 function lookOf(theme: LookTheme, k: number) {
   const look = theme.look ?? 'slant'
   const light = look === 'light', float = look === 'float', slanted = look === 'slant'
   const r = slanted ? 0 : 6 * k
+  // Dark text on pale plates: the light look's white ones, or a bright base color.
+  const paper = paleplates(theme)
   const fill: Record<Role, string | null> = {
     plate: float ? null : light ? '#FFFFFF' : look === 'box' ? rgba(theme.base, 0.84) : theme.base,
     plate2: float ? null : light ? '#ECECEC' : look === 'box' ? rgba(mix(theme.base, '#FFFFFF', 0.08), 0.84) : mix(theme.base, '#FFFFFF', 0.06),
     accent: theme.accent,
   }
   return {
-    text: light ? '#111111' : TEXT,
-    sub: light ? '#555555' : SUB,
-    muted: light ? '#8A8A8A' : float ? '#D0D0D0' : MUTED,
-    dash: light ? '#B0B0B0' : float ? '#D0D0D0' : '#6B6B6B',
-    // On white a bright accent (a team's yellow or orange) is darkened more, so the line still reads.
-    line: light ? mix(theme.accent, '#000000', onColor(theme.accent) === '#111111' ? 0.4 : 0.15) : float ? mix(theme.accent, '#FFFFFF', 0.8) : mix(theme.accent, '#FFFFFF', 0.45),
+    text: paper ? '#111111' : TEXT,
+    sub: paper ? '#555555' : SUB,
+    muted: paper ? '#8A8A8A' : float ? '#D0D0D0' : MUTED,
+    dash: paper ? '#B0B0B0' : float ? '#D0D0D0' : '#6B6B6B',
+    // On a pale plate a bright accent (a team's yellow or orange) is darkened more, so the line still reads.
+    line: paper ? mix(theme.accent, '#000000', onColor(theme.accent) === '#111111' ? 0.4 : 0.15) : float ? mix(theme.accent, '#FFFFFF', 0.8) : mix(theme.accent, '#FFFFFF', 0.45),
     onAccent: onColor(theme.accent),
     // A slant only in the slanted look: elsewhere the text sits where the slant would have pushed it.
     cut: (n: number) => (slanted ? n : 0),

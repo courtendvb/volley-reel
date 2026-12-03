@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSetChart, foldBack, setCurrentArea, setPlaceArea, setPlaceName, SET_AREAS, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall } from './setChart'
+import { drawSetChart, SET_TARGETS, cleanSetChart, foldBack, setCurrentArea, setPlaceArea, setPlaceName, SET_AREAS, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall } from './setChart'
 import type { SetChart } from './setChart'
 import type { Play } from './types'
 
@@ -87,6 +87,20 @@ describe('the set chart', () => {
     expect(b.total).toBe(4) // counted all the same
     expect(setChartShows(b)).toBe('zones')
     expect(setChartShows(b, 'points')).toBe('points')
+  })
+  it("writes each place's share on the court when no set has a click", () => {
+    const texts: string[] = []
+    const ctx = new Proxy({ fillText: (t: string) => texts.push(t), strokeText: () => {}, measureText: () => ({ width: 10 }) } as Record<string, unknown>, {
+      get: (o, k) => (k in o ? o[k as string] : () => {}), set: () => true,
+    }) as unknown as CanvasRenderingContext2D
+    const bare = plays.map(p => (p.skill === 'E' ? { ...p, startClick: null } : p))
+    const b = setChart(bare[0], bare)!, withClicks = setChart(plays[0], plays)!
+    drawSetChart(ctx, b, { x: 0, y: 0, h: 480 })
+    const onCourt = texts.filter(t => /^n=\d+$/.test(t))
+    expect(onCourt.length).toBe(SET_TARGETS.filter(k => k !== 'dump' && b.by[k].n > 0).length)
+    texts.length = 0
+    drawSetChart(ctx, withClicks, { x: 0, y: 0, h: 480 })
+    expect(texts.some(t => /^n=\d+$/.test(t))).toBe(false) // with the points, none
   })
   it('names the places most and least set to', () => {
     const c = setChart(plays[0], plays)!

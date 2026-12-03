@@ -347,14 +347,16 @@ export const setChartShows = (c: SetChart, view: SetChartView = 'auto'): 'points
 // moved apart where they would cover each other, and a key to the marks under the court.
 export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number; y: number; h: number }, view: SetChartView = 'auto', flip = false, rich = false): void {
   const c = foldBack(saved), w = setChartWidth(h), f = h / 24
+  // rich: the points wherever any set was clicked (those without a click are only in the shares).
+  const zones = rich ? !c.dots.some(d => d.at) : setChartShows(c, view) === 'zones'
   ctx.save()
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   // The labels: the front row's places on the end line, the back row's beyond it (outside the court).
   const fs = f * 0.9, bh = fs * 2.6, gap = fs * 0.3
   const more = c.filtered && !rich ? f * 1.3 : 0 // a line for what the sets are kept to
-  const head = rich ? f * 0.4 : f * 4.4, key = rich ? f * 1.8 : 0
+  const head = rich ? f * 0.4 : f * 4.4, key = rich && !zones ? f * 1.8 : 0 // the key to the discs (Kill, In play, Lost) only where there are discs
   const side = Math.min(w * 0.9, h - head - f * 0.6 - more - bh * 2 - gap - key), cl = x + (w - side) / 2
-  const ct = y + head + more + (flip ? bh / 2 : bh * 1.5 + gap)
+  const ct = y + head + more + (flip ? bh / 2 : bh * 1.5 + gap), cell3 = side / 3 // a place's width on the court
   const ph = ct + side + (flip ? bh * 1.5 + gap : f * 0.6) + key - y
   ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.fillRect(x, y, w, ph)
   if (!rich) {
@@ -368,8 +370,6 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
   }
   // A point of the chart (x across, y from the end line to the net) on the panel: flipped, turned round.
   const at = (px: number, py: number) => (flip ? { x: cl + (1 - px) * side, y: ct + (1 - py) * side } : { x: cl + px * side, y: ct + py * side })
-  // rich: the points wherever any set was clicked (those without a click are only in the shares).
-  const zones = rich ? !c.dots.some(d => d.at) : setChartShows(c, view) === 'zones'
   if (zones) {
     // Only where the sets went: each place painted the stronger the more sets went there.
     const top = Math.max(...SET_TARGETS.map(k => c.by[k].n), 1)
@@ -388,8 +388,25 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
   const across = (py: number, width: number, reach = 0) => { const a = at(0, py), b = at(1, py); ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(Math.min(a.x, b.x) - reach, a.y); ctx.lineTo(Math.max(a.x, b.x) + reach, a.y); ctx.stroke() }
   across(2 / 3, Math.max(1, f / 12))
   across(1, Math.max(2, f / 4), side * 0.05)
+  // Without the sets' points (no click was scouted), the places are painted by share alone: write each share (and its
+  // number of sets) on its own place, so the court itself reads as the chart. A dump has no place to write it in.
+  if (zones) {
+    ctx.lineJoin = 'round'
+    for (const k of SET_TARGETS) {
+      const a = setPlaceArea(c, k), n = c.by[k].n
+      if (!a || !n) continue
+      const p1 = at(1 - a.u[1], a.v[0] * 2), p2 = at(1 - a.u[0], a.v[1] * 2), mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2
+      const write = (text: string, size: number, dy: number, weight = 'bold') => {
+        ctx.font = `${weight} ${size}px sans-serif`
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(2, size * 0.3); ctx.strokeText(text, mx, my + dy, cell3 * 0.9)
+        ctx.fillStyle = TEXT; ctx.fillText(text, mx, my + dy, cell3 * 0.9)
+      }
+      write(pct(n, c.total), fs * 1.7, -fs * 0.5)
+      write(`n=${n}`, fs * 0.95, fs * 0.9, 'normal')
+    }
+  }
   if (!zones && rich) drawSetDiscs(ctx, c.dots.flatMap(d => (d.at ? [{ ...at(d.at.x, d.at.y), d }] : [])), side / 60, { x: cl, y: ct, w: side })
-  if (rich) drawKey(ctx, x + w / 2, ct + side + (flip ? bh * 1.5 + gap : f * 0.6) + key / 2, f * 0.8, w * 0.96)
+  if (rich && !zones) drawKey(ctx, x + w / 2, ct + side + (flip ? bh * 1.5 + gap : f * 0.6) + key / 2, f * 0.8, w * 0.96)
   if (!zones && !rich) {
     const r = Math.max(2.5, side / 45)
     for (const d of c.dots) {

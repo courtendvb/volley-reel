@@ -15,6 +15,7 @@ interface Props {
   themeOwn: boolean // the project keeps its own colors rather than the shared ones
   onThemeScope: (own: boolean, push?: boolean) => void // push: this project's colors become the shared ones
   onClose: () => void
+  onDefault: (to: 'project' | 'shared') => void // these settings as where the next videos start
   sample: { scoreboard: ScoreboardData; caption: CaptionData; card: { marker: number; name: string; match: string | null } }
 }
 
@@ -29,8 +30,12 @@ type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCoun
 // Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
 // every element separately, and the colors.
 // Changes apply at once; the preview draws on the current video frame.
-export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThemeScope, onClose, sample }: Props) {
+export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThemeScope, onClose, onDefault, sample }: Props) {
   const [tab, setTab] = useState<Tab>('flow')
+  // Where the default was just saved, or asking before every project's is replaced.
+  const [def, setDef] = useState<'saved' | 'ask' | null>(null)
+  const shownNow = JSON.stringify(s) // saving the default remakes s without changing it
+  useEffect(() => setDef(null), [shownNow])
   const frame = useRef<HTMLCanvasElement>(null)
   const card = useRef<HTMLCanvasElement>(null)
   const set = <K extends Exclude<keyof OverlaySettings, 'look' | 'palette'>>(k: K, patch: Partial<OverlaySettings[K]>) => onChange({ ...s, [k]: { ...s[k], ...patch } })
@@ -84,6 +89,18 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal overlay-modal" role="dialog" aria-label={t('動画の設定')} onClick={e => e.stopPropagation()}>
         <h2>{t('動画の設定')}</h2>
+        <p className="hint">{t('ここでの変更は、この動画だけに入ります。次に作る動画にも使いたいときは、下のボタンで初期値にします（配色は含みません）。')}</p>
+        <div className="filter-row">
+          {def === 'ask' ? <>
+            <span>{t('全プロジェクト共通の初期値を、この内容に置き換えますか？')}</span>
+            <button onClick={() => { onDefault('shared'); setDef('saved') }}>{t('置き換える')}</button>
+            <button onClick={() => setDef(null)}>{t('やめる')}</button>
+          </> : <>
+            <button onClick={() => { onDefault('project'); setDef('saved') }}>{t('このプロジェクトの初期値にする')}</button>
+            <button onClick={() => setDef('ask')}>{t('全プロジェクト共通の初期値にする')}</button>
+            {def === 'saved' && <span className="muted" role="status">{t('初期値にしました')}</span>}
+          </>}
+        </div>
         <div className="segmented ov-tabs" role="tablist" aria-label={t('動画の設定')}>
           {TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
         </div>

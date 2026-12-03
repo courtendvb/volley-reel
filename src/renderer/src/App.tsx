@@ -1084,13 +1084,24 @@ export function App() {
     void saveSettings({ ...st, ...back, projectOnly: [...only] })
   }
 
+  // A video's overlay is its own; the next video's start changes only when asked (setOverlayDefault).
+  // With no video open, what shows is the project's, so that is what changes.
   const setOverlay = useCallback((s: OverlaySettings) => {
     const v = latest.current.video, st = latest.current.settings
     if (v) updateVideo({ ...v, overlay: s, updatedAt: new Date().toISOString() })
-    // The last set is also where the next video starts (the user rarely changes these); a video's own
-    // 配色 stays its own. Not a step of its own to undo: the video's change is.
-    if (st) { const { palette: _p, ...rest } = s; void saveSettings({ ...st, overlay: v ? { ...rest, theme: overlaySettings(st.overlay).theme } : s }, true, !!v) }
+    else if (st) void saveSettings({ ...st, overlay: s })
   }, [updateVideo, saveSettings])
+
+  // The overlay on screen as where the next videos start: this project's, or every project's. The
+  // video's own 配色 stays its own.
+  const setOverlayDefault = (to: 'project' | 'shared') => {
+    const st = latest.current.settings
+    if (!st) return
+    const { palette: _p, ...rest } = latest.current.overlay
+    const only = new Set(st.projectOnly ?? [])
+    if (to === 'project') only.add('overlay'); else only.delete('overlay')
+    void saveSettings({ ...st, overlay: { ...rest, theme: overlaySettings(st.overlay).theme }, projectOnly: [...only] })
+  }
 
   const trim = useCallback((edge: 'in' | 'out', t: number | null) => {
     const { reel: r, activeClipId: id, clipInfo: info, matches: ms } = latest.current
@@ -1653,7 +1664,7 @@ export function App() {
       )}
 
       {overlayOpen && video && (
-        <OverlayDialog settings={overlay} onChange={setOverlay} onTheme={th => { if (settings) void saveSettings({ ...settings, theme: th }) }}
+        <OverlayDialog settings={overlay} onChange={setOverlay} onDefault={setOverlayDefault} onTheme={th => { if (settings) void saveSettings({ ...settings, theme: th }) }}
           themeOwn={!!settings?.projectOnly?.includes('theme')} onThemeScope={(own, push) => setSharedScope('theme', own, push)} onClose={() => setOverlayOpen(false)}
           sample={overlaySample(overlayData(active ?? order[0] ?? (reel ? Object.values(reel.clips)[0] : null) ?? null), reel)} />
       )}

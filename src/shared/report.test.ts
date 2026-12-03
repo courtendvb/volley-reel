@@ -43,6 +43,11 @@ describe('the match report', () => {
     expect(r.info?.more).toMatchObject({ referees: 'REF A', spectators: '1200', city: 'HIROSHIMA', hall: 'GREEN ARENA' })
     expect(home.players.map(p => [p.jersey, p.sets[0], p.libero])).toEqual([[1, 5, false], [2, '*', true]])
   })
+  it('marks the box of the starting setter', () => {
+    // Rotation 1 on both sides: only a starter in zone 1 is the setter.
+    expect([home.players[0].setterSets, away.players[0].setterSets]).toEqual([undefined, [0]])
+    expect(reportHtml(r)).toContain('<b class="setter">1</b>')
+  })
   it('counts each player\'s serve, reception, attack and points, break points on their own serve', () => {
     const nine = away.players[0]
     expect(nine.serve).toEqual({ tot: 1, err: 1, pts: 0, poss: 0, brk: 0, idx: 0 })

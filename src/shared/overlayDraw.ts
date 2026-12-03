@@ -330,9 +330,11 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     drawLineup(ctx, W, H, p.lineup, o.lineup, theme, stack(o.lineup.anchor, rest, undefined, hung), hung ? board!.w : 0)
   }
   if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { cap = b }))
+  // The cards' マーカー番号 switch is also the clip count's and the marker name's.
+  const shown = (c: ClipCount) => (o.titleCard.showMarkerNumber === false ? { ...c, marker: null } : c)
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
-  if (p.marker) drawMarkerName(ctx, W, H, p.marker, o.markerName, theme, stack(o.markerName.anchor, rest), one)
-  if (p.count && !one) drawClipCount(ctx, W, H, p.count, o.clipCount, theme, stack(o.clipCount.anchor, rest))
+  if (p.marker) drawMarkerName(ctx, W, H, shown(p.marker), o.markerName, theme, stack(o.markerName.anchor, rest), one)
+  if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
   if (p.speed && only !== 'rest') {
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed

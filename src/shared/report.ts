@@ -18,7 +18,7 @@ export interface StatLine { points: number; bp: number; wl: number; serve: Serve
 // onCourt: the rallies they were on court for (a libero: those they played a ball in, as lineups leave liberos out);
 // played: in a report of several matches, those rallies of all the team's rallies (in place of sets), and the sets
 // they played of all the team's sets (what a libero's share is told by, as the lineups leave them out)
-export interface PlayerLine extends StatLine { key: string; jersey: number; name: string; libero: boolean; sets: (number | '*' | null)[]; onCourt: number; played?: { rallies: number; of: number; sets: number; setsOf: number } }
+export interface PlayerLine extends StatLine { key: string; jersey: number; name: string; libero: boolean; sets: (number | '*' | null)[]; setterSets?: number[]; onCourt: number; played?: { rallies: number; of: number; sets: number; setsOf: number } }
 export interface SetLine extends StatLine { set: number; label?: string; won: { ser: number; atk: number; blo: number; opErr: number }; kill?: TeamReport['kill'] } // label: a match, in a report of several, with kill: its first attacks
 export interface TeamReport {
   side: Side; code: string; name: string; setsWon: number; coach: string; assistant: string; rallies: number // rallies played to a point
@@ -71,6 +71,16 @@ export function matchReport(d: ParsedDVW): MatchReport {
     const lines = new Map<number, PlayerLine>()
     for (const pl of Object.values(d.players).filter(x => x.side === side).sort((a, b) => a.jersey - b.jersey)) {
       lines.set(pl.jersey, { ...zero(), onCourt: 0, key: pl.key, jersey: pl.jersey, name: [pl.lastName, pl.firstName].filter(Boolean).join(' '), libero: !!pl.libero, sets: pl.sets ?? [] })
+    }
+    // Who started each set as the setter: the starter in the zone the team's rotation (where its
+    // setter stands) names at the set's first play. setterSets: those sets, from 0 as in sets.
+    const begun = new Set<number>()
+    for (const p of d.plays) {
+      const zone = side === '*' ? p.homeRot : p.awayRot
+      if (begun.has(p.setNum) || !zone) continue
+      begun.add(p.setNum)
+      const setter = [...lines.values()].find(l => !l.libero && l.sets[p.setNum - 1] === zone)
+      if (setter) (setter.setterSets ??= []).push(p.setNum - 1)
     }
     const total = zero(), bySet = new Map<number, SetLine>()
     const setLine = (n: number) => bySet.get(n) ?? (bySet.set(n, { ...zero(), set: n, won: { ser: 0, atk: 0, blo: 0, opErr: 0 } }), bySet.get(n)!)

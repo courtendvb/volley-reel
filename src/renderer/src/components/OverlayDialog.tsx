@@ -74,6 +74,9 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
       {s[key].enabled && extra}
     </section>
   )
+  // One switch, shown wherever a marker's number can be on screen.
+  const markerNumber = <span title={t('タイトルカード・クリップの番号・マーカー名で共通の設定です')}>
+    {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}</span>
   const cards = !!s.titleCard.videoCard || s.titleCard.sceneCards || s.titleCard.enabled
   const cardPreview = <canvas ref={card} width={PREVIEW_W * 2} height={PREVIEW_H * 2} style={tab === 'flow' ? { width: PREVIEW_W, height: PREVIEW_H } : { width: PREVIEW_W / 2, height: PREVIEW_H / 2 }} />
 
@@ -111,7 +114,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 {cards && <>
                   <span className="muted">{t('カードに載せるもの')}</span>
                   <div className="filter-row indent">
-                    {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}
+                    {markerNumber}
                     {check(t('マーカー名'), s.titleCard.showMarkerName, v => set('titleCard', { showMarkerName: v }))}
                     {check(t('試合名'), s.titleCard.showMatch, v => set('titleCard', { showMatch: v }))}
                     <label className="check" title={t('シーン・マーカーのカードと無地のスライドの背景色（この動画）')}>{t('背景')}
@@ -138,8 +141,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
-              {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'))}
-              {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'))}
+              {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'), <div className="filter-row indent">{markerNumber}</div>)}
+              {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'), <div className="filter-row indent">{markerNumber}</div>)}
             </>}
 
             {tab === 'look' && <>

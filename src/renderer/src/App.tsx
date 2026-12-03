@@ -19,7 +19,8 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec, skillSec } from './keys'
+import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec, skillSec, skillShift } from './keys'
+import { shiftPlays } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
 import { AnnotationLayer, type AnnStyle, type Tool } from './components/AnnotationLayer'
@@ -127,7 +128,10 @@ export function App() {
   const internal = useInternal() // the team's own features, for an account allowed them (src/internal/README.md)
   const [project, setProject] = useState<ProjectInfo | null>(null)
   // Every loaded match: the project's targets and the ones its scenes still use (sceneMatches).
-  const [dvws, setDvws] = useState<Record<string, ParsedDVW>>({})
+  // As the files have them; dvws below has each skill's key time corrected (the settings' スキル別の長さ).
+  const [rawDvws, setDvws] = useState<Record<string, ParsedDVW>>({})
+  const [shift, setShift] = useState(skillShift)
+  const dvws = useMemo(() => Object.fromEntries(Object.entries(rawDvws).map(([id, d]) => [id, shiftPlays(d, shift)])), [rawDvws, shift])
   const [sceneMatches, setSceneMatches] = useState<Match[]>([])
   const [matchId, setMatchId] = useState<string | null>(null)
   const [shotPick, setShotPick] = useState<{ at: Pt; rows: ShotRow[]; zone: number | null } | null>(null) // a click on the heatmap
@@ -1739,7 +1743,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && settings && (
-        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()) }}
+        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
     </div>

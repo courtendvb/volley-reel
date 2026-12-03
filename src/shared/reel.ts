@@ -436,11 +436,13 @@ function findPlay(d: ParsedDVW, fingerprint: string): { play: Play; how: RelinkH
   if (exact) return { play: exact, how: 'fingerprint' }
   const f = parseFingerprint(fingerprint)
   if (!f) return null
+  // By the file's time (in the fingerprint), not the play's: that one may be corrected for the skill (skillShift.ts).
+  const fileTime = (p: Play) => parseFingerprint(p.fingerprint)?.time ?? p.time
   const same = d.plays.filter(p => p.code === f.code && p.setNum === f.setNum)
-  const atTime = same.filter(p => p.time === f.time)
+  const atTime = same.filter(p => fileTime(p) === f.time)
   if (atTime.length === 1) return { play: atTime[0], how: 'code+time' }
   if (atTime.length > 1) return null
-  const near = same.map(p => ({ p, dt: Math.abs(p.time - f.time) })).filter(x => x.dt <= NEAR_TIME_SEC).sort((x, y) => x.dt - y.dt)
+  const near = same.map(p => ({ p, dt: Math.abs(fileTime(p) - f.time) })).filter(x => x.dt <= NEAR_TIME_SEC).sort((x, y) => x.dt - y.dt)
   if (near.length === 1 || (near.length > 1 && near[0].dt < near[1].dt)) return { play: near[0].p, how: 'code+near-time' }
   return null
 }

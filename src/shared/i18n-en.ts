@@ -2345,4 +2345,8 @@ export const EN: Record<string, string> = {
   "フィルターでスキルを 1 つだけ選んでいるとき、リストの再生とシーンに入れるクリップは、そのスキルのここの秒数になります（切り出しの「キープレー −」「〜 +」の代わり）。オフのスキルやスキルを 2 つ以上選んだときはシーンの秒数のままです。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "When the filter picks only one skill, the list plays and the clips added to a scene use that skill's seconds here (in place of the cut's key play − and +). A skill left off, or two or more skills picked, keeps the scene's seconds. Used for every project on this computer (saved at once).",
   "{0}: キープレーの何秒前から": "{0}: seconds before the key play",
   "{0}: キープレーの何秒後まで": "{0}: seconds after the key play",
+  "キータイムの補正": "Key time correction",
+  "入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。": "Corrects a skill the scouter habitually logs earlier or later than it happens. A plus value takes a moment after the scout file's time as the play's moment, a minus value one before it. It applies to cuts, list playback, the court's flights and captions, whatever skills are picked. Times fixed by hand (the red line) and plays put in from the video stay as they are. Takes effect when the settings close.",
+  "{0}: キータイムの補正（秒）": "{0}: key time correction (seconds)",
+  "スキル別の長さ・補正": "Length and timing by skill",
 }

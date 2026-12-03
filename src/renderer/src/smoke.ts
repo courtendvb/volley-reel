@@ -857,6 +857,7 @@ export function installSmoke(h: SmokeHost): void {
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.18, 0.36))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.23, 0.41))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointerup', ept(0.23, 0.41))); await sleep(300)
+    await reflect('same') // the drag was on this card only; now on every marker card
     const lay = latest.current.overlay.titleCard.markerLayout
     const cardLayout = lay ? { x: +lay.x.toFixed(2), y: +lay.y.toFixed(2), scale: lay.scale } : null
 
@@ -1193,6 +1194,19 @@ export function installSmoke(h: SmokeHost): void {
   // originals, on another clip lands in place with the show time moved to that clip's IN.
   // Player photos (add-on packs): a pack read in, the play's player found in it and put on the clip
   // by a click; a photo set for a player the pack has none for, then taken off with ↺.
+  // The card bar's ほかのカードにも反映 (the cards chosen), and its size slider.
+  const reflect = async (to: 'same' | 'both') => {
+    ;[...document.querySelectorAll<HTMLButtonElement>('.card-edit-bar button')].find(b => b.textContent === t('ほかのカードにも反映…'))!.click(); await sleep(300)
+    document.querySelector<HTMLInputElement>(`.align-cards input[value=${to}]`)!.click(); await sleep(200)
+    await api.smokeShot!('card-reflect.png')
+    document.querySelector<HTMLButtonElement>('.align-cards button.primary')!.click(); await sleep(400)
+  }
+  const titleSize = async (percent: number) => {
+    const range = document.querySelector<HTMLInputElement>('.card-edit-bar input[type=range]')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, String(percent))
+    range.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+  }
+
   // The card bar's ＋ 選手の写真 and ＋ ロゴ: a pack and a logo for the first play's team, a marker card
   // of a scene of that play, then a photo and the logo picked from the bar's lists.
   const smokeSceneTitle = async (res: PlayRef[]) => {
@@ -1210,9 +1224,14 @@ export function installSmoke(h: SmokeHost): void {
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.16, 0.53))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointermove', ept(0.18, 0.55))); await sleep(40)
     ed.dispatchEvent(new PointerEvent('pointerup', ept(0.18, 0.55))); await sleep(300)
-    const lay = latest.current.overlay.titleCard.sceneLayout
+    const lay = latest.current.reel!.cardLayout
+    if (latest.current.overlay.titleCard.sceneLayout) throw new Error('a drag on one card changed every scene card')
     if (!lay || lay.origin !== 'tl' || Math.abs(lay.x - 0.15) > 0.01 || Math.abs(lay.y - 0.45) > 0.01) throw new Error(`scene layout after the drag: ${JSON.stringify(lay)}`)
-    return { sceneLayout: { x: +lay.x.toFixed(3), y: +lay.y.toFixed(3), scale: lay.scale, origin: lay.origin } }
+    await titleSize(300)
+    const capped = latest.current.reel!.cardLayout!.scale
+    if (!(capped < 2)) throw new Error(`a long title's size went past what fits: ${capped}`)
+    await api.smokeShot!('card-long.png')
+    return { sceneLayout: { x: +lay.x.toFixed(3), y: +lay.y.toFixed(3), scale: lay.scale, origin: lay.origin }, capped: +capped.toFixed(3) }
   }
 
   const smokeCardInsert = async (res: PlayRef[], spec: string) => {
@@ -1903,8 +1922,8 @@ export function installSmoke(h: SmokeHost): void {
     return { courtPoints: { counts, shots, exported } }
   }
 
-  // 「このカードだけ」: marker 1's card gets its own title place and size; marker 2's and the shared
-  // layout stay, and unticking goes back to the shared one.
+  // A card's title size changes that card alone; ほかのカードにも反映 puts it on scene and marker
+  // cards at the size that looks the same, and leaves the video card.
   const smokeCardOwn = async (res: PlayRef[]) => {
     const { reel: added, ids } = addClips(newReel('card smoke'), res.slice(0, 2).map(r => ({ matchId: r.matchId, play: r.play })))
     const built = toggleMarker(toggleMarker(added, ids[0], 1, () => ['0', 0]), ids[1], 2, () => ['0', 0])
@@ -1916,15 +1935,18 @@ export function installSmoke(h: SmokeHost): void {
     editCard(built.id, 1); await sleep(500)
     const pick = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.card-edit-bar button')].find(b => b.textContent === label)!
     pick(t('タイトルの位置')).click(); await sleep(300)
-    const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.card-edit-bar label')].find(l => l.textContent?.includes(t('このカードだけ')))?.querySelector('input') ?? null, 5000, 'own box')
-    box.click(); await sleep(300)
-    const range = document.querySelector<HTMLInputElement>('.card-edit-bar input[type=range]')!
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, '60')
-    range.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+    await titleSize(60)
     const own = { cards: cards(), shared: shared(), saved: latest.current.reel!.markerCardLayouts ?? null }
+    if (own.shared || own.saved?.[1]?.scale !== 0.6 || own.saved?.[2]) throw new Error(`this card only: ${JSON.stringify(own)}`)
     await api.smokeShot!('card-own.png')
-    box.click(); await sleep(300)
-    return { cardOwn: { own, back: { cards: cards(), shared: shared() } } }
+    pick(t('共通の位置に戻す')).click(); await sleep(300)
+    if (latest.current.reel!.markerCardLayouts?.[1]) throw new Error('the card kept its own layout')
+    await titleSize(60)
+    await reflect('both') // marker 60% looks like a scene title at 140%
+    const all = { cards: cards(), shared: shared(), scene: latest.current.overlay.titleCard.sceneLayout, video: latest.current.overlay.titleCard.videoLayout ?? null }
+    if (all.shared?.scale !== 0.6 || Math.abs((all.scene?.scale ?? 0) - 1.4) > 0.001 || all.video || all.cards.some(c => c.layout)) throw new Error(`both kinds: ${JSON.stringify(all)}`)
+    await api.smokeShot!('card-all.png')
+    return { cardOwn: { own, all } }
   }
 
   // The caption's name for a player across the video: typed on one clip (whole video, the default),

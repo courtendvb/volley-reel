@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef } from 'react'
-import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
+import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
 import { cardBackground, drawCaption, drawClipCount, drawLineup, drawMarkerName, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
@@ -156,8 +156,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 {check(t('マーカー名'), s.titleCard.showMarkerName, v => set('titleCard', { showMarkerName: v }))}
                 {check(t('試合名'), s.titleCard.showMatch, v => set('titleCard', { showMatch: v }))}
                 <label className="check" title={t('すべてのタイトルカードと無地のスライドの背景色')}>{t('背景')}
-                  <PaletteColor label={t('カードの背景色')} value={cardBackground(s.titleCard, s.theme)} onChange={c => set('titleCard', { background: c })} /></label>
-                {s.titleCard.background && <button className="link" onClick={() => { const { background: _bg, ...rest } = s.titleCard; onChange({ ...s, titleCard: rest }) }}>{t('配色に戻す')}</button>}
+                  <PaletteColor label={t('カードの背景色')} value={cardBackground(s.titleCard, s.theme)} onChange={c => onChange({ ...s, titleCard: setCardBackground(s.titleCard, c, false) })} /></label>
+                {s.titleCard.background && <button className="link" onClick={() => onChange({ ...s, titleCard: setCardBackground(s.titleCard, undefined, false) })}>{t('配色に戻す')}</button>}
               </div>
             </section>
           </div>

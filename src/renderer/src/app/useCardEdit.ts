@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Annotation } from '../../../shared/annotation'
 import { changed } from '../../../shared/annotationScope'
-import { alignTitleCards, layoutKeyOf, type AlignChoice } from '../../../shared/cardAlign'
-import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, type CardKind, type CardLayout, type OverlaySettings } from '../../../shared/overlay'
+import { reflectKinds, reflectTitle, shareOnBoth, type ReflectTo } from '../../../shared/cardAlign'
+import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, sceneTopLeft, type CardKind, type CardLayout, type OverlaySettings } from '../../../shared/overlay'
 import { markerCardOn, setSlide, type Marker, type Reel } from '../../../shared/reel'
 import type { Match, ProjectSettings } from '../../../shared/types'
 import { cardMatch, cardObjects, slideCard, videoCard, type Card, type Video } from '../../../shared/video'
@@ -162,6 +162,23 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
     const sc = reels.find(x => x.id === cardEdit.sceneId)
     if (sc) updateReel({ ...sc, markerCards: { ...sc.markerCards, [cardEdit.marker]: on }, updatedAt: new Date().toISOString() })
   }
+  // The video's scene and marker cards, and how many besides the open one have their own place
+  // and size: what ほかのカードにも反映 changes.
+  const cardCounts = useMemo(() => {
+    const out = { scene: 0, marker: 0, own: { scene: 0, marker: 0 } }
+    if (!cardEdit || cardEdit.slideId || cardEdit.sceneId === null) return out
+    for (const r of (video?.sceneIds ?? []).flatMap(id => reels.find(x => x.id === id) ?? [])) {
+      const here = r.id === cardEdit.sceneId
+      if (r.sceneCard ?? overlay.titleCard.sceneCards) out.scene++
+      if (r.cardLayout && !(here && cardEdit.marker === null)) out.own.scene++
+      for (const [k, ids] of Object.entries(r.groups)) {
+        const m = Number(k) as Marker
+        if (ids.length && markerCardOn(r, m, overlay.titleCard.enabled)) out.marker++
+        if (r.markerCardLayouts?.[m] && !(here && cardEdit.marker === m)) out.own.marker++
+      }
+    }
+    return out
+  }, [cardEdit, video, reels, overlay])
   const editCard = (sceneId: string | null, marker: Marker | null, slideId?: string) => {
     playback.stopSequence(); playback.pause(); setSelectedAnn(null); setCardTool('objects'); setCardToolsOpen(false); setCardEdit({ sceneId, marker, ...(slideId ? { slideId } : {}) })
   }
@@ -173,39 +190,38 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
   }, [cardEdit, reels])
   const editingSource = editingSlide?.bg.kind === 'image' ? editingSlide.bg.source : undefined
 
-  // ほかのカードにも揃える: the open card's title place and objects made the same on the
-  // other kinds of card chosen (shared/cardAlign.ts). With objects, the card's own move onto every card
-  // of its kind. resetOwn: cards of those kinds (and this one's) placed 「このカードだけ」 go back to
-  // their kind's place, which, with the title, is this card's too.
-  const alignCards = useCallback((c: AlignChoice & { resetOwn: boolean }) => {
-    const ce = cardEditRef.current, card = cardEditCardRef.current, v = latest.current.video
-    if (!ce || ce.slideId || !card || !v) return
-    const ov = latest.current.overlay, kind = kindOf(ce), now = new Date().toISOString()
-    const def = kind === 'video' ? DEFAULT_VIDEO_LAYOUT : kind === 'scene' ? DEFAULT_SCENE_LAYOUT : DEFAULT_MARKER_LAYOUT
-    const raw = card.layout ?? ov.titleCard[layoutKeyOf(kind)] ?? def
-    const layout = kind === 'marker' ? raw : sceneTopLeft(raw)
-    let tc = alignTitleCards(ov.titleCard, { kind, layout, objects: card.annotations ?? [] }, c)
-    if (c.title && c.resetOwn && card.layout) tc = { ...tc, [layoutKeyOf(kind)]: layout }
-    const kinds = new Set<CardKind>([kind, ...c.to])
-    const clearOwn = c.objects // the card's own objects now sit on every card of its kind
-    updateVideo({ ...v, overlay: { ...ov, titleCard: tc }, updatedAt: now,
-      ...(clearOwn && kind === 'video' ? { cardAnnotations: [], cardHidden: [] } : {}),
-      ...(c.resetOwn && kinds.has('video') ? { cardLayout: undefined } : {}) })
+  // ほかのカードにも反映: the open scene or marker card's title place and size made the shared one of
+  // the cards chosen (shared/cardAlign.ts), over their own. Once: each card can be changed after.
+  const reflectCard = useCallback((to: ReflectTo) => {
+    const ce = cardEditRef.current, card = cardEditCardRef.current
+    if (!ce || ce.slideId || !card || ce.sceneId === null) return
+    const ov = latest.current.overlay, kind = ce.marker === null ? 'scene' as const : 'marker' as const, now = new Date().toISOString()
+    const raw = card.layout ?? ov.titleCard[kind === 'scene' ? 'sceneLayout' : 'markerLayout'] ?? (kind === 'scene' ? DEFAULT_SCENE_LAYOUT : DEFAULT_MARKER_LAYOUT)
+    setOverlay({ ...ov, titleCard: reflectTitle(ov.titleCard, kind, kind === 'scene' ? sceneTopLeft(raw) : raw, to) })
+    const kinds = reflectKinds(kind, to), ids = new Set([...(latest.current.video?.sceneIds ?? []), ce.sceneId])
     for (const r of latest.current.reels) {
-      let n: Reel = r
-      if (clearOwn && r.id === ce.sceneId) {
-        n = ce.marker === null ? { ...n, cardAnnotations: [], cardHidden: [] }
-          : { ...n, markerCardAnnotations: { ...n.markerCardAnnotations, [ce.marker]: [] }, markerCardHidden: { ...n.markerCardHidden, [ce.marker]: [] } }
-      }
-      if (c.resetOwn && kinds.has('scene') && n.cardLayout) n = { ...n, cardLayout: undefined }
-      if (c.resetOwn && kinds.has('marker') && n.markerCardLayouts && Object.keys(n.markerCardLayouts).length) n = { ...n, markerCardLayouts: {} }
-      if (n !== r) updateReel({ ...n, updatedAt: now })
+      if (!ids.has(r.id)) continue
+      const scene = kinds.includes('scene') && !!r.cardLayout, marker = kinds.includes('marker') && !!Object.values(r.markerCardLayouts ?? {}).some(Boolean)
+      if (scene || marker) updateReel({ ...r, ...(scene ? { cardLayout: undefined } : {}), ...(marker ? { markerCardLayouts: {} } : {}), updatedAt: now })
     }
-  }, [updateReel, updateVideo])
+  }, [updateReel, setOverlay])
+  // An object of the open card put on every scene card and every marker card.
+  const shareOnBothKinds = useCallback((id: string) => {
+    const ce = cardEditRef.current, a = cardAnnsRef.current.find(x => x.id === id)
+    if (!ce || ce.slideId || ce.sceneId === null || !a) return
+    const ov = latest.current.overlay
+    setOverlay({ ...ov, titleCard: { ...ov.titleCard, objects: shareOnBoth(ov.titleCard.objects, a, ce.marker === null ? 'scene' : 'marker') } })
+    const sc = latest.current.reels.find(x => x.id === ce.sceneId)
+    const own = (ce.marker === null ? sc?.cardAnnotations : sc?.markerCardAnnotations?.[ce.marker]) ?? []
+    if (!sc || !own.some(x => x.id === id)) return
+    const left = own.filter(x => x.id !== id), now = new Date().toISOString()
+    updateReel(ce.marker === null ? { ...sc, cardAnnotations: left, updatedAt: now } : { ...sc, markerCardAnnotations: { ...sc.markerCardAnnotations, [ce.marker]: left }, updatedAt: now })
+  }, [updateReel, setOverlay])
 
   return {
+    cardCounts, shareOnBothKinds,
     cardEdit, setCardEdit, focusEdit, setFocusEdit, cardTool, setCardTool, cardToolsOpen, setCardToolsOpen,
-    cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardShown, setCardShown, alignCards,
+    cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardShown, setCardShown, reflectCard,
     editCard, editingSlide, editingSource,
   }
 }

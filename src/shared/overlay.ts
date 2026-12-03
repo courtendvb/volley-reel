@@ -50,6 +50,7 @@ export interface OverlaySettings {
     showMarkerNumber?: boolean // the marker's number on its cards; missing = shown
     markerLayout?: CardLayout; sceneLayout?: CardLayout
     videoCard?: boolean; videoLayout?: CardLayout // videoCard: an opening card with the video's name
+    videoBackground?: string | null // the video card's own background; null: the theme's; missing: as `background` (setCardBackground)
     objects?: Partial<Record<CardKind, Annotation[]>> // objects on every card of a kind (a photo frame, a logo…), under each card's own
     background?: string } // the cards' (and blank slides') background; missing = a darker shade of the theme's base
   // Fade from and to black at the start and end of every clip and card.
@@ -70,6 +71,14 @@ export const can1080 = (heights: (number | undefined)[]): boolean => heights.len
 // The height the MP4 is made at: the one picked, when the sources allow it; else 720.
 export const exportHeight = (s: Pick<OverlaySettings, 'output'>, heights: (number | undefined)[]): ExportHeight =>
   s.output.height === 1080 && can1080(heights) ? 1080 : 720
+
+// The background of the video card (video) or of every other card and blank slide set; undefined:
+// the theme's color. The video card keeps what it had when the others change.
+export function setCardBackground(tc: OverlaySettings['titleCard'], color: string | undefined, video: boolean): OverlaySettings['titleCard'] {
+  if (video) return { ...tc, videoBackground: color ?? null }
+  const { background: _bg, ...rest } = tc
+  return { ...rest, ...(color ? { background: color } : {}), videoBackground: tc.videoBackground === undefined ? tc.background ?? null : tc.videoBackground }
+}
 
 // x / y: the title's top-left (0..1 of the frame), so a longer title only grows to the right and down;
 // scale: 1 = default size. A scene or video card's layout saved before origin was its title's centre:

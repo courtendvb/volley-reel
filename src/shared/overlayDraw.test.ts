@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type TelopLook } from './overlay'
-import { drawTitleCard } from './overlayDraw'
+import { drawTitleCard, maxTitleScale } from './overlayDraw'
 
 // A 2D context that does nothing but measure text (0.5 × font px per character) and note where
 // pictures go.
@@ -109,3 +109,23 @@ describe('the title card takes the design of the telops', () => {
 // The marker card's number block and name plate widths at 720p × 3 with the fake 0.5-em text.
 function measureNum() { return 0.5 * 24 * 3 + 32 * 3 }
 function plateWidth() { return 0.5 * 28 * 3 * 5 + 0.08 * 28 * 3 * 4 + 46 * 3 }
+
+describe('maxTitleScale', () => {
+  const card = (name: string, marker: number | null) => ({ marker, name, match: null })
+  const tc = DEFAULT_OVERLAY.titleCard, theme = lookTheme(DEFAULT_OVERLAY)
+  it('is the size a long title is drawn at, however much more is asked', () => {
+    for (const marker of [null, 1]) {
+      const layout = { x: 0.1, y: 0.3, scale: 1, origin: 'tl' as const }
+      const long = card('a very long title for one card', marker)
+      const fit = maxTitleScale(fakeCtx().ctx, long, layout, tc, theme)
+      expect(fit).toBeLessThan(3)
+      const at = (scale: number) => drawTitleCard(fakeCtx().ctx, 1280, 720, { ...long, layout: { ...layout, scale } }, tc, theme)
+      expect(at(3).w).toBeCloseTo(at(fit).w)
+      expect(at(fit * 0.8).w).toBeLessThan(at(fit).w)
+      expect(at(fit * 0.8).scale).toBeCloseTo(fit * 0.8)
+    }
+  })
+  it('leaves a short title the whole range', () => {
+    expect(maxTitleScale(fakeCtx().ctx, card('ab', null), { x: 0.1, y: 0.3, scale: 1, origin: 'tl' }, tc, theme)).toBeCloseTo(3)
+  })
+})

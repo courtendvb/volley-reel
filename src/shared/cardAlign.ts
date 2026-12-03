@@ -1,38 +1,38 @@
-// "ほかのカードにも揃える": a title card's look made the same on other kinds of card (the video's
-// opening card, scene cards, marker cards), each kind keeping its own settings otherwise. What can
-// be copied: the title's place and size, and the card's objects (which then sit
-// on every card of each kind, this one's too). Pure: the card editor writes what this returns.
+// "ほかのカードにも反映": what was done on one scene or marker card put on others, once. The video's
+// opening card takes no part: nothing is copied from it or onto it. Pure: the card editor writes
+// what these return.
 import type { Annotation } from './annotation'
 import type { CardKind, CardLayout, OverlaySettings } from './overlay'
 
 export type TitleCardSettings = OverlaySettings['titleCard']
-export interface AlignChoice {
-  title: boolean
-  objects: boolean
-  to: CardKind[] // the other kinds to align (the card's own kind is left out of this)
-}
-export interface AlignFrom {
-  kind: CardKind
-  layout: CardLayout // the card's title as shown, as a top-left
-  objects: Annotation[] // every object shown on the card (its own and its kind's)
-}
+export type ReflectKind = Exclude<CardKind, 'video'>
+export type ReflectTo = 'same' | 'both' // the card's own kind, or scene and marker cards
 
-export const layoutKeyOf = (k: CardKind): 'videoLayout' | 'sceneLayout' | 'markerLayout' => (k === 'video' ? 'videoLayout' : k === 'scene' ? 'sceneLayout' : 'markerLayout')
+// A title's letters at 100% (px on a 720 high frame): scene cards 36, marker cards 3 × 28
+// (overlayDraw.ts). The same look on the other kind is therefore another percentage.
+const LETTERS: Record<ReflectKind, number> = { scene: 36, marker: 84 }
+export const convertScale = (scale: number, from: ReflectKind, to: ReflectKind): number => (scale * LETTERS[from]) / LETTERS[to]
 
-// The video's card settings with the choices applied. With objects, the card's kind shares exactly
-// the card's objects (its own move there: the caller clears them from the card) and each kind aligned
-// gets copies of them with new ids, in place of what it shared before.
-export function alignTitleCards(tc: TitleCardSettings, from: AlignFrom, c: AlignChoice, newId: () => string = () => crypto.randomUUID()): TitleCardSettings {
-  const to = c.to.filter(k => k !== from.kind)
+export const reflectKinds = (from: ReflectKind, to: ReflectTo): ReflectKind[] => (to === 'both' ? ['scene', 'marker'] : [from])
+
+// The title's place and size (layout: the card's as shown, a top-left) made the shared one of the
+// kinds chosen, looking the same on each.
+export function reflectTitle(tc: TitleCardSettings, from: ReflectKind, layout: CardLayout, to: ReflectTo): TitleCardSettings {
   const out: TitleCardSettings = { ...tc }
-  if (c.title) {
-    // Scene and video layouts are saved as a top-left (origin 'tl'); a marker card's is one already.
-    for (const k of to) out[layoutKeyOf(k)] = { x: from.layout.x, y: from.layout.y, scale: from.layout.scale, ...(k === 'marker' ? {} : { origin: 'tl' as const }) }
-  }
-  if (c.objects) {
-    const objects = { ...(tc.objects ?? {}), [from.kind]: from.objects }
-    for (const k of to) objects[k] = from.objects.map(a => ({ ...a, id: newId(), ...(a.groupId ? { groupId: `${a.groupId}:${k}` } : {}) }))
-    out.objects = objects
+  for (const k of reflectKinds(from, to)) {
+    const l = { x: layout.x, y: layout.y, scale: convertScale(layout.scale, from, k) }
+    if (k === 'scene') out.sceneLayout = { ...l, origin: 'tl' }
+    else out.markerLayout = l
   }
   return out
+}
+
+// An object put on every scene card and every marker card: itself on the cards of its kind, a copy
+// on the other's. Doing it again replaces that copy.
+export function shareOnBoth(objects: TitleCardSettings['objects'], a: Annotation, from: ReflectKind): TitleCardSettings['objects'] {
+  const other: ReflectKind = from === 'scene' ? 'marker' : 'scene'
+  const base = a.id.replace(/~(scene|marker)$/, ''), copyId = a.id === base ? `${base}~${other}` : base
+  const copy: Annotation = { ...a, id: copyId, ...(a.groupId ? { groupId: `${a.groupId.replace(/~(scene|marker)$/, '')}~${other}` } : {}) }
+  const put = (list: Annotation[] = [], x: Annotation) => (list.some(o => o.id === x.id) ? list.map(o => (o.id === x.id ? x : o)) : [...list, x])
+  return { ...objects, [from]: put(objects?.[from], a), [other]: put(objects?.[other], copy) }
 }

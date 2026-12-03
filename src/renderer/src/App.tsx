@@ -38,7 +38,7 @@ import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
-import { isReception, isZonePaint, type ImageLookup } from '../../shared/annotation'
+import { isReception, isZoneDark, isZonePaint, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { FadeLayer } from './components/FadeLayer'
@@ -930,7 +930,7 @@ export function App() {
   // The clip's own objects on the timelines under 編集 and 図形.
   // A zone paint is one lane, however many cells it has.
   const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !((isZonePaint(a) || isReception(a)) && a.groupId && all.findIndex(x => (isZonePaint(x) || isReception(x)) && x.groupId === a.groupId) < i)).map(a => ({
-    id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isReception(a) ? t('レセプション範囲') : isZonePaint(a) && a.groupId ? t('ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
+    id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isReception(a) ? t('レセプション範囲') : isZonePaint(a) && a.groupId ? t(isZoneDark(a) ? 'ゾーン暗幕（{0}）' : 'ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
     from: a.showFrom ?? activeInfo.range!.in, to: a.showTo ?? activeInfo.range!.out, set: a.showFrom !== undefined || a.showTo !== undefined,
   })) : []
   // An attack's clip can time its set distribution: a lane of its own under 編集's bar.

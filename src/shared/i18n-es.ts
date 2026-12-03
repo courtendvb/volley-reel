@@ -2319,4 +2319,9 @@ export const ES: Record<string, string> = {
   "レセプション範囲の濃さ": "Intensidad de las zonas de recepción",
   "設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）": "Muestra las zonas de recepción de los ajustes en el suelo del lado que recibe (todo el vídeo; partidos con la pista ajustada)",
   "自コートを後ろから見た向きで、上がネットです。1 マスは 50 cm。クリックかドラッグで塗ります。動画では縁を丸めて出します。「自動表示」のレセプション範囲か、描画ツールのボタンで床に出します（描画ツールで出した図形は、定義を変えたら出し直してください）。このパソコンのすべてのプロジェクトに使います（すぐ保存されます）。": "Tu campo visto desde atrás, con la red arriba. Cada casilla mide 50 cm. Haz clic o arrastra para pintar. En el vídeo los bordes salen redondeados. Colócalo en el suelo con las zonas de recepción de la visualización automática o con los botones de las herramientas de dibujo (las figuras puestas así hay que volver a colocarlas tras un cambio). Se usa en todos los proyectos de este equipo (se guarda al momento).",
+  "ゾーンを暗くする": "Oscurecer zonas",
+  "コートのゾーンを選んで、そのエリアを暗い幕で覆う": "Elige zonas de la pista y cubre esas áreas con una cortina oscura",
+  "暗くしたゾーンをすべて消す（{0}）": "Quitar todas las zonas oscurecidas ({0})",
+  "ゾーン暗幕（{0}）": "Zonas oscuras ({0})",
+  "マスをクリック（ドラッグで続けて）すると暗くします。同じ濃さのマスをもう一度押すと元に戻ります。向きは動画と同じ（上が奥のコート）": "Haz clic en las casillas (o arrastra) para oscurecerlas. Vuelve a hacer clic en una con la misma intensidad para restaurarla. Misma orientación que el vídeo (la pista del fondo arriba)",
 }

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { displayName, parseDVW } from './dvw'
+import { displayName, parseDate, parseDVW } from './dvw'
 
 // Made-up names; the layout mirrors real VolleyStation exports.
 const FIXTURE = `[3DATAVOLLEYSCOUT]
@@ -36,6 +36,15 @@ a01SQ=~~~15B;;;;;;;10.00.30;1;1;2;1;130;;
 
 describe('parseDVW', () => {
   const d = parseDVW(FIXTURE)
+
+  it('reads dd/mm, and mm/dd when the day can only be second', () => {
+    expect(parseDate('11/10/2026')).toBe('2026-10-11') // either way: dd/mm, as DataVolley writes it
+    expect(parseDate('05/28/2022')).toBe('2022-05-28')
+    expect(parseDate('28/05/2022')).toBe('2022-05-28')
+    expect(parseDate('2022/05/28')).toBe('2022-05-28')
+    expect(parseDate('2022-5-8')).toBe('2022-05-08')
+    expect([parseDate('13/13/2022'), parseDate('00/05/2022'), parseDate(''), parseDate(undefined)]).toEqual([null, null, null, null])
+  })
 
   it('marks the rally after a timeout with the team that called it', () => {
     const d2 = parseDVW(FIXTURE.replace('a01SQ=~~~15B', '*T;;;;;;;10.00.20;1;1;1;1;120;;\na01SQ=~~~15B'))

@@ -162,6 +162,45 @@ export function attackOfContact(plays: Play[], i: number): Play | null {
   return p.skill === 'E' ? nextAttack(plays, i) : p.skill === 'A' && !setBeforeAt(plays, i) ? p : null
 }
 
+// The filter's lists, each null when it keeps everything (rots apart: see setChart and setPlayKept).
+const keptBy = (filter: SetFilter) => ({
+  calls: filter.calls?.length ? filter.calls : null, opp: filter.oppRots?.length ? filter.oppRots : null,
+  phases: filter.phases?.length ? filter.phases : null, recs: filter.recs?.length ? filter.recs : null, scores: filter.scores?.length ? filter.scores : null,
+})
+type Kept = ReturnType<typeof keptBy> & { rots: number[] | null }
+// Whether a setter's contact (a set, or their own attack) is one the filter keeps.
+function passes(p: Play, { rots, calls, opp, phases, recs, scores }: Kept): boolean {
+  const r = rotationOf(p), o = otherRotationOf(p)
+  if (rots && (r === null || !rots.includes(r))) return false
+  if (opp && (o === null || !opp.includes(o))) return false
+  // A dump has no call: with calls asked for, only sets of those calls.
+  if (calls && (p.skill !== 'E' || !calls.includes(setterCall(p)))) return false
+  if (phases && (!p.phase || !phases.includes(p.phase))) return false
+  if (recs && (p.phase !== 'r' || !p.recEffect || !recs.includes(p.recEffect))) return false
+  if (scores && !scores.includes(bandOf(p.side === '*' ? p.score.home : p.score.away))) return false
+  return true
+}
+// Whether the play on screen is one the set filter keeps, judged by the set next to it in its rally: a
+// set itself; an attack, the set before it (a dump: the attack itself); a reception, the set after it.
+// A reception with no set after it stands for its rally's set: in the reception phase, with its own
+// evaluation (so a filter on setter calls leaves it out). Other plays are not set charts' at all.
+export function setPlayKept(play: Play, plays: Play[], filter: SetFilter = {}): boolean {
+  const kept: Kept = { ...keptBy(filter), rots: filter.rot === 'all' || !filter.rot?.length ? null : filter.rot }
+  if (!setFilterCount(filter)) return true
+  const i = plays.indexOf(play)
+  if (play.skill === 'E') return passes(play, kept)
+  if (play.skill === 'A') { const set = setBefore(plays, play); return passes(set ?? play, kept) }
+  if (play.skill === 'R') {
+    for (let k = i + 1; i >= 0 && k < plays.length; k++) {
+      const q = plays[k]
+      if (q.rallyId !== play.rallyId || q.setNum !== play.setNum) break
+      if (q.side === play.side) { if (q.skill === 'E') return passes(q, kept); break }
+    }
+    return passes({ ...play, skill: 'R', phase: 'r', recEffect: play.effect }, kept)
+  }
+  return true
+}
+
 // The chart of the setter of `play` (a set; an attack: the set before it; a reception: the set it was
 // played for, setForReception) in the rotation it was in, from `plays` (every match, each match's plays together and in order).
 // filter: other rotations than the play's, only some setter calls, only some of the other team's rotations.
@@ -179,24 +218,17 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
   const by = Object.fromEntries(SET_TARGETS.map(k => [k, { n: 0, kills: 0 }])) as SetChart['by']
   const dots: SetDot[] = []
   let kills = 0, errors = 0
+  const keep: Kept = { rots, calls, opp, phases, recs, scores }
   const rows = new Set<'front' | 'back' | null>()
   plays.forEach((p, i) => {
-    if (p.playerKey !== setter) return
-    const r = rotationOf(p), o = otherRotationOf(p)
-    if (rots && (r === null || !rots.includes(r))) return
-    if (opp && (o === null || !opp.includes(o))) return
-    // A dump has no call: with calls asked for, only sets of those calls.
-    if (calls && (p.skill !== 'E' || !calls.includes(setterCall(p)))) return
-    if (phases && (!p.phase || !phases.includes(p.phase))) return
-    if (recs && (p.phase !== 'r' || !p.recEffect || !recs.includes(p.recEffect))) return
-    if (scores && !scores.includes(bandOf(p.side === '*' ? p.score.home : p.score.away))) return
+    if (p.playerKey !== setter || !passes(p, keep)) return
     // A set and the attack after it, or the setter attacking themself (not after a set of their own).
     const attack = attackOfContact(plays, i)
     if (!attack) return
     const target = setTarget(attack, setter, p)
     if (!target) return
     const result = resultOf(attack.effect)
-    if (target === 'right') rows.add(rowOf(attack.startZone, r))
+    if (target === 'right') rows.add(rowOf(attack.startZone, rotationOf(p)))
     by[target].n++
     if (result === 'kill') { by[target].kills++; kills++ }
     if (result === 'lost') errors++

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codesFromName, dateFromName, matchDate, pairFiles, type DvwInfo } from './pairing'
+import { codesFromName, dateFromName, matchDate, pairFiles, repairedDate, type DvwInfo } from './pairing'
 
 describe('names', () => {
   it('reads dates written several ways', () => {
@@ -78,5 +78,15 @@ describe('folder and trailing dates', () => {
     expect(dateFromName('HTH-SMT_11-10-2026.mp4')).toBe('2026-10-11')
     const r = pairFiles([dvw('a.dvw', '2026-10-11', 'HTH', 'SMT')], ['HTH-SMT_0001_261011.mp4', 'HTH-SMT_0002_261012.mp4'])
     expect(r[0].video).toBe('HTH-SMT_0001_261011.mp4')
+  })
+})
+
+describe('a stored date read back', () => {
+  it('swaps a month over 12 back to the day, in the name too', () => {
+    expect(repairedDate({ date: '2022-28-05', name: '2022-28-05 3563-3559' })).toEqual({ date: '2022-05-28', name: '2022-05-28 3563-3559' })
+    const ok = { date: '2022-05-28', name: '2022-05-28 3563-3559' }
+    expect(repairedDate(ok)).toBe(ok)
+    expect(repairedDate({ date: null, name: 'x' })).toEqual({ date: null, name: 'x' })
+    expect(repairedDate({ date: '2022-13-14', name: 'n' }).date).toBe('2022-13-14') // no way round is right: left alone
   })
 })

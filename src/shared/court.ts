@@ -3,7 +3,7 @@
 // selected play's DVW start and end zones — or their sub-zones A–D — are lit on it; a serve's start
 // zone lies behind the end line, split in five. Pure: the draw function takes a canvas context, no DOM access.
 import type { PlacedChart } from './board'
-import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
+import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setPlayKept, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
 import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
 import type { ClickPoint, Play } from './types'
 import { t } from './i18n'
@@ -207,8 +207,10 @@ export interface ChartSource { filtered?: () => Play[]; name?: string; setterNam
 export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & ZonePlay, fit: CourtFit, style0: GridStyle, all: () => Play[], source?: ChartSource): PlayerMarks | null {
   const style = markStyle(style0, play.skill)
   const plays = () => rangePlays(style.range, play, all, { ...source?.ranges, ...(source?.filtered ? { filter: source.filtered } : {}) })
-  // A set, an attack after one, or a reception: the setter's distribution in that rotation.
-  const setsAll = (style.setChart || style.setCourt) && (play.skill === 'E' || play.skill === 'A' || play.skill === 'R') ? setChart(play as Play, plays(), source?.setterName, style.setFilter) : null
+  // A set, an attack after one, or a reception: the setter's distribution in that rotation; none when
+  // the set filter leaves out the set next to this play.
+  const setsAll = (style.setChart || style.setCourt) && (play.skill === 'E' || play.skill === 'A' || play.skill === 'R') && setPlayKept(play as Play, plays(), style.setFilter)
+    ? setChart(play as Play, plays(), source?.setterName, style.setFilter) : null
   const setMarks: PlayerMarks = setsAll ? {
     ...(style.setChart ? { setChart: setsAll } : {}),
     ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}) } } : {}),

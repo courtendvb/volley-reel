@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawSetChart, SET_TARGETS, cleanSetChart, foldBack, setCurrentArea, setPlaceArea, setPlaceName, SET_AREAS, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall } from './setChart'
+import { drawSetChart, SET_TARGETS, cleanSetChart, foldBack, setCurrentArea, setPlaceArea, setPlaceName, SET_AREAS, cleanSetCourt, cleanSetFilter, setBefore, setChart, setForReception, setChartShows, setExtremes, setTarget, setterCall, setPlayKept } from './setChart'
 import type { SetChart } from './setChart'
 import type { Play } from './types'
 
@@ -206,5 +206,30 @@ describe('a reception\'s set distribution', () => {
   it('none when the team set nothing in that rotation', () => {
     const r = rec(9, { homeRot: 6 })
     expect(setForReception([r, set(1)], r)).toBeNull()
+  })
+})
+
+describe('the play on screen and the set filter', () => {
+  const rec = (rallyId: number, effect: string, over: Partial<Play> = {}) => play({ skill: 'R', rallyId, effect, jersey: 5, playerKey: 'R', ...over })
+  const plays = [
+    rec(0, '#'), set(0, { code: '*09EHQK1F', phase: 'r', recEffect: '#' }), hit(0, 4, '#'),
+    rec(1, '-'), set(1, { code: '*09EHQK2C', phase: 'r', recEffect: '-' }), hit(1, 3, '+'),
+    rec(2, '='),
+  ]
+  it('keeps everything with no filter, and other skills always', () => {
+    expect(plays.every(p => setPlayKept(p, plays, {}))).toBe(true)
+    expect(setPlayKept(play({ skill: 'S', rallyId: 9 }), plays, { calls: ['K1'] })).toBe(true)
+  })
+  it('judges a set, an attack and a reception by the set in their rally', () => {
+    const f = { recs: ['#'] }
+    expect(plays.slice(0, 6).map(p => setPlayKept(p, plays, f))).toEqual([true, true, true, false, false, false])
+    expect(plays.slice(0, 6).map(p => setPlayKept(p, plays, { calls: ['K2'] }))).toEqual([false, false, false, true, true, true])
+    expect(setPlayKept(plays[0], plays, { rot: [2] })).toBe(false) // the set was in rotation 1
+    expect(setPlayKept(plays[0], plays, { rot: 'all' })).toBe(true)
+  })
+  it('judges a reception with no set after it by the reception itself', () => {
+    expect(setPlayKept(plays[6], plays, { recs: ['='] })).toBe(true)
+    expect(setPlayKept(plays[6], plays, { recs: ['#'] })).toBe(false)
+    expect(setPlayKept(plays[6], plays, { calls: ['K1'] })).toBe(false)
   })
 })

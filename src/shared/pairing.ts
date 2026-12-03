@@ -59,6 +59,15 @@ export function matchDate(headerDate: string | null, dvwPath: string): string | 
   return fromName && fromName === swapDayMonth(headerDate) ? fromName : headerDate
 }
 
+// A match imported before mm/dd headers were told apart may carry a month over 12 (2022-28-05):
+// read back, its date (and the name that begins with it) has the day and month the right way round.
+export function repairedDate<M extends { date: string | null; name: string }>(m: M): M {
+  const d = m.date && /^(\d{4})-(\d{2})-(\d{2})$/.exec(m.date)
+  if (!d || +d[2] <= 12 || +d[3] > 12) return m
+  const date = `${d[1]}-${d[3]}-${d[2]}`
+  return { ...m, date, name: m.name.startsWith(m.date!) ? date + m.name.slice(m.date!.length) : m.name }
+}
+
 function swapDayMonth(d: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
   return m && +m[3] <= 12 ? `${m[1]}-${m[3]}-${m[2]}` : null

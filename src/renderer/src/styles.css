@@ -426,6 +426,12 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 /* One thing that can be shown: its checkbox in a fixed column, its own settings beside it. */
 .court-layer-row { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: var(--space-4); min-height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
 .court-layer-row.on { background: color-mix(in srgb, var(--primary-light) 45%, transparent); }
+/* Layers sit side by side as chips; one with its settings open takes the whole row. */
+.court-layers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.court-layers > .court-layer-row { display: flex; align-items: center; gap: var(--space-3); }
+.court-layers > .court-layer-row.wide { flex: 1 1 100%; display: grid; }
+.court-fold > summary { cursor: pointer; }
+.court-fold:not([open]) { gap: 0; }
 .court-layer-row .layer-main { font-weight: 600; }
 .layer-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 /* "?": the long explanation of a setting, opened on demand. */
@@ -462,6 +468,9 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .banner.export.error { background: var(--danger-bg); color: var(--danger-text); }
 .banner.export.cancelled { background: var(--warn-bg); color: var(--warn-text); }
 .banner.export button { padding: var(--space-1) var(--space-4); }
+/* The buttons inherit the bar's light text, so on the default white fill they showed only a white frame. */
+.banner.export.running button:not(.link), .banner.export.preparing button:not(.link) { background: transparent; color: #F8FAFC; border-color: #94A3B8; }
+.banner.export.running button:not(.link):hover, .banner.export.preparing button:not(.link):hover { background: rgba(248, 250, 252, 0.12); border-color: #F8FAFC; }
 .banner.export.running button.link, .banner.export.preparing button.link { color: #fff; }
 
 .save-state { font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }
@@ -1173,6 +1182,11 @@ button.warn { border-color: var(--amber); color: var(--danger-text); }
   background: var(--surface); color: var(--primary);
   box-shadow: 0 1px 2px rgba(15,23,42,.12), 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent);
 }
+.pin-note { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: color-mix(in srgb, #38BDF8 14%, transparent); border-bottom: 1px solid var(--border); font-size: var(--fs-caption); }
+.pin-note > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 30%, transparent); text-decoration-style: solid; }
+.block-table td.jump:hover { filter: brightness(0.9); text-decoration-style: solid; }
 .filter-folded { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); }
 
 /* The analysis court: tabs and the count on top; the line rail, the court and the switches side by side. */

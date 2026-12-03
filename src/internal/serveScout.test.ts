@@ -53,6 +53,13 @@ describe('serve scouting sheet', () => {
     expect(n(pages[1])).toEqual([['S3', 'MB8', 'null4']])
     expect(n(sheetPages(list.map(s => (s.counts.n === 8 ? { ...s, counts: { ...s.counts, n: 15 } } : s)))[0])[2][3]).toBe('MB15')
   })
+  it('puts players with no position in the empty places of the first page, most serves first', () => {
+    let k = 0
+    const sv = (role: Server['role'], n: number): Server => ({ key: `k${k}`, jersey: k++, name: '', role, player: null, counts: { n, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 }, types: {}, courses: {}, lines: [] })
+    const pages = sheetPages([sv(null, 3), sv(null, 9), sv('OP', 5), sv(null, 6)])
+    expect(pages).toHaveLength(1)
+    expect(pages[0].flat().map(s => s?.counts.n ?? null)).toEqual([9, 6, 5, 3, null, null, null, null, null, null, null, null])
+  })
   it('puts a cone over where most of a kind of serve went', () => {
     const l = (x: number, type: ServeLine['type'] = 'jump', short = false): ServeLine => ({ from: 0.5, fromDepth: 1.1, x, depth: short ? 0.2 : 0.8, type, ace: false, short })
     const c = cones([l(0.1), l(0.3), l(0.5), l(0.7), l(0.9), l(0.5, 'float')])

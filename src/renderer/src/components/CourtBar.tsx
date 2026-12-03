@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { Help, Placement } from './CourtControls'
-import { useEffect, useState } from 'react'
+import { Children, useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_CHART, type ChartScope } from '../../../shared/chart'
 import { CourtRuleDialog } from './CourtRuleDialog'
 import { CONE_COLOR, DEFAULT_CORNERS, HEAT_OPACITY, RIPPLE_COLOR, RIPPLE_LEAD_MAX, markSkill, type CourtFit, type GridStyle, type MarkSkill, type PlayerMarkStyle } from '../../../shared/court'
@@ -58,11 +58,27 @@ function ChartOptions({ chart: c, onChange }: { chart: NonNullable<GridStyle['ch
 // One thing that can be shown: its checkbox at the left, its own settings at the right (only while it is on),
 // so what turns it on and what shapes it are on the same row.
 function Layer({ label, title, on, onToggle, help, children }: { label: string; title?: string; on: boolean; onToggle: (on: boolean) => void; help?: string[]; children?: React.ReactNode }) {
+  // Off, or on with nothing to set, a layer is a chip that shares its row; with settings open it takes the whole row.
+  const wide = on && Children.toArray(children).length > 0
   return (
-    <div className={`court-layer-row${on ? ' on' : ''}`}>
+    <div className={`court-layer-row${on ? ' on' : ''}${wide ? ' wide' : ''}`}>
       <label className="check layer-main" title={title}><input type="checkbox" checked={on} onChange={e => onToggle(e.target.checked)} /> {label}</label>
       <div className="layer-opts">{on && children}{on && help && <Help text={help} />}</div>
     </div>
+  )
+}
+
+// A group of the bar that folds to its heading (with how many things are on in it). Kept open or shut between runs,
+// so the groups that are rarely touched stay out of the way.
+function Fold({ id, title, tip, count, children }: { id: string; title: string; tip: string; count: number; children: ReactNode }) {
+  const key = `vr.courtFold.${id}`
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) !== '0' } catch { return true } })
+  return (
+    <details className="court-group court-fold" open={open}
+      onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem(key, o ? '1' : '0') } catch { /* private mode: not kept */ } }}>
+      <summary className="court-group-head" title={tip}>{title}{count > 0 && <span className="mark-count">{count}</span>}</summary>
+      {children}
+    </details>
   )
 }
 
@@ -121,8 +137,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
   return (
     <div className="court-bar">
       {/* 1. What the one selected play shows. */}
-      <section className="court-group">
-        <h3 className="court-group-head" title={t('一覧やシーンで選んだプレー 1 本の表示')}>{t('選んだ1本')}</h3>
+      <Fold id="one" title={t('選んだ1本')} tip={t('一覧やシーンで選んだプレー 1 本の表示')} count={[s.playZones, s.ripple, s.setSpot].filter(Boolean).length}>
         {pin && (
           <div className="ann-row">
             <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）を自分の設定にする。オンにした時点の設定が入り、あとから「表示」を変えてもこのクリップは変わらない。書き出しも同じ')}>
@@ -130,6 +145,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             {pinned && <span className="muted small">{t('下の変更は、このクリップだけに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
           </div>
         )}
+        <div className="court-layers">
         <Layer label={t('ゾーン')} title={t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）')} on={s.playZones} onToggle={on => onStyle({ ...s, playZones: on })}
           help={[t('サブゾーン: ゾーンを4分割した A〜D で塗り、矢印もその中心から中心へ。DVW にサブゾーンがないところはゾーン全体。座標: スカウトがクリックした位置を点で出す（レセプション・ディグはボールが来た位置）。サーブ・アタックは打点の高さ（既定はジャンプサーブ 3.1 m、フローター 3 m、アタック 3.15 m。設定の「打点の高さ」で変えられる）の空中から矢印が出る。セットは 2.4 m からアタッカーの打点まで（セットの開始座標がない DVW はセットのゾーンの中央、ゾーンもなければネット際のセッター位置から）。座標がないプレーはゾーンを塗り、ゾーンの中央を近似の位置として白抜きの点で出す（軌道は破線）')]}>
           <select value={s.detail} aria-label={t('ゾーンの細かさ')} title={t('ゾーンの細かさ')} onChange={e => onStyle({ ...s, detail: e.target.value as GridStyle['detail'] })}>
@@ -181,6 +197,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         <Layer label={t('セット位置')} title={t('選んだアタックの前のセットを上げた位置に、S の印を出す（書き出しも同じ）')} on={!!s.setSpot}
           onToggle={on => { const { setSpot: _s, ...rest } = s; onStyle(on ? { ...rest, setSpot: true } : rest) }}
           help={[t('選んだアタックの直前の、同じチームのセットを上げた位置をコートに S の印で出し、アタックを打った位置の真下まで点線で結ぶ。セットの座標がない DVW はセットのゾーンの中央に白抜きの印、ゾーンもなければ出ない。アタック以外のプレーでは出ない（書き出しも同じ）')]} />
+        </div>
         <div className="ann-row court-sub">
           <span className="court-sub-label" title={t('選んだサーブ・アタックが着弾したあとに、DVW の評価から結果を出す（書き出しも同じ）')}>{t('着弾のあと')}</span>
           {([
@@ -191,13 +208,13 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               <input type="checkbox" checked={s[key] !== false} onChange={e => { const { [key]: _k, ...rest } = s; onStyle(e.target.checked ? rest : { ...rest, [key]: false }) }} /> {t(label)}</label>
           ))}
         </div>
-      </section>
+      </Fold>
 
       {/* 2. The selected play's player, over all their matches: per kind of play, and from which plays. A pinned clip of
           another kind of play (a block, a dig...) has no marks of its own to set. */}
-      {!(pinned && !selected) && <section className="court-group">
+      {!(pinned && !selected) && <Fold id="player" title={t('選手の全本数')} tip={t('選んだプレーの選手の、全試合の分を重ねる。サーブ・アタック・セットで別々に決める')}
+        count={MARK_TABS.reduce((n, [k]) => n + Object.entries(s.bySkill?.[k] ?? {}).filter(([key, v]) => key !== 'range' && v).length, 0)}>
         <div className="ann-row mark-tabs-row">
-          <h3 className="court-group-head" title={t('選んだプレーの選手の、全試合の分を重ねる。サーブ・アタック・セットで別々に決める')}>{t('選手の全本数')}</h3>
           <div className="segmented" role="tablist" aria-label={t('プレーの種類')}>
             {MARK_TABS.map(([k, label]) => {
               const n = Object.entries(s.bySkill?.[k] ?? {}).filter(([key, v]) => key !== 'range' && v).length
@@ -224,6 +241,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           </label>
           {selected !== tab && <span className="muted small">{selected ? t('いま選んでいるのは{0}。この設定は{1}を選んだときに出ます', tabName(selected), tabName(tab)) : t('この設定は{0}を選んだときに出ます', tabName(tab))}</span>}
         </div>
+        <div className="court-layers">
         {tab !== 'E' && (
           <Layer label={t('ヒートマップ')} on={!!m.heat} onToggle={on => put('heat', on || undefined)}
             title={tab === 'S' ? t('その選手のサーブの落下点の多さを、同じスタートゾーンのものから色で出す。コートをクリックすると近い 5 本を出す（書き出しも同じ）') : t('その選手のアタックの落下点の多さを、同じアタックコードのものから色で出す。コートをクリックすると近い 5 本を出す（書き出しも同じ）')}>
@@ -283,13 +301,14 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             )}
           </Layer>
         )}
+        </div>
         {tab !== 'S' && (m.setChart || m.setCourt) && (
           <div className="court-layer-row on">
             <span className="layer-main muted small">{t('トスの対象')}</span>
             <div className="layer-opts"><SetFilterButton value={m.setFilter ?? {}} calls={setterCalls} onChange={f => put('setFilter', setFilterCount(f) ? f : undefined)} /></div>
           </div>
         )}
-      </section>}
+      </Fold>}
 
       {/* Last, folded: set up once per match (the corners, which team is near) and whether the grid shows.
           Open while the corners are being fitted, so 完了 is in reach. */}

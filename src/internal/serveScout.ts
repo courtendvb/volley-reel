@@ -135,6 +135,9 @@ export function sheetPages(servers: Server[]): (Server | null)[][][] {
     [slot(oh, 0), slot(oh, 1), slot(oh, 2), slot(oh, 3)],
     [slot(mb, 0), slot(mb, 1), slot(mb, 2), last],
   ]
+  // Whoever has no position (the DVW's roster and 設定 say none) fills the places left empty, most serves first.
+  const unplaced = servers.filter(s => !s.role).sort((a, b) => b.counts.n - a.counts.n)
+  for (const row of first) for (let i = 0; i < row.length && unplaced.length; i++) if (!row[i]) row[i] = unplaced.shift()!
   const placed = new Set(first.flat().filter(Boolean))
   const rank = (s: Server) => { const i = ROLE_ORDER.indexOf(s.role); return i < 0 ? ROLE_ORDER.length : i }
   const rest = servers.filter(s => !placed.has(s)).sort((a, b) => rank(a) - rank(b) || b.counts.n - a.counts.n)

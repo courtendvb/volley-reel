@@ -200,3 +200,25 @@ describe('a bright base color', () => {
     expect(colors('#F5F5F5', 'float')).toEqual(colors('#111111', 'float'))
   })
 })
+
+describe('a player caption with only the photo on', () => {
+  const s = { ...DEFAULT_OVERLAY.playerCaption, photo: true, showNumber: false, showName: false, showSkill: false, showEvaluation: false }
+  const caption = { number: null, name: null, line: null }
+  const photo = { width: 100, height: 200 } as ScreenParts['photo']
+  const o = { ...DEFAULT_OVERLAY, playerCaption: s }
+
+  it('shows the photo alone at the caption\'s place', () => {
+    const { ctx, images } = fakeCtx()
+    drawParts(ctx, 1280, 720, { caption, photo }, o, lookTheme(o))
+    expect(images).toHaveLength(1)
+    const [x, y, w, h] = images[0]
+    expect([w, h]).toEqual([66, 132])
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(y + h).toBeLessThanOrEqual(720)
+  })
+  it('draws nothing without a photo', () => {
+    const { ctx, images } = fakeCtx()
+    drawParts(ctx, 1280, 720, { caption }, o, lookTheme(o))
+    expect(images).toHaveLength(0)
+  })
+})

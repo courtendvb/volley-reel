@@ -64,11 +64,25 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   ctx.restore()
 }
 
+const hasCaptionText = (d: CaptionData) => d.number !== null || !!d.name || !!d.line
+
 // photo: the player's photo (when the caption shows one), put above a caption at the bottom, below one at the top.
+// With every text part off (only 写真 on) the photo stands alone at the caption's place.
 export function drawCaption(ctx: Ctx, W: number, H: number, d: CaptionData, s: OverlaySettings['playerCaption'], themeIn: LookTheme, photo?: Photo | null, at?: At): void {
-  if (d.number === null && !d.name && !d.line) return
+  const bare = !hasCaptionText(d)
+  if (bare && !(photo && s.photo)) return
   const theme = withAccent(themeIn, d.color) // the player's team's color, when it has one
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
+  if (bare) {
+    const ph = PHOTO_H * k, pw = ph * (photo!.width / photo!.height)
+    const spot = at ? at(pw, ph) : place(s.anchor, pw, ph, W, H)
+    if (!spot) return
+    ctx.save()
+    ctx.drawImage(photo!, spot.x, spot.y, pw, ph)
+    fillRect(ctx, theme.accent, spot.x, spot.y + ph - 3 * k, pw, 3 * k)
+    ctx.restore()
+    return
+  }
   const h = (d.line && d.name ? 56 : 44) * k, slant = 10 * k
   const numFont = font(26 * k), nameFont = font(19 * k), lineFont = font(11 * k, 400)
 
@@ -329,7 +343,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     const hung = !!board && board.anchor === o.lineup.anchor && last === o.lineup.anchor
     drawLineup(ctx, W, H, p.lineup, o.lineup, theme, stack(o.lineup.anchor, rest, undefined, hung), hung ? board!.w : 0)
   }
-  if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { cap = b }))
+  if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { if (hasCaptionText(p.caption!)) cap = b })) // the speed joins a plate, not a photo alone
   // The cards' マーカー番号 switch is also the clip count's and the marker name's.
   const shown = (c: ClipCount) => (o.titleCard.showMarkerNumber === false ? { ...c, marker: null } : c)
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor

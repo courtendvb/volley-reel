@@ -1420,6 +1420,7 @@ export const ES: Record<string, string> = {
   "マーカーを付ける / 外す": "Agregar / quitar un marcador",
   "シーンの前 / 次のクリップへ": "Clip anterior / siguiente en la escena",
   "前 / 次のプレーへ": "Jugada anterior / siguiente",
+  "前 / 次のプレーへ（通しで見るで検索していないときは、前 / 次のサーブへ）": "Jugada anterior / siguiente (viendo rallies completos sin búsqueda: saque anterior / siguiente)",
   "再生 / 一時停止": "Reproducir / pausar",
   "図形の細かい操作": "Trabajar con objetos",
   "図形の道具": "Herramientas de objetos",

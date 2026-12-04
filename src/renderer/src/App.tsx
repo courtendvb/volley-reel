@@ -725,7 +725,7 @@ export function App() {
   }, [video, project?.settings.overlay, project?.settings.theme])
   // The library's team colors, unless the video has its own 配色.
   const telopColors = useMemo(() => telopTeamColors(overlay, teamColors), [overlay, teamColors])
-  latest.current = { ...latest.current, listRefs, results, filter, matches, reels, reelId, reel, videos, videoId, video, orderOf, infoFor, selected, activeClipId, order, clipInfo, selectedAnn, overlay, settings, notice, dvwsRef: dvws, targetDvws, library, activeGroup }
+  latest.current = { ...latest.current, rallyKeys: listThrough && listRefs.length === scopeRefs.length, listRefs, results, filter, matches, reels, reelId, reel, videos, videoId, video, orderOf, infoFor, selected, activeClipId, order, clipInfo, selectedAnn, overlay, settings, notice, dvwsRef: dvws, targetDvws, library, activeGroup }
   // After a save from the one-line window: the same play found again in the new list, then the next one opened.
   useEffect(() => {
     const q = quickNext.current
@@ -753,7 +753,7 @@ export function App() {
   // first; playback.seekIn holds the seek until that match's video is ready.
   // With 切り出し = プレー前後, a play picked in the list plays its key-play window and then the
   // next play in the list follows on its own (listRun), until the list ends or something else is played.
-  const listRunRef = useRef<{ matchId: string; playId: number; start: number; end: number; rallyId?: number } | null>(null)
+  const listRunRef = useRef<{ matchId: string; playId: number; start: number; end: number; rallyId?: number; toEnd?: boolean } | null>(null)
   // 通し: the display's windows (followData), for the court's marks to follow them; the play they last took.
   const followDataRef = useRef<{ key: string; windows: FollowWindow[]; court: CourtWindow[] } | null>(null)
   const followSel = useRef<number | null>(null)
@@ -796,6 +796,15 @@ export function App() {
       playback.seekIn(r.matchId, Math.max(0, t - d.keyBefore), { play: true })
       return
     }
+    const dvw = latest.current.dvwsRef?.[r.matchId], play = dvw?.plays[r.play.id]
+    if (extractRef.current === 'toEnd' && dvw && play) {
+      // To the rally's end, then on to the next listed play in another rally, as プレー前後 goes on.
+      const range = defaultRange(dvw, play, m.offsetSec, withKeySec(rangeOf(latest.current.reel, latest.current.settings), soleSecRef.current), 'toEnd')
+      listRunRef.current = { matchId: r.matchId, playId: r.play.id, start: range.in, end: range.out, toEnd: true }
+      setListRun(true)
+      playback.seekIn(r.matchId, range.in, { play: true })
+      return
+    }
     stopListRun()
     playback.seekIn(r.matchId, t - PREROLL_SEC, { play: true })
   }, [stopListRun])
@@ -817,8 +826,8 @@ export function App() {
     // The rows the list shows (a box or switches on the analysis court keep fewer), deleted ones skipped.
     const res = latest.current.listRefs ?? latest.current.results
     const i = res.findIndex(x => x.matchId === run.matchId && x.play.id === run.playId)
-    // A rally played whole (通し): on to the next listed play in another rally.
-    const next = i < 0 ? undefined : res.slice(i + 1).find(x => !x.play.deleted && (run.rallyId === undefined || x.matchId !== run.matchId || x.play.rallyId !== run.rallyId))
+    // A rally played whole (通し) or to its end: on to the next listed play in another rally.
+    const next = i < 0 ? undefined : res.slice(i + 1).find(x => !x.play.deleted && ((run.rallyId === undefined && !run.toEnd) || x.matchId !== run.matchId || x.play.rallyId !== (run.rallyId ?? res[i].play.rallyId)))
     listRunRef.current = null
     if (next) jumpRef.current(next)
     else { setListRun(false); setFollowPlay(null); playback.pause() }

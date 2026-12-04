@@ -8,7 +8,7 @@
 // No Electron imports, so the tests can drive it: index.ts passes in the folder, the OS encryption
 // and the browser opener.
 import { createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hostname } from 'node:os'
 import { getLang } from '../shared/i18n'
@@ -78,6 +78,12 @@ export class Account {
       if (typeof s.deviceId === 'string' && s.deviceId) return s
     } catch { /* first start, or unreadable: a new device id */ }
     return { deviceId: randomUUID() }
+  }
+
+  // This installation's random id, written down on first use so that it stays the same before any sign-in.
+  deviceId(): string {
+    if (!existsSync(this.file())) this.save()
+    return this.saved.deviceId
   }
 
   private save(): void {

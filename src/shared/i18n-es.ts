@@ -837,8 +837,8 @@ export const ES: Record<string, string> = {
   "通し再生を止める": "Detener la reproducción de corrido",
   "1 〜 6": "1–6",
   "マーカーをすべて外す": "Quitar todos los marcadores",
-  "1 〜 9（動画の構成を開いているとき）": "1 – 9 (con Video abierto)",
-  "選んだプレーをその番号のシーンのマーカー 1 に入れる / 外す": "Poner la jugada elegida en el marcador 1 de la escena de ese número / quitarla",
+  "1 〜 9": "1–9",
+  "動画の構成を開いているとき：選んだプレーをその番号のシーンのマーカー 1 に入れる / 外す": "Con Video abierto: poner la jugada elegida en el marcador 1 de la escena de ese número / quitarla",
   "動画にシーン {0} がありません": "El vídeo no tiene escena {0}",
   "シーン {0}「{1}」から外しました": "Quitada de la escena {0} «{1}»",
   "シーン {0}「{1}」のマーカー 1 に入れました": "Puesta en el marcador 1 de la escena {0} «{1}»",
@@ -2355,4 +2355,6 @@ export const ES: Record<string, string> = {
   "サーブの種類別 — {0}": "Por tipo de saque — {0}",
   "サーバー・種類別 — {0}": "Por sacador y tipo — {0}",
   "全試合の合計。BP%: そのサーブのラリーを取った割合。相手のレセプションは評価ごとの本数、攻撃はそのレセプションからの相手の最初のアタック（効果率は低いほどサーブが効いている）": "Totales de todos los partidos. BP%: porcentaje de rallies ganados con ese saque. La recepción rival cuenta cada valoración; el ataque es el primero del rival tras esa recepción (cuanto menor su eficacia, más efecto tuvo el saque).",
+  "起動の記録を送る": "Enviar el registro de inicio",
+  "このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。": "Envía un número aleatorio que distingue este ordenador, la versión de la aplicación y el tipo de sistema operativo, al iniciar y cada pocas horas mientras esté abierta, para saber cuántos ordenadores la usan y con qué versiones. No se envía nada de sus vídeos ni archivos de scout. Si ha iniciado sesión, el registro puede vincularse a su cuenta.",
 }

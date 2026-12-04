@@ -839,8 +839,8 @@ export const EN: Record<string, string> = {
   "通し再生を止める": "Stop the play-through",
   "1 〜 6": "1–6",
   "マーカーをすべて外す": "Remove all markers",
-  "1 〜 9（動画の構成を開いているとき）": "1 – 9 (with Video open)",
-  "選んだプレーをその番号のシーンのマーカー 1 に入れる / 外す": "Put the selected play into marker 1 of the scene of that number / take it out",
+  "1 〜 9": "1–9",
+  "動画の構成を開いているとき：選んだプレーをその番号のシーンのマーカー 1 に入れる / 外す": "With Video open: put the selected play into marker 1 of the scene of that number / take it out",
   "動画にシーン {0} がありません": "The video has no scene {0}",
   "シーン {0}「{1}」から外しました": "Taken out of scene {0} “{1}”",
   "シーン {0}「{1}」のマーカー 1 に入れました": "Put into marker 1 of scene {0} “{1}”",
@@ -2355,4 +2355,6 @@ export const EN: Record<string, string> = {
   "サーブの種類別 — {0}": "By serve type — {0}",
   "サーバー・種類別 — {0}": "By server and type — {0}",
   "全試合の合計。BP%: そのサーブのラリーを取った割合。相手のレセプションは評価ごとの本数、攻撃はそのレセプションからの相手の最初のアタック（効果率は低いほどサーブが効いている）": "Totals over all matches. BP%: the share of the serve's rallies won. Their reception counts each evaluation; the attack is their first one off that reception (the lower its efficiency, the more the serve worked).",
+  "起動の記録を送る": "Send app start records",
+  "このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。": "Sends a random number that tells this computer apart, the app version and the type of OS, at start and every few hours while the app is open, so we know how many computers use it and on which versions. Nothing from your videos or scout files is sent. If you are signed in, the record can be linked to your account.",
 }

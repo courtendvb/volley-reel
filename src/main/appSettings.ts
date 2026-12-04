@@ -1,5 +1,5 @@
 // This computer's settings for the app (settings.json in the user data folder): where the library
-// is, the recent projects, the interface language. A self-check never writes them.
+// is, the recent projects, the interface language, whether the start record is sent (ping.ts). A self-check never writes them.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -9,7 +9,7 @@ import type { ExportFolders } from '../shared/exportFolders'
 import type { Project } from './project'
 
 // exportFolders: where each project last wrote its videos and its documents (shared/exportFolders.ts).
-export interface AppSettings { libraryPath?: string; recentProjects?: RecentProject[]; lang?: Lang; exportFolders?: ExportFolders; scanFolders?: string[] }
+export interface AppSettings { libraryPath?: string; recentProjects?: RecentProject[]; lang?: Lang; exportFolders?: ExportFolders; scanFolders?: string[]; usagePing?: boolean }
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { matchReport, playerReport, reportPlayers, seasonReport, type ReportMatch } from '../../../shared/report'
 import { matchLinks, playerHtml, reportHtml, seasonLinks, type ReportPick } from '../../../shared/reportHtml'
+import { newestFirst } from '../../../shared/matchOrder'
 import type { Match, ParsedDVW } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { AccountNote } from './AccountDialog'
@@ -17,11 +18,13 @@ const ALL = '__all'
 const ZOOMS = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5]
 const loadZoom = () => { try { const z = Number(localStorage.getItem('vr.reportZoom')); return ZOOMS.includes(z) ? z : 1.3 } catch { return 1.3 } }
 
-export function MatchReportDialog({ matches, dvws, initial, ourCodes, onClose, onPick }: {
+export function MatchReportDialog({ matches: given, dvws, initial, ourCodes, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; initial: string | null; onClose: () => void
   ourCodes: string[] // the target team's codes
   onPick: (p: ReportPick) => void // a number clicked: show its plays in the play list
 }) {
+  // Newest first, as the home screen lists them: in the match menu and in the rows of the season and player reports.
+  const matches = useMemo(() => newestFirst(given), [given])
   const [id, setId] = useState(initial && matches.some(m => m.id === initial) ? initial : matches[0]?.id ?? '')
   const [player, setPlayer] = useState('') // '' : the whole match (or team), not one player
   const [saved, setSaved] = useState<string | null>(null)

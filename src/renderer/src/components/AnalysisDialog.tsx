@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { ANALYSIS_REPORTS, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type SideOutRow } from '../../../shared/analysis'
-import { attackerPicks, receiverPicks, recGradePicks, rotationPicks, runPicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
+import { ANALYSIS_REPORTS, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
+import { attackerPicks, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
+import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { useInternal } from '../account'
@@ -11,7 +12,7 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -47,6 +48,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
+            : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
@@ -110,6 +112,45 @@ function SideOut({ list, team }: { list: ReportMatch[]; team: string }) {
         </div>
       ))}
       <p className="hint">{t('SO%: 相手のサーブで取ったラリーの割合（相手のサーブミスを含む）。レセプション SO%: レセプションしたラリーのうち取った割合。1 本目 SO%: レセプションからの最初の攻撃で決めた割合。BP%: 自分のサーブで取ったラリーの割合')}</p>
+    </>
+  )
+}
+
+// ---- serving ------------------------------------------------------------------------------------
+// The receptions a serve can get (an error is the ace).
+const SERVE_GRADES: Grade[] = ['#', '+', '!', '-', '/']
+function Serves({ list, team }: { list: ReportMatch[]; team: string }) {
+  const r = useMemo(() => serveReport(list), [list])
+  const internal = useInternal() // サーブインデックス: the team's own, for an account allowed it
+  const cols: Col[] = [
+    { head: t('本数') }, { head: t('エース') }, { head: t('ミス') }, { head: 'BP%', cls: 'key' },
+    ...(internal ? [{ head: 'Idx', cls: 'key', title: '（# × 1 ＋ / × 0.752 ＋ + × 0.455 ＋ ! × 0.344 ＋ - × 0.281）÷ ' + t('サーブ') }] : []),
+    ...SERVE_GRADES.map(g => ({ head: g })),
+    { head: t('打数') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'pct' },
+  ]
+  const groups = [{ head: t('サーブ'), span: 4 + (internal ? 1 : 0) }, { head: t('相手のレセプション'), span: SERVE_GRADES.length }, { head: t('レセプションからの攻撃'), span: 3 }]
+  const typeName = (type: string) => serveKind(type) || type
+  const sides = [[team, r.team, 'team'], [t('相手チーム'), r.opponents, 'opp']] as const
+  const tables = (name: string, s: ServeEffectSide, who: Who) => {
+    const line = (label: string, x: ServeEffectSide['total'], person: string | null, type: string | null): Line => ({
+      label,
+      picks: servePicks(list, who, person, type, SERVE_GRADES, internal),
+      cells: [x.n, x.ace, x.err, percent(x.brk, x.n), ...(internal ? [x.n ? (x.idx / x.n).toFixed(3) : ''] : []), ...SERVE_GRADES.map(g => x.grades[g]), x.attack.att, percent(x.attack.kill, x.attack.att), efficiency(x.attack)],
+    })
+    const rows = (lines: ServeEffectLine[]) => lines.map(x => line([x.person === null ? '' : x.name, x.type === null ? '' : typeName(x.type)].filter(Boolean).join(' — '), x, x.person, x.type))
+    const total = line('TOTAL', s.total, null, null)
+    return (
+      <div key={who}>
+        <Table caption={t('サーバー別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.servers)} total={total} />
+        <Table caption={t('サーブの種類別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.types)} total={total} />
+        <Table caption={t('サーバー・種類別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.both)} total={total} />
+      </div>
+    )
+  }
+  return (
+    <>
+      {sides.map(([name, s, who]) => tables(name, s, who))}
+      <p className="hint">{t('全試合の合計。BP%: そのサーブのラリーを取った割合。相手のレセプションは評価ごとの本数、攻撃はそのレセプションからの相手の最初のアタック（効果率は低いほどサーブが効いている）')}</p>
     </>
   )
 }

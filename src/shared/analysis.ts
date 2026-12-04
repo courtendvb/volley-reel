@@ -1,11 +1,11 @@
 // Analysis reports: what a team is really like over the project's matches. Pure: the 分析 window
 // draws them (AnalysisDialog.tsx). More reports go in ANALYSIS_REPORTS as they are added.
-import type { ReportMatch } from './report'
+import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'recAttack' | 'rotation' | 'runs' | 'block'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'recAttack', 'rotation', 'runs', 'block']
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'rotation' | 'runs' | 'block'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'rotation', 'runs', 'block']
 export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
@@ -100,6 +100,58 @@ export function sideOutReport(list: ReportMatch[], totalLabel = 'TOTAL'): Sides<
     }
     return c
   }, totalLabel)
+}
+
+// ---- serving ------------------------------------------------------------------------------------
+// What each server's serves did, over all the matches: aces, errors, break points, the reception the
+// other team made of them and its first attack after it. By server, by serve type (the code's type
+// letter) and by both, for the team and its opponents.
+export interface ServeEffectCounts {
+  n: number; ace: number; err: number; brk: number // serves, # and =, rallies the serving side won
+  idx: number // every serve's SERVE_WEIGHTS added up (÷ n is the serve index)
+  grades: Record<Grade, number> // the receptions of these serves, by their evaluation
+  attack: AttackCount // the receiving side's first attack after the reception
+}
+// key: the server's playerKey, the type letter, or both as `${playerKey}|${type}`.
+export interface ServeEffectLine extends ServeEffectCounts { key: string; person: string | null; type: string | null; name: string }
+export interface ServeEffectSide { servers: ServeEffectLine[]; types: ServeEffectLine[]; both: ServeEffectLine[]; total: ServeEffectCounts }
+export const serveType = (p: Pick<Play, 'code'>) => p.code.charAt(4)
+
+const serveZero = (): ServeEffectCounts => ({ n: 0, ace: 0, err: 0, brk: 0, idx: 0, grades: byGrade(() => 0), attack: attackZero() })
+
+export function serveReport(list: ReportMatch[]): { team: ServeEffectSide; opponents: ServeEffectSide } {
+  const side = (who: (m: ReportMatch) => Side): ServeEffectSide => {
+    const total = serveZero()
+    const maps = [new Map<string, ServeEffectLine>(), new Map<string, ServeEffectLine>(), new Map<string, ServeEffectLine>()]
+    for (const m of list) {
+      const s = who(m), o = other(s)
+      for (const f of rallyFacts(m.d)) {
+        const sv = f.plays.find(p => p.skill === 'S')
+        if (!sv || sv.side !== s) continue
+        const type = serveType(sv), name = playerName(m.d, sv), r = f.rec[o], a = f.first[o]
+        const keys = [[sv.playerKey, sv.playerKey, null, name], [type, null, type, ''], [`${sv.playerKey}|${type}`, sv.playerKey, type, name]] as const
+        const lines = keys.map(([key, person, kind, label], i) => {
+          const line = maps[i].get(key) ?? { ...serveZero(), key, person, type: kind, name: label }
+          maps[i].set(key, line)
+          return line
+        })
+        for (const c of [total, ...lines]) {
+          c.n++; c.idx += SERVE_WEIGHTS[sv.effect] ?? 0
+          if (sv.effect === '#') c.ace++
+          if (sv.effect === '=') c.err++
+          if (f.wonBy === s) c.brk++
+          if (r && isGrade(r.effect)) c.grades[r.effect]++
+          if (r && a) addAttack(c.attack, a)
+        }
+      }
+    }
+    const [servers, types, both] = maps.map(x => [...x.values()].sort((a, b) => b.n - a.n))
+    // A server's types stay together, the busiest server first.
+    const order = servers.map(x => x.key)
+    both.sort((a, b) => order.indexOf(a.person!) - order.indexOf(b.person!) || b.n - a.n)
+    return { servers, types, both, total }
+  }
+  return { team: side(m => m.side), opponents: side(m => other(m.side)) }
 }
 
 // ---- reception and the attack after it ----------------------------------------------------------

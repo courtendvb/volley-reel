@@ -1,5 +1,5 @@
 import { ReceptionPainter } from './ReceptionPainter'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChartPreview } from './ChartPreview'
 import { PaletteColor } from './PaletteColor'
 import { POINT_SCALE, cleanLineColors, cleanPointScale, type ChartLineColors } from '../../../shared/chart'
@@ -46,6 +46,9 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
   const [headline, setHeadline] = useState<HeadlineStyle>(settings.headline ?? {})
   const head = (patch: HeadlineStyle) => setHeadline({ ...headline, ...patch })
   const [saving, setSaving] = useState(false)
+  // The start record (main/ping.ts): this computer's, kept at once.
+  const [usagePing, setUsagePing] = useState<boolean>()
+  useEffect(() => { void window.api.usagePing().then(setUsagePing) }, [])
   // 通し's stop on a set: kept at once, like the keys. The length is remembered while the stop is off.
   const [stopOn, setStopOn] = useState(() => setStopSec() > 0)
   const [stopLen, setStopLen] = useState(() => setStopSec() || 2)
@@ -211,6 +214,8 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
             {LANGS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <p className="hint">{t('アプリの表示の言語。このパソコンのすべてのプロジェクトに使います（変えると画面を読み直します。編集中の内容は保存されます）。')}</p>
+          <label className="check"><input type="checkbox" checked={usagePing !== false} disabled={usagePing === undefined} onChange={e => { setUsagePing(e.target.checked); void window.api.setUsagePing(e.target.checked) }} /> {t('起動の記録を送る')}</label>
+          <p className="hint">{t('このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。')}</p>
         </section>
 
         <section {...page('through')}>

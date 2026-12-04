@@ -2349,4 +2349,6 @@ export const ES: Record<string, string> = {
   "入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。": "Corrige un fundamento que el estadístico suele registrar antes o después de que ocurra. Un valor positivo toma como momento de la jugada uno posterior al tiempo del archivo de scout; uno negativo, uno anterior. Se aplica a los cortes, la reproducción de la lista, las trayectorias en la cancha y los rótulos, sin importar qué fundamentos estén elegidos. Los tiempos corregidos a mano (la línea roja) y las jugadas añadidas desde el vídeo no cambian. Se aplica al cerrar los ajustes.",
   "{0}: キータイムの補正（秒）": "{0}: corrección del tiempo clave (segundos)",
   "スキル別の長さ・補正": "Duración y tiempo por fundamento",
+  "起動の記録を送る": "Enviar el registro de inicio",
+  "このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。": "Envía un número aleatorio que distingue este ordenador, la versión de la aplicación y el tipo de sistema operativo, al iniciar y cada pocas horas mientras esté abierta, para saber cuántos ordenadores la usan y con qué versiones. No se envía nada de sus vídeos ni archivos de scout. Si ha iniciado sesión, el registro puede vincularse a su cuenta.",
 }

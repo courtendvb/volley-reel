@@ -34,6 +34,7 @@ import { setMacMenu } from './macMenu'
 import { DETECT_H, DETECT_W, detectCourt } from '../shared/courtDetect'
 import { getLang, setLang, t, type Lang } from '../shared/i18n'
 import { stripDevEnv } from './devEnv'
+import { PING_EVERY_MS, sendPing } from './ping'
 
 // An installed copy ignores the development-only variables (devEnv.ts): no self-check mode, no
 // accounts switched off, no other lease key, no other page in the window. Nothing reads them before
@@ -190,6 +191,10 @@ app.whenReady().then(async () => {
   // A fresh lease once half of it has run; checked at start and every few hours after.
   void account.refreshIfDue()
   setInterval(() => void account.refreshIfDue(), 6 * 3600 * 1000).unref()
+  // The start record (ping.ts): installed copies only, so development runs aren't counted.
+  const ping = () => { if (app.isPackaged && readSettings().usagePing !== false) void sendPing({ deviceId: account.deviceId(), appVersion: app.getVersion(), platform: process.platform }) }
+  ping()
+  setInterval(ping, PING_EVERY_MS).unref()
 })
 
 app.on('window-all-closed', () => app.quit())
@@ -501,6 +506,8 @@ function registerIpc(): void {
   ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
+  ipcMain.handle('app:setUsagePing', (_e, on: boolean) => saveSettings({ usagePing: on === true }))
   ipcMain.handle('update:check', () => checkNow())
   ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state() }))
   ipcMain.handle('account:sendCode', (_e, email: string) => withAccount(() => account.sendCode(email)))

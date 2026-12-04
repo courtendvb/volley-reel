@@ -2349,4 +2349,6 @@ export const EN: Record<string, string> = {
   "入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。": "Corrects a skill the scouter habitually logs earlier or later than it happens. A plus value takes a moment after the scout file's time as the play's moment, a minus value one before it. It applies to cuts, list playback, the court's flights and captions, whatever skills are picked. Times fixed by hand (the red line) and plays put in from the video stay as they are. Takes effect when the settings close.",
   "{0}: キータイムの補正（秒）": "{0}: key time correction (seconds)",
   "スキル別の長さ・補正": "Length and timing by skill",
+  "起動の記録を送る": "Send app start records",
+  "このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。": "Sends a random number that tells this computer apart, the app version and the type of OS, at start and every few hours while the app is open, so we know how many computers use it and on which versions. Nothing from your videos or scout files is sent. If you are signed in, the record can be linked to your account.",
 }

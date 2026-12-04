@@ -279,6 +279,8 @@ export interface Api {
   updateHelp(what: 'page' | 'log'): Promise<void> // the releases page in the browser, or update.log in its folder
   openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name, or the index)
   appVersion(): Promise<string>
+  usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
+  setUsagePing(on: boolean): Promise<void>
   // The SyncScout account (shared/account.ts). enabled: false until the release that asks for one.
   account(): Promise<{ enabled: boolean; state: AccountState }>
   accountSendCode(email: string): Promise<void> // mails a one-time code

@@ -204,7 +204,7 @@ function mainRotation(refs: PlayRef[]): number {
 export function presetRefs(kind: PresetKind, how: PresetHow, source: 'our' | 'opp' | 'results', scope: PlayRef[], results: PlayRef[], dir: 'all' | PlayDir = 'all'): PlayRef[] {
   if (kind === 'sideout' && !how.sideoutRec.length) return [] // no reception picked
   const f = { ...presetFilter(kind, how, source === 'results' ? 'all' : source), dir }
-  return applyFilter(source === 'results' ? results : scope, f)
+  return applyFilter(source === 'results' ? results : scope, f, scope)
 }
 
 // An attack code as a marker names it: the code, and its name from the DVW's table when there is one.

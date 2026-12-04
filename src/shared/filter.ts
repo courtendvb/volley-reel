@@ -1,5 +1,6 @@
 // Play search across matches (design §3.2, §3.3). Pure, so it is unit-tested without the app.
 import { displayName } from './dvw'
+import { cleanQuery, queryTest, type QueryRow } from './query'
 import { playDirection, type CourtFit, type PlayDir } from './court'
 import type { ParsedDVW, Play, ProjectSettings, Side, Team } from './types'
 
@@ -46,12 +47,13 @@ export interface PlayFilter {
   nextSkills: string[] // the contact just after, the same way
   nextEffects: string[]
   nextTeam: 'any' | 'same' | 'opp'
+  query: QueryRow[] // the detailed search's rows (query.ts), all of which must hold
 }
 
 export const EMPTY_FILTER: PlayFilter = {
   team: 'all', dir: 'all', persons: [], skills: [], effects: [], sets: [], rots: [], oppRots: [], courtPlayers: [], courtRow: 'court', startZones: [], endZones: [], tempos: [], combos: [], hits: [],
   phase: 'all', recEffects: [], prevSkills: [], prevEffects: [], prevTeam: 'any',
-  nextSkills: [], nextEffects: [], nextTeam: 'any',
+  nextSkills: [], nextEffects: [], nextTeam: 'any', query: [],
 }
 
 // Search conditions kept under a name in the project, to put back with one click.
@@ -74,7 +76,8 @@ export function cleanFilter(x: unknown): PlayFilter {
   const out: Record<string, unknown> = {}
   for (const [key, empty] of Object.entries(EMPTY_FILTER)) {
     const k = key as keyof PlayFilter, v = o[k]
-    out[k] = CHOICES[k] ? (CHOICES[k]!.includes(v as string) ? v : empty)
+    out[k] = k === 'query' ? cleanQuery(v)
+      : CHOICES[k] ? (CHOICES[k]!.includes(v as string) ? v : empty)
       : Array.isArray(empty) ? (Array.isArray(v) ? v.filter(e => ok(k, e)) : [])
       : typeof empty === 'boolean' ? v === true
       : ok(k, v) ? v : null
@@ -185,8 +188,12 @@ export function detailOptions(refs: PlayRef[]): { tempos: string[]; hits: string
 
 // Plays whose team can't be known (all-home input, or neither team is the target) stay in for a
 // team filter rather than vanish.
-export function applyFilter(refs: PlayRef[], f: PlayFilter): PlayRef[] {
+// all: the whole matches `refs` come from, when `refs` is only some of their plays (the query's rows
+// look at the plays around).
+export function applyFilter(refs: PlayRef[], f: PlayFilter, all: PlayRef[] = refs): PlayRef[] {
+  const asked = queryTest(all, f.query ?? [])
   return refs.filter(r => {
+    if (!asked(r)) return false
     const p = r.play
     if (f.team !== 'all' && r.teamRole !== null && r.teamRole !== f.team) return false
     if (f.dir && f.dir !== 'all' && r.dir !== f.dir) return false

@@ -3,6 +3,7 @@ import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballN
 import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
 import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
 import { CheckPicker } from './CheckPicker'
+import { QueryRows } from './QueryRows'
 import { ZoneCourts } from './ZoneCourts'
 import { SecInput } from './ReelPanel'
 import { t } from '../../../shared/i18n'
@@ -11,7 +12,7 @@ interface Props {
   filter: PlayFilter
   onChange: (f: PlayFilter) => void
   people: Person[]
-  details: ReturnType<typeof detailOptions> // what the detailed search can offer for the plays in scope
+  details: ReturnType<typeof detailOptions> & { allCombos: ReturnType<typeof detailOptions>['combos']; setCalls: string[] } // what the detailed search can offer for the plays in scope
   extract: ClipMode // how plays added from here are cut
   through: boolean // continuous play carries on through overlapping plays (通し)
   onThrough: (v: boolean) => void
@@ -44,10 +45,14 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
   const situCount = f.sets.length + f.rots.length + (f.oppRots?.length ?? 0) + (f.courtPlayers?.length ?? 0) + (f.phase !== 'all' ? 1 : 0) + (f.recEffects?.length ?? 0)
   const [situOpen, setSituOpen] = useState(situCount > 0)
   useEffect(() => { if (situCount > 0) setSituOpen(true) }, [situCount > 0])
-  // The plays around (just before, just after): little used, so folded on their own.
+  // The plays around (just before, just after): the detailed query has taken their place, so they show only
+  // for conditions that use them (saved ones), which must not narrow the list unseen.
   const nearCount = f.prevSkills.length + f.prevEffects.length + (f.prevTeam !== 'any' ? 1 : 0)
     + f.nextSkills.length + f.nextEffects.length + (f.nextTeam !== 'any' ? 1 : 0)
   const [nearOpen, setNearOpen] = useState(nearCount > 0)
+  const queryCount = f.query.filter(q => q.terms.length).length
+  const [queryOpen, setQueryOpen] = useState(queryCount > 0)
+  useEffect(() => { if (queryCount > 0) setQueryOpen(true) }, [queryCount > 0])
   const [extractOpen, setExtractOpen] = useState(false) // how the scene cuts a play: a setting more than a condition, so folded
   useEffect(() => { if (nearCount > 0) setNearOpen(true) }, [nearCount > 0])
   // The target team's players, or the opponents' once the team says so; unknown teams (all-home
@@ -149,11 +154,11 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         )}
         </div>
       )}
-      <div className="filter-row">
+      {nearCount > 0 && <div className="filter-row">
         <button className="link" aria-expanded={nearOpen} onClick={() => setNearOpen(o => !o)}>
-          {nearOpen ? '▾' : '▸'} {t('前後のプレー（直前・直後）')}{nearCount ? t('（{0}）', nearCount) : ''}</button>
-      </div>
-      {nearOpen && (
+          {nearOpen ? '▾' : '▸'} {t('前後のプレー（直前・直後）')}{t('（{0}）', nearCount)}</button>
+      </div>}
+      {nearCount > 0 && nearOpen && (
         <div className="filter-detail">
         <Near f={f} set={set} which="prev" label={t('直前')} title={t('同じラリーで一つ前のプレー（フリーボールも数えます）。自チームのトスは飛ばして、その前のプレーで探します（レセプション#からのアタックなど）。トスそのものは、セットを選ぶと探せます')} />
         <Near f={f} set={set} which="next" label={t('直後')} title={t('同じラリーで一つ後のプレー（フリーボールも数えます）。自チームのトスは飛ばして、その次のプレーで探します（レセプションからのアタックの結果など）。トスそのものは、セットを選ぶと探せます。ラリー最後のプレーは入りません')} />
@@ -183,6 +188,12 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           <p className="hint">{t('コンビはアタックのコンビネーションとセッターコール（DVW の表の名前つき）。スキルを選ぶと、そのスキルにあるものだけ出ます。')}</p>
         </div>
       )}
+      <div className="filter-row">
+        <button className="link" aria-expanded={queryOpen} onClick={() => setQueryOpen(o => !o)}
+          title={t('一覧に出すのは上の条件に合うプレーです。ここの行で、その前後やポゼッション・ラリーの中身を指定します（行はすべて満たすもの）')}>
+          {queryOpen ? '▾' : '▸'} {t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
+      </div>
+      {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} onExample={query => set({ skills: ['A'], query })} combos={details.allCombos} calls={details.setCalls} />}
       <div className="filter-row actions">
         <p className="count"><b>{shown.toLocaleString()}</b> / {total.toLocaleString()} {t('プレー')}</p>
         <span className="spacer" />

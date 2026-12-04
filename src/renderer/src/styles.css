@@ -242,6 +242,15 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .chip { padding: 1px var(--space-4); font-size: var(--fs-label); border-radius: var(--radius-full); }
 .chip.on { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .chip.project-only { border-style: dashed; }
+.query-row { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.query-row .chips { align-items: center; }
+.query-input { position: relative; flex: 1; min-width: 120px; }
+.query-input input.bad { border-color: #DC2626; color: #DC2626; }
+.query-suggest { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.query-suggest button { flex: none; border: 0; border-radius: 0; text-align: left; font-size: var(--fs-label); }
+.query-heading { flex: none; padding: var(--space-2) var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); background: var(--soft); }
+.query-suggest button.on { background: var(--primary-light); }
+.query-row select { font-size: var(--fs-label); }
 .saved-filter-name { width: 140px; padding: 1px var(--space-4); font-size: var(--fs-label); border-radius: var(--radius-full); }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); display: flex; align-items: center; justify-content: center; z-index: 10; }

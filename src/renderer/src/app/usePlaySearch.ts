@@ -31,11 +31,16 @@ export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, 
     if (!settings) return []
     const ms = (project?.matches ?? []).filter(m => (!matchIds.length || matchIds.includes(m.id)) && dvws[m.id]?.deleted?.length)
     const found = applyFilter(ms.flatMap(m => buildRefs(m.id, { ...dvws[m.id], plays: dvws[m.id].deleted! }, settings, m.court)), filter)
-    return pinned ? [] : found // a pin names plays of the file; the ones a correction took out are not among them
+    // The query's rows read whole matches, which these plays alone are not: with rows, none are shown.
+    return pinned || filter.query.some(q => q.terms.length) ? [] : found // a pin names plays of the file; the ones a correction took out are not among them
   }, [dvws, settings, project, matchIds, filter, pinned])
   const people = useMemo(() => listPeople(scopeRefs), [scopeRefs])
   // Detailed search choices: those found in the plays in scope (of the chosen skills, when any).
-  const details = useMemo(() => detailOptions(filter.skills.length ? scopeRefs.filter(r => filter.skills.includes(r.play.skill)) : scopeRefs), [scopeRefs, filter.skills])
+  const ownDetails = useMemo(() => detailOptions(filter.skills.length ? scopeRefs.filter(r => filter.skills.includes(r.play.skill)) : scopeRefs), [scopeRefs, filter.skills])
+  // The query's rows offer every combination and call, whatever the chosen skills.
+  const allCombos = useMemo(() => detailOptions(scopeRefs).combos, [scopeRefs])
+  const setCalls = useMemo(() => detailOptions(scopeRefs.filter(r => r.play.skill === 'E')).combos.map(c => c.code), [scopeRefs])
+  const details = useMemo(() => ({ ...ownDetails, allCombos, setCalls }), [ownDetails, allCombos, setCalls])
   const teamFilterLimited = useMemo(() => scopeRefs.some(r => r.teamRole === null), [scopeRefs])
   const dirUnknown = useMemo(() => scopeRefs.filter(r => r.dir === null).length, [scopeRefs])
   // Where each match comes in the play list (old or new matches first): clips without a marker, and

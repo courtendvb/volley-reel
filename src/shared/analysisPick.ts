@@ -3,7 +3,7 @@
 // (f: the conditions on top of an empty filter, as in the match report: reportHtml.ts ReportPick); one counted
 // by the rally (the side-outs, the rallies of a run, the first attack after a reception…) names its plays (pin:
 // the match's play ids), so the list shows what was counted. The counts here follow analysis.ts.
-import { GRADES, RUN_MIN, RUN_TOP, isGrade, other, rallyFacts, runSpans, type Grade, type RallyFact, type RunSpan } from './analysis'
+import { GRADES, RUN_MIN, RUN_TOP, isGrade, other, rallyFacts, runSpans, serveType, type Grade, type RallyFact, type RunSpan } from './analysis'
 import type { PlayFilter } from './filter'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
@@ -65,6 +65,20 @@ export function sideOutPicks(list: ReportMatch[], who: Who): Pick[] {
 // The second table: per reception evaluation, 本数 and SO%.
 export function sideOutGradePicks(list: ReportMatch[], who: Who): Pick[] {
   return GRADES.flatMap(g => [rallyPick(list, who, (f, s) => f.server === other(s) && f.rec[s]?.effect === g && [f.rec[s]!]), null])
+}
+
+// ---- serving ---------------------------------------------------------------------------------------
+// A row of a serve table (person: the server, type: the serve type; null: any): 本数, エース, ミス, BP%,
+// with idx (the team's own) Idx, then the receptions by each of grades, 打数, 決定率, 効果率.
+export function servePicks(list: ReportMatch[], who: Who, person: string | null, type: string | null, grades: Grade[], idx: boolean): Pick[] {
+  const mine = (f: RallyFact, s: Side) => {
+    const sv = f.plays.find(p => p.skill === 'S')
+    return sv && sv.side === s && (person === null || sv.playerKey === person) && (type === null || serveType(sv) === type) ? sv : null
+  }
+  const serves = (effect?: string) => rallyPick(list, who, (f, s) => { const sv = mine(f, s); return !!sv && (!effect || sv.effect === effect) && [sv] })
+  const rec = (g: Grade) => rallyPick(list, who, (f, s) => { const r = f.rec[other(s)]; return !!mine(f, s) && r?.effect === g && [r] })
+  const first = (effect?: string) => rallyPick(list, who, (f, s) => { const o = other(s), a = f.first[o]; return !!mine(f, s) && !!f.rec[o] && !!a && (!effect || a.effect === effect) && [a] })
+  return [serves(), serves('#'), serves('='), null, ...(idx ? [null] : []), ...grades.map(rec), first(), first('#'), null]
 }
 
 // ---- reception and the attack after it -------------------------------------------------------------

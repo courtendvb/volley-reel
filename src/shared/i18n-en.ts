@@ -2349,4 +2349,10 @@ export const EN: Record<string, string> = {
   "入力のクセで、スコアのキータイムが実際のプレーより早い・遅いスキルを直します。プラスはスコアの時刻より後ろ、マイナスは前を、そのプレーの瞬間として扱います。切り出し・リストの再生・コートの軌道・テロップのすべてに、スキルを選んでいなくても効きます。手で直した時刻（赤い線）や映像から入れたプレーはそのままです。設定を閉じると反映されます。": "Corrects a skill the scouter habitually logs earlier or later than it happens. A plus value takes a moment after the scout file's time as the play's moment, a minus value one before it. It applies to cuts, list playback, the court's flights and captions, whatever skills are picked. Times fixed by hand (the red line) and plays put in from the video stay as they are. Takes effect when the settings close.",
   "{0}: キータイムの補正（秒）": "{0}: key time correction (seconds)",
   "スキル別の長さ・補正": "Length and timing by skill",
+  "エース": "Ace",
+  "相手のレセプション": "Their reception",
+  "サーバー別 — {0}": "By server — {0}",
+  "サーブの種類別 — {0}": "By serve type — {0}",
+  "サーバー・種類別 — {0}": "By server and type — {0}",
+  "全試合の合計。BP%: そのサーブのラリーを取った割合。相手のレセプションは評価ごとの本数、攻撃はそのレセプションからの相手の最初のアタック（効果率は低いほどサーブが効いている）": "Totals over all matches. BP%: the share of the serve's rallies won. Their reception counts each evaluation; the attack is their first one off that reception (the lower its efficiency, the more the serve worked).",
 }

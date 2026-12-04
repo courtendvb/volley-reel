@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { efficiency, percent, recAttackReport, rotationReport, runReport, sideOutReport } from './analysis'
+import { efficiency, percent, recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
 import { errorTries, errors, pointErrorReport, points, pointTries } from '../internal/pointError'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
@@ -137,6 +137,19 @@ describe('the runs report', () => {
     expect(rot(1)).toEqual({ rot: 1, for: { runs: 3, longest: 5, points: 10, by: [1, 1, 0, 1] }, against: { runs: 3, longest: 3, points: 8, by: [1, 2, 0, 0] } })
     expect(rot(2)).toEqual({ rot: 2, for: { runs: 1, longest: 3, points: 3, by: [0, 1, 0, 0] }, against: { runs: 0, longest: 0, points: 0, by: [0, 0, 0, 0] } })
     expect(rot(4).against).toEqual({ runs: 1, longest: 5, points: 5, by: [0, 0, 0, 1] })
+  })
+})
+
+describe('the serve effect report', () => {
+  const r = serveReport([{ d: parseDVW(DVW), side: '*', label: '' }])
+  it('counts each server: the serves, the receptions of them and the attack after', () => {
+    expect(r.team.servers.map(x => [x.name, x.n])).toEqual([['2 TWO Home', 4], ['1 ONE Home', 1]])
+    expect(r.team.total).toMatchObject({ n: 5, ace: 1, err: 0, brk: 4, grades: { '#': 2, '+': 1, '=': 1 }, attack: { att: 3, kill: 1, err: 1, blo: 1 } })
+    expect(r.team.total.idx).toBeCloseTo(1 + 0.281 + 3 * 0.455) // an ace, a - serve and three + serves
+    expect(r.team.types.map(x => [x.type, x.n])).toEqual([['Q', 4], ['M', 1]])
+  })
+  it('counts the opponents apart', () => {
+    expect(r.opponents.total).toMatchObject({ n: 1, err: 1, brk: 0, attack: { att: 0 } })
   })
 })
 

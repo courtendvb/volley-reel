@@ -193,7 +193,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={t('一覧に出すのは上の条件に合うプレーです。ここの行で、その前後やポゼッション・ラリーの中身を指定します（行はすべて満たすもの）')}>
           {queryOpen ? '▾' : '▸'} {t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
       </div>
-      {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} onExample={query => set({ skills: ['A'], query })} combos={details.allCombos} calls={details.setCalls} />}
+      {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} combos={details.allCombos} calls={details.setCalls} />}
       <div className="filter-row actions">
         <p className="count"><b>{shown.toLocaleString()}</b> / {total.toLocaleString()} {t('プレー')}</p>
         <span className="spacer" />

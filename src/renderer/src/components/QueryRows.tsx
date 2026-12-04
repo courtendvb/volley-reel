@@ -22,13 +22,6 @@ function termLabel(q: QueryTerm, combos: Combos): string {
   ].filter(Boolean).join(' ')
 }
 
-// Ready-made searches, each listing attacks: a click puts its rows in, to use or to change.
-const examples = (): { label: string; terms: QueryTerm[] }[] => [
-  { label: t('レセプション#からの攻撃'), terms: [{ skill: 'R', effect: '#' }] },
-  { label: t('ディグからの攻撃'), terms: [{ skill: 'D' }] },
-  { label: t('フリーボールからの攻撃'), terms: [{ skill: 'F' }] },
-]
-
 // A row said in words, under its controls.
 function sentence(row: QueryRow, combos: Combos): string {
   const at = row.at === -1 ? t('一つ前の') : row.at === 1 ? t('一つ後の') : t('同じ')
@@ -38,15 +31,13 @@ function sentence(row: QueryRow, combos: Combos): string {
   return row.not ? t('{0}{1}に「{2}」がない', at, unit, what) : t('{0}{1}に「{2}」がある', at, unit, what)
 }
 
-export function QueryRows({ rows, onChange, onExample, combos, calls }: { rows: QueryRow[]; onChange: (rows: QueryRow[]) => void; onExample: (rows: QueryRow[]) => void; combos: Combos; calls: string[] }) {
-  const put = (i: number, patch: Partial<QueryRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+export function QueryRows({ rows, onChange, combos, calls }: { rows: QueryRow[]; onChange: (rows: QueryRow[]) => void; combos: Combos; calls: string[] }) {
+  // With no row yet there is a blank one to type in at once: adding it first would be a step for nothing.
+  const shown = rows.length ? rows : [EMPTY_ROW]
+  const put = (i: number, patch: Partial<QueryRow>) => onChange(shown.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   return (
     <div className="filter-detail">
-      <div className="chips" title={t('押すとアタックの一覧にして、条件の行を入れます（今の行は置き換えます）')}>
-        <span className="hint">{t('例')}</span>
-        {examples().map(x => <button key={x.label} className="chip" onClick={() => onExample([{ ...EMPTY_ROW, terms: x.terms }])}>{x.label}</button>)}
-      </div>
-      {rows.map((row, i) => (
+      {shown.map((row, i) => (
         <div className="query-row" key={i}>
           <div className="chips">
             {row.terms.map((q, k) => (
@@ -76,15 +67,15 @@ export function QueryRows({ rows, onChange, onExample, combos, calls }: { rows: 
                 <option value="any">{t('どちらでも')}</option>
               </select>
             )}
-            <button className="link" aria-label={t('この条件を外す')} title={t('この条件を外す')} onClick={() => onChange(rows.filter((_, k) => k !== i))}>×</button>
+            {rows.length > 0 && <button className="link" aria-label={t('この条件を外す')} title={t('この条件を外す')} onClick={() => onChange(rows.filter((_, k) => k !== i))}>×</button>}
           </div>
           {row.terms.length > 0 && <p className="hint">{sentence(row, combos)}</p>}
         </div>
       ))}
-      {rows.some(r => r.unit === 'possession') && <p className="hint">{t('ポゼッション: ボールが相手に返るまでの、同じチームのひと続きのプレー')}</p>}
-      <div className="filter-row">
-        <button className="link" onClick={() => onChange([...rows, EMPTY_ROW])}>{t('＋ 条件を追加')}</button>
-      </div>
+      {rows.some(r => r.terms.length > 0 && r.unit === 'possession') && <p className="hint">{t('ポゼッション: ボールが相手に返るまでの、同じチームのひと続きのプレー')}</p>}
+      {shown[shown.length - 1].terms.length > 0 && <div className="filter-row">
+        <button className="link" onClick={() => onChange([...shown, EMPTY_ROW])}>{t('＋ 条件を追加')}</button>
+      </div>}
     </div>
   )
 }

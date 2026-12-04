@@ -763,9 +763,13 @@ export function App() {
   const focusPane = useRef<'list' | 'scene'>('list')
   const [loopOn, setLoopOn] = useState(true) // the trim bar's ループ再生 box: off lets the clip play on past OUT
   const stopListRun = useCallback(() => { listRunRef.current = null; setListRun(false); setFollowPlay(null) }, [])
+  // Going to something else (a play, a clip, a scene, a video, playing through) ends the editing of a
+  // title card or slide, which has the video window; its edits are already saved. Set where useCardEdit is.
+  const closeCardRef = useRef(() => {})
   const jump = useCallback((r: Pick<PlayRef, 'matchId' | 'play'>) => {
     const m = latest.current.matches[r.matchId]
     if (!m) return
+    closeCardRef.current()
     setSelected({ matchId: r.matchId, playId: r.play.id })
     setQuickCode(null) // another play picked: the code input closes (the one-line correction reopens it on the next)
     setFollowPlay(null)
@@ -821,6 +825,7 @@ export function App() {
   }), [])
 
   const activateClip = useCallback((c: Clip, g?: Group) => {
+    closeCardRef.current()
     stopListRun()
     setActiveGroup(g ?? null)
     const range = latest.current.clipInfo(c).range
@@ -851,6 +856,7 @@ export function App() {
   // startAt and the reported index count clips, not cards. The scene editor follows the scene of
   // the clip on screen, so number keys tag the clip that is playing.
   const playThrough = useCallback((target: 'video' | 'scene', startAt = 0) => {
+    closeCardRef.current()
     stopListRun()
     const { reels: rs, infoFor: inf } = latest.current
     const byId = Object.fromEntries(rs.map(s => [s.id, s]))
@@ -1034,6 +1040,8 @@ export function App() {
     cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardShown, setCardShown, reflectCard,
     editCard, editingSlide, editingSource,
   } = useCardEdit({ latest, settings, video, reels, matches, overlay, setOverlay: o => setOverlay(o), selectedAnn, setSelectedAnn, updateReel, updateVideo })
+  const closeCard = () => { if (cardEditRef.current) { setCardEdit(null); setSelectedAnn(null) } }
+  closeCardRef.current = closeCard
   const {
     scopedNow, setAnns, setAnnScope, setObjectSpan, insertImage, pasteImage, placeImage, paletteSelection, putPaletteItem, copyObjects, pasteObjects,
   } = useObjects({
@@ -1459,19 +1467,19 @@ export function App() {
               }} />
             )}
             {cardEditCard && editingSlide?.board && (
-              <BoardEditBar slide={editingSlide} onDone={() => { setCardEdit(null); setSelectedAnn(null) }}
+              <BoardEditBar slide={editingSlide} onDone={closeCard}
                 onChange={s => cardEdit?.sceneId && updateScene(cardEdit.sceneId, r => setSlide(r, s))}
                 {...(canMake(editingSlide.board.config.skill, internal) ? { onBoard: () => setBoardEdit(editingSlide) } : {})} onSave={as => void saveCards(as, editingSlide)} />
             )}
             {cardEditCard && editingSlide && !editingSlide.board && (
-              <SlideEditBar slide={editingSlide} onDone={() => { setCardEdit(null); setSelectedAnn(null) }}
+              <SlideEditBar slide={editingSlide} onDone={closeCard}
                 target={slideTarget} onMark={(mark, on) => markSlide(editingSlide, mark, on)}
                 onChange={s => cardEdit?.sceneId && updateScene(cardEdit.sceneId, r => setSlide(r, s))}
                 onReload={editingSource ? () => void reloadSlideFiles([editingSource.path]) : null}
                 onSave={as => void saveCards(as, editingSlide)} />
             )}
             {cardEditCard && !editingSlide && (
-              <CardEditBar card={cardEditCard} settings={overlay} onChange={setOverlay} onOwn={setCardLayout} counts={cardCounts} onDone={() => { setCardEdit(null); setSelectedAnn(null) }}
+              <CardEditBar card={cardEditCard} settings={overlay} onChange={setOverlay} onOwn={setCardLayout} counts={cardCounts} onDone={closeCard}
                 tool={cardTool} onTool={setCardTool} shown={cardShown} onShown={setCardShown}
                 title={cardTitleNow.title} nameTitle={cardTitleNow.name} onTitle={setCardTitle} inserts={cardInserts}
                 hiddenCount={cardHiddenIds.length} onShowHidden={() => hideOnCard(cardHiddenIds, false)} onReflect={reflectCard} />
@@ -1636,8 +1644,8 @@ export function App() {
             {(['head', 'list'] as const).map(part => {
               const panel = <VideoPanel key={part} part={part}
               videos={videos} video={video} scenes={reels} sceneStats={sceneStats} currentSceneId={reelId}
-              onSelectVideo={selectVideo} onNewVideo={createVideo} onDeleteVideo={deleteVideo} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
-              onSelectScene={id => { setReelId(id); setActiveClipId(null); setRightTab('scene') }} onNewScene={() => { makeScene(); setRightTab('scene') }}
+              onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideo} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
+              onSelectScene={id => { closeCard(); setReelId(id); setActiveClipId(null); setRightTab('scene') }} onNewScene={() => { closeCard(); makeScene(); setRightTab('scene') }}
               onEditCard={id => editCard(id, null)} onEditVideoCard={() => editCard(null, null)}
               videoCardOn={!!overlay.titleCard.videoCard} onVideoCard={on => setOverlay({ ...overlay, titleCard: { ...overlay.titleCard, videoCard: on } })}
               sceneCardOn={s => s.sceneCard ?? overlay.titleCard.sceneCards}
@@ -1654,10 +1662,10 @@ export function App() {
             })}
             <div className="right-pane" hidden={rightTab !== 'scene'}>
             <ReelPanel
-              reels={reels} reel={reel} onSelectReel={id => { setReelId(id); setActiveClipId(null) }}
-              onNewReel={makeScene} onDeleteReel={deleteReel} onChange={updateReel}
+              reels={reels} reel={reel} onSelectReel={id => { closeCard(); setReelId(id); setActiveClipId(null) }}
+              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteReel} onChange={updateReel}
               info={clipInfo} missing={missing} offTarget={offTarget} activeClipId={activeClipId} playingClipId={playingClipId}
-              onActivate={(c, g) => { if (cardEditRef.current?.slideId) { setCardEdit(null); setSelectedAnn(null) } activateClip(c, g) }} playing={seqPlaying} onPlayThrough={() => playThrough('scene', 0)} onPlayMax={() => void playMaximized(() => playThrough('scene', 0))} onStop={() => playback.stopSequence()}
+              onActivate={activateClip} playing={seqPlaying} onPlayThrough={() => playThrough('scene', 0)} onPlayMax={() => void playMaximized(() => playThrough('scene', 0))} onStop={() => playback.stopSequence()}
               orderCount={order.length} orderSec={orderSec} overlaps={overlaps} usedIn={reel ? videos.filter(v => v.sceneIds.includes(reel.id)).length : 0}
               videoSceneIds={video?.sceneIds ?? null} videos={videos} onAddToVideo={id => { if (video) updateVideo(addScene(video, id)) }}
               markerCardDefault={overlay.titleCard.enabled} onEditCard={m => reel && editCard(reel.id, m)}

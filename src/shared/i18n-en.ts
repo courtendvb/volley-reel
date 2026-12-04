@@ -1423,6 +1423,7 @@ export const EN: Record<string, string> = {
   "マーカーを付ける / 外す": "Add / remove a marker",
   "シーンの前 / 次のクリップへ": "Previous / next clip in the scene",
   "前 / 次のプレーへ": "Previous / next play",
+  "前 / 次のプレーへ（通しで見るで検索していないときは、前 / 次のサーブへ）": "Previous / next play (watching whole rallies with no search: previous / next serve)",
   "再生 / 一時停止": "Play / pause",
   "図形の細かい操作": "Working with objects",
   "図形の道具": "Object tools",

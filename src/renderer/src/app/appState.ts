@@ -12,6 +12,7 @@ type OverlayData = { scoreboard: ScoreboardData; caption: CaptionData; speed?: S
 
 export interface AppLatest {
   listRefs?: PlayRef[] // the rows the list shows (only corrected plays, deleted ones faded), for ↑ ↓ and Enter
+  rallyKeys?: boolean // 通し with nothing searched: ↑ ↓ go from rally to rally
   results: PlayRef[]; filter: PlayFilter; matches: Record<string, Match>; reels: Reel[]; reelId: string | null; reel: Reel | null
   selected: PlayKey | null; activeClipId: string | null; order: Clip[]; clipInfo: (c: Clip) => ClipInfo; selectedAnn: string | null
   overlay: OverlaySettings; settings: ProjectSettings | undefined; videos: Video[]; videoId: string | null; video: Video | null

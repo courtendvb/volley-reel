@@ -8,6 +8,7 @@ import type { PlayRef } from '../../../shared/filter'
 import type { Tool } from '../components/AnnotationLayer'
 import { arrowSec, composing, ctrlArrowSec } from '../keys'
 import { playback } from '../playback'
+import { stepRally } from '../../../shared/rallyStep'
 import { isMaximized, setMaximized, toggleMaximized } from '../maximize'
 import type { AppLatest } from './appState'
 
@@ -118,7 +119,8 @@ export function useShortcuts(handlers: ShortcutHandlers) {
         e.preventDefault()
         const res = (latest.listRefs ?? latest.results).filter(x => !x.play.deleted), s = latest.selected
         const i = s ? res.findIndex(x => x.matchId === s.matchId && x.play.id === s.playId) : -1
-        const next = res[e.key === 'ArrowDown' ? i + 1 : i < 0 ? 0 : i - 1]
+        // 通し with nothing searched: from rally to rally instead (rallyStep.ts).
+        const next = latest.rallyKeys ? stepRally(res, s, e.key === 'ArrowDown' ? 1 : -1) : res[e.key === 'ArrowDown' ? i + 1 : i < 0 ? 0 : i - 1]
         if (next) h.jump(next)
       }
       else if (e.key === 'Enter' && !e.shiftKey && h.focusPane.current === 'list' && latest.selected) {

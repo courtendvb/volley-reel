@@ -160,7 +160,6 @@ export function seasonReport(list: ReportMatch[]): MatchReport | null {
       had.played!.sets += p.sets.slice(0, setsHere).filter(v => v !== null && v !== undefined).length
       had.libero = had.libero || p.libero
       had.onCourt += p.onCourt
-      had.jersey = p.jersey
       players.set(p.key, had)
     }
   }
@@ -208,12 +207,13 @@ export function reportPlayers(list: ReportMatch[]): { key: string; jersey: numbe
   for (const m of list) {
     for (const p of Object.values(m.d.players)) {
       if (p.side !== m.side) continue
-      seen.set(p.key, { key: p.key, jersey: p.jersey, name: [p.lastName, p.firstName].filter(Boolean).join(' ') })
+      if (!seen.has(p.key)) seen.set(p.key, { key: p.key, jersey: p.jersey, name: [p.lastName, p.firstName].filter(Boolean).join(' ') })
     }
   }
   return [...seen.values()].sort((a, b) => a.jersey - b.jersey || a.name.localeCompare(b.name))
 }
 
+// The list is newest first, and the rows keep its order.
 // null: the player is in none of the matches' rosters.
 export function playerReport(list: ReportMatch[], key: string): PlayerReport | null {
   const rows: PlayerMatchRow[] = []
@@ -229,7 +229,7 @@ export function playerReport(list: ReportMatch[], key: string): PlayerReport | n
     rows.push({ at, kill, label: m.label, date: m.d.date, score: `${mine.setsWon}-${them.setsWon}`, won: mine.setsWon > them.setsWon, line, rallies: mine.rallies, sets })
   }
   if (!rows.length) return null
-  const last = rows[rows.length - 1].line // the jersey and name as in the latest match
+  const last = rows[0].line // the jersey and name as in the latest match (the list is newest first)
   const total: PlayerLine = { ...zero(), onCourt: 0, key, jersey: last.jersey, name: last.name, libero: rows.some(x => x.line.libero), sets: [], played: { rallies: 0, of: 0, sets: 0, setsOf: 0 } }
   const kill = { pos: attackZero(), neg: attackZero(), dig: attackZero() }
   for (const x of rows) {

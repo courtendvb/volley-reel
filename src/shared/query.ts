@@ -4,8 +4,12 @@ import type { Play } from './types'
 
 // What one chip asks of a play; what is left out is "any".
 export interface QueryTerm {
+  side?: Play['side'] // a player: '*' the target team or 'a' the other one (sideOf), with the jersey
+  jersey?: number
   skill?: string
-  effect?: string
+  effect?: string // one evaluation or several, any of which will do (#+)
+  rot?: number // a rotation: the zone the setter is in (Z1)
+  rotSide?: Play['side'] // whose rotation ('*' the target team, 'a' the other); left out: the play's own team's
   combo?: string // attack combination or setter call
   start?: number // start zone
   end?: number // end zone
@@ -22,16 +26,66 @@ export interface QueryRow {
 }
 export const EMPTY_ROW: QueryRow = { terms: [], not: false, at: 0, unit: 'possession', team: 'same' }
 
+// A player some searched match has: what a typed jersey can name.
+export interface QueryPlayer { side: Play['side']; jersey: number; names: string[] }
+
 // What typed text can mean, the likeliest first; empty: it can't be read.
-// A setter call with a target attacker after it is that set (KBF); combination codes as they are; else [skill][evaluation][zones or combination]: one digit is the end
-// zone, two are start and end, 0 standing for any (A40: attacks from 4; A4: attacks to 4).
-export function parseTerm(text: string, combos: readonly string[], calls: readonly string[] = []): QueryTerm[] {
-  const s = text.normalize('NFKC').replace(/\s+/g, '').toUpperCase()
+// A player first: * (the target team) or a (the other one), whichever side of the match they played, the jersey,
+// then anything below or nothing (a17PV, a17A#PV, *5R=, a17). "A17" is also an attack from 1 to 7, so both are
+// offered, the player first; only a jersey some searched match has (`players`) is read as a player.
+// A team alone goes before anything that starts with a letter (aKBF, *PV). Where the whole text is itself a code,
+// or reads as an attack (AX5), that is offered too.
+// After a comma, Z1 to Z6 is a rotation: the play's own team's (a17PV,Z1), or the named team's whoever played
+// (a17PV,*Z1). It can also stand alone (aZ1).
+// A setter call with a target attacker after it is that set (KBF); combination codes as they are; else
+// [skill][evaluations][zones or combination], where evaluations may also come last (PV#) and any of several will
+// do (PV#+): one digit is the end zone, two are start and end, 0 standing for any (A40: attacks from 4; A4: to 4).
+export function parseTerm(text: string, combos: readonly string[], calls: readonly string[] = [], players: readonly QueryPlayer[] = []): QueryTerm[] {
+  const parts = text.normalize('NFKC').replace(/\s+/g, '').toUpperCase().split(/[,、]/).filter(Boolean)
+  const isRot = (p: string) => /^[*A]?Z[1-6]$/.test(p)
+  const rots = parts.filter(isRot), plays = parts.filter(p => !isRot(p))
+  if (rots.length > 1 || plays.length > 1) return []
+  const whole = plays.length ? readWho(plays[0], combos, calls, players) : []
+  if (!rots.length) return whole
+  const m = /^([*A])?Z([1-6])$/.exec(rots[0])!
+  const rot = { rot: Number(m[2]), ...(m[1] ? { rotSide: m[1] === '*' ? '*' as const : 'a' as const } : {}) }
+  // A combination or call may itself be named like a rotation: that is offered first.
+  const named = !plays.length && combos.includes(rots[0]) ? [{ combo: rots[0] }] : []
+  return plays.length ? whole.map(t => ({ ...t, ...rot })) : [...named, rot]
+}
+
+// A play, with the player or team that made it before it.
+function readWho(s: string, combos: readonly string[], calls: readonly string[], players: readonly QueryPlayer[]): QueryTerm[] {
   const out: QueryTerm[] = []
-  const set = /^E?([#+!\-/=])?([A-Z0-9]{2})([FBCPS])$/.exec(s)
+  const who = /^([*A])(\d{1,2})(.*)$/.exec(s)
+  if (who) {
+    const side = who[1] === '*' ? '*' as const : 'a' as const, jersey = Number(who[2]), rest = who[3]
+    if (players.some(p => p.side === side && p.jersey === jersey)) {
+      out.push(...(rest ? readPlay(rest, combos, calls) : [{}]).map(t => ({ side, jersey, ...t })))
+    }
+  }
+  const whole = readPlay(s, combos, calls)
+  const team = /^([*A])([A-Z].*)$/.exec(s)
+  if (!team) return [...out, ...whole]
+  const side = team[1] === '*' ? '*' as const : 'a' as const
+  const sided = readPlay(team[2], combos, calls).map(t => ({ side, ...t }))
+  return combos.includes(s) || calls.includes(s.slice(0, 2)) ? [...whole, ...sided] : [...sided, ...whole]
+}
+
+// The readings of what is not a player, with an evaluation allowed at the end too.
+function readPlay(s: string, combos: readonly string[], calls: readonly string[]): QueryTerm[] {
+  const out = readTerm(s, combos, calls)
+  const last = /^(.+?)([#+!\-/=]+)$/.exec(s)
+  if (!out.length && last) return readTerm(last[1], combos, calls).filter(t => !t.effect).map(t => ({ ...t, effect: last[2] }))
+  return out
+}
+
+function readTerm(s: string, combos: readonly string[], calls: readonly string[]): QueryTerm[] {
+  const out: QueryTerm[] = []
+  const set = /^E?([#+!\-/=]+)?([A-Z0-9]{2})([FBCPS])$/.exec(s)
   if (set && calls.includes(set[2])) out.push({ skill: 'E', ...(set[1] ? { effect: set[1] } : {}), combo: set[2], target: set[3] })
   if (combos.includes(s)) out.push({ combo: s })
-  const m = /^([SREADBF])?([#+!\-/=])?(\d{1,2}|[A-Z][A-Z0-9])?$/.exec(s)
+  const m = /^([SREADBF])?([#+!\-/=]+)?(\d{1,2}|[A-Z][A-Z0-9])?$/.exec(s)
   if (!m || !s) return out
   const [, skill, effect, rest] = m
   const term: QueryTerm = { ...(skill ? { skill } : {}), ...(effect ? { effect } : {}) }
@@ -55,6 +109,11 @@ export function cleanQuery(x: unknown): QueryRow[] {
   const term = (t: unknown): QueryTerm => {
     const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
     const all = { skill: str(o.skill), effect: str(o.effect), combo: str(o.combo), start: zone(o.start), end: zone(o.end), target: TARGETS.includes(o.target as string) ? (o.target as string) : undefined }
+    const jersey = Number.isInteger(o.jersey) && (o.jersey as number) >= 0 ? (o.jersey as number) : undefined
+    const side = o.side === '*' || o.side === 'a' ? o.side : undefined
+    const rot = Number.isInteger(o.rot) && (o.rot as number) >= 1 && (o.rot as number) <= 6 ? (o.rot as number) : undefined
+    const rotSide = rot && (o.rotSide === '*' || o.rotSide === 'a') ? o.rotSide : undefined
+    Object.assign(all, side ? { side, jersey } : {}, { rot, rotSide })
     return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as QueryTerm
   }
   return x.filter(r => r && typeof r === 'object').map(r => ({
@@ -66,10 +125,18 @@ export function cleanQuery(x: unknown): QueryRow[] {
   }))
 }
 
-interface Ref { matchId: string; play: Play; combo: string | null }
+export const namesPlayer = (row: QueryRow) => row.terms.some(t => t.side)
+
+interface Ref { matchId: string; play: Play; combo: string | null; teamRole?: 'our' | 'opp' | null; ourRot?: number | null; oppRot?: number | null }
+
+// The side a typed player is looked for on: the target team counts as home ('*') and its opponent as away ('a'),
+// whichever the DVW has them as. Where the target team isn't known, the DVW's own side.
+export const sideOf = (r: { play: Play; teamRole?: 'our' | 'opp' | null }): Play['side'] =>
+  r.teamRole === 'our' ? '*' : r.teamRole === 'opp' ? 'a' : r.play.side
 
 const meets = (r: Ref, t: QueryTerm) =>
-  (!t.skill || r.play.skill === t.skill) && (!t.effect || r.play.effect === t.effect) && (!t.combo || r.combo === t.combo)
+  (!t.side || sideOf(r) === t.side) && (!t.rot || ((t.rotSide ?? sideOf(r)) === '*' ? r.ourRot : r.oppRot) === t.rot) && (t.jersey === undefined || r.play.jersey === t.jersey)
+  && (!t.skill || r.play.skill === t.skill) && (!t.effect || (!!r.play.effect && t.effect.includes(r.play.effect))) && (!t.combo || r.combo === t.combo)
   && (!t.target || r.play.code.charAt(8).toUpperCase() === t.target)
   && (!t.start || r.play.startZone === t.start) && (!t.end || r.play.endZone === t.end)
 
@@ -84,7 +151,8 @@ function freeballs(r: Ref): Ref[] {
   for (const c of r.play.after) {
     if (c[3] !== 'F') break
     const zone = (i: number) => Number(c[i]) || null
-    out.push({ matchId: r.matchId, combo: null, play: { ...r.play, code: c, side: c[0] as Play['side'], skill: 'F', effect: c[5] ?? '', startZone: zone(9), endZone: zone(10), after: [] } })
+    const other = c[0] !== r.play.side && r.teamRole ? (r.teamRole === 'our' ? 'opp' : 'our') : r.teamRole
+    out.push({ matchId: r.matchId, combo: null, teamRole: other, ourRot: r.ourRot, oppRot: r.oppRot, play: { ...r.play, code: c, side: c[0] as Play['side'], jersey: Number(c.slice(1, 3)), skill: 'F', effect: c[5] ?? '', startZone: zone(9), endZone: zone(10), after: [] } })
   }
   return out
 }
@@ -133,8 +201,20 @@ export function queryTest<T extends Ref>(all: readonly T[], rows: readonly Query
     // No such unit (before a rally's first, after a set's last): neither a match nor a mismatch.
     if (n < 0 || n >= size.get(`${row.unit}|${here.group}`)!) return false
     const sides = found[i].get(`${here.group}|${n}`)
-    const team = row.unit === 'rally' ? row.team : 'any'
+    const team = row.unit === 'rally' && !namesPlayer(row) ? row.team : 'any' // a named player already says which team
     const hit = !!sides && (team === 'any' || [...sides].some(s => (s === r.play.side) === (team === 'same')))
     return hit !== row.not
   })
+}
+
+// The players of the searched plays, by side (sideOf) and jersey: one jersey can be several people over the matches.
+export function queryPlayers(refs: readonly { play: Play; name: string; teamRole?: 'our' | 'opp' | null }[]): QueryPlayer[] {
+  const by = new Map<string, QueryPlayer>()
+  for (const r of refs) {
+    const side = sideOf(r), { jersey } = r.play, { name } = r, key = `${side}${jersey}`
+    const p = by.get(key) ?? { side, jersey, names: [] }
+    if (name && !p.names.includes(name)) p.names.push(name)
+    by.set(key, p)
+  }
+  return [...by.values()]
 }

@@ -1,3 +1,4 @@
+import { queryPlayers } from '../../../shared/query'
 // The left list: every match's plays as search rows, the ones in scope (the picked matches, or all
 // when none is picked, in the chosen match order), and what the filter leaves of them. Matches only
 // the scenes still use (sceneMatches) get rows, labels and an order too, for their clips, but are
@@ -40,7 +41,8 @@ export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, 
   // The query's rows offer every combination and call, whatever the chosen skills.
   const allCombos = useMemo(() => detailOptions(scopeRefs).combos, [scopeRefs])
   const setCalls = useMemo(() => detailOptions(scopeRefs.filter(r => r.play.skill === 'E')).combos.map(c => c.code), [scopeRefs])
-  const details = useMemo(() => ({ ...ownDetails, allCombos, setCalls }), [ownDetails, allCombos, setCalls])
+  const players = useMemo(() => queryPlayers(scopeRefs), [scopeRefs])
+  const details = useMemo(() => ({ ...ownDetails, allCombos, setCalls, players }), [ownDetails, allCombos, setCalls, players])
   const teamFilterLimited = useMemo(() => scopeRefs.some(r => r.teamRole === null), [scopeRefs])
   const dirUnknown = useMemo(() => scopeRefs.filter(r => r.dir === null).length, [scopeRefs])
   // Where each match comes in the play list (old or new matches first): clips without a marker, and

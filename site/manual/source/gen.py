@@ -127,7 +127,7 @@ BODY['01-start.html'] = '''
 <p><a href="../../ja.html#download">製品サイトのダウンロード</a>から、お使いのパソコンに合うものを入れます。動画もスカウトファイルもパソコンの中だけで扱い、どこにも送りません。</p>
 <h3>Windows</h3>
 <ol class="m-steps">
-  <li>「Windows 版をダウンロード」でインストーラー（<code>syncscout-video-editor-setup-…exe</code>）を保存し、開きます。</li>
+  <li>「ダウンロード」を押してインストーラー（<code>syncscout-video-editor-setup-…exe</code>）を保存し、開きます。</li>
   <li>「Windows によって PC が保護されました」と出たら、<span class="ui">詳細情報</span>を押してから<span class="ui">実行</span>を押します。アプリにまだ署名がないために出る表示です。</li>
   <li>画面の案内に沿って進めると、デスクトップとスタートメニューに SyncScout Video Editor が入ります。</li>
 </ol>

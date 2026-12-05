@@ -588,6 +588,7 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .scan-row.head { position: sticky; top: 0; background: var(--soft); color: var(--sub); font-size: var(--fs-caption); }
 .scan-row.done { opacity: 0.55; }
 .scan-row select { min-width: 0; }
+.scan-modal .scan-clear { margin-right: auto; }
 .scan-row .note.weak { color: var(--amber); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-fields { display: flex; flex-direction: column; gap: var(--space-3); }

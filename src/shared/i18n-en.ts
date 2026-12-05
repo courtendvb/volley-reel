@@ -846,6 +846,7 @@ export const EN: Record<string, string> = {
   "対応する動画が見つかりません": "No matching video found",
   "（動画なし）": "(no video)",
   "倉庫にあります": "In the library",
+  "選択をすべて解除": "Clear all ticks",
   "動画のない DVW を隠す": "Hide DVW files without a video",
   "動画のない DVW を表示（{0}）— 手で動画を選べます": "Show DVW files without a video ({0}) — you can choose videos by hand",
   "読めなかった DVW:": "Unreadable DVW files:",

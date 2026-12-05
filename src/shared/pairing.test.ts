@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codesFromName, dateFromName, matchDate, pairFiles, repairedDate, type DvwInfo } from './pairing'
+import { alreadyHeld, codesFromName, dateFromName, matchDate, pairFiles, repairedDate, type DvwInfo } from './pairing'
 
 describe('names', () => {
   it('reads dates written several ways', () => {
@@ -88,5 +88,20 @@ describe('a stored date read back', () => {
     expect(repairedDate(ok)).toBe(ok)
     expect(repairedDate({ date: null, name: 'x' })).toEqual({ date: null, name: 'x' })
     expect(repairedDate({ date: '2022-13-14', name: 'n' }).date).toBe('2022-13-14') // no way round is right: left alone
+  })
+})
+
+describe('alreadyHeld', () => {
+  const held = [{ date: '2026-10-31', teams: [{ code: 'SUN' }, { code: 'SAK' }], sourceVideoPath: 'C:\\video\\a.mp4' }]
+  const scan = { date: '2026-10-31', home: 'SUN', away: 'SAK', video: null }
+  it('knows a held match from another scout file', () => {
+    expect(alreadyHeld(scan, held)).toBe(true)
+    expect(alreadyHeld({ ...scan, home: 'sak', away: 'sun' }, held)).toBe(true)
+    expect(alreadyHeld({ ...scan, home: 'AAA', away: 'BBB', video: 'c:/video/A.mp4' }, held)).toBe(true)
+  })
+  it('leaves other matches new', () => {
+    expect(alreadyHeld({ ...scan, date: '2026-11-01' }, held)).toBe(false)
+    expect(alreadyHeld({ ...scan, date: null }, held)).toBe(false)
+    expect(alreadyHeld({ ...scan, away: 'TGB', video: 'C:/video/b.mp4' }, held)).toBe(false)
   })
 })

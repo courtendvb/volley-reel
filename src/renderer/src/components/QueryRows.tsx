@@ -108,7 +108,7 @@ function TermInput({ combos, calls, onAdd }: { combos: Combos; calls: string[]; 
   const take = (q: QueryTerm) => { onAdd(q); setText(''); setMark(0); setOpen(false) } // closed: a second Enter adds nothing
   return (
     <div className="query-input">
-      <input value={text} className={s && !choices.length ? 'bad' : ''} placeholder={t('例: KB / A40 / R#')} aria-label={t('条件を入力')}
+      <input value={text} className={s && !choices.length ? 'bad' : ''} aria-label={t('条件を入力')}
         title={t('コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）')}
         onChange={e => { setText(e.target.value); setMark(0); setOpen(true) }}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}

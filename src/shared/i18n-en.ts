@@ -519,7 +519,6 @@ export const EN: Record<string, string> = {
   "ラリー": "Rally",
   "この条件を外す": "Remove this condition",
   "＋ 条件を追加": "+ Add condition",
-  "例: KB / A40 / R#": "e.g. KB / A40 / R#",
   "条件を入力": "Type a condition",
   "コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）": "Setter call with target attacker (KBF), Combination or setter call (KB), skill (A), evaluation (R#), zones (two digits are start and end, 0 is any: A40 is from zone 4; one digit is the end: A4 is to zone 4)",
   "一つ前の": "previous ",

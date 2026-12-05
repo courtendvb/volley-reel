@@ -517,7 +517,6 @@ export const ES: Record<string, string> = {
   "ラリー": "Rally",
   "この条件を外す": "Quitar esta condición",
   "＋ 条件を追加": "+ Añadir condición",
-  "例: KB / A40 / R#": "p. ej. KB / A40 / R#",
   "条件を入力": "Escribe una condición",
   "コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）": "Llamada del colocador con atacante objetivo (KBF), Combinación o llamada del colocador (KB), acción (A), evaluación (R#), zonas (dos cifras son inicio y final, 0 es cualquiera: A40 es desde la zona 4; una cifra es el final: A4 es a la zona 4)",
   "一つ前の": "anterior: ",

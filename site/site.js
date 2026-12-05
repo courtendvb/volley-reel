@@ -51,9 +51,9 @@
   const REPO = 'courtendvb/syncscout-video-editor-releases'
   const ja = document.documentElement.lang === 'ja'
   const T = ja
-    ? { win: 'Windows 版をダウンロード', arm: 'Mac 版をダウンロード（Apple シリコン）', x64: 'Mac 版をダウンロード（Intel）', mac: 'Mac 版をダウンロード', other: 'ダウンロード',
+    ? { download: 'ダウンロード',
         mobile: 'インストールは、Windows か Mac のパソコンでこのページを開いて行ってください。', pick: '下から Mac の種類を選んでください。', other_note: 'Windows と Mac に対応しています。下から選んでください。', version: '最新版', mb: 'MB' }
-    : { win: 'Download for Windows', arm: 'Download for Mac (Apple silicon)', x64: 'Download for Mac (Intel)', mac: 'Download for Mac', other: 'Download',
+    : { download: 'Download',
         mobile: 'To install, open this page on a Windows or Mac computer.', pick: 'Pick your Mac type below.', other_note: 'Built for Windows and Mac. Pick one below.', version: 'Latest version', mb: 'MB' }
   const mains = [...document.querySelectorAll('[data-dl-main]')]
   const notes = [...document.querySelectorAll('[data-dl-note]')]
@@ -72,7 +72,7 @@
     // A button that goes straight to the file only when we know which one; otherwise it points at the list.
     const direct = key === 'win' || key === 'arm' || key === 'x64'
     mains.forEach(b => {
-      b.textContent = T[key]
+      b.textContent = T.download
       b.setAttribute('href', direct && links[key] ? links[key].getAttribute('href') : '#download')
       if (b.closest('.dl')) b.hidden = !direct
     })

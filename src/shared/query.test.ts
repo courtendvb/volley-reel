@@ -81,3 +81,55 @@ describe('cleanQuery', () => {
     expect(cleanQuery('no')).toEqual([])
   })
 })
+
+describe('a player in the detailed search', () => {
+  const players = [{ side: 'a' as const, jersey: 17, names: [] }, { side: '*' as const, jersey: 5, names: [] }]
+  const read = (text: string) => parseTerm(text, ['PV', 'X5'], ['KB'], players)
+  it('reads side and jersey, then the play, with the evaluation on either side of the combination', () => {
+    expect(read('a17PV')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV' })
+    expect(read('a17PV#')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', effect: '#' })
+    expect(read('a17A#PV')[0]).toEqual({ side: 'a', jersey: 17, skill: 'A', effect: '#', combo: 'PV' })
+    expect(read('*5R=')[0]).toEqual({ side: '*', jersey: 5, skill: 'R', effect: '=' })
+  })
+  it('offers a17 as the player first and still as the zones, and only the zones without such a player', () => {
+    expect(read('a17')).toEqual([{ side: 'a', jersey: 17 }, { skill: 'A', start: 1, end: 7 }])
+    expect(read('a40')).toEqual([{ skill: 'A', start: 4 }])
+  })
+
+  it('reads a team alone before a code', () => {
+    expect(read('aKBF')[0]).toEqual({ side: 'a', skill: 'E', combo: 'KB', target: 'F' })
+    expect(read('*PV#')[0]).toEqual({ side: '*', combo: 'PV', effect: '#' })
+    expect(read('aX5')).toEqual([{ side: 'a', combo: 'X5' }, { skill: 'A', combo: 'X5' }])
+    expect(read('a#')).toEqual([{ skill: 'A', effect: '#' }])
+  })
+
+  it('reads several evaluations, and a rotation after a comma', () => {
+    expect(read('a17PV#+')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', effect: '#+' })
+    expect(read('a17PV,Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: 1 })
+    expect(read('a17PV, *Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: 1, rotSide: '*' })
+    expect(read('aZ4')).toEqual([{ rot: 4, rotSide: 'a' }])
+    expect(read('a17PVZ1')).toEqual([])
+  })
+
+  it("asks the rotation of the team named, else of the play's own, and any of the evaluations", () => {
+    const base = ref('a', 'A', 1, { effect: '#' })
+    const theirs = { ...base, teamRole: 'opp' as const, ourRot: 4, oppRot: 1 }
+    const keep = (t: object) => [theirs].filter(queryTest([theirs], [{ ...EMPTY_ROW, unit: 'play', terms: [t] }])).length
+    expect([keep({ rot: 1 }), keep({ rot: 4 }), keep({ rot: 4, rotSide: '*' }), keep({ rot: 1, rotSide: '*' })]).toEqual([1, 0, 1, 0])
+    expect([keep({ effect: '#+' }), keep({ effect: '=/' })]).toEqual([1, 0])
+  })
+
+  it('takes the target team as * and the other as a, home or away', () => {
+    const awayMatch = { ...ref('a', 'A', 1, { jersey: 17 }), teamRole: 'our' as const }
+    const homeOpp = { ...ref('*', 'A', 2, { jersey: 17 }), teamRole: 'opp' as const }
+    const find = (side: '*' | 'a') => [awayMatch, homeOpp].filter(queryTest([awayMatch, homeOpp], [{ ...EMPTY_ROW, unit: 'play', terms: [{ side, jersey: 17 }] }]))
+    expect(find('*')).toEqual([awayMatch])
+    expect(find('a')).toEqual([homeOpp])
+  })
+
+  it('finds only that player of that side', () => {
+    const mine = ref('a', 'A', 1, { jersey: 17 }, 'PV'), other = ref('*', 'A', 2, { jersey: 17 }, 'PV')
+    const keep = queryTest([mine, other], [{ ...EMPTY_ROW, unit: 'play', terms: [{ side: 'a', jersey: 17, combo: 'PV' }] }])
+    expect([mine, other].filter(keep)).toEqual([mine])
+  })
+})

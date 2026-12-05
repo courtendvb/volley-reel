@@ -4,6 +4,7 @@ import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, t
 import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
 import { CheckPicker } from './CheckPicker'
 import { QueryRows } from './QueryRows'
+import type { QueryPlayer } from '../../../shared/query'
 import { ZoneCourts } from './ZoneCourts'
 import { SecInput } from './ReelPanel'
 import { t } from '../../../shared/i18n'
@@ -12,7 +13,7 @@ interface Props {
   filter: PlayFilter
   onChange: (f: PlayFilter) => void
   people: Person[]
-  details: ReturnType<typeof detailOptions> & { allCombos: ReturnType<typeof detailOptions>['combos']; setCalls: string[] } // what the detailed search can offer for the plays in scope
+  details: ReturnType<typeof detailOptions> & { allCombos: ReturnType<typeof detailOptions>['combos']; setCalls: string[]; players: QueryPlayer[] } // what the detailed search can offer for the plays in scope
   extract: ClipMode // how plays added from here are cut
   through: boolean // continuous play carries on through overlapping plays (通し)
   onThrough: (v: boolean) => void
@@ -193,7 +194,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={t('一覧に出すのは上の条件に合うプレーです。ここの行で、その前後やポゼッション・ラリーの中身を指定します（行はすべて満たすもの）')}>
           {queryOpen ? '▾' : '▸'} {t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
       </div>
-      {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} combos={details.allCombos} calls={details.setCalls} />}
+      {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} combos={details.allCombos} calls={details.setCalls} players={details.players} />}
       <div className="filter-row actions">
         <p className="count"><b>{shown.toLocaleString()}</b> / {total.toLocaleString()} {t('プレー')}</p>
         <span className="spacer" />

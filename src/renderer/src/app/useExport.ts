@@ -6,9 +6,9 @@ import { zoomShot } from '../../../shared/autoZoom'
 import { setPathShot } from '../../../shared/strobe'
 import { chartName } from '../../../shared/chart'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { Clip, Group, Marker, Reel } from '../../../shared/reel'
+import { markerCourt, type Clip, type Group, type Marker, type Reel } from '../../../shared/reel'
 import { can1080, exportHeight, type OverlaySettings } from '../../../shared/overlay'
-import { clipCourtStyle, flightTiming, playMarks, withoutPlayerMarks, type GridStyle } from '../../../shared/court'
+import { clipCourtStyle, markerCourtStyle, flightTiming, playMarks, withoutPlayerMarks, type GridStyle } from '../../../shared/court'
 import { clipRangeSource } from '../../../shared/markRange'
 import { playTimes, serveMarkOf } from '../../../shared/serveMark'
 import type { ExportEvent, Match, ParsedDVW, ProjectSettings } from '../../../shared/types'
@@ -88,7 +88,8 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
             const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
             const dvws = latest.current.dvwsRef ?? {}, counted = latest.current.targetDvws ?? dvws // figures over the target matches only
             // The clip's own look when it pins one, and without the player's marks when it leaves them off.
-            const pinned = play ? clipCourtStyle(gs, play.skill, c.overlayOverride?.court) : gs
+            const shared = markerCourtStyle(gs, markerCourt(byId[sceneId], group))
+            const pinned = play ? clipCourtStyle(shared, play.skill, c.overlayOverride?.court) : shared
             const clipStyle = c.overlayOverride?.courtMarks?.hidden ? withoutPlayerMarks(pinned) : pinned
             if (!fit || !play) return null
             const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })

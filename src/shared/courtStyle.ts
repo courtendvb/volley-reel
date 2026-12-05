@@ -132,6 +132,30 @@ export function splitClipStyle(next: GridStyle, tab: GridStyle, skill: string | 
   return { tab: rest, pin: pinClipStyle(next, skill) }
 }
 
+// What a marker pins for all its clips (Reel.markerCourts): the same as a clip's, but with the marks of every
+// kind of play, since a marker can hold several. It goes over the 表示 tab, and a clip's own pin over it.
+export interface MarkerCourtStyle {
+  detail?: GridStyle['detail']
+  effect?: ClipCourtStyle['effect']
+  bySkill?: GridStyle['bySkill']
+}
+
+export function markerCourtStyle(style: GridStyle, pin: MarkerCourtStyle | undefined): GridStyle {
+  if (!pin) return style
+  const out = clipCourtStyle(style, null, { detail: pin.detail, effect: pin.effect })
+  return pin.bySkill ? { ...out, bySkill: { ...marksBySkill(out).bySkill, ...pin.bySkill } } : out
+}
+
+export function pinMarkerStyle(style: GridStyle): MarkerCourtStyle {
+  const { detail, effect } = pinClipStyle(style, null), by = marksBySkill(style).bySkill
+  return { detail, effect, bySkill: { S: { ...by?.S }, A: { ...by?.A }, E: { ...by?.E } } }
+}
+
+// splitClipStyle for a style changed while the marker's look is on.
+export function splitMarkerStyle(next: GridStyle, tab: GridStyle): { tab: GridStyle; pin: MarkerCourtStyle } {
+  return { tab: splitClipStyle(next, tab, null).tab, pin: pinMarkerStyle(next) }
+}
+
 // A clip's pin as read back from a saved scene: anything of the wrong kind is dropped, and a pin with nothing left is none.
 export function cleanClipCourtStyle(x: unknown): ClipCourtStyle | undefined {
   if (!x || typeof x !== 'object') return undefined

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CHART } from './chart'
 import { DEFAULT_SET_CHART } from './setChart'
-import { DEFAULT_GRID_STYLE, cleanClipCourtStyle, cleanGridOpacity, cleanTabLook, clipCourtStyle, markStyle, pinClipStyle, splitClipStyle, tabLookOf, withTabLook, withoutTabLook, type GridStyle } from './courtStyle'
+import { DEFAULT_GRID_STYLE, cleanClipCourtStyle, markerCourtStyle, pinMarkerStyle, splitMarkerStyle, cleanGridOpacity, cleanTabLook, clipCourtStyle, markStyle, pinClipStyle, splitClipStyle, tabLookOf, withTabLook, withoutTabLook, type GridStyle } from './courtStyle'
 
 // The 表示 tab as a user left it: ripple on, heat on a serve, cones on an attack.
 const tab: GridStyle = {
@@ -169,5 +169,23 @@ describe('the 表示 tab look kept for the user', () => {
     expect(cleanTabLook(JSON.parse(JSON.stringify(look)))).toEqual(look)
     expect(cleanTabLook({ color: 3, grid: false })).toBeUndefined()
     expect(cleanTabLook(null)).toBeUndefined()
+  })
+})
+
+describe("a marker's own look", () => {
+  const tab: GridStyle = { ...DEFAULT_GRID_STYLE, bySkill: { A: { heat: true } } }
+  it('keeps every kind of play as it was pinned, whatever the tab says later', () => {
+    const pin = pinMarkerStyle(tab)
+    const later: GridStyle = { ...tab, detail: 'sub', bySkill: { S: { heat: true }, A: { cones: true } } }
+    const shown = markerCourtStyle(later, pin)
+    expect(shown.detail).toBe('zone')
+    expect(shown.bySkill).toEqual({ S: {}, A: { heat: true }, E: {} })
+  })
+  it('sends a change of marks to the marker and a change of the grid to the tab', () => {
+    const next: GridStyle = { ...markerCourtStyle(tab, pinMarkerStyle(tab)), color: '#000000', bySkill: { A: { cones: true } } }
+    const split = splitMarkerStyle(next, tab)
+    expect(split.tab.color).toBe('#000000')
+    expect(split.tab.bySkill).toEqual(tab.bySkill)
+    expect(split.pin.bySkill?.A).toEqual({ cones: true })
   })
 })

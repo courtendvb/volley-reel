@@ -59,15 +59,18 @@ export type SetShareLook = 'poles' | 'floor' | 'stand' | 'curtain'
 const SHARE_LOOKS: readonly SetShareLook[] = ['floor', 'stand', 'curtain']
 export const isShareLook = (x: unknown): x is SetShareLook => x === 'poles' || SHARE_LOOKS.includes(x as SetShareLook)
 // opacity: how strong the whole of it is (colours, names and shares; not the note), against the usual 1.
-export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook; opacity?: number }
+// size: how large the shares are written (with the names, where the look has them), against the usual 1.
+export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook; opacity?: number; size?: number }
 export const SET_COURT_OPACITY_MIN = 0.1
+export const SET_COURT_SIZE_MIN = 0.5, SET_COURT_SIZE_MAX = 2.5
 export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares' }
 export const cleanSetCourt = (x: unknown): SetCourtStyle => {
   const o = x as Partial<SetCourtStyle> | null
-  const a = o?.opacity
+  const a = o?.opacity, z = o?.size
   return {
     layer: o?.layer === 'spots' ? 'spots' : 'shares', ...(SHARE_LOOKS.includes(o?.look as SetShareLook) ? { look: o!.look } : {}),
     ...(typeof a === 'number' && a >= SET_COURT_OPACITY_MIN && a < 1 ? { opacity: a } : {}),
+    ...(typeof z === 'number' && z >= SET_COURT_SIZE_MIN && z <= SET_COURT_SIZE_MAX && z !== 1 ? { size: z } : {}),
   }
 }
 

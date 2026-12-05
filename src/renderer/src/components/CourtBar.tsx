@@ -5,7 +5,7 @@ import { DEFAULT_CHART, type ChartScope } from '../../../shared/chart'
 import { CourtRuleDialog } from './CourtRuleDialog'
 import { CONE_COLOR, DEFAULT_CORNERS, HEAT_OPACITY, RIPPLE_COLOR, RIPPLE_LEAD_MAX, markSkill, type CourtFit, type GridStyle, type MarkSkill, type PlayerMarkStyle } from '../../../shared/court'
 import type { Match } from '../../../shared/types'
-import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, SET_COURT_OPACITY_MIN, setFilterCount, type SetChartView, type SetCourtLayer, type SetFilter, type SetPhase, type SetShareLook } from '../../../shared/setChart'
+import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, SET_COURT_OPACITY_MIN, SET_COURT_SIZE_MAX, SET_COURT_SIZE_MIN, setFilterCount, type SetChartView, type SetCourtLayer, type SetFilter, type SetPhase, type SetShareLook } from '../../../shared/setChart'
 import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
@@ -299,6 +299,11 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
                 onChange={e => { const { look: _l, ...rest } = m.setCourt!; put('setCourt', e.target.value !== 'poles' ? { ...rest, look: e.target.value as SetShareLook } : rest) }}>
                 <option value="poles">{t('ポール')}</option><option value="curtain">{t('光のカーテン')}</option><option value="floor">{t('床に数字')}</option><option value="stand">{t('床に立てる')}</option>
               </select>
+            )}
+            {m.setCourt?.layer === 'shares' && (
+              <label className="check" title={t('コートのセット配分の文字（割合と、エリア名のある書き方では名前も）の大きさ')}>{t('文字の大きさ')}
+                <input type="range" min={SET_COURT_SIZE_MIN} max={SET_COURT_SIZE_MAX} step={0.1} value={m.setCourt.size ?? 1} aria-label={t('コートのセット配分の文字の大きさ')}
+                  onChange={e => { const { size: _z, ...rest } = m.setCourt!; const v = +e.target.value; put('setCourt', v !== 1 ? { ...rest, size: v } : rest) }} /> {Math.round((m.setCourt.size ?? 1) * 100)}%</label>
             )}
             {m.setCourt && (
               <label className="check" title={t('コートのセット配分の濃さ（色・名前・割合）。下げると透けて床や選手が見えます')}>{t('濃さ')}

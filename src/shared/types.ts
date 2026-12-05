@@ -1,3 +1,4 @@
+import type { TeamRuns } from '../internal/rotationRuns'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
@@ -150,6 +151,7 @@ export interface ProjectSettings {
   pointColors?: ChartLineColors // their points the same way
   pointScale?: number // their points' size, 1 = the usual
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
+  rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (internal/rotationRuns.ts)
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them

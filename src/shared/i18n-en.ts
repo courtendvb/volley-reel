@@ -1,6 +1,9 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "このマーカーだけ別の表示": "This marker looks its own way",
+  "このマーカーのすべてのクリップを、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）の自分の設定にする。あとから足したクリップにも効く。クリップ個別の表示があれば、そちらが優先": "Gives all this marker's clips their own settings below (zone detail, landing effect, all-plays marks). Clips added later get them too. A clip's own look comes first",
+  "下の変更は、このマーカーのすべてのクリップに入ります。グリッドと手前のチームは、これまでどおり試合の設定です": "Changes below go to all this marker's clips. The grid and the near team stay the match's",
   "このクリップだけ別の表示": "This clip looks its own way",
   "下の変更は、このクリップだけに入ります。グリッドと手前のチームは、これまでどおり試合の設定です": "Changes below go to this clip only. The grid and the near team stay the match's",
   "このクリップは別の種類のプレーなので、ここは「表示」の設定のままです": "This clip is another kind of play, so this follows the 表示 tab's settings",

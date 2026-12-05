@@ -6,7 +6,7 @@ import type { BoardMade, PlacedChart } from './board'
 import type { DirectionChart } from './chart'
 import type { PlacedSetChart, SlideCones, SlideFlights, SlideHeat, SlideZones } from './court'
 import type { CardLayout, ClipOverlayOverride, OverlayPatch } from './overlay'
-import type { ClipCourtStyle } from './courtStyle'
+import type { ClipCourtStyle, MarkerCourtStyle } from './courtStyle'
 import type { ParsedDVW, Play } from './types'
 
 export type Marker = 1 | 2 | 3 | 4 | 5 | 6
@@ -61,6 +61,7 @@ export interface Reel {
   markerCardTitles?: Partial<Record<Marker, string>> // the same for each marker's card
   cardLayout?: CardLayout // the scene card's own title place and size; missing = the video's for scene cards
   markerCardLayouts?: Partial<Record<Marker, CardLayout>> // the same for each marker's card
+  markerCourts?: Partial<Record<Marker, MarkerCourtStyle>> // a marker's own court look over the 表示 tab (courtStyle.ts)
   slides?: Slide[] // still pages between clips; see Slide
   overlay?: OverlayPatch // M6 only: moved to the video in v3 (kept so old files still read)
   updatedAt: string
@@ -595,6 +596,18 @@ export function setServeSpeed(reel: Reel, clipId: string, kmh: number | null): R
 
 export function setOverlayOverride(reel: Reel, clipId: string, o: ClipOverlayOverride | undefined): Reel {
   return patchClip(reel, clipId, c => ({ ...c, overlayOverride: o }))
+}
+
+// A marker's own court look, none for ungrouped clips; and the scene with it set or taken off.
+export function markerCourt(reel: Reel | null | undefined, group: Group | null): MarkerCourtStyle | undefined {
+  return group === null || group === 'none' ? undefined : reel?.markerCourts?.[group]
+}
+
+export function setMarkerCourt(reel: Reel, marker: Marker, court: MarkerCourtStyle | undefined): Reel {
+  const { markerCourts, ...rest } = reel
+  const { [marker]: _old, ...others } = markerCourts ?? {}
+  const next: Reel['markerCourts'] = court ? { ...others, [marker]: court } : others
+  return { ...rest, ...(Object.keys(next).length ? { markerCourts: next } : {}), updatedAt: new Date().toISOString() }
 }
 
 // A clip's own court look (what it pins of the 表示 tab), or none back on the tab's. The clip's other

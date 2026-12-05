@@ -26,6 +26,8 @@ interface Props {
   // The clip on screen can look its own way (overlayOverride.court): this is its switch. `style` then is how that clip looks,
   // and what is changed here that is the clip's goes to the clip. Not given: no clip to pin to.
   pin?: { on: boolean; onChange: (on: boolean) => void }
+  // The same for the clip's whole marker (Reel.markerCourts). Not given: the clip is under no marker.
+  markerPin?: { on: boolean; onChange: (on: boolean) => void }
 }
 
 // The chart's own settings, shown to the right of its checkbox.
@@ -89,7 +91,7 @@ const tabName = (k: MarkSkill) => MARK_TABS.find(([x]) => x === k)![1]
 // The court grid for the match on screen: fit its corners, what to show, which team is near. What
 // is laid over the selected play from the player's other plays is set for each kind of play on its
 // own tab (a serve, an attack, a set), with only what applies to it; the selected play's tab opens.
-export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, onAuto, onAskNear, playSkill, setterCalls, pin }: Props) {
+export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, onAuto, onAskNear, playSkill, setterCalls, pin, markerPin }: Props) {
   const [ruleOpen, setRuleOpen] = useState(false)
   const selected = markSkill(playSkill)
   const [openTab, setTab] = useState<MarkSkill>(selected ?? 'A')
@@ -143,6 +145,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           <div className="ann-row">
             <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）を自分の設定にする。オンにした時点の設定が入り、あとから「表示」を変えてもこのクリップは変わらない')}>
               <input type="checkbox" checked={pinned} onChange={e => pin.onChange(e.target.checked)} /> {t('このクリップだけ別の表示')}</label>
+            {markerPin && <label className={`check${markerPin.on ? ' on' : ''}`} title={t('このマーカーのすべてのクリップを、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）の自分の設定にする。あとから足したクリップにも効く。クリップ個別の表示があれば、そちらが優先')}>
+              <input type="checkbox" checked={markerPin.on} onChange={e => markerPin.onChange(e.target.checked)} /> {t('このマーカーだけ別の表示')}</label>}
+            {!pinned && markerPin?.on && <span className="muted small">{t('下の変更は、このマーカーのすべてのクリップに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
             {pinned && <span className="muted small">{t('下の変更は、このクリップだけに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
           </div>
         )}

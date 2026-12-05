@@ -8,7 +8,7 @@ import { EMPTY_FILTER, type PlayFilter, type PlayRef } from '../../shared/filter
 import type { Pin } from '../../shared/analysisPick'
 import { effectName, playLabel, shortEffectName, shortSkillName } from '../../shared/labels'
 import {
-  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSetSpan, setSlide, soleSkillSec, withKeySec, setTag, setTiming, spotAt, toggleMarker, trimClip,
+  DEFAULT_RANGE, addClips, clipRange, copyClipTo, copySlideTo, removeClip, removeSlide, defaultRange, findClip, findOverlaps, groupOf, groupRows, markersOf, playOrder, rangeDefaults, setClipCourt, setMarkerCourt, markerCourt, setOverlayOverride, setServeSpeed, setSkillTime, setSetSpan, setSlide, soleSkillSec, withKeySec, setTag, setTiming, spotAt, toggleMarker, trimClip,
   type Clip, type ClipMode, type Group, type Marker, type Reel, type Slide,
 } from '../../shared/reel'
 import type { ImportProgress, Match, ParsedDVW, Play, ProjectInfo, ProjectSettings } from '../../shared/types'
@@ -75,7 +75,7 @@ import { useInternal } from './account'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
-import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, hasSetMarks, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
+import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markerCourtStyle, pinMarkerStyle, splitMarkerStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, hasSetMarks, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
@@ -539,18 +539,19 @@ export function App() {
   const sharesNow = !!followPlay?.shares
   // The clip's own court look, when it pins one (the clip on screen, or while 通し plays, the one playing).
   const clipCourt = courtClip?.overlayOverride?.court
+  const clipMarkerCourt = markerCourt(rangeScene, courtClip && rangeScene ? groupOf(rangeScene, courtClip.id) : null)
   const courtStyle = useMemo(() => {
-    const pinned = clipCourtStyle(gridStyle, courtPlay?.skill, clipCourt)
+    const pinned = clipCourtStyle(markerCourtStyle(gridStyle, clipMarkerCourt), courtPlay?.skill, clipCourt)
     const base = hideMarks ? withoutPlayerMarks(pinned) : pinned
     // The stop before a set after a good reception (通し): that setter's set distribution in the rotation, whatever the 表示 tab has on.
     if (!sharesNow) return base
     // Kept to the sets after the receptions the stop is for (its setting), whatever the 表示 tab filters.
     const { setFilter: _f, ...e } = base.bySkill?.E ?? {}, recs = setStopRecs()
     return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: setStopCourt(setStopLook()), ...(recs.length ? { setFilter: { recs } } : {}) } } }
-  }, [hideMarks, gridStyle, sharesNow, clipCourt, courtPlay?.skill, settingsOpen]) // settingsOpen: the stop's look is read again once the settings close
+  }, [hideMarks, gridStyle, sharesNow, clipCourt, clipMarkerCourt, courtPlay?.skill, settingsOpen]) // settingsOpen: the stop's look is read again once the settings close
   const courtZones = useMemo(() => (match?.court && courtPlay
     ? playMarks(courtPlay, match.court, nextPlay, courtStyle, () => Object.values(targetDvws).flatMap(d => d.plays), { filtered: () => results.map(r => r.play), name: chartName(dvws[match.id], courtPlay), setterName: set => chartName(dvws[match.id], set), ranges: clipRangeSource(rangeScene, rangeGroup, match.id, dvws), matchPlays: dvws[match.id]?.plays })
-    : null), [match?.court, courtPlay, nextPlay, rangeScene, rangeGroup, courtStyle, gridStyle.bySkill, gridStyle.coneColor, lineKey, Object.values(gridStyle.bySkill ?? {}).some(m => m?.chart?.scope === 'filter') ? results : null, dvws, targetDvws])
+    : null), [match?.court, courtPlay, nextPlay, rangeScene, rangeGroup, courtStyle, gridStyle.bySkill, gridStyle.coneColor, lineKey, Object.values(courtStyle.bySkill ?? {}).some(m => m?.chart?.scope === 'filter') ? results : null, dvws, targetDvws])
 
   const missing = useMemo(() => (reel ? missingOf(reel, dvws) : new Set<string>()), [reel, dvws])
   // How many of the scenes' clips come from each match (the match picker says so), and whether a
@@ -939,6 +940,10 @@ export function App() {
   const active = reel && activeClipId ? reel.clips[activeClipId] ?? null : null
   // The clip the 表示 tab can pin a look to: the clip on screen, when the play selected is its own.
   const pinClip = match && active && selectedPlay && active.matchId === match.id && active.playId === selectedPlay.id ? active : null
+  const pinGroup = pinClip && reel ? groupOf(reel, pinClip.id) : null
+  const pinMarker = pinGroup === 'none' ? null : pinGroup
+  const pinMarkerCourt = markerCourt(reel, pinGroup)
+  const sharedCourt = markerCourtStyle(gridStyle, pinMarkerCourt) // how the clip looks before its own pin
   const activeInfo = active ? clipInfo(active) : null
   // A serve's hit and touch (on the match, by play) and the speed they give: for the open clip, and for
   // the play picked in the list when no clip of it is open.
@@ -1553,19 +1558,28 @@ export function App() {
                   if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
                   setCourtFitting(true)
                 }}
-                style={pinClip?.overlayOverride?.court ? clipCourtStyle(gridStyle, selectedPlay?.skill, pinClip.overlayOverride.court) : gridStyle}
+                style={pinClip?.overlayOverride?.court ? clipCourtStyle(sharedCourt, selectedPlay?.skill, pinClip.overlayOverride.court) : sharedCourt}
                 onStyle={next => {
-                  const pin = pinClip?.overlayOverride?.court
-                  if (!pinClip || !pin) { setGridStyle(next); return }
-                  // Pinned: what the clip has of its own goes to the clip, the rest (the grid, its colour...) to the tab.
-                  const split = splitClipStyle(next, gridStyle, selectedPlay?.skill)
+                  const pin = pinClip?.overlayOverride?.court, r = latest.current.reel
+                  if (pinClip && pin) {
+                    // Pinned: what the clip has of its own goes to the clip, the rest (the grid, its colour...) to the tab.
+                    const split = splitClipStyle(next, sharedCourt, selectedPlay?.skill)
+                    setGridStyle(pinMarker !== null && pinMarkerCourt ? splitClipStyle(split.tab, gridStyle, null).tab : split.tab)
+                    if (r) updateReel(setClipCourt(r, pinClip.id, split.pin))
+                    return
+                  }
+                  if (pinMarker === null || !pinMarkerCourt) { setGridStyle(next); return }
+                  const split = splitMarkerStyle(next, gridStyle)
                   setGridStyle(split.tab)
-                  const r = latest.current.reel
-                  if (r) updateReel(setClipCourt(r, pinClip.id, split.pin))
+                  if (r && JSON.stringify(split.pin) !== JSON.stringify(pinMarkerStyle(sharedCourt))) updateReel(setMarkerCourt(r, pinMarker, split.pin))
                 }}
                 pin={pinClip ? { on: !!pinClip.overlayOverride?.court, onChange: on => {
                   const r = latest.current.reel
-                  if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(gridStyle, selectedPlay?.skill) : undefined))
+                  if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(sharedCourt, selectedPlay?.skill) : undefined))
+                } } : undefined}
+                markerPin={pinMarker !== null ? { on: !!pinMarkerCourt, onChange: on => {
+                  const r = latest.current.reel
+                  if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
                 } } : undefined}
                 onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
               </div>

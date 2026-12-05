@@ -5,7 +5,7 @@ import { useCallback, useState, type RefObject } from 'react'
 import { newReel, type Reel } from '../../../shared/reel'
 import { applySettingsChange } from '../../../shared/settingsUndo'
 import type { ProjectInfo } from '../../../shared/types'
-import { addScene, dropScene, newVideo, type Video } from '../../../shared/video'
+import { addScene, dropScene, newVideo, openingScene, type Video } from '../../../shared/video'
 import type { AppLatest } from './appState'
 import { useAutosave } from './useAutosave'
 import { useUndo, type Snapshot } from './useUndo'
@@ -155,7 +155,7 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
   const selectVideo = (id: string) => {
     setVideoId(id)
     const v = videos.find(x => x.id === id)
-    if (v && !(reelId && v.sceneIds.includes(reelId))) { setReelId(v.sceneIds.find(s => reels.some(r => r.id === s)) ?? null); setActiveClipId(null) }
+    if (v && !(reelId && v.sceneIds.includes(reelId))) { setReelId(openingScene(v, reels)); setActiveClipId(null) }
   }
   // withScenes: also the scenes no other video uses. One undo step puts it all back.
   const deleteVideo = (id: string, withScenes = false) => {

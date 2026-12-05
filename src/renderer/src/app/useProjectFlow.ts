@@ -5,7 +5,7 @@ import { EMPTY_FILTER, type PlayFilter } from '../../../shared/filter'
 import { relink, relinkCount, type Reel } from '../../../shared/reel'
 import { settingsChange } from '../../../shared/settingsUndo'
 import type { ImportProgress, LibraryInfo, Match, MissingPart, ParsedDVW, ProjectInfo, ProjectSettings, RecentProject, ScanResult } from '../../../shared/types'
-import type { Video } from '../../../shared/video'
+import { openingScene, type Video } from '../../../shared/video'
 import { resetAssets } from '../assets'
 import { playback } from '../playback'
 import type { AppLatest } from './appState'
@@ -109,7 +109,9 @@ export function useProjectFlow(h: Host) {
     setVideoId(id => (id && vids.some(v => v.id === id) ? id : vids[0]?.id ?? null))
     const notes = await api.takeNotices()
     if (notes.length) setNotice(notes.join(' / '))
-    setReelId(id => (id && loaded.some(r => r.id === id) ? id : loaded[0]?.id ?? null))
+    // Nothing open yet: the scene is one of the open video's, not just the first by name.
+    const shown = vids.find(v => v.id === latest.current.videoId) ?? vids[0] ?? null
+    setReelId(id => (id && loaded.some(r => r.id === id) ? id : openingScene(shown, loaded)))
     return { relinked, parsed }
   }, [])
 

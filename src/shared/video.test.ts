@@ -4,7 +4,7 @@ import { DEFAULT_OVERLAY, type OverlaySettings } from './overlay'
 import { addClips, newReel, newSlide, playOrder, putSlides, renameSlide, setSlidesHidden, toggleMarker, type Clip, type Reel } from './reel'
 import type { Match } from './types'
 import type { Annotation } from './annotation'
-import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
+import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, openingScene, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
 
 const D = parseDVW(`[3TEAMS]
 HTH;HOME;;;;
@@ -263,5 +263,16 @@ describe('the clip count', () => {
     expect(names).toEqual(['1:Serve receive', '1:Serve receive', '2:', '-:'])
     expect(groupCount(order(named), named, 1, named.groups[1][0])?.name).toBe('Serve receive')
     expect(groupCount(order(named), named, 'none', named.groups.none[0])?.name).toBeUndefined()
+  })
+})
+
+describe('openingScene', () => {
+  const scenes = [{ id: 'a' }, { id: 'b' }]
+  it("is the video's first scene that exists, not the first of all", () => {
+    expect(openingScene(newVideo('v', ['gone', 'b', 'a']), scenes)).toBe('b')
+  })
+  it('is none for an empty video, and the first scene with no video', () => {
+    expect(openingScene(newVideo('v'), scenes)).toBeNull()
+    expect(openingScene(null, scenes)).toBe('a')
   })
 })

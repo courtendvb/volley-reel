@@ -1029,8 +1029,8 @@ function drawSharePoles(ctx: Ctx, floor: ShareLabel[], fs: number, camera: ((u: 
 // SetShareLook 'floor': each place's share, written on the floor: the number lies on the court as the camera sees it
 // (narrower far away, flattened by the angle; never flatter than SHARE_FLAT_MIN, so it still reads),
 // white with a dark edge and nothing else around it. Drawn after the arrows so none crosses it.
-// Numbers that would overlap on the picture (Zone3 and Pipe from a low camera) are made smaller
-// together, and last of all pushed apart.
+// However few the places, no larger than 0.7 of fs. Numbers that would overlap on the picture (Zone3
+// and Pipe from a low camera) are made smaller together, and last of all pushed apart.
 const SHARE_FLAT_MIN = 0.5
 function drawShareFloor(ctx: Ctx, labels: ShareLabel[], fs: number, at: (u: number, v: number) => Pt): void {
   // The floor at a place, as two picture vectors of the same length in metres: across (to the right
@@ -1056,7 +1056,7 @@ function drawShareFloor(ctx: Ctx, labels: ShareLabel[], fs: number, at: (u: numb
   const clash = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
   const clear = (bs: Box[]) => bs.every((a, i) => bs.every((b, j) => j <= i || !clash(a, b)))
   let boxes: Box[] | null = null
-  for (const scale of [1, 0.85, 0.7, 0.55]) { const bs = lay(scale); if (clear(bs)) { boxes = bs; break } }
+  for (const scale of [0.7, 0.55]) { const bs = lay(scale); if (clear(bs)) { boxes = bs; break } }
   if (!boxes) {
     boxes = lay(0.55).sort((a, b) => labels[a.i].y - labels[b.i].y)
     for (let i = 1; i < boxes.length; i++) {
@@ -1160,7 +1160,7 @@ function drawShareCurtains(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v
 // SetShareLook 'stand': each place's share, the number alone standing upright on the floor at the
 // place's middle like a cut-out sign, its face square to the court's length (read from the camera's
 // end), SHARE_STAND_M tall: nearer ones larger, as the camera sees them. White with a dark edge and a
-// soft shadow under its foot. Numbers that would overlap on the picture are made smaller together; any still overlapping
+// soft shadow under its foot. However few the places, 0.7 of that height at most. Numbers that would overlap on the picture are made smaller together; any still overlapping
 // are drawn far to near, so the nearer stands in front.
 export const SHARE_STAND_M = 0.9
 function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: number, z: number) => Pt): void {
@@ -1181,7 +1181,7 @@ function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: n
   // Apart by some room (half the taller one's height), so neighbours read as separate numbers.
   const clash = (p: Sign, q: Sign) => { const m = Math.max(p.y1 - p.y0, q.y1 - q.y0) * 0.5; return p.x0 < q.x1 + m && q.x0 < p.x1 + m && p.y0 < q.y1 + m && q.y0 < p.y1 + m }
   let signs: Sign[] = []
-  for (const k of [1, 0.85, 0.7, 0.55, 0.45]) {
+  for (const k of [0.7, 0.55, 0.45]) {
     signs = labels.map((l, i) => sign(l, widths[i], SHARE_STAND_M * k))
     if (signs.every((p, i) => signs.every((q, j) => j <= i || !clash(p, q)))) break
   }

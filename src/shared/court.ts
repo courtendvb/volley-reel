@@ -35,7 +35,7 @@ interface ShotMarks extends SlideHeat { plays: Play[] } // points[i] is where pl
 // chartNear: the chart's player is on the near side of the picture (by the camera), for followCourt.
 interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
 // The setter's distribution on the court in the picture, on their team's half (near: by the camera).
-interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook; opacity?: number }
+interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook; opacity?: number; size?: number }
 // x across, y far to near; outside 0–1 is off the court. startZ, endZ: the metres above those spots
 // (a set ends at the hitter's hand; the rest land); arc: how far the ball's path rises above the
 // straight line between them, in metres.
@@ -213,7 +213,7 @@ export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & Z
     ? setChart(play as Play, plays(), source?.setterName, style.setFilter) : null
   const setMarks: PlayerMarks = setsAll ? {
     ...(style.setChart ? { setChart: setsAll } : {}),
-    ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}), ...(style.setCourt.opacity !== undefined ? { opacity: style.setCourt.opacity } : {}) } } : {}),
+    ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}), ...(style.setCourt.opacity !== undefined ? { opacity: style.setCourt.opacity } : {}), ...(style.setCourt.size !== undefined ? { size: style.setCourt.size } : {}) } } : {}),
   } : {}
   const sets = Object.keys(setMarks).length ? setMarks : null
   if (play.skill !== 'S' && play.skill !== 'A') return sets
@@ -733,14 +733,15 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   // This play's set picked out: over the light of the curtains, under every look's labels.
   const current = (g: Ctx) => { if (zones?.player?.setCourt) drawSetCurrent(g, w, h, fit, zones.player.setCourt) }
   const shareLook = zones?.player?.setCourt?.look, camera = shares.length ? courtCamera(inPixels(fit, w, h), w, h) : null
+  const size = zones?.player?.setCourt?.size ?? 1
   // Names and shares too, at the strength set for the distribution.
   faded(ctx, setCourt?.opacity, g => {
-    if (shares.length && shareLook === 'curtain' && camera) drawShareCurtains(g, shares, camera, Math.max(12, w / 50), () => current(g))
+    if (shares.length && shareLook === 'curtain' && camera) drawShareCurtains(g, shares, camera, Math.max(12, w / 50) * size, () => current(g))
     else {
       current(g)
-      if (shares.length && shareLook === 'stand' && camera) drawShareStand(g, shares, camera)
-      else if (shares.length && (shareLook === 'floor' || shareLook === 'stand' || shareLook === 'curtain')) drawShareFloor(g, shares, Math.max(16, w / 32), at)
-      else if (shares.length) drawSharePoles(g, shares, Math.max(11, w / 55), courtCamera(inPixels(fit, w, h), w, h))
+      if (shares.length && shareLook === 'stand' && camera) drawShareStand(g, shares, camera, size)
+      else if (shares.length && (shareLook === 'floor' || shareLook === 'stand' || shareLook === 'curtain')) drawShareFloor(g, shares, Math.max(16, w / 32) * size, at)
+      else if (shares.length) drawSharePoles(g, shares, Math.max(11, w / 55) * size, courtCamera(inPixels(fit, w, h), w, h))
     }
   })
   if (setCourt) drawSetCourtNote(ctx, w, h, setCourt, style0.setNoteLang) // always solid: the 濃さ is not the note's
@@ -1163,7 +1164,7 @@ function drawShareCurtains(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v
 // soft shadow under its foot. However few the places, 0.45 of that height at most. Numbers that would overlap on the picture are made smaller together; any still overlapping
 // are drawn far to near, so the nearer stands in front.
 export const SHARE_STAND_M = 0.9
-function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: number, z: number) => Pt): void {
+function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: number, z: number) => Pt, size: number): void {
   const F = 100, cap = F * 0.72 // the number drawn at F px; its digits' height
   ctx.save()
   ctx.font = `bold ${F}px sans-serif`
@@ -1182,7 +1183,7 @@ function drawShareStand(ctx: Ctx, labels: ShareLabel[], camera: (u: number, v: n
   const clash = (p: Sign, q: Sign) => { const m = Math.max(p.y1 - p.y0, q.y1 - q.y0) * 0.5; return p.x0 < q.x1 + m && q.x0 < p.x1 + m && p.y0 < q.y1 + m && q.y0 < p.y1 + m }
   let signs: Sign[] = []
   for (const k of [0.45, 0.35, 0.3]) {
-    signs = labels.map((l, i) => sign(l, widths[i], SHARE_STAND_M * k))
+    signs = labels.map((l, i) => sign(l, widths[i], SHARE_STAND_M * k * size))
     if (signs.every((p, i) => signs.every((q, j) => j <= i || !clash(p, q)))) break
   }
   const order = labels.map((_, i) => i).sort((i, j) => signs[i].y1 - signs[j].y1) // far (higher on the picture) first

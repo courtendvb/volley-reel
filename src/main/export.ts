@@ -13,6 +13,7 @@ import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
 import { STROBE_CHROMA, STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
+import { portraitFilter } from '../shared/portrait'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
@@ -157,7 +158,10 @@ async function cardArgs(it: Extract<ExportItem, { kind: 'card' }>, png: string, 
   const args = ['-loop', '1', '-framerate', job.fpsStr, '-t', it.durationSec.toFixed(3), '-i', png]
   const base = `scale=${job.width}:${job.height},format=yuv420p,setsar=1`
   const f = fades(job.fadeSec, it.durationSec)
-  if (!it.layers?.length) return [...args, '-vf', `${base}${f}`, ...enc, seg]
+  if (!it.layers?.length) {
+    if (!job.portrait) return [...args, '-vf', `${base}${f}`, ...enc, seg]
+    return [...args, '-filter_complex', `[0:v]${base}${f}[c0];${portraitFilter('c0', 'cp', job.width, job.height)}`, '-map', '[cp]', ...enc, seg]
+  }
   let fc = `[0:v]${base}[v0]`, last = 'v0'
   for (const [j, l] of it.layers.entries()) {
     const file = join(dir, `card${i}-layer${j}.png`)
@@ -167,6 +171,7 @@ async function cardArgs(it: Extract<ExportItem, { kind: 'card' }>, png: string, 
     last = `v${j + 1}`
   }
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
+  if (job.portrait) { fc += `;${portraitFilter(last, 'vp', job.width, job.height)}`; last = 'vp' }
   return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, seg]
 }
 
@@ -228,6 +233,7 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   if (zoomAt < 0) zoom()
   const f = fades(job.fadeSec, dur)
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
+  if (job.portrait) { fc += `;${portraitFilter(last, 'vp', job.width, job.height)}`; last = 'vp' }
   return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]
 }
 

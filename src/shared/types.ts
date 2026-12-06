@@ -414,6 +414,7 @@ export interface ExportJob {
   width: number
   height: number
   fpsStr: string // e.g. '30000/1001'
+  portrait?: boolean // the finished picture kept whole in the middle of a 9:16 frame (portrait.ts)
   items: ExportItem[]
   fadeSec?: number // fade in and out of black on every item (clips and cards)
   chapters?: { item: number; title: string }[] // chapters starting at these items, written into the MP4 (VLC lists them)

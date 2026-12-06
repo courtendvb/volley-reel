@@ -17,6 +17,8 @@ interface Props {
   onChapters: (on: boolean) => void
   quality: { can1080: boolean; height: 720 | 1080 } // 1080p is offered only when every source is at least that high
   onHeight: (h: 720 | 1080) => void
+  portrait: boolean // a 9:16 MP4 for phones: the whole picture in the middle, a blurred copy around it
+  onPortrait: (on: boolean) => void
   state: { status: string; ratio: number; message: string; outPath?: string } | null
   onExport: (key: string) => void
   onCancel: () => void
@@ -26,7 +28,7 @@ interface Props {
 
 // Export, the last tab of the right column: pick what to export (the whole video, the open
 // scene, or one marker group), see what comes out, then one large button. Progress stays here too.
-export function ExportPanel({ targets, info, chapters, onChapters, quality, onHeight, state, onExport, onCancel, onShowFile, onOpenOverlay }: Props) {
+export function ExportPanel({ targets, info, chapters, onChapters, quality, onHeight, portrait, onPortrait, state, onExport, onCancel, onShowFile, onOpenOverlay }: Props) {
   const [pick, setPick] = useState('video')
   const chosen = targets.find(t => t.key === pick) ?? targets[0]
   const busy = state?.status === 'running' || state?.status === 'preparing'
@@ -56,6 +58,8 @@ export function ExportPanel({ targets, info, chapters, onChapters, quality, onHe
             </div>
           </div>
         )}
+        <label className="check export-court" title={t('カメラは動かさず、画面全体を縦長の中央に置き、上下はその映像をぼかして埋めます（スマホで見る用・この動画の設定）')}>
+          <input type="checkbox" checked={portrait} disabled={busy} onChange={e => onPortrait(e.target.checked)} /> {t('縦動画（9:16）で書き出す')}</label>
         <p className="export-info">{info} <button className="link" onClick={onOpenOverlay}>{t('動画の設定')}</button></p>
         {busy ? (
           <div className="export-progress">

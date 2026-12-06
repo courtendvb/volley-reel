@@ -114,7 +114,7 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))
     .filter((c, i, all) => c.item < items.length && (all[i + 1]?.item ?? items.length) > c.item)
-  return { outPath, width: W, height: H, fpsStr, items, ...(overlay.transition.fade ? { fadeSec: overlay.transition.durationSec } : {}),
+  return { outPath, width: W, height: H, fpsStr, items, ...(overlay.output.portrait ? { portrait: true } : {}), ...(overlay.transition.fade ? { fadeSec: overlay.transition.durationSec } : {}),
     ...(marks.length ? { chapters: marks } : {}) }
 }
 

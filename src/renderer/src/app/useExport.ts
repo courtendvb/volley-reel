@@ -173,7 +173,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
   const heights = useMemo(() => [...new Set(currentPlan('video').flatMap(p => (p.kind === 'clip' ? [p.clip.matchId] : [])))].map(id => matches[id]?.height),
     [video, reels, matches]) // eslint-disable-line react-hooks/exhaustive-deps
   const quality = { can1080: can1080(heights), height: exportHeight(overlay, heights) }
-  const exportInfo = t('{0}p・{1}・{2}', quality.height, overlay.transition.fade ? t('フェードあり') : t('フェードなし'), overlay.titleCard.videoCard || overlay.titleCard.sceneCards || overlay.titleCard.enabled ? t('タイトルカードあり') : t('タイトルカードなし'))
+  const exportInfo = t('{0}p{1}・{2}・{3}', quality.height, overlay.output.portrait ? t('・縦 9:16') : '', overlay.transition.fade ? t('フェードあり') : t('フェードなし'), overlay.titleCard.videoCard || overlay.titleCard.sceneCards || overlay.titleCard.enabled ? t('タイトルカードあり') : t('タイトルカードなし'))
   const exportTarget = (key: string) => {
     if (key === 'video') { void startExport(); return }
     if (key === 'scenes') { void exportScenes(); return }

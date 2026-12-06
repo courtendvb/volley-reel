@@ -73,6 +73,22 @@ function swapDayMonth(d: string): string | null {
   return m && +m[3] <= 12 ? `${m[1]}-${m[3]}-${m[2]}` : null
 }
 
+// Whether a scanned scout file is a match the library already has, even from another file (a .vsm
+// beside the .dvw, a renamed or copied one): the same day with the same two teams (either side
+// home), or the same day with the same video.
+export function alreadyHeld(
+  scan: { date: string | null; home: string; away: string; video: string | null },
+  held: { date: string | null; teams: { code: string }[]; sourceVideoPath: string }[],
+): boolean {
+  if (!scan.date) return false
+  const teams = (codes: string[]) => codes.map(c => c.trim().toUpperCase()).sort().join('|')
+  const file = (p: string) => p.normalize('NFC').replace(/\\/g, '/').toLowerCase()
+  const ours = teams([scan.home, scan.away])
+  return held.some(m => m.date === scan.date
+    && ((!!scan.home && !!scan.away && teams(m.teams.map(x => x.code)) === ours)
+      || (!!scan.video && file(m.sourceVideoPath) === file(scan.video))))
+}
+
 // One video per DVW at most. A video counts only on the same date; each team code found in its
 // name adds confidence. Best scores are taken first, so a doubleheader on one day still pairs by
 // codes, and a date-only match is used only when it is the sole video on that date.

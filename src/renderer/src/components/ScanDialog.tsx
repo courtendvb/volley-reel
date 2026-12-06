@@ -56,6 +56,7 @@ export function ScanDialog({ result, onImport, onClose }: Props) {
         )}
         {result.unreadable.length > 0 && <p className="hint">{t('読めなかった DVW:')} {result.unreadable.map(name).join(', ')}</p>}
         <div className="modal-actions">
+          <button className="scan-clear" disabled={!chosen.length} onClick={() => setRows(rs => rs.map(r => ({ ...r, checked: false })))}>{t('選択をすべて解除')}</button>
           <button onClick={onClose}>{t('キャンセル')}</button>
           <button className="primary" disabled={!chosen.length} onClick={() => onImport(chosen.map(r => ({ dvwPath: r.dvwPath, video: r.video! })))}>
             {chosen.length} {t('試合を取り込む')}

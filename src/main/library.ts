@@ -14,7 +14,7 @@ import { decodeScout } from '../shared/scoutText'
 
 import { rosterOf, type RosterPlayer } from '../shared/packMaker'
 import { LOCAL_PACK, PACK_ID, PACK_PHOTO, isFor, localEntry, localName, readManifest, type PackInfo, type PackManifest, type PhotoTarget } from '../shared/pack'
-import { VIDEO_EXTENSIONS, matchDate, pairFiles, repairedDate, type DvwInfo } from '../shared/pairing'
+import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type DvwInfo } from '../shared/pairing'
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
@@ -654,7 +654,7 @@ export class Library {
     return match
   }
 
-  // Bulk import, step 1: find DVWs and videos under the folders and propose pairs. DVWs already
+  // Bulk import, step 1: find DVWs and videos under the folders and propose pairs. Matches already
   // in the library are listed but marked, so a second scan of the same folders is harmless.
   async scan(folders: string[]): Promise<ScanResult> {
     const dvwPaths: string[] = [], videos: string[] = []
@@ -677,10 +677,12 @@ export class Library {
     const key = (i: DvwInfo) => `${i.date}|${i.home}|${i.away}`
     const vsmKeys = new Set(infos.filter(i => extname(i.path).toLowerCase() === '.vsm').map(key))
     for (let k = infos.length - 1; k >= 0; k--) if (extname(infos[k].path).toLowerCase() === '.dvw' && vsmKeys.has(key(infos[k]))) infos.splice(k, 1)
-    const inLibrary = new Set(this.list().map(m => norm(m.dvwPath)))
+    const held = this.list()
+    const heldFiles = new Set(held.map(m => norm(m.dvwPath)))
     const pairs = pairFiles(infos, videos).map(p => ({
       dvwPath: p.dvw.path, date: p.dvw.date, home: p.dvw.home, away: p.dvw.away,
-      video: p.video, score: p.score, note: p.note, inLibrary: inLibrary.has(norm(p.dvw.path)),
+      video: p.video, score: p.score, note: p.note, inLibrary: heldFiles.has(norm(p.dvw.path))
+        || alreadyHeld({ date: p.dvw.date, home: p.dvw.home, away: p.dvw.away, video: p.video }, held),
     }))
     return { pairs, videos, unreadable }
   }

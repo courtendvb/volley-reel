@@ -1,5 +1,6 @@
 // Automatic overlays from the scout data (design §3.7): scoreboard, player caption, title card.
 // Settings live on the reel; each clip can hide an element or rewrite the caption.
+import { cleanPad, type PortraitPad } from './portrait'
 import type { Annotation } from './annotation'
 import type { ClipCourtStyle } from './courtStyle'
 import { displayName } from './dvw'
@@ -65,7 +66,8 @@ export interface OverlaySettings {
   // The MP4's height. 1080 is offered only when every video in the export is at least 1080 high (exportHeight):
   // most volleyball footage is 720p, and a larger export would not be sharper than its source.
   // portrait: a 9:16 MP4 for phones: the whole picture kept in the middle of a tall frame, blurred copy around it (portrait.ts).
-  output: { height: ExportHeight; portrait?: boolean }
+  // portraitPad: with the court fitted, the room kept around it (shares of its width / height; missing: PORTRAIT_PAD).
+  output: { height: ExportHeight; portrait?: boolean; portraitPad?: PortraitPad }
 }
 
 export type ExportHeight = 720 | 1080
@@ -157,7 +159,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     transition: { ...DEFAULT_OVERLAY.transition, ...(s.transition ?? {}) },
     court: { ...DEFAULT_OVERLAY.court, ...(s.court ?? {}) },
     chapters: { ...DEFAULT_OVERLAY.chapters, ...(s.chapters ?? {}) },
-    output: { height: s.output?.height === 1080 ? 1080 : 720, ...(s.output?.portrait ? { portrait: true } : {}) },
+    output: { height: s.output?.height === 1080 ? 1080 : 720, ...(s.output?.portrait ? { portrait: true } : {}), ...(s.output?.portraitPad ? { portraitPad: cleanPad(s.output.portraitPad) } : {}) },
   }
 }
 

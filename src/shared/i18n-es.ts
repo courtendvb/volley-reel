@@ -184,7 +184,7 @@ export const ES: Record<string, string> = {
   "{0}p{1}・{2}・{3}": "{0}p{1} · {2} · {3}",
   "・縦 9:16": " · vertical 9:16",
   "縦動画（9:16）で書き出す": "Exportar como vídeo vertical (9:16)",
-  "カメラは動かさず、画面全体を縦長の中央に置き、上下はその映像をぼかして埋めます（スマホで見る用・この動画の設定）": "La cámara no se mueve: la imagen entera queda en el centro de un marco vertical y una copia desenfocada rellena arriba y abajo (para el móvil; ajuste de este vídeo)",
+  "カメラは動かさず、コートを合わせた試合はコートぎりぎりまで切って拡大し、上下はその映像をぼかして埋めます。合わせていない試合は画面全体を中央に置きます。スコアボードは切らずに上に置きます（スマホで見る用・この動画の設定）": "La cámara no se mueve: un partido con la cancha ajustada se recorta junto a la cancha y se amplía, y una copia desenfocada rellena arriba y abajo; si no, se muestra entero en el centro. El marcador no se recorta y queda arriba (para ver en el móvil; ajuste de este video)",
   "フェードあり": "con fundidos",
   "フェードなし": "sin fundidos",
   "タイトルカードあり": "con tarjetas de título",

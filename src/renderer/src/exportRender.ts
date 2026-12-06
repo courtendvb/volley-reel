@@ -11,6 +11,7 @@ import type { ExportItem, ExportJob, ExportLayer, ExportStrobe, ExportZoom, Matc
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
 import type { StrobeShot } from '../../shared/strobe'
 import { buildStrobe } from './strobeBuild'
+import { cleanPad, portraitCrop } from '../../shared/portrait'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { hasSetMarks, withoutSetMarks, FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
@@ -108,8 +109,11 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     if (!r) continue
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
     const { layers, zoom, strobe } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
+    // A portrait export of a match with its court fitted is cut to the court; otherwise the whole picture goes in the middle.
+    const corners = overlay.output.portrait ? d.matches[c.matchId]?.court?.corners : undefined
+    const crop = corners ? portraitCrop(corners, W, H, cleanPad(overlay.output.portraitPad)) : null
     items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers,
-      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(strobe ? { strobe } : {}) })
+      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(strobe ? { strobe } : {}), ...(crop ? { portraitCrop: crop } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))

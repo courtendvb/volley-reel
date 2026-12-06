@@ -406,7 +406,7 @@ export interface ExportStrobe { bg: Uint8Array; area: Uint8Array; stamps: { png:
 export interface ExportZoom { at: { x: number; y: number }; keys: number[]; scale: number }
 
 export type ExportItem =
-  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; strobe?: ExportStrobe } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; strobe: the set's ball along its path laid over the picture, under every layer
+  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; strobe?: ExportStrobe; portraitCrop?: { x: number; y: number; w: number; h: number } } // portraitCrop (0..1): with a portrait export, the part of the picture kept (the court and some room, portrait.ts) and the screen layers laid over it; layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; strobe: the set's ball along its path laid over the picture, under every layer
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {

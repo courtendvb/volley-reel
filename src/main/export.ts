@@ -13,7 +13,7 @@ import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
 import { STROBE_CHROMA, STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
-import { portraitFilter } from '../shared/portrait'
+import { portraitCropFilter, portraitCropGeometry, portraitFilter } from '../shared/portrait'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
@@ -208,11 +208,20 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
     last = 'strobe'
   }
   // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
-  const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
-  const zoomAt = it.zoom ? order.findIndex(l => l.screen) : -1 // the zoom goes in before this layer (-1: after them all)
-  const zoom = () => { if (!it.zoom) return; fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`; last = 'vz' }
+  // A portrait export cut to the court (portraitCrop) does the same after the zoom: the picture and its layers are cut
+  // to the court and laid in the tall frame, then the screen layers are shrunk to the frame's width and laid over it.
+  const crop = job.portrait ? it.portraitCrop : undefined
+  const geo = crop ? portraitCropGeometry(crop, job.width, job.height) : null
+  const split = !!it.zoom || !!crop
+  const order = split ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
+  const zoomAt = split ? order.findIndex(l => l.screen) : -1 // the zoom and the cut go in before this layer (-1: after them all)
+  const zoom = () => {
+    if (it.zoom) { fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`; last = 'vz' }
+    if (crop) { fc += `;${portraitCropFilter(last, 'vc', crop, job.width, job.height)}`; last = 'vc' }
+  }
   for (const [j, l] of order.entries()) {
     if (j === zoomAt) zoom()
+    const small = geo && l.screen ? geo : null // a screen layer over the tall frame: the whole layer at its width
     const png = join(dir, `clip${i}-layer${j}.png`)
     await writeFile(png, l.png)
     const from = l.from ?? 0, to = l.to ?? dur
@@ -222,10 +231,11 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
       args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
       const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
       const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
-      fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[v${j + 1}]`
+      fc += `;[${inputs}:v]format=rgba,${f}${small ? `,scale=${small.PW}:${small.screenH}:flags=lanczos` : ''}[f${inputs}];[${last}][f${inputs}]overlay=0:${small?.screenY ?? 0}${enable}[v${j + 1}]`
     } else {
       args.push('-i', png)
-      fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[v${j + 1}]`
+      if (small) fc += `;[${inputs}:v]scale=${small.PW}:${small.screenH}:flags=lanczos[s${inputs}];[${last}][s${inputs}]overlay=0:${small.screenY}${enable}[v${j + 1}]`
+      else fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[v${j + 1}]`
     }
     last = `v${j + 1}`
     inputs++
@@ -233,7 +243,7 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   if (zoomAt < 0) zoom()
   const f = fades(job.fadeSec, dur)
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
-  if (job.portrait) { fc += `;${portraitFilter(last, 'vp', job.width, job.height)}`; last = 'vp' }
+  if (job.portrait && !crop) { fc += `;${portraitFilter(last, 'vp', job.width, job.height)}`; last = 'vp' }
   return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]
 }
 

@@ -531,11 +531,11 @@ function registerIpc(): void {
   // The renderer has saved: no flush on the way out, straight into the installer.
   ipcMain.handle('update:install', async () => { updating = await installUpdate() })
   // The manual ships with the app (electron-builder extraResources: site/), so it opens without the internet, in the
-  // computer's browser. Japanese only for now; page: a chapter's file name (05-scene.html), else the index.
+  // computer's browser, in the interface's language; page: a chapter's file name (05-scene.html), else the index.
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
     const name = page && /^[0-9a-z-]+\.html$/.test(page) ? page : 'index.html'
-    return shell.openExternal(pathToFileURL(join(site, 'manual', 'ja', name)).href)
+    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 

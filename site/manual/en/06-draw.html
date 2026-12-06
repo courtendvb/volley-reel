@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drawing on the video — SyncScout Video Editor Manual</title>
+<meta name="description" content="Objects and text, timing, slow motion and holds, title cards, slides">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/06-draw.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/06-draw.html" hreflang="es" lang="es">Español</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html" aria-current="page">6. Drawing on the video</a></li>
+        <li><a href="07-court.html">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="11-help.html">11. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>6. Drawing on the video</h1>
+<p class="m-lead">Draw headlines, arrows, circles, text and pictures on a clip, set when they show, and add slow motion or holds to make your point.</p>
+<figure class="m-shot"><img src="../../img/finish-annotate.jpg" alt="An attack with a headline, a circle around the double block, an arrow to open court and a note." loading="lazy"><figcaption>An attack with a headline, a circle around the double block, an arrow to open court and a note.</figcaption></figure>
+<h2 id="tools">Drawing tools</h2>
+<p>Select a clip of a scene, open the <span class="ui">Objects</span> tab, choose a tool and drag on the video.</p>
+<figure class="m-shot narrow"><img src="../img/en/objects.jpg" alt="The Objects tab: tools above, the style of the next object below." loading="lazy"><figcaption>The Objects tab: tools above, the style of the next object below.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Tool</th><th>Key</th><th>How to use it</th></tr></thead>
+  <tbody>
+    <tr><td>Select</td><td><kbd>V</kbd></td><td>Select and move objects; resize with the handles. <kbd>Shift</kbd> + click selects several.</td></tr>
+    <tr><td>Text</td><td><kbd>T</kbd></td><td>Click and type. <kbd>Alt</kbd> + <kbd>Enter</kbd> starts a new line.</td></tr>
+    <tr><td>Arrow, curved arrow</td><td><kbd>A</kbd></td><td>Drag from start to end. Hold <kbd>Shift</kbd> for straight vertical or horizontal. Bend a curved arrow with the blue point.</td></tr>
+    <tr><td>Circle, rectangle, triangle</td><td><kbd>C</kbd> <kbd>R</kbd> <kbd>G</kbd></td><td>Drag to draw. A triangle can show the courses open from a hitting point.</td></tr>
+    <tr><td>Polyline, polygon</td><td><kbd>L</kbd> <kbd>P</kbd></td><td>Click to place points; double-click or <kbd>Enter</kbd> to finish. <kbd>Shift</kbd> keeps the line straight; <kbd>Backspace</kbd> removes the last point.</td></tr>
+    <tr><td>Freehand</td><td></td><td>Draws the line you drag.</td></tr>
+    <tr><td>Numbered circles</td><td></td><td>Each click places the next number.</td></tr>
+    <tr><td>Rectangle and cylinder on the court</td><td></td><td>Placed on the floor in the court's perspective. Needs a fitted court.</td></tr>
+    <tr><td>Image / PDF</td><td></td><td>Puts a picture, or the first page of a PDF, on the video.</td></tr>
+    <tr><td>Paint zones</td><td></td><td>Pick zones (9 or 81 cells) on a small court and paint them on the video.</td></tr>
+  </tbody>
+</table></div>
+<p>Set the style (line colour, width and type, arrowheads, fill, text colour and size, bold, outline, box) before drawing, or select an object and change it. <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> copies objects and <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes.</p>
+
+<h2 id="arrange">Aligning objects</h2>
+<p>With objects selected, <b>Arrange</b> appears in the style area, on title cards and slides too. Grouped objects move as one.</p>
+<ul class="dots">
+  <li><b>Align</b>: select several and press left, center, right, top, middle or bottom. A single object aligns to the picture.</li>
+  <li><b>Distribute</b>: with three or more, space them evenly across or down; the two at the ends stay.</li>
+  <li><b>Center on the picture</b>: moves the selection to the middle, keeping its layout.</li>
+  <li><b>Smart guides</b>: dragged objects snap to the edges and centres of others and of the picture, with a pink line. Hold <kbd>Alt</kbd> to move freely.</li>
+</ul>
+
+<h2 id="headline">Headline</h2>
+<p>Text typed in the <b>Headline</b> box appears large at the top centre of the video, for the one thing the clip should say.</p>
+
+<h2 id="time">Timing and motion</h2>
+<ul class="dots">
+  <li>The <b>Show time</b> bar shows when the selected object appears and disappears; drag its ends.</li>
+  <li><b>Fade in</b> sets how long it takes to fade; <b>Draw-on animation</b> draws lines and circles progressively.</li>
+  <li><b>Emphasis</b> (pulse, blink, ripple) keeps drawing the eye while it shows.</li>
+  <li><b>Shows on</b> chooses this clip only, or every clip of the marker, scene or video.</li>
+</ul>
+
+<h2 id="slow">Slow motion and holds</h2>
+<p>In the <span class="ui">Edit</span> tab, press <span class="ui">+ Slow</span> or <span class="ui">+ Hold</span> at the moment you want. Slow plays one second at half speed; a hold freezes the picture for two seconds. Change the range, speed and length below. Show objects during a hold to give yourself time to explain.</p>
+
+<h2 id="cards">Title cards</h2>
+<figure class="m-shot"><img src="../../img/finish-card.jpg" alt="A title card at the start of a marker." loading="lazy"><figcaption>A title card at the start of a marker.</figcaption></figure>
+<p>Title cards with a name can open the video, each scene and each marker; the <span class="ui">Card</span> switches turn them on and off. Open a card with ⚙ to edit its text, the title's place and size, and objects (team logos go in as objects). The same layout can be copied to the other kinds of card.</p>
+
+<h2 id="slides">Adding slides</h2>
+<p>Put explanation slides between clips by right-clicking a clip in the scene or a marker heading.</p>
+<ul class="dots">
+  <li><span class="ui">+ Screen to slide</span> (Edit tab): a slide with the current frame as its background, to draw on.</li>
+  <li><span class="ui">Blank slide</span>: a plain slide in the title card colour.</li>
+  <li><span class="ui">Load PDF / images</span>: one slide per page, for example from a PowerPoint saved as PDF. A revised PDF can be loaded again.</li>
+</ul>
+
+<h2 id="palette">Palette</h2>
+<p>Select a combination of objects you use often and press <span class="ui">Save selection</span> to keep it in the palette at the bottom right, available in other projects too.</p>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="05-scene.html"><small>Previous</small>Scenes and videos</a><a class="next" href="07-court.html"><small>Next</small>Court overlays</a></nav>
+  </main>
+</div>
+</body>
+</html>

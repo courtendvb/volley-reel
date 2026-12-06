@@ -7,6 +7,8 @@ export interface QueryTerm {
   side?: Play['side'] // a player: '*' the target team or 'a' the other one (sideOf), with the jersey
   jersey?: number
   skill?: string
+  rec?: string // played off a reception with one of these evaluations (the reception phase, as the filter has it)
+  type?: string // the code's ball type, after the skill (H high, M, Q, T, U, N, O)
   effect?: string // one evaluation or several, any of which will do (#+)
   rot?: number // a rotation: the zone the setter is in (Z1)
   rotSide?: Play['side'] // whose rotation ('*' the target team, 'a' the other); left out: the play's own team's
@@ -37,15 +39,20 @@ export interface QueryPlayer { side: Play['side']; jersey: number; names: string
 // or reads as an attack (AX5), that is offered too.
 // After a comma, Z1 to Z6 is a rotation: the play's own team's (a17PV,Z1), or the named team's whoever played
 // (a17PV,*Z1). It can also stand alone (aZ1).
+// After a comma, R with evaluations beside another play is the reception it was played off (*80A,R#+).
 // A setter call with a target attacker after it is that set (KBF); combination codes as they are; else
 // [skill][evaluations][zones or combination], where evaluations may also come last (PV#) and any of several will
-// do (PV#+): one digit is the end zone, two are start and end, 0 standing for any (A40: attacks from 4; A4: to 4).
+// do (PV#+). A ball type goes right after the skill (AH: a high ball attack, AH#X5): one digit is the end zone, two are start and end, 0 standing for any (A40: attacks from 4; A4: to 4).
 export function parseTerm(text: string, combos: readonly string[], calls: readonly string[] = [], players: readonly QueryPlayer[] = []): QueryTerm[] {
   const parts = text.normalize('NFKC').replace(/\s+/g, '').toUpperCase().split(/[,、]/).filter(Boolean)
   const isRot = (p: string) => /^[*A]?Z[1-6]$/.test(p)
-  const rots = parts.filter(isRot), plays = parts.filter(p => !isRot(p))
+  const rots = parts.filter(isRot), others = parts.filter(p => !isRot(p))
+  const isRec = (p: string) => /^R[#+!\-/=]+$/.test(p)
+  const rec = others.length > 1 ? others.find(isRec) : undefined
+  const plays = rec ? others.filter(p => p !== rec) : others
   if (rots.length > 1 || plays.length > 1) return []
-  const whole = plays.length ? readWho(plays[0], combos, calls, players) : []
+  const read = plays.length ? readWho(plays[0], combos, calls, players) : []
+  const whole = rec ? read.map(t => ({ ...t, rec: rec.slice(1) })) : read
   if (!rots.length) return whole
   const m = /^([*A])?Z([1-6])$/.exec(rots[0])!
   const rot = { rot: Number(m[2]), ...(m[1] ? { rotSide: m[1] === '*' ? '*' as const : 'a' as const } : {}) }
@@ -86,20 +93,26 @@ function readTerm(s: string, combos: readonly string[], calls: readonly string[]
   if (set && calls.includes(set[2])) out.push({ skill: 'E', ...(set[1] ? { effect: set[1] } : {}), combo: set[2], target: set[3] })
   if (combos.includes(s)) out.push({ combo: s })
   const m = /^([SREADBF])?([#+!\-/=]+)?(\d{1,2}|[A-Z][A-Z0-9])?$/.exec(s)
-  if (!m || !s) return out
-  const [, skill, effect, rest] = m
-  const term: QueryTerm = { ...(skill ? { skill } : {}), ...(effect ? { effect } : {}) }
+  const typed = /^([SREADBF])([HMQTUNO])([#+!\-/=]+)?(\d{1,2}|[A-Z][A-Z0-9])?$/.exec(s)
+  for (const [skill, type, effect, rest] of [m && [m[1], undefined, m[2], m[3]], typed?.slice(1)].filter(x => !!x && !!s) as (string | undefined)[][]) {
+    const term = readChoice(skill, type, effect, rest, combos)
+    if (term) out.push(term)
+  }
+  return out
+}
+
+function readChoice(skill: string | undefined, type: string | undefined, effect: string | undefined, rest: string | undefined, combos: readonly string[]): QueryTerm | null {
+  const term: QueryTerm = { ...(skill ? { skill } : {}), ...(type ? { type } : {}), ...(effect ? { effect } : {}) }
   if (rest && /^\d+$/.test(rest)) {
     const [start, end] = rest.length === 2 ? [Number(rest[0]), Number(rest[1])] : [0, Number(rest)]
-    if (!start && !end) return out
+    if (!start && !end) return null
     if (start) term.start = start
     if (end) term.end = end
   } else if (rest) {
-    if (!skill || !combos.includes(rest)) return out
+    if (!skill || !combos.includes(rest)) return null
     term.combo = rest
   }
-  out.push(term)
-  return out
+  return term
 }
 
 export function cleanQuery(x: unknown): QueryRow[] {
@@ -108,7 +121,7 @@ export function cleanQuery(x: unknown): QueryRow[] {
   const zone = (v: unknown) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 9 ? (v as number) : undefined)
   const term = (t: unknown): QueryTerm => {
     const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
-    const all = { skill: str(o.skill), effect: str(o.effect), combo: str(o.combo), start: zone(o.start), end: zone(o.end), target: TARGETS.includes(o.target as string) ? (o.target as string) : undefined }
+    const all = { skill: str(o.skill), type: str(o.type), rec: str(o.rec), effect: str(o.effect), combo: str(o.combo), start: zone(o.start), end: zone(o.end), target: TARGETS.includes(o.target as string) ? (o.target as string) : undefined }
     const jersey = Number.isInteger(o.jersey) && (o.jersey as number) >= 0 ? (o.jersey as number) : undefined
     const side = o.side === '*' || o.side === 'a' ? o.side : undefined
     const rot = Number.isInteger(o.rot) && (o.rot as number) >= 1 && (o.rot as number) <= 6 ? (o.rot as number) : undefined
@@ -136,7 +149,7 @@ export const sideOf = (r: { play: Play; teamRole?: 'our' | 'opp' | null }): Play
 
 const meets = (r: Ref, t: QueryTerm) =>
   (!t.side || sideOf(r) === t.side) && (!t.rot || ((t.rotSide ?? sideOf(r)) === '*' ? r.ourRot : r.oppRot) === t.rot) && (t.jersey === undefined || r.play.jersey === t.jersey)
-  && (!t.skill || r.play.skill === t.skill) && (!t.effect || (!!r.play.effect && t.effect.includes(r.play.effect))) && (!t.combo || r.combo === t.combo)
+  && (!t.skill || r.play.skill === t.skill) && (!t.rec || (r.play.phase === 'r' && !!r.play.recEffect && t.rec.includes(r.play.recEffect))) && (!t.type || r.play.code.charAt(4).toUpperCase() === t.type) && (!t.effect || (!!r.play.effect && t.effect.includes(r.play.effect))) && (!t.combo || r.combo === t.combo)
   && (!t.target || r.play.code.charAt(8).toUpperCase() === t.target)
   && (!t.start || r.play.startZone === t.start) && (!t.end || r.play.endZone === t.end)
 

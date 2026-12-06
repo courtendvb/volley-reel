@@ -1,0 +1,643 @@
+# The English manual: the same chapters and anchors as the Japanese one in gen.py. gen.py calls build().
+# Names of buttons and tabs are the app's own English ones (src/shared/i18n-en.ts).
+
+CH = [
+    ('index.html', 'Manual', 'Contents'),
+    ('01-start.html', 'Getting started', 'Installing, signing in and the 14-day trial, words used in the app'),
+    ('02-import.html', 'Importing matches', 'Putting videos and DVW files into the library'),
+    ('03-project.html', 'Making a project', 'Choosing the target team and fitting the court'),
+    ('04-find.html', 'Finding plays', 'The play list, filters and the detailed query'),
+    ('05-scene.html', 'Scenes and videos', 'Arranging clips by marker and exporting an MP4'),
+    ('06-draw.html', 'Drawing on the video', 'Objects and text, timing, slow motion and holds, title cards, slides'),
+    ('07-court.html', 'Court overlays', 'Zones, flight paths, heatmaps, cones, set distribution, auto overlays'),
+    ('08-data.html', 'Data slides and reports', 'Data slides, presets, match report, analysis'),
+    ('09-compare.html', 'Comparison videos', 'Watching two videos side by side'),
+    ('10-export.html', 'Export in detail', 'Video settings, what to export, slides and PDF'),
+    ('11-help.html', 'Troubleshooting', 'Common questions and how to contact us'),
+]
+
+UI = {
+    'html_lang': 'en', 'manual': 'Manual', 'toc': 'Contents', 'toc_label': 'Chapters', 'prev': 'Previous', 'next': 'Next',
+    'pager_label': 'Previous and next chapter', 'site_label': 'Site', 'site': 'Product site', 'download': 'Download',
+    'site_page': '../../index.html',
+    'lead': 'How to turn DataVolley or VolleyStation scout files and match video into footage for your team meeting. Read from the top and you will reach your first exported video.',
+    'note': 'The screens in this manual show fictional scout data of a fictional team, the Riverside Herons.',
+}
+
+
+def build(shot, site_shot):
+    B = {}
+
+    B['01-start.html'] = '''
+<h1>1. Getting started</h1>
+<p class="m-lead">Install the app, sign in, and learn the words it uses.</p>
+
+<h2 id="install">Installing</h2>
+<p>Get the version for your computer from <a href="../../index.html#download">the download section of the product site</a>. Videos and scout files stay on your computer; they are never uploaded.</p>
+<h3>Windows</h3>
+<ol class="m-steps">
+  <li>Press Download, save the installer (<code>syncscout-video-editor-setup-…exe</code>) and open it.</li>
+  <li>If "Windows protected your PC" appears, press <span class="ui">More info</span>, then <span class="ui">Run anyway</span>. It appears because the app is not signed yet.</li>
+  <li>Follow the steps on screen. SyncScout Video Editor is added to the desktop and the Start menu.</li>
+</ol>
+<p>When a new version is out, the app tells you at the top of the window. Press <span class="ui">Restart to update</span>, or it updates when you close the app.</p>
+<h3>Mac</h3>
+<ol class="m-steps">
+  <li>Open "About This Mac" in the Apple menu. Download the Apple silicon version if "Chip" says Apple M…, or the Intel version if "Processor" says Intel.</li>
+  <li>Open the disk image and drag the app into the Applications folder.</li>
+  <li>The first time, open it from System Settings → Privacy &amp; Security → <span class="ui">Open Anyway</span>, because it has no Apple signature yet.</li>
+</ol>
+<p>The Mac app does not update itself. Replace it with the new version from the product site.</p>
+
+<h2 id="login">Signing in and the 14-day trial</h2>
+<p>Without signing in you can import one match and edit with it. Importing a second match and every kind of export need you to sign in.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Without signing in</th><th>Signed in (trial or subscription)</th></tr></thead>
+  <tbody><tr>
+    <td>Import one match<br>Make and edit projects, scenes and videos with it<br>Make and preview objects, slides and data slides</td>
+    <td>Import a second match and more<br>Export videos (MP4)<br>Export slides (PNG, PDF, PowerPoint)<br>Save the match report as PDF</td>
+  </tr></tbody>
+</table></div>
+<ol class="m-steps">
+  <li>On the home screen, press <span class="ui">Sign in</span> at the top right, beside the projects.</li>
+  <li>Enter your email address, press <span class="ui">Send code</span> and type the code you receive. There is no password. If no code arrives, check your spam folder.</li>
+  <li>Choose the team to use.
+    <ul class="dots">
+      <li><b>New here</b>: <span class="ui">Start the free trial</span> makes your own team, and everything works for 14 days. No card is needed, and nothing is charged automatically when the trial ends. The team ID and passcodes are made for you and sent to your email address (see below).</li>
+      <li><b>Already using SyncScout</b>: join with the team ID and either the passcode or the admin passcode your team admin gave you. You use the team's subscription. To manage or cancel it, join with the admin passcode.</li>
+    </ul>
+  </li>
+</ol>
+<h3 id="web">Signing in to SyncScout Web</h3>
+<p>Starting a trial in the app also makes the team ID, passcode and admin passcode for SyncScout Web (<code>app.syncscout.courtend.net</code>). Showing matches to players and staff, publishing or deleting matches and changing passcodes are done on the web.</p>
+<ul class="dots">
+  <li><b>By email</b>: the three values and the web address are sent to your email address when the trial starts.</li>
+  <li><b>In the app</b>: <span class="ui">SyncScout Web sign-in details</span> on the account screen shows the current values, also after you change them on the web. <span class="ui">Copy</span>, <span class="ui">Open SyncScout Web</span> and <span class="ui">Open the admin page</span> are there too. Only team admins see the passcodes.</li>
+</ul>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Value</th><th>Used for</th></tr></thead>
+  <tbody>
+    <tr><td>Team ID</td><td>Typed with either passcode when signing in on the web.</td></tr>
+    <tr><td>Passcode</td><td>Players and staff watch matches on the web with it. Others also join your team in this app with it.</td></tr>
+    <tr><td>Admin passcode</td><td>Opens the admin page on the web. Do not give it to players. Whoever joins with it in the app becomes a team admin.</td></tr>
+  </tbody>
+</table></div>
+<p>You can change the team ID and both passcodes to easier ones on the web admin page.</p>
+<div class="m-note">
+  <strong>When the trial or subscription ends</strong>
+  <p>You can no longer add matches, make new projects or export. Projects you made still open and can be edited, and nothing on your computer is deleted. Start a subscription from <span class="ui">Check your plan</span>.</p>
+</div>
+<div class="m-note">
+  <strong>To cancel</strong>
+  <p>The team admin or the person who pays uses <span class="ui">Manage plan / cancel</span> on the account screen (<a href="11-help.html#cancel">chapter 11</a>).</p>
+</div>
+<div class="m-note">
+  <strong>At a venue with no internet</strong>
+  <p>Your sign-in stays valid for 30 days offline. After that, connect once and open the app to extend it.</p>
+</div>
+
+<h2 id="words">Words used in the app</h2>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Word</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><b>Library</b></td><td>The list of imported matches (a video and its DVW). You make one on your computer and every project uses it. Videos and DVW files are not copied; they are used where they are.</td></tr>
+    <tr><td><b>Project</b></td><td>One target team and its matches. One project per team works best.</td></tr>
+    <tr><td><b>Play</b></td><td>One line of the DVW (serve, reception, attack and so on).</td></tr>
+    <tr><td><b>Clip</b></td><td>A short stretch of video cut around a play.</td></tr>
+    <tr><td><b>Marker</b></td><td>A number from 1 to 5 given to a clip. A scene groups its clips by marker.</td></tr>
+    <tr><td><b>Scene</b></td><td>Clips arranged by marker: one theme you want to show, such as aces or reception errors.</td></tr>
+    <tr><td><b>Video</b></td><td>Scenes in order. This is what you export as an MP4, with a title card before each scene.</td></tr>
+  </tbody>
+</table></div>
+'''
+
+    B['02-import.html'] = '''
+<h1>2. Importing matches</h1>
+<p class="m-lead">Pair each match video with that match's DVW (a DataVolley or VolleyStation scout file) and put them in the library.</p>
+<h2 id="library">Choosing the library</h2>
+<p>The first time, the app asks for a folder to use as the library. An empty folder becomes a new library; the folder of a library you used before carries on where you left off. <span class="ui">Change library</span> switches later.</p>
+<div class="m-note warn">
+  <strong>Do not move the videos or DVW files</strong>
+  <p>The library does not copy them; it remembers where they are. Moving or renaming a file makes it go missing. Then press <span class="ui">Locate…</span> beside it and choose its new place.</p>
+</div>
+
+<h2 id="folders">Importing from folders</h2>
+<ol class="m-steps">
+  <li>On the home screen, press <span class="ui">Import from folders</span> and choose the folders holding your videos and DVW files.</li>
+  <li>The DVW files and videos found are paired by date and team codes. The check column says how each pair was made.</li>
+  <li>If a pair is wrong, choose another video on that row. Untick rows you do not want.</li>
+  <li>Press the import button.</li>
+</ol>
+''' + shot('import-scan', 'Importing from folders: each DVW paired with its video.') + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Check</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Date and teams</td><td>The date and both team codes matched the file name.</td></tr>
+    <tr><td>Date and one team</td><td>The date and one team code matched.</td></tr>
+    <tr><td>Date only (check it)</td><td>Only the date matched. Make sure the video is the right one.</td></tr>
+    <tr><td>Same folder</td><td>A video in the same folder as the DVW.</td></tr>
+    <tr><td>No video</td><td>No video fits. Choose one yourself.</td></tr>
+  </tbody>
+</table></div>
+<p>Naming video files with the date and team codes, like <code>2026-10-10 RSH vs HCF.mp4</code>, gets them paired correctly.</p>
+
+<h2 id="one">Importing one match</h2>
+<p>Press <span class="ui">Import one match</span>, then choose the match video and then the scout file (.dvw or .vsm).</p>
+
+<h2 id="notes">Good to know</h2>
+<ul class="dots">
+  <li><b>Use the DVW that is synchronised with that video.</b> Clips are cut at the times recorded in the DVW, so sync it to the video in DataVolley or VolleyStation first. If the whole match is off by the same amount, fix it in the app with <b>Timing</b> (<a href="11-help.html#timing">chapter 11</a>). The app tells you at import if DVW times run past the end of the video.</li>
+  <li><b>Videos in a format that cannot be played as they are</b> are converted at import. Long videos take a while.</li>
+  <li>While signed out, the library holds one match.</li>
+</ul>
+
+<h2 id="list">The library list</h2>
+''' + shot('library', 'A library with four matches. The project made from them is on the right.') + '''
+<ul class="dots">
+  <li>Type team codes or dates in the box at the top to narrow the list (for example <code>RSH 2026-10</code>).</li>
+  <li>The open button on a match makes a project of that one match with the chosen team as the target, for a quick look.</li>
+  <li><span class="ui">Delete</span> only removes the match from the library. The video and DVW files stay.</li>
+</ul>
+'''
+
+    B['03-project.html'] = '''
+<h1>3. Making a project</h1>
+<p class="m-lead">Choose one team to analyse and gather its matches. Make one project per team, whether you are reviewing your own side or scouting an opponent.</p>
+
+<h2 id="new">A new project</h2>
+<ol class="m-steps">
+  <li>On the home screen, press <span class="ui">New project</span>.</li>
+  <li>Enter a name (for example <code>Riverside Herons 2026</code>).</li>
+  <li>Choose the <b>Target team</b> from the teams in your library. The matches it played become the candidates.</li>
+  <li>Tick the matches to use. <span class="ui">Choose all candidates</span> ticks them all.</li>
+  <li>Press <span class="ui">Create</span>. The project is made in the library's projects folder; use <span class="ui">Choose a place and create…</span> to put it elsewhere.</li>
+</ol>
+''' + shot('new-project', 'RSH chosen as the target team, with the matches ticked.') + '''
+<div class="m-note">
+  <strong>The target team is "our team" in the project</strong>
+  <p>Home or away, the target team counts as our team: it is on the left of the scoreboard and the team filter treats it as ours. To scout an opponent, make a project with the opponent as the target team.</p>
+</div>
+<p>To add or remove matches later, press the matches button at the top of the screen.</p>
+
+<h2 id="court">Checking the court grid</h2>
+<p>When you first open a match, the app finds the court lines in the video and fits a grid. Zones, flight paths and heatmaps are drawn on the court with it.</p>
+''' + site_shot('court-autofit.jpg', 'Just after the automatic fit. Check that the four corner handles sit on the court corners, then press Done.') + '''
+<ol class="m-steps">
+  <li>See that the four handles are where the end lines meet the side lines. Drag any that are off.</li>
+  <li>Check <b>Near team (set 1)</b>: the team on the camera side. The app works out later sets and the change of ends at 8 points in set 5.</li>
+  <li>Press <span class="ui">Done</span>. The grid is saved with the match and used by other projects too.</li>
+</ol>
+<p>If it was not found, or to fix it later, open <span class="ui">Court setup</span> at the bottom of the <span class="ui">Shows</span> tab below the video.</p>
+
+<h2 id="screen">The editing screen</h2>
+''' + shot('scene', 'An open project: play list on the left, video in the middle, scene on the right.') + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Where</th><th>What</th></tr></thead>
+  <tbody>
+    <tr><td>Left</td><td>Filters and the play list (<a href="04-find.html">chapter 4</a>).</td></tr>
+    <tr><td>Middle</td><td>The video and three tabs below it: <b>Edit</b> for the clip's range and slow motion, <b>Objects</b> for what you draw, <b>Shows</b> for the scoreboard and court overlays.</td></tr>
+    <tr><td>Right</td><td>Three tabs: the scene, the video and Export (<a href="05-scene.html">chapter 5</a>).</td></tr>
+    <tr><td>Top</td><td>Home, matches, presets, data slides, match report, analysis, shortcuts and settings.</td></tr>
+  </tbody>
+</table></div>
+<p>Press <kbd>?</kbd> or <span class="ui">Shortcuts</span> for the list of keys.</p>
+'''
+
+    B['04-find.html'] = '''
+<h1>4. Finding plays</h1>
+<p class="m-lead">Narrow the play list on the left to what you want to show. Press a play to watch it.</p>
+
+<h2 id="list">The play list</h2>
+<p>Each row is one play of the DVW: set, score, team, number and name, ball direction (↑↓), skill and evaluation, and the attack combination or zones.</p>
+<ul class="dots">
+  <li>Press a row to play from just before it (the range repeats).</li>
+  <li><kbd>↑</kbd> <kbd>↓</kbd> moves between plays, <kbd>Space</kbd> plays and pauses, <kbd>←</kbd> <kbd>→</kbd> steps back and forward, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> moves one frame.</li>
+  <li><b>1–5</b> at the right end puts the play into the scene (<a href="05-scene.html">chapter 5</a>).</li>
+</ul>
+
+<h2 id="filter">Filters</h2>
+''' + shot('filter', 'The filters narrowing the list by team, skill and evaluation.', narrow=True) + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Filter</th><th>How to use it</th></tr></thead>
+  <tbody>
+    <tr><td>Matches</td><td>The box at the top picks all matches or one. <span class="ui">Oldest first</span> and <span class="ui">Newest first</span> change the order.</td></tr>
+    <tr><td>Team</td><td>All, our team (the target team) or the opponent.</td></tr>
+    <tr><td>Cut</td><td>The clip's length. <b>Around the play</b> runs from some seconds before to some after the play; <b>To the rally's end</b> runs to the end of the rally. <b>Play through</b> plays rally by rally from the serve.</td></tr>
+    <tr><td>Direction</td><td>Whether the ball goes up or down the screen. Needs a fitted court.</td></tr>
+    <tr><td>Player</td><td>One player or several.</td></tr>
+    <tr><td>Skill</td><td>Serve, Reception, Attack, Block, Dig, Set. Choose as many as you like.</td></tr>
+    <tr><td>Evaluation</td><td># + ! - / =. With a skill chosen, its meaning for that skill is shown.</td></tr>
+    <tr><td>Match situation</td><td>Set, rotation, opponent's rotation, players on court (anywhere, front row, back row), phase (off reception or transition) and the reception's evaluation.</td></tr>
+    <tr><td>Plays around</td><td>The skill, evaluation and team of the play just before or after in the rally. Your own set is skipped over (for example, attacks off reception). To find the sets themselves, choose Set under Skill.</td></tr>
+    <tr><td>Details</td><td>Tempo, combination (attack combinations and setter calls), hit type and zones.</td></tr>
+    <tr><td>Detailed query</td><td>Type numbers and codes as short text (<a href="#query">described below</a>).</td></tr>
+  </tbody>
+</table></div>
+<p>A filter with nothing chosen means all. Below, you see how many plays match out of the total.</p>
+<ul class="dots">
+  <li><span class="ui">Clear filters</span> removes them all.</li>
+  <li><span class="ui">+ Save conditions</span> keeps a set of filters under a name; press it to return to them.</li>
+  <li><span class="ui">Add results to the scene</span> puts all the matching plays into the current scene.</li>
+</ul>
+
+<h2 id="query">Detailed query</h2>
+<p>Open <span class="ui">Detailed query (possession, rally, play)</span> below the filters to type conditions as short text. Suggestions appear as you type: pick one with <kbd>↑</kbd> <kbd>↓</kbd> and press <kbd>Enter</kbd>. Each condition becomes a chip; press it to remove it. Text that can mean two things offers both, so check the words on the chip. Capitals and small letters are the same.</p>
+
+<h3 id="query-who">Team and number</h3>
+<p><kbd>*</kbd> is the target team and <kbd>a</kbd> the opponent, whether each was home or away in the match. (Where the target team is not known, the DVW's own * is home and a is away.) A number is read as a player when a searched match has a player with it.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>*17</kbd></td><td>All plays of the target team's number 17</td></tr>
+    <tr><td><kbd>a17PV</kbd></td><td>The opponent's number 17, combination PV</td></tr>
+    <tr><td><kbd>a17PV#</kbd></td><td>Of those, the ones evaluated #</td></tr>
+    <tr><td><kbd>*5R=</kbd></td><td>Reception errors of the target team's number 5</td></tr>
+    <tr><td><kbd>aKB</kbd></td><td>The opponent's sets with setter call KB</td></tr>
+    <tr><td><kbd>aS</kbd></td><td>The opponent's serves</td></tr>
+  </tbody>
+</table></div>
+<p>With several opponents, <kbd>a17</kbd> matches number 17 of any of them.</p>
+
+<h3 id="query-play">Skill, evaluation, combination, zones</h3>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>S</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>A</kbd> <kbd>D</kbd> <kbd>B</kbd> <kbd>F</kbd></td><td>Serve, reception, set, attack, dig, block, freeball</td></tr>
+    <tr><td><kbd>R#</kbd></td><td>An evaluation (# + ! - / =)</td></tr>
+    <tr><td><kbd>PV#+</kbd> <kbd>aS=/</kbd></td><td>Several evaluations at once; any of them matches</td></tr>
+    <tr><td><kbd>AH</kbd> <kbd>*80AH#</kbd></td><td>The letter right after the skill is the ball type (H M Q T U N O, the same as the Tempo filter). AH is a high ball attack</td></tr>
+    <tr><td><kbd>X5</kbd> <kbd>KB</kbd></td><td>Attack combination, setter call</td></tr>
+    <tr><td><kbd>KBF</kbd></td><td>Setter call and target attacker: F is zone 4, B zone 2/1, C zone 3, P pipe, S setter</td></tr>
+    <tr><td><kbd>A40</kbd> <kbd>A4</kbd></td><td>Zones. Two digits are start and end, 0 meaning any (A40: attacks from zone 4). One digit is the end (A4: to zone 4)</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="query-comma">After a comma: rotation and reception</h3>
+<p>A comma adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in).</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>a17PV,Z1</kbd></td><td>The opponent's number 17, PV, with the hitting team (here the opponent) in Z1</td></tr>
+    <tr><td><kbd>a17PV,*Z1</kbd></td><td>The same, with the target team in Z1</td></tr>
+    <tr><td><kbd>aZ1</kbd></td><td>Plays of both teams while the opponent is in Z1</td></tr>
+    <tr><td><kbd>*80A,R#+</kbd></td><td>Attacks by the target team's number 80 off a # or + reception</td></tr>
+    <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combined: the opponent's KBF off a - reception, with the target team in Z4</td></tr>
+  </tbody>
+</table></div>
+<p>A reception condition covers only the attack that follows that reception, not transition. <kbd>R#+</kbd> on its own searches for the receptions themselves.</p>
+
+<h3 id="query-rows">Combining with the plays around</h3>
+<p>Several chips in one row must all be true of one play. The three choices under a row change how it searches.</p>
+<ul class="dots">
+  <li><b>Matches / Does not match</b>: whether the condition is there or not.</li>
+  <li><b>Same / Previous / Next</b>: where to look.</li>
+  <li><b>Play / Possession / Rally</b>: the unit. A possession is one team's plays until the ball goes to the other side. With Rally you can also choose same team, opponent or either (not shown when a chip names a team).</li>
+</ul>
+<p>Typing a number in the first row sets the unit to Play, so you see that player's plays only. Change it to Possession or Rally to see what happened around them. <span class="ui">+ Add condition</span> adds a row; plays must satisfy every row.</p>
+
+<h2 id="code">Correcting codes</h2>
+<p>Scouting mistakes, such as a wrong evaluation or player, can be fixed in the app. The quickest way is to select the play and press <kbd>Enter</kbd>: its code opens on one line; edit it and press <kbd>Enter</kbd> to save and open the next play. <kbd>↑</kbd> <kbd>↓</kbd> moves between plays (saving changes) and <kbd>Esc</kbd> closes. To pick each part from lists, or to delete or add plays, <b>right-click</b> the row, open <span class="ui">Correct the code</span>, choose player, skill, type, evaluation, combination and zones, or edit the code, and press <span class="ui">Save</span>.</p>
+<ul class="dots">
+  <li>Corrected plays are marked in the list: ✎ code, ⌖ points, ＋ added. Filters, reports, data slides and court overlays all use the corrected codes.</li>
+  <li>For a match with corrections, <span class="ui">Corrected plays only</span> and <span class="ui">Show deleted plays</span> appear above the list.</li>
+  <li>Corrections are kept in the library; the scout file itself is not changed. <span class="ui">Back to the file code</span> undoes them at any time.</li>
+  <li>If you later replace the scout file and that line's code has changed, the correction is not used.</li>
+</ul>
+<h3>Correcting where the ball was hit and landed</h3>
+<p>You can also fix a play's start and end points. The corrected points are used by the court overlays.</p>
+<ul class="dots">
+  <li><b>On the video</b>: select the play, press <span class="ui">Correct the points on the court</span> in the <span class="ui">Edit</span> tab and drag on the court from the start point to the end point. The current points show in green (start) and red (end); drag one, or drag a new line. Press <kbd>Esc</kbd> to finish. Needs a fitted court.</li>
+  <li><b>On a court diagram</b>: drag in the same way in the <span class="ui">Correct the code</span> window, or via <span class="ui">Correct on a court diagram…</span>. The play's team is at the bottom.</li>
+</ul>
+<p>For serves and attacks, if a point's zone differs from the code's, press <span class="ui">Match the zones too</span> to set the code's zones to the points.</p>
+<p><span class="ui">Clear the points</span> removes them and <span class="ui">Back to the file’s points</span> restores them. Reception and dig lines are drawn from the opponent's serve or attack points.</p>
+<h3>Deleting and adding plays</h3>
+<p><span class="ui">Delete this play</span> removes a play entered by mistake, without asking; undo from the notice at the top or with <kbd>Ctrl</kbd> + <kbd>Z</kbd>. Later, turn on <span class="ui">Show deleted plays</span> and right-click the faded row. A clip of a deleted play no longer plays.</p>
+<p><span class="ui">Add a play after this…</span> inserts a play that was missed. Its time starts at the video position or one second after the play above; <span class="ui">Playhead</span> takes the current position and <span class="ui">−1f</span> <span class="ui">+1f</span> step by frames.</p>
+<h3>Writing out the corrected scout file</h3>
+<p><span class="ui">This match’s corrections and export…</span> lists the match's corrections, which you can undo one by one or all at once.</p>
+<ul class="dots">
+  <li><span class="ui">Write out as DVW…</span> writes a new .dvw with the corrections, separate from the original. DataVolley can open it.</li>
+  <li><span class="ui">Write out as VSM…</span> is for matches imported from a VolleyStation .vsm.</li>
+</ul>
+<p>The original scout file is never overwritten.</p>
+'''
+
+    B['05-scene.html'] = '''
+<h1>5. Scenes and videos</h1>
+<p class="m-lead">Put plays into a scene, group them by marker, arrange scenes into a video and export an MP4.</p>
+
+<h2 id="scene">Putting plays into a scene</h2>
+<ol class="m-steps">
+  <li>The first time, press <span class="ui">Create a video</span> and <span class="ui">Create a scene</span> on the right.</li>
+  <li>Press <b>1–5</b> at the right end of a play to add it to the current scene under that marker. Selecting a row and pressing <kbd>1</kbd>–<kbd>5</kbd> does the same.</li>
+  <li>The scene on the right lists clips by marker.</li>
+</ol>
+''' + shot('scene', 'Attacks added to the scene under two markers. The scoreboard, player name and attack path appear on the video.') + '''
+<ul class="dots">
+  <li>Press the same number again to remove the marker; <kbd>0</kbd> removes all. A play can have several markers.</li>
+  <li>Press a marker's name to rename it. The name appears on its title card.</li>
+  <li>Drag the ⠿ handle to reorder clips and markers.</li>
+  <li><b>Unmarked</b> clips are neither played nor exported.</li>
+  <li><kbd>D</kbd> <kbd>F</kbd> moves to the previous or next clip of the scene.</li>
+</ul>
+
+<h2 id="clip">Changing a clip's length</h2>
+<p>Select a clip and its range appears in the <span class="ui">Edit</span> tab. Drag the ends of the bar, or type IN and OUT seconds, which are relative to the time of the play. <kbd>[</kbd> <kbd>]</kbd> set IN and OUT to the current position. <span class="ui">+ Slow</span> and <span class="ui">+ Hold</span> slow down or freeze part of the clip.</p>
+
+<h2 id="video">Arranging scenes into a video</h2>
+<ol class="m-steps">
+  <li>Open the <span class="ui">Video</span> tab on the right.</li>
+  <li>Make another scene with <span class="ui">+ New scene</span>, or add one with <span class="ui">Add an existing scene</span>.</li>
+  <li>Drag scenes into order. <span class="ui">Card</span> turns the title card before a scene on or off.</li>
+</ol>
+<p>A scene can be in any number of videos. Editing it changes all of them.</p>
+
+<h2 id="export">Exporting an MP4</h2>
+''' + shot('export', 'The Export tab: everything, one scene or one marker.', narrow=True) + '''
+<ol class="m-steps">
+  <li>Open the <span class="ui">Export</span> tab.</li>
+  <li>Choose what to export: <span class="ui">Export all</span>, one scene or one marker.</li>
+  <li>Press <span class="ui">Export to MP4</span> and choose where to save.</li>
+</ol>
+<ul class="dots">
+  <li>What you see on the video (court grid, zones, charts, set distribution and so on) is in the export too.</li>
+  <li>Change fades, title cards and the look of the scoreboard and captions in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</li>
+  <li><span class="ui">Also export YouTube chapters</span> writes a text file of chapters beside the MP4.</li>
+  <li>Exporting needs you to be signed in (trial or subscription).</li>
+</ul>
+<div class="m-note">
+  <p>That is your first video. To add objects and text, see <a href="06-draw.html">chapter 6</a>; for data on the court, <a href="07-court.html">chapter 7</a>.</p>
+</div>
+'''
+
+    B['06-draw.html'] = '''
+<h1>6. Drawing on the video</h1>
+<p class="m-lead">Draw headlines, arrows, circles, text and pictures on a clip, set when they show, and add slow motion or holds to make your point.</p>
+''' + site_shot('finish-annotate.jpg', 'An attack with a headline, a circle around the double block, an arrow to open court and a note.') + '''
+<h2 id="tools">Drawing tools</h2>
+<p>Select a clip of a scene, open the <span class="ui">Objects</span> tab, choose a tool and drag on the video.</p>
+''' + shot('objects', 'The Objects tab: tools above, the style of the next object below.', narrow=True) + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Tool</th><th>Key</th><th>How to use it</th></tr></thead>
+  <tbody>
+    <tr><td>Select</td><td><kbd>V</kbd></td><td>Select and move objects; resize with the handles. <kbd>Shift</kbd> + click selects several.</td></tr>
+    <tr><td>Text</td><td><kbd>T</kbd></td><td>Click and type. <kbd>Alt</kbd> + <kbd>Enter</kbd> starts a new line.</td></tr>
+    <tr><td>Arrow, curved arrow</td><td><kbd>A</kbd></td><td>Drag from start to end. Hold <kbd>Shift</kbd> for straight vertical or horizontal. Bend a curved arrow with the blue point.</td></tr>
+    <tr><td>Circle, rectangle, triangle</td><td><kbd>C</kbd> <kbd>R</kbd> <kbd>G</kbd></td><td>Drag to draw. A triangle can show the courses open from a hitting point.</td></tr>
+    <tr><td>Polyline, polygon</td><td><kbd>L</kbd> <kbd>P</kbd></td><td>Click to place points; double-click or <kbd>Enter</kbd> to finish. <kbd>Shift</kbd> keeps the line straight; <kbd>Backspace</kbd> removes the last point.</td></tr>
+    <tr><td>Freehand</td><td></td><td>Draws the line you drag.</td></tr>
+    <tr><td>Numbered circles</td><td></td><td>Each click places the next number.</td></tr>
+    <tr><td>Rectangle and cylinder on the court</td><td></td><td>Placed on the floor in the court's perspective. Needs a fitted court.</td></tr>
+    <tr><td>Image / PDF</td><td></td><td>Puts a picture, or the first page of a PDF, on the video.</td></tr>
+    <tr><td>Paint zones</td><td></td><td>Pick zones (9 or 81 cells) on a small court and paint them on the video.</td></tr>
+  </tbody>
+</table></div>
+<p>Set the style (line colour, width and type, arrowheads, fill, text colour and size, bold, outline, box) before drawing, or select an object and change it. <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> copies objects and <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes.</p>
+
+<h2 id="arrange">Aligning objects</h2>
+<p>With objects selected, <b>Arrange</b> appears in the style area, on title cards and slides too. Grouped objects move as one.</p>
+<ul class="dots">
+  <li><b>Align</b>: select several and press left, center, right, top, middle or bottom. A single object aligns to the picture.</li>
+  <li><b>Distribute</b>: with three or more, space them evenly across or down; the two at the ends stay.</li>
+  <li><b>Center on the picture</b>: moves the selection to the middle, keeping its layout.</li>
+  <li><b>Smart guides</b>: dragged objects snap to the edges and centres of others and of the picture, with a pink line. Hold <kbd>Alt</kbd> to move freely.</li>
+</ul>
+
+<h2 id="headline">Headline</h2>
+<p>Text typed in the <b>Headline</b> box appears large at the top centre of the video, for the one thing the clip should say.</p>
+
+<h2 id="time">Timing and motion</h2>
+<ul class="dots">
+  <li>The <b>Show time</b> bar shows when the selected object appears and disappears; drag its ends.</li>
+  <li><b>Fade in</b> sets how long it takes to fade; <b>Draw-on animation</b> draws lines and circles progressively.</li>
+  <li><b>Emphasis</b> (pulse, blink, ripple) keeps drawing the eye while it shows.</li>
+  <li><b>Shows on</b> chooses this clip only, or every clip of the marker, scene or video.</li>
+</ul>
+
+<h2 id="slow">Slow motion and holds</h2>
+<p>In the <span class="ui">Edit</span> tab, press <span class="ui">+ Slow</span> or <span class="ui">+ Hold</span> at the moment you want. Slow plays one second at half speed; a hold freezes the picture for two seconds. Change the range, speed and length below. Show objects during a hold to give yourself time to explain.</p>
+
+<h2 id="cards">Title cards</h2>
+''' + site_shot('finish-card.jpg', 'A title card at the start of a marker.') + '''
+<p>Title cards with a name can open the video, each scene and each marker; the <span class="ui">Card</span> switches turn them on and off. Open a card with ⚙ to edit its text, the title's place and size, and objects (team logos go in as objects). The same layout can be copied to the other kinds of card.</p>
+
+<h2 id="slides">Adding slides</h2>
+<p>Put explanation slides between clips by right-clicking a clip in the scene or a marker heading.</p>
+<ul class="dots">
+  <li><span class="ui">+ Screen to slide</span> (Edit tab): a slide with the current frame as its background, to draw on.</li>
+  <li><span class="ui">Blank slide</span>: a plain slide in the title card colour.</li>
+  <li><span class="ui">Load PDF / images</span>: one slide per page, for example from a PowerPoint saved as PDF. A revised PDF can be loaded again.</li>
+</ul>
+
+<h2 id="palette">Palette</h2>
+<p>Select a combination of objects you use often and press <span class="ui">Save selection</span> to keep it in the palette at the bottom right, available in other projects too.</p>
+'''
+
+    B['07-court.html'] = '''
+<h1>7. Court overlays</h1>
+<p class="m-lead">For matches with a fitted court grid, the positions in the scout file can be drawn on the court. The settings are in the <span class="ui">Shows</span> tab below the video.</p>
+''' + shot('view-tab', 'The Shows tab: the selected play, after landing and the player\'s shots. Court setup is folded at the bottom.', narrow=True) + '''
+<h2 id="prepare">Court setup</h2>
+<p>Folded at the bottom of the tab. Once fitted for a match, you rarely need it.</p>
+<p>Fit the grid's corners and <b>Near team (set 1)</b> (<a href="03-project.html#court">chapter 3</a>). <b>Show grid</b> displays it: whole court, top half or bottom half. ⚙ changes its colour, strength and width.</p>
+
+<h2 id="one">Selected play</h2>
+<p>What is drawn for the play selected in the list or the scene.</p>
+<ul class="dots">
+  <li><b>Zone</b>: the start zone in green and end zone in red, joined by an arrow. Sub-zones or the scout's clicked points can be shown instead.</li>
+  <li><b>Landing effect</b>: an effect such as a spreading ring where a serve or attack lands. Adjust its timing to the ball in the video.</li>
+  <li><b>After landing</b>: <b>Result badge</b> shows an icon for the result (star for ace or kill, cross for error, shield for blocked). <b>Colour by result</b> colours the path.</li>
+</ul>
+''' + site_shot('court-zone.jpg', 'An attack\'s start zone (green) and end zone (red) joined by an arrow.') + site_shot('court-flight.jpg', 'An attack\'s path from the hitting height to where it landed.') + '''
+<h2 id="all">Player's shots</h2>
+<p>With a serve, attack or set selected, that player's plays from all matches are drawn together. Serve, attack and set each keep their own settings. <b>Plays</b> chooses all matches, or only this match, scene, marker or rally.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Overlay</th><th>What it shows</th></tr></thead>
+  <tbody>
+    <tr><td>Heatmap</td><td>Where the player hit to, by colour strength. Click the court to list the five nearest.</td></tr>
+    <tr><td>Serve paths</td><td>All of the player's serves fly with the selected one.</td></tr>
+    <tr><td>Landings</td><td>Landing points as dots. Press a dot to go to that play.</td></tr>
+    <tr><td>Cones</td><td>Five directions fanned out from the hitting point, with the share of each.</td></tr>
+    <tr><td>Chart</td><td>The player's direction chart, coloured by result, in a corner.</td></tr>
+    <tr><td>Set distribution</td><td>With a set or the following attack selected, where that setter set in that rotation, on the court or as a chart.</td></tr>
+  </tbody>
+</table></div>
+''' + site_shot('court-serve.jpg', 'One player\'s serve paths with a heatmap of landings.') + site_shot('court-cones.jpg', 'Five cones from an attacker\'s hitting point, with their shares.') + '''
+<h2 id="auto">Auto overlays</h2>
+<p>At the bottom of the tab, choose what appears on every clip.</p>
+<ul class="dots">
+  <li><b>Scoreboard</b>: points and sets before the rally. Our team is on the left.</li>
+  <li><b>Caption</b>: the player's number, name, skill and evaluation. The name can be rewritten for all videos, this video or this clip.</li>
+  <li><b>Analysis overlays</b>: whether the selected play and player's shots overlays appear on that clip.</li>
+  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Edit</span> tab to show the average speed.</li>
+  <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
+</ul>
+<p>The tab decides whether they show. Place, size, design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
+<p>Shows tab settings are saved with each video.</p>
+'''
+
+    B['08-data.html'] = '''
+<h1>8. Data slides and reports</h1>
+<p class="m-lead">Make numbers from the project's matches as well as video. Data slides can go into a video or be exported as PNG, PDF or PowerPoint.</p>
+
+<h2 id="slides">Data slides</h2>
+<p>Press <span class="ui">Make a data slide</span> at the top, choose the kind, team and players, and press <span class="ui">Create</span>. The slide goes into the chosen marker or becomes a scene's title card.</p>
+''' + shot('board', 'The data slide window, with a preview of the result.') + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Kind</th><th>What it shows</th></tr></thead>
+  <tbody>
+    <tr><td>Serve, attack</td><td>A direction chart per player, with break, error and kill rates.</td></tr>
+    <tr><td>Set</td><td>Where the sets went, by reception quality and setter call; or side-out by rotation.</td></tr>
+    <tr><td>Rotation</td><td>One slide per rotation: formation, main attackers' cones and the attack share.</td></tr>
+    <tr><td>Team comparison</td><td>The teams of two projects side by side on side-out, break, attack, serve, reception and more.</td></tr>
+    <tr><td>Player stats</td><td>Basic serve, attack and reception numbers per player.</td></tr>
+  </tbody>
+</table></div>
+''' + site_shot('slide-rotation.jpg', 'A rotation slide.') + site_shot('slide-setter.jpg', 'A setter slide: distribution by reception quality and setter call.') + '''
+<p>Photos come from player photo packs. Text and photos can be moved afterwards, and arrows and shapes added.</p>
+
+<h2 id="preset">Making from a preset</h2>
+''' + site_shot('preset.jpg', 'Make from a preset: a side-out video split by reception quality.', narrow=True) + '''
+<p><span class="ui">Make from a preset</span> builds a whole video of a fixed kind. Choose side-out, serve, block or attack and how to split it (by rotation, player, zone, result and so on). When you have more matches, <span class="ui">Remake</span> rebuilds it.</p>
+
+<h2 id="report">Match report</h2>
+''' + site_shot('report-team.jpg', 'A team report over several matches.') + '''
+<p><span class="ui">Match report</span> makes a one-page A4 report of one match or all together: points, serve, reception and attack per player and the team totals. <b>Press a number to list just those plays.</b> It can be saved as PDF.</p>
+
+<h2 id="analysis">Analysis</h2>
+''' + site_shot('analysis-rotation.jpg', 'The rotation tab of the analysis.') + '''
+<p><span class="ui">Analysis</span> shows the target team's numbers in tables: side-out and break, reception and attack, rotations, and point runs.</p>
+'''
+
+    B['09-compare.html'] = '''
+<h1>9. Comparison videos</h1>
+<p class="m-lead">Put two videos side by side or stacked, line them up at the same moment and compare. Good for technique, or the same situation in different matches. It works apart from projects, also with videos that have no DVW.</p>
+''' + shot('compare', 'Two plays side by side, synced at the same moment.') + '''
+<h2 id="new">Making a comparison</h2>
+<ol class="m-steps">
+  <li>On the home screen, open <span class="ui">Compare videos</span> and press <span class="ui">New comparison</span>.</li>
+  <li>For each side, <span class="ui">Choose a video</span> from the library, or <span class="ui">Choose a file…</span> for a video without a DVW.</li>
+  <li>For library matches, pick a play to jump to it.</li>
+  <li>Bring both to the same moment (such as the serve contact) and press <span class="ui">Sync at this position</span>.</li>
+</ol>
+<p>Once synced, <span class="ui">Play both</span> (<kbd>Space</kbd>) moves them together; <span class="ui">−1f</span> <span class="ui">+1f</span> fine-tunes the offset.</p>
+
+<h2 id="layout">Layout and zoom</h2>
+<ul class="dots">
+  <li><b>Side by side</b>, <b>Stacked</b> or <b>Overlay</b>; with overlay a slider sets how much the second shows through.</li>
+  <li>Zoom with the mouse wheel and drag to move. <b>Link zoom</b> applies it to both.</li>
+  <li><span class="ui">Match scale by court</span> lines up the two courts, when both are library matches with fitted courts.</li>
+</ul>
+
+<h2 id="save">Saving and exporting</h2>
+<p>Comparisons save automatically and reopen from the <span class="ui">Compare videos</span> list. <span class="ui">Export MP4</span> makes one MP4 of the seconds around the current position, as zoomed. It has no sound.</p>
+'''
+
+    B['10-export.html'] = '''
+<h1>10. Export in detail</h1>
+<p class="m-lead">Video settings for the look of the MP4, what can be exported, and exporting slides and reports. Exporting needs you to be signed in.</p>
+
+<h2 id="settings">Video settings</h2>
+<p>Open them with ⚙ beside the video's name, or <span class="ui">Video settings</span> in the Export tab. They belong to each video, with a preview.</p>
+''' + shot('video-settings', 'Video settings: design, and the place and size of the overlays.') + '''
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Item</th><th>What it sets</th></tr></thead>
+  <tbody>
+    <tr><td>Colors</td><td>Colours of scoreboard, captions and title cards, shared by the project's videos.</td></tr>
+    <tr><td>Design</td><td>Slant, Box, Light or Float.</td></tr>
+    <tr><td>Scoreboard</td><td>Shown or not, place, size and set count.</td></tr>
+    <tr><td>Player caption</td><td>Place, size, and which of number, name, skill, evaluation, stats and photo.</td></tr>
+    <tr><td>Serve speed, rotation</td><td>Place and size (<a href="07-court.html#auto">chapter 7</a>).</td></tr>
+    <tr><td>Title cards</td><td>Whether they open the video, scenes and markers, and for how long.</td></tr>
+    <tr><td>Fade</td><td>Whether clips and cards fade, and how long.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="range">What to export</h2>
+<p>Choose in the <span class="ui">Export</span> tab (<a href="05-scene.html#export">chapter 5</a>).</p>
+<ul class="dots">
+  <li><span class="ui">Export all</span>: the whole video as one MP4.</li>
+  <li><span class="ui">Export each scene</span>: one file per scene, named after it.</li>
+  <li><b>One scene or one marker</b>.</li>
+  <li><b>One clip</b>: right-click it and choose <span class="ui">Export this clip only…</span> (no title card).</li>
+</ul>
+<p>You are asked before a file is overwritten, and an export can be cancelled.</p>
+
+<h2 id="quality">Quality</h2>
+<p>Export is normally 720p. A <b>Quality</b> choice of 720p or 1080p appears <b>only when every match video used is 1080p or better</b>. 1080p files are larger and take longer.</p>
+
+<h2 id="youtube">YouTube chapters</h2>
+<p><span class="ui">Also export YouTube chapters</span> writes a .txt of scene start times beside the MP4. Paste it into the YouTube description. YouTube shows chapters only when there are at least three, each 10 seconds or longer.</p>
+
+<h2 id="slides">Exporting slides and cards</h2>
+<p>Open a slide or title card to see the export buttons.</p>
+<ul class="dots">
+  <li><span class="ui">Save as PNG…</span>: the open slide as a picture.</li>
+  <li><span class="ui">Save as PDF…</span>: the scene's cards and slides as one PDF.</li>
+  <li><span class="ui">Save as PowerPoint</span>: chosen slides as one PowerPoint file, optionally with objects you can still move there.</li>
+</ul>
+<p>Save the match report as PDF from the report window (<a href="08-data.html#report">chapter 8</a>).</p>
+'''
+
+    B['11-help.html'] = '''
+<h1>11. Troubleshooting</h1>
+<p class="m-lead">Common problems and how to fix them. If yours remains, contact us.</p>
+
+<h2 id="files">A video or DVW is missing</h2>
+<p>Moving or renaming files, or unplugging an external drive, makes them go missing. Press <span class="ui">Locate…</span> beside the file and choose where it is now. No need to import again.</p>
+
+<h2 id="timing">Clips show the wrong moment</h2>
+<p>Clips are cut at the times in the DVW. If the whole match is off by the same amount, fix it in the app.</p>
+<ol class="m-steps">
+  <li>Select a serve in the list and open the <span class="ui">Edit</span> tab.</li>
+  <li>Bring the video to the moment the serve is hit (<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> for single frames).</li>
+  <li>Under <b>Timing</b>, press <span class="ui">Make this the play’s moment</span>. Every play of the match moves by the same amount.</li>
+</ol>
+<p>You can also nudge it by half seconds or <span class="ui">Reset the offset to 0</span>. If the offset changes partway through, re-sync the DVW in DataVolley or VolleyStation and load it with <span class="ui">Locate…</span>. For a single play, change that clip's IN and OUT.</p>
+
+<h2 id="court">Court overlays are off</h2>
+<p>The grid's corners are not on the court corners, or the near team is wrong. Open <span class="ui">Court setup</span> in the <span class="ui">Shows</span> tab and fix them (<a href="03-project.html#court">chapter 3</a>). If the camera moves during the match, some moments will not fit.</p>
+
+<h2 id="play">A video does not play, or import is slow</h2>
+<p>Videos in a format that cannot be played are converted at import, which can take minutes for long ones.</p>
+
+<h2 id="export">Cannot export or import</h2>
+<ul class="dots">
+  <li><b>Not signed in</b>: export and a second match need sign-in (<a href="01-start.html#login">chapter 1</a>).</li>
+  <li><b>Trial or subscription ended</b>: subscribe from <span class="ui">Check your plan</span>. Your projects still open.</li>
+  <li><b>A renewal is unpaid</b>: press <span class="ui">Pay the unpaid invoice</span> and pay on Stripe's invoice page.</li>
+  <li><b>Offline for a long time</b>: sign-in is valid for 30 days. Connect once and open the app.</li>
+  <li><b>No confirmation code</b>: check spam, then <span class="ui">Send again</span>.</li>
+</ul>
+
+<h2 id="cancel">Cancelling</h2>
+<p>The team admin or the person who pays can cancel from the app, or from the admin page of SyncScout Web.</p>
+<ol class="m-steps">
+  <li>Press your account (email address) at the top right of the home screen.</li>
+  <li>Press <span class="ui">Manage plan / cancel</span>. Stripe's page opens in your browser.</li>
+  <li>Choose to cancel there. You can also change the card and see invoices.</li>
+</ol>
+<ul class="dots">
+  <li>After cancelling you can use the app until the paid period ends, and can undo the cancellation until then.</li>
+  <li>Your projects and exported videos stay on your computer.</li>
+  <li>The button appears only with a paid subscription or an unpaid renewal. A trial needs no cancelling; nothing is charged automatically.</li>
+  <li>It opens for team admins and for the payer (signed in with the email used to pay or the team's contact address).</li>
+  <li>If you joined with the viewing passcode, it asks for the admin passcode. If you do not know it, ask your team admin.</li>
+  <li>The payer can also cancel on the Link site of Stripe, which handles payments.</li>
+</ul>
+
+<h2 id="update">Cannot update</h2>
+<p>If an update fails on Windows, use <span class="ui">Open the download page</span> and install the new version from there. Security software may be blocking it. <span class="ui">Show the log</span> opens update.log; attach it when you contact us. The Mac app is replaced by hand from the product site.</p>
+
+<h2 id="data">Where your data is</h2>
+<ul class="dots">
+  <li>Videos and DVW files stay where they were. The app never copies or moves them.</li>
+  <li>The library folder holds the match list, court grids and projects. To move to another computer, move the whole folder and choose it with <span class="ui">Change library</span>; use <span class="ui">Locate…</span> if video and DVW paths change.</li>
+  <li>Deleted scenes, videos and matches are moved to a "deleted" folder, not erased at once.</li>
+</ul>
+
+<h2 id="contact">Contact</h2>
+<p>Email <a href="mailto:syncscout@courtend.net">syncscout@courtend.net</a> with the app version (top left of the window), Windows or Mac, what happened and a screenshot.</p>
+'''
+    return B

@@ -119,6 +119,23 @@ describe('a player in the detailed search', () => {
     expect([keep({ effect: '#+' }), keep({ effect: '=/' })]).toEqual([1, 0])
   })
 
+  it('reads a ball type after the skill', () => {
+    const p = [{ side: '*' as const, jersey: 80, names: [] }]
+    expect(parseTerm('*80AH', [], [], p)).toEqual([{ side: '*', jersey: 80, skill: 'A', type: 'H' }])
+    expect(read('AH#X5')).toEqual([{ skill: 'A', type: 'H', effect: '#', combo: 'X5' }])
+    const high = ref('*', 'A', 1, { code: '*80AH#X5' }), quick = ref('*', 'A', 2, { code: '*80AQ#X1' })
+    expect([high, quick].filter(queryTest([high, quick], [{ ...EMPTY_ROW, unit: 'play', terms: [{ skill: 'A', type: 'H' }] }]))).toEqual([high])
+  })
+
+  it('reads the reception a play came off after a comma', () => {
+    const p = [{ side: '*' as const, jersey: 80, names: [] }]
+    expect(parseTerm('*80A,R#+', [], [], p)[0]).toEqual({ side: '*', jersey: 80, skill: 'A', rec: '#+' })
+    expect(read('R#')).toEqual([{ skill: 'R', effect: '#' }])
+    const good = ref('*', 'A', 1, { phase: 'r', recEffect: '+' }), poor = ref('*', 'A', 2, { phase: 'r', recEffect: '-' }), later = ref('*', 'A', 3, { phase: 't', recEffect: '+' })
+    const all = [good, poor, later]
+    expect(all.filter(queryTest(all, [{ ...EMPTY_ROW, unit: 'play', terms: [{ skill: 'A', rec: '#+' }] }]))).toEqual([good])
+  })
+
   it('takes the target team as * and the other as a, home or away', () => {
     const awayMatch = { ...ref('a', 'A', 1, { jersey: 17 }), teamRole: 'our' as const }
     const homeOpp = { ...ref('*', 'A', 2, { jersey: 17 }), teamRole: 'opp' as const }

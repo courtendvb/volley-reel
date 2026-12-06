@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Importing matches — SyncScout Video Editor Manual</title>
+<meta name="description" content="Putting videos and DVW files into the library">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/02-import.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/02-import.html" hreflang="es" lang="es">Español</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html" aria-current="page">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html">6. Drawing on the video</a></li>
+        <li><a href="07-court.html">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="11-help.html">11. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>2. Importing matches</h1>
+<p class="m-lead">Pair each match video with that match's DVW (a DataVolley or VolleyStation scout file) and put them in the library.</p>
+<h2 id="library">Choosing the library</h2>
+<p>The first time, the app asks for a folder to use as the library. An empty folder becomes a new library; the folder of a library you used before carries on where you left off. <span class="ui">Change library</span> switches later.</p>
+<div class="m-note warn">
+  <strong>Do not move the videos or DVW files</strong>
+  <p>The library does not copy them; it remembers where they are. Moving or renaming a file makes it go missing. Then press <span class="ui">Locate…</span> beside it and choose its new place.</p>
+</div>
+
+<h2 id="folders">Importing from folders</h2>
+<ol class="m-steps">
+  <li>On the home screen, press <span class="ui">Import from folders</span> and choose the folders holding your videos and DVW files.</li>
+  <li>The DVW files and videos found are paired by date and team codes. The check column says how each pair was made.</li>
+  <li>If a pair is wrong, choose another video on that row. Untick rows you do not want.</li>
+  <li>Press the import button.</li>
+</ol>
+<figure class="m-shot"><img src="../img/en/import-scan.jpg" alt="Importing from folders: each DVW paired with its video." loading="lazy"><figcaption>Importing from folders: each DVW paired with its video.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Check</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Date and teams</td><td>The date and both team codes matched the file name.</td></tr>
+    <tr><td>Date and one team</td><td>The date and one team code matched.</td></tr>
+    <tr><td>Date only (check it)</td><td>Only the date matched. Make sure the video is the right one.</td></tr>
+    <tr><td>Same folder</td><td>A video in the same folder as the DVW.</td></tr>
+    <tr><td>No video</td><td>No video fits. Choose one yourself.</td></tr>
+  </tbody>
+</table></div>
+<p>Naming video files with the date and team codes, like <code>2026-10-10 RSH vs HCF.mp4</code>, gets them paired correctly.</p>
+
+<h2 id="one">Importing one match</h2>
+<p>Press <span class="ui">Import one match</span>, then choose the match video and then the scout file (.dvw or .vsm).</p>
+
+<h2 id="notes">Good to know</h2>
+<ul class="dots">
+  <li><b>Use the DVW that is synchronised with that video.</b> Clips are cut at the times recorded in the DVW, so sync it to the video in DataVolley or VolleyStation first. If the whole match is off by the same amount, fix it in the app with <b>Timing</b> (<a href="11-help.html#timing">chapter 11</a>). The app tells you at import if DVW times run past the end of the video.</li>
+  <li><b>Videos in a format that cannot be played as they are</b> are converted at import. Long videos take a while.</li>
+  <li>While signed out, the library holds one match.</li>
+</ul>
+
+<h2 id="list">The library list</h2>
+<figure class="m-shot"><img src="../img/en/library.jpg" alt="A library with four matches. The project made from them is on the right." loading="lazy"><figcaption>A library with four matches. The project made from them is on the right.</figcaption></figure>
+<ul class="dots">
+  <li>Type team codes or dates in the box at the top to narrow the list (for example <code>RSH 2026-10</code>).</li>
+  <li>The open button on a match makes a project of that one match with the chosen team as the target, for a quick look.</li>
+  <li><span class="ui">Delete</span> only removes the match from the library. The video and DVW files stay.</li>
+</ul>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="01-start.html"><small>Previous</small>Getting started</a><a class="next" href="03-project.html"><small>Next</small>Making a project</a></nav>
+  </main>
+</div>
+</body>
+</html>

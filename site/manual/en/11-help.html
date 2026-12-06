@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Troubleshooting — SyncScout Video Editor Manual</title>
+<meta name="description" content="Common questions and how to contact us">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/11-help.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/11-help.html" hreflang="es" lang="es">Español</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html">6. Drawing on the video</a></li>
+        <li><a href="07-court.html">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="11-help.html" aria-current="page">11. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>11. Troubleshooting</h1>
+<p class="m-lead">Common problems and how to fix them. If yours remains, contact us.</p>
+
+<h2 id="files">A video or DVW is missing</h2>
+<p>Moving or renaming files, or unplugging an external drive, makes them go missing. Press <span class="ui">Locate…</span> beside the file and choose where it is now. No need to import again.</p>
+
+<h2 id="timing">Clips show the wrong moment</h2>
+<p>Clips are cut at the times in the DVW. If the whole match is off by the same amount, fix it in the app.</p>
+<ol class="m-steps">
+  <li>Select a serve in the list and open the <span class="ui">Edit</span> tab.</li>
+  <li>Bring the video to the moment the serve is hit (<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> for single frames).</li>
+  <li>Under <b>Timing</b>, press <span class="ui">Make this the play’s moment</span>. Every play of the match moves by the same amount.</li>
+</ol>
+<p>You can also nudge it by half seconds or <span class="ui">Reset the offset to 0</span>. If the offset changes partway through, re-sync the DVW in DataVolley or VolleyStation and load it with <span class="ui">Locate…</span>. For a single play, change that clip's IN and OUT.</p>
+
+<h2 id="court">Court overlays are off</h2>
+<p>The grid's corners are not on the court corners, or the near team is wrong. Open <span class="ui">Court setup</span> in the <span class="ui">Shows</span> tab and fix them (<a href="03-project.html#court">chapter 3</a>). If the camera moves during the match, some moments will not fit.</p>
+
+<h2 id="play">A video does not play, or import is slow</h2>
+<p>Videos in a format that cannot be played are converted at import, which can take minutes for long ones.</p>
+
+<h2 id="export">Cannot export or import</h2>
+<ul class="dots">
+  <li><b>Not signed in</b>: export and a second match need sign-in (<a href="01-start.html#login">chapter 1</a>).</li>
+  <li><b>Trial or subscription ended</b>: subscribe from <span class="ui">Check your plan</span>. Your projects still open.</li>
+  <li><b>A renewal is unpaid</b>: press <span class="ui">Pay the unpaid invoice</span> and pay on Stripe's invoice page.</li>
+  <li><b>Offline for a long time</b>: sign-in is valid for 30 days. Connect once and open the app.</li>
+  <li><b>No confirmation code</b>: check spam, then <span class="ui">Send again</span>.</li>
+</ul>
+
+<h2 id="cancel">Cancelling</h2>
+<p>The team admin or the person who pays can cancel from the app, or from the admin page of SyncScout Web.</p>
+<ol class="m-steps">
+  <li>Press your account (email address) at the top right of the home screen.</li>
+  <li>Press <span class="ui">Manage plan / cancel</span>. Stripe's page opens in your browser.</li>
+  <li>Choose to cancel there. You can also change the card and see invoices.</li>
+</ol>
+<ul class="dots">
+  <li>After cancelling you can use the app until the paid period ends, and can undo the cancellation until then.</li>
+  <li>Your projects and exported videos stay on your computer.</li>
+  <li>The button appears only with a paid subscription or an unpaid renewal. A trial needs no cancelling; nothing is charged automatically.</li>
+  <li>It opens for team admins and for the payer (signed in with the email used to pay or the team's contact address).</li>
+  <li>If you joined with the viewing passcode, it asks for the admin passcode. If you do not know it, ask your team admin.</li>
+  <li>The payer can also cancel on the Link site of Stripe, which handles payments.</li>
+</ul>
+
+<h2 id="update">Cannot update</h2>
+<p>If an update fails on Windows, use <span class="ui">Open the download page</span> and install the new version from there. Security software may be blocking it. <span class="ui">Show the log</span> opens update.log; attach it when you contact us. The Mac app is replaced by hand from the product site.</p>
+
+<h2 id="data">Where your data is</h2>
+<ul class="dots">
+  <li>Videos and DVW files stay where they were. The app never copies or moves them.</li>
+  <li>The library folder holds the match list, court grids and projects. To move to another computer, move the whole folder and choose it with <span class="ui">Change library</span>; use <span class="ui">Locate…</span> if video and DVW paths change.</li>
+  <li>Deleted scenes, videos and matches are moved to a "deleted" folder, not erased at once.</li>
+</ul>
+
+<h2 id="contact">Contact</h2>
+<p>Email <a href="mailto:syncscout@courtend.net">syncscout@courtend.net</a> with the app version (top left of the window), Windows or Mac, what happened and a screenshot.</p>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="10-export.html"><small>Previous</small>Export in detail</a></nav>
+  </main>
+</div>
+</body>
+</html>

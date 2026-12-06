@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Importar partidos — SyncScout Video Editor Manual</title>
+<meta name="description" content="Guardar videos y archivos DVW en la biblioteca">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Sitio">
+      <a href="../../index.html">Sitio del producto (en inglés)</a>
+      <a href="../../index.html#download">Descargar</a>
+      <a href="../ja/02-import.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/02-import.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Índice</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeros pasos</a></li>
+        <li><a href="02-import.html" aria-current="page">2. Importar partidos</a></li>
+        <li><a href="03-project.html">3. Crear un proyecto</a></li>
+        <li><a href="04-find.html">4. Buscar jugadas</a></li>
+        <li><a href="05-scene.html">5. Escenas y videos</a></li>
+        <li><a href="06-draw.html">6. Dibujar sobre el video</a></li>
+        <li><a href="07-court.html">7. Vistas sobre la cancha</a></li>
+        <li><a href="08-data.html">8. Diapositivas de datos y reportes</a></li>
+        <li><a href="09-compare.html">9. Videos comparativos</a></li>
+        <li><a href="10-export.html">10. La exportación en detalle</a></li>
+        <li><a href="11-help.html">11. Solución de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>2. Importar partidos</h1>
+<p class="m-lead">Empareja cada video con el DVW de ese partido (archivo de scouting de DataVolley o VolleyStation) y guárdalos en la biblioteca.</p>
+<h2 id="library">Elegir la biblioteca</h2>
+<p>La primera vez, la app pide una carpeta para la biblioteca. Una carpeta vacía se convierte en una biblioteca nueva; la carpeta de una biblioteca anterior continúa donde la dejaste. Luego puedes cambiarla con <span class="ui">Cambiar biblioteca</span>.</p>
+<div class="m-note warn">
+  <strong>No muevas los videos ni los DVW</strong>
+  <p>La biblioteca no los copia: recuerda dónde están. Si mueves o renombras un archivo, deja de encontrarse. En ese caso pulsa <span class="ui">Ubicar…</span> junto a él y elige su nueva ubicación.</p>
+</div>
+
+<h2 id="folders">Importar desde carpetas</h2>
+<ol class="m-steps">
+  <li>En la pantalla de inicio, pulsa <span class="ui">Importar desde carpetas</span> y elige las carpetas con tus videos y DVW.</li>
+  <li>Los DVW y videos encontrados se emparejan por fecha y códigos de equipo. La columna de comprobación indica cómo.</li>
+  <li>Si un par está mal, elige otro video en esa fila. Desmarca las filas que no quieras.</li>
+  <li>Pulsa el botón de importar.</li>
+</ol>
+<figure class="m-shot"><img src="../img/en/import-scan.jpg" alt="Importación desde carpetas: cada DVW emparejado con su video." loading="lazy"><figcaption>Importación desde carpetas: cada DVW emparejado con su video.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Comprobación</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td>Fecha y equipos</td><td>La fecha y los dos códigos coinciden con el nombre del archivo.</td></tr>
+    <tr><td>Fecha y un equipo</td><td>Coinciden la fecha y un código.</td></tr>
+    <tr><td>Solo fecha (revísalo)</td><td>Solo coincide la fecha. Comprueba que sea el video correcto.</td></tr>
+    <tr><td>Misma carpeta</td><td>Un video en la misma carpeta que el DVW.</td></tr>
+    <tr><td>Sin video</td><td>Ningún video coincide. Elígelo tú.</td></tr>
+  </tbody>
+</table></div>
+<p>Si el nombre del video incluye la fecha y los códigos, como <code>2026-10-10 RSH vs HCF.mp4</code>, se empareja bien.</p>
+
+<h2 id="one">Importar un solo partido</h2>
+<p>Pulsa <span class="ui">Importar un partido</span> y elige primero el video y luego el archivo de scouting (.dvw o .vsm).</p>
+
+<h2 id="notes">Conviene saber</h2>
+<ul class="dots">
+  <li><b>Usa el DVW sincronizado con ese video.</b> Los clips se cortan según los tiempos del DVW, así que sincronízalo antes en DataVolley o VolleyStation. Si todo el partido está desfasado lo mismo, corrígelo en la app con <b>Ajuste de tiempo</b> (<a href="11-help.html#timing">capítulo 11</a>). La app avisa al importar si los tiempos superan la duración del video.</li>
+  <li><b>Los videos en un formato que no se puede reproducir</b> se convierten al importar. Los largos tardan.</li>
+  <li>Sin sesión, la biblioteca admite un partido.</li>
+</ul>
+
+<h2 id="list">La lista de la biblioteca</h2>
+<figure class="m-shot"><img src="../img/en/library.jpg" alt="Una biblioteca con cuatro partidos. A la derecha, el proyecto creado con ellos." loading="lazy"><figcaption>Una biblioteca con cuatro partidos. A la derecha, el proyecto creado con ellos.</figcaption></figure>
+<ul class="dots">
+  <li>Escribe códigos o fechas arriba para filtrar la lista (por ejemplo <code>RSH 2026-10</code>).</li>
+  <li>El botón de abrir de un partido crea un proyecto solo con él, con el equipo elegido como analizado, para verlo rápido.</li>
+  <li><span class="ui">Eliminar</span> solo lo quita de la biblioteca. El video y el DVW no se borran.</li>
+</ul>
+    <nav class="m-pager" aria-label="Capítulo anterior y siguiente"><a class="prev" href="01-start.html"><small>Anterior</small>Primeros pasos</a><a class="next" href="03-project.html"><small>Siguiente</small>Crear un proyecto</a></nav>
+  </main>
+</div>
+</body>
+</html>

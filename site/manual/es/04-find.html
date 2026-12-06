@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buscar jugadas — SyncScout Video Editor Manual</title>
+<meta name="description" content="La lista de jugadas, los filtros y la búsqueda detallada">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Sitio">
+      <a href="../../index.html">Sitio del producto (en inglés)</a>
+      <a href="../../index.html#download">Descargar</a>
+      <a href="../ja/04-find.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/04-find.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Índice</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeros pasos</a></li>
+        <li><a href="02-import.html">2. Importar partidos</a></li>
+        <li><a href="03-project.html">3. Crear un proyecto</a></li>
+        <li><a href="04-find.html" aria-current="page">4. Buscar jugadas</a></li>
+        <li><a href="05-scene.html">5. Escenas y videos</a></li>
+        <li><a href="06-draw.html">6. Dibujar sobre el video</a></li>
+        <li><a href="07-court.html">7. Vistas sobre la cancha</a></li>
+        <li><a href="08-data.html">8. Diapositivas de datos y reportes</a></li>
+        <li><a href="09-compare.html">9. Videos comparativos</a></li>
+        <li><a href="10-export.html">10. La exportación en detalle</a></li>
+        <li><a href="11-help.html">11. Solución de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>4. Buscar jugadas</h1>
+<p class="m-lead">Reduce la lista de la izquierda a lo que quieres mostrar. Pulsa una jugada para verla.</p>
+
+<h2 id="list">La lista de jugadas</h2>
+<p>Cada fila es una jugada del DVW: set, tanteo, equipo, número y nombre, dirección del balón (↑↓), fundamento y evaluación, y la combinación o las zonas del ataque.</p>
+<ul class="dots">
+  <li>Al pulsar una fila se reproduce desde un poco antes (el rango se repite).</li>
+  <li><kbd>↑</kbd> <kbd>↓</kbd> cambia de jugada, <kbd>Space</kbd> reproduce y pausa, <kbd>←</kbd> <kbd>→</kbd> retrocede y avanza, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> mueve un fotograma.</li>
+  <li><b>1–5</b>, a la derecha, agregan la jugada a la escena (<a href="05-scene.html">capítulo 5</a>).</li>
+</ul>
+
+<h2 id="filter">Filtros</h2>
+<figure class="m-shot narrow"><img src="../img/en/filter.jpg" alt="Los filtros reducen la lista por equipo, fundamento y evaluación." loading="lazy"><figcaption>Los filtros reducen la lista por equipo, fundamento y evaluación.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Filtro</th><th>Cómo se usa</th></tr></thead>
+  <tbody>
+    <tr><td>Partidos</td><td>La casilla superior elige todos o uno. <span class="ui">Más antiguos primero</span> y <span class="ui">Más recientes primero</span> cambian el orden.</td></tr>
+    <tr><td>Equipo</td><td>Todos, nuestro equipo (el analizado) o el rival.</td></tr>
+    <tr><td>Recorte</td><td>La duración del clip. <b>Alrededor de la jugada</b> va de unos segundos antes a unos después; <b>Hasta el fin del rally</b> llega al final del rally. <b>De corrido</b> reproduce rally por rally desde el saque.</td></tr>
+    <tr><td>Dirección</td><td>Si el balón sube o baja en la pantalla. Requiere la cancha ajustada.</td></tr>
+    <tr><td>Jugador</td><td>Uno o varios.</td></tr>
+    <tr><td>Fundamento</td><td>Serve, Reception, Attack, Block, Dig, Set. Los que quieras.</td></tr>
+    <tr><td>Evaluación</td><td># + ! - / =. Con un fundamento elegido se muestra su significado.</td></tr>
+    <tr><td>Situación del partido</td><td>Set, rotación, rotación rival, jugadores en cancha (en cualquier sitio, delanteros o zagueros), fase (desde recepción o transición) y evaluación de la recepción.</td></tr>
+    <tr><td>Jugadas alrededor</td><td>Fundamento, evaluación y equipo de la jugada justo antes o después en el rally. Se salta tu propia colocación (por ejemplo, ataques tras recepción). Para buscar las colocaciones, elige Set en Fundamento.</td></tr>
+    <tr><td>Detalles</td><td>Tempo, combinación (de ataque y llamadas del colocador), tipo de golpe y zonas.</td></tr>
+    <tr><td>Búsqueda detallada</td><td>Escribir números y códigos como texto corto (<a href="#query">se explica abajo</a>).</td></tr>
+  </tbody>
+</table></div>
+<p>Un filtro sin nada elegido significa todo. Debajo se ve cuántas jugadas coinciden del total.</p>
+<ul class="dots">
+  <li><span class="ui">Borrar filtros</span> los quita todos.</li>
+  <li><span class="ui">+ Guardar condiciones</span> guarda los filtros con un nombre; púlsalo para volver a ellos.</li>
+  <li><span class="ui">Agregar resultados a la escena</span> mete todas las jugadas encontradas en la escena actual.</li>
+</ul>
+
+<h2 id="query">Búsqueda detallada</h2>
+<p>Abre <span class="ui">Búsqueda detallada (posesión, rally, jugada)</span> bajo los filtros para escribir condiciones como texto corto. Aparecen sugerencias mientras escribes: elige con <kbd>↑</kbd> <kbd>↓</kbd> y pulsa <kbd>Enter</kbd>. Cada condición queda como una etiqueta; púlsala para quitarla. Un texto con dos significados ofrece ambos: comprueba lo que dice la etiqueta. Da igual mayúsculas o minúsculas.</p>
+
+<h3 id="query-who">Equipo y número</h3>
+<p><kbd>*</kbd> es el equipo analizado y <kbd>a</kbd> el rival, hayan jugado de local o de visitante. (Si no se conoce el equipo analizado, * es el local y a el visitante, como en el DVW.) Un número se entiende como jugador cuando algún partido buscado tiene un jugador con él.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Escribe</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>*17</kbd></td><td>Todas las jugadas del 17 del equipo analizado</td></tr>
+    <tr><td><kbd>a17PV</kbd></td><td>El 17 rival, combinación PV</td></tr>
+    <tr><td><kbd>a17PV#</kbd></td><td>De esas, las evaluadas #</td></tr>
+    <tr><td><kbd>*5R=</kbd></td><td>Errores de recepción del 5 del equipo analizado</td></tr>
+    <tr><td><kbd>aKB</kbd></td><td>Colocaciones rivales con la llamada KB</td></tr>
+    <tr><td><kbd>aS</kbd></td><td>Saques del rival</td></tr>
+  </tbody>
+</table></div>
+<p>Con varios rivales, <kbd>a17</kbd> encuentra el 17 de cualquiera de ellos.</p>
+
+<h3 id="query-play">Fundamento, evaluación, combinación y zonas</h3>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Escribe</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>S</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>A</kbd> <kbd>D</kbd> <kbd>B</kbd> <kbd>F</kbd></td><td>Saque, recepción, colocación, ataque, defensa, bloqueo, freeball</td></tr>
+    <tr><td><kbd>R#</kbd></td><td>Una evaluación (# + ! - / =)</td></tr>
+    <tr><td><kbd>PV#+</kbd> <kbd>aS=/</kbd></td><td>Varias evaluaciones a la vez; vale cualquiera</td></tr>
+    <tr><td><kbd>AH</kbd> <kbd>*80AH#</kbd></td><td>La letra tras el fundamento es el tipo de balón (H M Q T U N O, como el filtro Tempo). AH es un ataque de balón alto</td></tr>
+    <tr><td><kbd>X5</kbd> <kbd>KB</kbd></td><td>Combinación de ataque, llamada del colocador</td></tr>
+    <tr><td><kbd>KBF</kbd></td><td>Llamada y atacante objetivo: F es la zona 4, B las zonas 2/1, C la zona 3, P el pipe, S el colocador</td></tr>
+    <tr><td><kbd>A40</kbd> <kbd>A4</kbd></td><td>Zonas. Dos cifras son inicio y final, 0 es cualquiera (A40: ataques desde la zona 4). Una cifra es el final (A4: hacia la zona 4)</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="query-comma">Tras una coma: rotación y recepción</h3>
+<p>Una coma agrega una condición de rotación o de recepción. La rotación va de <kbd>Z1</kbd> a <kbd>Z6</kbd> (la zona donde está el colocador).</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Escribe</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>a17PV,Z1</kbd></td><td>El 17 rival, PV, con el equipo que golpea (aquí el rival) en Z1</td></tr>
+    <tr><td><kbd>a17PV,*Z1</kbd></td><td>Lo mismo, con el equipo analizado en Z1</td></tr>
+    <tr><td><kbd>aZ1</kbd></td><td>Jugadas de ambos equipos mientras el rival está en Z1</td></tr>
+    <tr><td><kbd>*80A,R#+</kbd></td><td>Ataques del 80 del equipo analizado tras una recepción # o +</td></tr>
+    <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combinado: el KBF rival tras una recepción -, con el equipo analizado en Z4</td></tr>
+  </tbody>
+</table></div>
+<p>La condición de recepción abarca solo el ataque que sigue a esa recepción, no la transición. <kbd>R#+</kbd> solo busca las recepciones mismas.</p>
+
+<h3 id="query-rows">Combinar con las jugadas de alrededor</h3>
+<p>Varias etiquetas en una fila deben cumplirse en una misma jugada. Las tres opciones bajo la fila cambian cómo busca.</p>
+<ul class="dots">
+  <li><b>Coincide / No coincide</b>: si la condición está o no.</li>
+  <li><b>Igual / Anterior / Siguiente</b>: dónde mirar.</li>
+  <li><b>Jugada / Posesión / Rally</b>: la unidad. Una posesión son las jugadas seguidas de un equipo hasta que el balón pasa al otro lado. Con Rally puedes elegir mismo equipo, rival o cualquiera (no aparece si una etiqueta nombra un equipo).</li>
+</ul>
+<p>Al escribir un número en la primera fila, la unidad pasa a Jugada y se ven solo las jugadas de ese jugador. Cámbiala a Posesión o Rally para ver el contexto. <span class="ui">+ Añadir condición</span> agrega una fila; las jugadas deben cumplir todas.</p>
+
+<h2 id="code">Corregir códigos</h2>
+<p>Los errores de scouting, como una evaluación o un jugador equivocado, se corrigen en la app. Lo más rápido es elegir la jugada y pulsar <kbd>Enter</kbd>: el código se abre en una línea; edítalo y pulsa <kbd>Enter</kbd> para guardar y abrir la siguiente. <kbd>↑</kbd> <kbd>↓</kbd> cambia de jugada (guardando) y <kbd>Esc</kbd> cierra. Para elegir cada parte de una lista, o borrar o agregar jugadas, haz <b>clic derecho</b> en la fila, abre <span class="ui">Corregir el código</span>, elige jugador, fundamento, tipo, evaluación, combinación y zonas, o edita el código, y pulsa <span class="ui">Guardar</span>.</p>
+<ul class="dots">
+  <li>Las jugadas corregidas quedan marcadas: ✎ código, ⌖ puntos, ＋ agregada. Filtros, reportes, diapositivas y vistas usan los códigos corregidos.</li>
+  <li>En un partido con correcciones aparecen <span class="ui">Solo jugadas corregidas</span> y <span class="ui">Mostrar jugadas eliminadas</span> sobre la lista.</li>
+  <li>Las correcciones se guardan en la biblioteca; el archivo de scouting no cambia. <span class="ui">Volver al código del archivo</span> las deshace.</li>
+  <li>Si luego reemplazas el archivo y el código de esa línea cambió, la corrección no se usa.</li>
+</ul>
+<h3>Corregir dónde se golpeó y dónde cayó</h3>
+<p>También puedes corregir los puntos inicial y final de una jugada. Las vistas sobre la cancha usan los puntos corregidos.</p>
+<ul class="dots">
+  <li><b>Sobre el video</b>: elige la jugada, pulsa <span class="ui">Corregir los puntos en la cancha</span> en la pestaña <span class="ui">Editar</span> y arrastra del inicio al final sobre la cancha. Los puntos actuales salen en verde (inicio) y rojo (final); arrastra uno o traza una línea nueva. <kbd>Esc</kbd> termina. Requiere la cancha ajustada.</li>
+  <li><b>En un diagrama</b>: arrastra igual en la ventana <span class="ui">Corregir el código</span>, o con <span class="ui">Corregir en un diagrama de cancha…</span>. El equipo de la jugada queda abajo.</li>
+</ul>
+<p>En saques y ataques, si la zona del punto no coincide con la del código, <span class="ui">Ajustar también las zonas</span> adapta el código a los puntos.</p>
+<p><span class="ui">Borrar los puntos</span> los quita y <span class="ui">Volver a los puntos del archivo</span> los restaura. Las líneas de recepción y defensa se dibujan con los puntos del saque o ataque rival.</p>
+<h3>Borrar y agregar jugadas</h3>
+<p><span class="ui">Eliminar esta jugada</span> quita una jugada anotada por error, sin preguntar; puedes deshacer desde el aviso o con <kbd>Ctrl</kbd> + <kbd>Z</kbd>. Más tarde, activa <span class="ui">Mostrar jugadas eliminadas</span> y haz clic derecho en la fila atenuada. El clip de una jugada borrada deja de reproducirse.</p>
+<p><span class="ui">Agregar una jugada después…</span> inserta una jugada olvidada. Su tiempo empieza en la posición del video o un segundo después de la anterior; <span class="ui">Posición actual</span> toma la del video y <span class="ui">−1f</span> <span class="ui">+1f</span> avanzan por fotogramas.</p>
+<h3>Exportar el archivo de scouting corregido</h3>
+<p><span class="ui">Correcciones de este partido y exportación…</span> muestra las correcciones, que puedes deshacer una a una o todas.</p>
+<ul class="dots">
+  <li><span class="ui">Exportar como DVW…</span> crea un .dvw nuevo con las correcciones, aparte del original. DataVolley puede abrirlo.</li>
+  <li><span class="ui">Exportar como VSM…</span> sirve para partidos importados de un .vsm de VolleyStation.</li>
+</ul>
+<p>El archivo original nunca se sobrescribe.</p>
+    <nav class="m-pager" aria-label="Capítulo anterior y siguiente"><a class="prev" href="03-project.html"><small>Anterior</small>Crear un proyecto</a><a class="next" href="05-scene.html"><small>Siguiente</small>Escenas y videos</a></nav>
+  </main>
+</div>
+</body>
+</html>

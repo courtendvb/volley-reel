@@ -1,6 +1,11 @@
-# Writes site/manual/ja/*.html from the chapter bodies below: the same header, chapter list and
-# previous / next links on every page.
+# Writes site/manual/{ja,en,es}/*.html: the same header, chapter list and previous / next links on every
+# page. The Japanese chapters are below; the English and Spanish ones are in body_en.py and body_es.py.
+import html
 import os
+import sys
+sys.dont_write_bytecode = True
+import body_en
+import body_es
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ja') + os.sep
 CH = [
     ('index.html', 'マニュアル', '目次'),
@@ -17,6 +22,11 @@ CH = [
     ('11-help.html', '困ったとき', 'よくある質問とお問い合わせ'),
 ]
 SOON = []
+# The languages of the manual, for the switch in every page's header.
+LANGS = [('ja', '日本語'), ('en', 'English'), ('es', 'Español')]
+
+def switch(lang, f):
+    return ''.join(f'\n      <a href="../{code}/{f}" hreflang="{code}" lang="{code}">{name}</a>' for code, name in LANGS if code != lang)
 
 def toc(cur):
     items = []
@@ -68,7 +78,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <span class="brand"><a href="index.html">SyncScout <small>Video Editor マニュアル</small></a></span>
     <nav class="nav" aria-label="サイト">
       <a href="../../ja.html">製品サイト</a>
-      <a href="../../ja.html#download">ダウンロード</a>
+      <a href="../../ja.html#download">ダウンロード</a>{switch("ja", f)}
     </nav>
   </div>
 </header>
@@ -323,6 +333,7 @@ BODY['04-find.html'] = '''
     <tr><td>試合の状況</td><td>セット、ローテーション、相手ローテ、コート上の選手（どこでも・前衛・後衛）、局面（レセプションからか切り返しか）、レセプションの評価で絞ります。</td></tr>
     <tr><td>前後のプレー</td><td>同じラリーで直前・直後にあったプレーのスキル、評価、チームで絞ります。自チームのトスは飛ばして、その前後のプレーを見ます（レセプションからのアタックなど）。トスそのものは、スキルでセットを選ぶと探せます。</td></tr>
     <tr><td>詳細</td><td>テンポ、コンビ（アタックコンビとセッターコール）、打ち方、ゾーンで絞ります。</td></tr>
+    <tr><td>詳しい検索</td><td>背番号やコンビを短い文字で入力して絞ります（<a href="#query">下で説明します</a>）。</td></tr>
   </tbody>
 </table></div>
 <p>何も選んでいない項目は「すべて」です。下に、絞り込んだ件数と全体の件数が出ます（例：210 / 3,222 プレー）。</p>
@@ -331,6 +342,61 @@ BODY['04-find.html'] = '''
   <li><span class="ui">＋ 今の条件を保存</span>で、よく使う条件に名前を付けて残せます。押すとその条件に戻ります。</li>
   <li><span class="ui">結果をシーンに追加</span>で、絞り込んだプレーをまとめて今のシーンに入れます。</li>
 </ul>
+
+<h2 id="query">詳しい検索</h2>
+<p>絞り込みの下の<span class="ui">詳しい検索（ポゼッション・ラリー・プレー）</span>を開くと、条件を短い文字で入力できます。入力すると候補が出るので、<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Enter</kbd> を押します。決まった条件は札になり、押すと外れます。意味が 2 通りある入力は両方が候補に出るので、札の言葉を見て確かめてください。大文字と小文字はどちらでもかまいません。</p>
+
+<h3 id="query-who">チームと背番号</h3>
+<p><kbd>*</kbd> は対象チーム、<kbd>a</kbd> は相手です。試合ごとのホーム・アウェイは自動で読み替えます（対象チームが分からない試合は、DVW の * をホーム、a をアウェイとして扱います）。背番号は、検索している試合にその番号の選手がいるときに読みます。</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>入力</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>*17</kbd></td><td>対象チームの 17 番の全プレー</td></tr>
+    <tr><td><kbd>a17PV</kbd></td><td>相手の 17 番の、コンビ PV</td></tr>
+    <tr><td><kbd>a17PV#</kbd></td><td>その中で、評価が # のもの</td></tr>
+    <tr><td><kbd>*5R=</kbd></td><td>対象チームの 5 番の、レセプションのミス</td></tr>
+    <tr><td><kbd>aKB</kbd></td><td>相手の、セッターコール KB のセット</td></tr>
+    <tr><td><kbd>aS</kbd></td><td>相手のサーブ</td></tr>
+  </tbody>
+</table></div>
+<p>相手が何チームもある場合、<kbd>a17</kbd> はどのチームの 17 番にも当てはまります。</p>
+
+<h3 id="query-play">スキル・評価・コンビ・ゾーン</h3>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>入力</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>S</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>A</kbd> <kbd>D</kbd> <kbd>B</kbd> <kbd>F</kbd></td><td>サーブ、レセプション、セット、アタック、ディグ、ブロック、フリーボール</td></tr>
+    <tr><td><kbd>R#</kbd></td><td>評価（# + ! - / =）</td></tr>
+    <tr><td><kbd>PV#+</kbd> <kbd>aS=/</kbd></td><td>評価はまとめて指定でき、どれかに当てはまれば出ます</td></tr>
+    <tr><td><kbd>AH</kbd> <kbd>*80AH#</kbd></td><td>スキルのすぐ後はボールの種類（H M Q T U N O、絞り込みの「テンポ」と同じ）。AH はハイボールのアタック</td></tr>
+    <tr><td><kbd>X5</kbd> <kbd>KB</kbd></td><td>アタックコンビ、セッターコール</td></tr>
+    <tr><td><kbd>KBF</kbd></td><td>セッターコールと、ターゲットアタッカー。F は ZONE4、B は ZONE2/1、C は ZONE3、P はパイプ、S はセッター</td></tr>
+    <tr><td><kbd>A40</kbd> <kbd>A4</kbd></td><td>ゾーン。2 桁は始まりと終わりで 0 はどこでも（A40 は ZONE4 からのアタック）。1 桁は終わり（A4 は ZONE4 へ）</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="query-comma">カンマで足す：ローテーションとレセプション</h3>
+<p>カンマ（<kbd>,</kbd> または <kbd>、</kbd>）で区切ると、ローテーションとレセプションの条件を足せます。ローテーションは <kbd>Z1</kbd>〜<kbd>Z6</kbd>（セッターのいるゾーン）です。</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>入力</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>a17PV,Z1</kbd></td><td>打ったチーム（ここでは相手）が Z1 のときの、相手 17 番の PV</td></tr>
+    <tr><td><kbd>a17PV,*Z1</kbd></td><td>対象チームが Z1 のときの、相手 17 番の PV</td></tr>
+    <tr><td><kbd>aZ1</kbd></td><td>相手が Z1 のときのプレー（両チーム）</td></tr>
+    <tr><td><kbd>*80A,R#+</kbd></td><td>レセプションが # か + のときの、対象チーム 80 番のアタック</td></tr>
+    <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>組み合わせた例。レセプションが - で、対象チームが Z4 のときの、相手の KBF</td></tr>
+  </tbody>
+</table></div>
+<p>レセプションの条件は、そのレセプションから続く攻撃だけが対象で、切り返しは含みません。<kbd>R#+</kbd> だけを入力したときは、レセプションそのものを探します。</p>
+
+<h3 id="query-rows">前後のプレーと組み合わせる</h3>
+<p>1 つの欄に札をいくつも入れると、1 つのプレーがすべてに当てはまるものを探します。欄の下の 3 つの欄で、探し方を変えます。</p>
+<ul class="dots">
+  <li><b>一致する・一致しない</b>：条件があるものか、ないものか。</li>
+  <li><b>同じ・一つ前・一つ後</b>：条件を見る場所です。</li>
+  <li><b>プレー・ポゼッション・ラリー</b>：区切りの単位です。ポゼッションは、ボールが相手に返るまでの、同じチームのひと続きのプレーです。ラリーでは、同じチーム・相手・どちらでも、も選べます（札でチームを指定したときは出ません）。</li>
+</ul>
+<p>最初の欄に背番号を入れると、単位は「プレー」になり、その選手のプレーだけが並びます。前後も見たいときは「ポゼッション」か「ラリー」に変えます。<span class="ui">＋ 条件を追加</span>で欄を増やすと、すべての欄に当てはまるプレーに絞ります。</p>
 
 <h2 id="code">コードを直す</h2>
 <p>スカウトの入力ミス（評価や選手の間違いなど）は、アプリの中で直せます。いちばん手早いのは、プレー一覧でプレーを選んで <kbd>Enter</kbd> を押すことです。コードだけが 1 行で開くので、書き換えて <kbd>Enter</kbd> を押すと保存して次のプレーが開きます。<kbd>↑</kbd> <kbd>↓</kbd> で前後のプレーへ移り（書き換えていれば保存します）、<kbd>Esc</kbd> で閉じます。続けて何本も直すときはこれが速いです。項目ごとに選んで直したいときや、削除・追加は、行を<b>右クリック</b>して<span class="ui">コードを直す</span>を開き、選手・スキル・打ち方・評価・コンビ・開始ゾーン・終了ゾーン・サブゾーンを選ぶか、コードを直接書き換えて<span class="ui">保存</span>を押します。</p>
@@ -683,4 +749,67 @@ os.makedirs(OUT, exist_ok=True)
 for f, title, desc in CH:
     with open(OUT + f, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(page(f, title, desc, BODY[f]))
-    print('wrote', f)
+    print('wrote', 'ja', f)
+
+# The other languages: the Japanese page's shell with their own words in it.
+def other_page(lang, m, i, body):
+    u, (f, title, desc) = m.UI, m.CH[i]
+    toc_items = '\n        '.join(
+        f'<li><a href="{c[0]}"{" aria-current=\"page\"" if c[0] == f else ""}>{c[1] if n == 0 else f"{n}. {c[1]}"}</a></li>'
+        for n, c in enumerate(m.CH))
+    prev, nxt = m.CH[i - 1] if i else None, m.CH[i + 1] if i + 1 < len(m.CH) else None
+    a = f'<a class="prev" href="{prev[0]}"><small>{u["prev"]}</small>{prev[1]}</a>' if prev else ''
+    b = f'<a class="next" href="{nxt[0]}"><small>{u["next"]}</small>{nxt[1]}</a>' if nxt else ''
+    head = page('index.html', '', '', '').split('<title>')[0].replace('<html lang="ja">', f'<html lang="{u["html_lang"]}">')
+    foot_head = page('index.html', '', '', '')
+    links = foot_head[foot_head.index('<link rel="preconnect"'):foot_head.index('<header class="m-top">')]
+    title_tag = f'{u["manual"]} — SyncScout Video Editor' if i == 0 else f'{title} — SyncScout Video Editor {u["manual"]}'
+    return f'''{head}<title>{title_tag}</title>
+<meta name="description" content="{desc}">
+{links}<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor {u["manual"]}</small></a></span>
+    <nav class="nav" aria-label="{u["site_label"]}">
+      <a href="{u["site_page"]}">{u["site"]}</a>
+      <a href="{u["site_page"]}#download">{u["download"]}</a>{switch(lang, f)}
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="{u["toc_label"]}">
+    <h2>{u["toc"]}</h2>
+    <ol>
+        {toc_items}
+    </ol>
+  </nav>
+  <main class="m-body">
+{body.strip()}
+    <nav class="m-pager" aria-label="{u["pager_label"]}">{a}{b}</nav>
+  </main>
+</div>
+</body>
+</html>
+'''
+
+def figure(src, cap, narrow):
+    return f'<figure class="{"m-shot narrow" if narrow else "m-shot"}"><img src="{src}" alt="{html.escape(cap)}" loading="lazy"><figcaption>{cap}</figcaption></figure>'
+
+# English screenshots serve both: the app's screens in English.
+for lang, m in (('en', body_en), ('es', body_es)):
+    bodies = m.build(lambda name, cap, narrow=False: figure(f'../img/en/{name}.jpg', cap, narrow),
+                     lambda path, cap, narrow=False: figure(f'../../img/{path}', cap, narrow))
+    cards = '\n  '.join(f'<li><a href="{f}"><b><i>{n}</i>{title}</b><span>{desc}</span></a></li>' for n, (f, title, desc) in enumerate(m.CH) if n)
+    bodies['index.html'] = f'''<h1>SyncScout Video Editor {m.UI["manual"]}</h1>
+<p class="m-lead">{m.UI["lead"]}</p>
+<ol class="m-cards">
+  {cards}
+</ol>
+<div class="m-note">
+  <p>{m.UI["note"]}</p>
+</div>'''
+    out = os.path.join(os.path.dirname(OUT), '..', lang)
+    os.makedirs(out, exist_ok=True)
+    for i, (f, _, _) in enumerate(m.CH):
+        with open(os.path.join(out, f), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(other_page(lang, m, i, bodies[f]))
+        print('wrote', lang, f)

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dibujar sobre el video — SyncScout Video Editor Manual</title>
+<meta name="description" content="Objetos y texto, tiempos, cámara lenta y pausas, tarjetas, diapositivas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Sitio">
+      <a href="../../index.html">Sitio del producto (en inglés)</a>
+      <a href="../../index.html#download">Descargar</a>
+      <a href="../ja/06-draw.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/06-draw.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Índice</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeros pasos</a></li>
+        <li><a href="02-import.html">2. Importar partidos</a></li>
+        <li><a href="03-project.html">3. Crear un proyecto</a></li>
+        <li><a href="04-find.html">4. Buscar jugadas</a></li>
+        <li><a href="05-scene.html">5. Escenas y videos</a></li>
+        <li><a href="06-draw.html" aria-current="page">6. Dibujar sobre el video</a></li>
+        <li><a href="07-court.html">7. Vistas sobre la cancha</a></li>
+        <li><a href="08-data.html">8. Diapositivas de datos y reportes</a></li>
+        <li><a href="09-compare.html">9. Videos comparativos</a></li>
+        <li><a href="10-export.html">10. La exportación en detalle</a></li>
+        <li><a href="11-help.html">11. Solución de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>6. Dibujar sobre el video</h1>
+<p class="m-lead">Dibuja titulares, flechas, círculos, texto e imágenes en un clip, decide cuándo aparecen y agrega cámara lenta o pausas.</p>
+<figure class="m-shot"><img src="../../img/finish-annotate.jpg" alt="Un ataque con titular, un círculo en el bloqueo doble, una flecha al espacio libre y una nota." loading="lazy"><figcaption>Un ataque con titular, un círculo en el bloqueo doble, una flecha al espacio libre y una nota.</figcaption></figure>
+<h2 id="tools">Herramientas de dibujo</h2>
+<p>Elige un clip de una escena, abre la pestaña <span class="ui">Objetos</span>, elige una herramienta y arrastra sobre el video.</p>
+<figure class="m-shot narrow"><img src="../img/en/objects.jpg" alt="La pestaña Objetos: las herramientas arriba y el estilo del próximo objeto abajo." loading="lazy"><figcaption>La pestaña Objetos: las herramientas arriba y el estilo del próximo objeto abajo.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Herramienta</th><th>Tecla</th><th>Cómo se usa</th></tr></thead>
+  <tbody>
+    <tr><td>Seleccionar</td><td><kbd>V</kbd></td><td>Elige y mueve objetos; cambia el tamaño con los tiradores. <kbd>Shift</kbd> + clic elige varios.</td></tr>
+    <tr><td>Texto</td><td><kbd>T</kbd></td><td>Haz clic y escribe. <kbd>Alt</kbd> + <kbd>Enter</kbd> salta de línea.</td></tr>
+    <tr><td>Flecha, flecha curva</td><td><kbd>A</kbd></td><td>Arrastra del inicio al final. Con <kbd>Shift</kbd> sale vertical u horizontal. La curva se dobla con el punto azul.</td></tr>
+    <tr><td>Círculo, rectángulo, triángulo</td><td><kbd>C</kbd> <kbd>R</kbd> <kbd>G</kbd></td><td>Arrastra para dibujar. El triángulo sirve para mostrar las direcciones posibles desde el golpeo.</td></tr>
+    <tr><td>Polilínea, polígono</td><td><kbd>L</kbd> <kbd>P</kbd></td><td>Clic para poner puntos; doble clic o <kbd>Enter</kbd> para terminar. <kbd>Shift</kbd> mantiene la línea recta; <kbd>Backspace</kbd> quita el último punto.</td></tr>
+    <tr><td>A mano alzada</td><td></td><td>Dibuja la línea que arrastras.</td></tr>
+    <tr><td>Números en círculo</td><td></td><td>Cada clic pone el número siguiente.</td></tr>
+    <tr><td>Rectángulo y cilindro en la cancha</td><td></td><td>Se colocan en el suelo con la perspectiva de la cancha. Requieren la cancha ajustada.</td></tr>
+    <tr><td>Imagen / PDF</td><td></td><td>Pone una imagen, o la primera página de un PDF, sobre el video.</td></tr>
+    <tr><td>Pintar zonas</td><td></td><td>Elige zonas (9 u 81 casillas) en una cancha pequeña y píntalas en el video.</td></tr>
+  </tbody>
+</table></div>
+<p>El estilo (color, grosor y tipo de línea, puntas, relleno, color y tamaño del texto, negrita, contorno, recuadro) se puede fijar antes de dibujar o cambiar después. <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> copia objetos y <kbd>Ctrl</kbd> + <kbd>Z</kbd> deshace.</p>
+
+<h2 id="arrange">Alinear objetos</h2>
+<p>Con objetos elegidos aparece <b>Organizar</b> junto al estilo, también en tarjetas y diapositivas. Los objetos agrupados se mueven como uno.</p>
+<ul class="dots">
+  <li><b>Alinear</b>: elige varios y pulsa izquierda, centro, derecha, arriba, medio o abajo. Uno solo se alinea con la imagen.</li>
+  <li><b>Distribuir</b>: con tres o más, repártelos a distancias iguales; los de los extremos no se mueven.</li>
+  <li><b>Centrar en la imagen</b>: lleva la selección al medio sin cambiar su disposición.</li>
+  <li><b>Guías inteligentes</b>: al arrastrar, se ajustan a bordes y centros de otros objetos y de la imagen, con una línea rosa. Con <kbd>Alt</kbd> se mueve libremente.</li>
+</ul>
+
+<h2 id="headline">Titular</h2>
+<p>El texto de la casilla <b>Titular</b> aparece grande arriba en el centro: la idea principal del clip.</p>
+
+<h2 id="time">Tiempos y movimiento</h2>
+<ul class="dots">
+  <li>La barra <b>Tiempo en pantalla</b> muestra cuándo aparece y desaparece el objeto elegido; arrastra sus extremos.</li>
+  <li><b>Aparecer</b> fija cuánto tarda en fundirse; <b>Animación de trazo</b> dibuja líneas y círculos progresivamente.</li>
+  <li><b>Énfasis</b> (pulso, parpadeo, onda) llama la atención mientras se muestra.</li>
+  <li><b>Se muestra en</b> elige solo este clip, o todos los clips del marcador, la escena o el video.</li>
+</ul>
+
+<h2 id="slow">Cámara lenta y pausas</h2>
+<p>En la pestaña <span class="ui">Editar</span>, pulsa <span class="ui">+ Lento</span> o <span class="ui">+ Pausa</span> en el momento deseado. Lento reproduce un segundo a media velocidad; la pausa congela la imagen dos segundos. El rango, la velocidad y la duración se cambian abajo. Muestra objetos durante la pausa para tener tiempo de explicar.</p>
+
+<h2 id="cards">Tarjetas de título</h2>
+<figure class="m-shot"><img src="../../img/finish-card.jpg" alt="Una tarjeta de título al inicio de un marcador." loading="lazy"><figcaption>Una tarjeta de título al inicio de un marcador.</figcaption></figure>
+<p>Pueden abrir el video, cada escena y cada marcador; los interruptores <span class="ui">Tarjeta</span> las activan. Abre una con ⚙ para editar el texto, la posición y el tamaño del título, y los objetos (los logos se agregan como objetos). La misma disposición se puede copiar a las otras tarjetas.</p>
+
+<h2 id="slides">Agregar diapositivas</h2>
+<p>Puedes poner diapositivas explicativas entre clips con clic derecho en un clip de la escena o en el título de un marcador.</p>
+<ul class="dots">
+  <li><span class="ui">+ Pantalla a diapositiva</span> (pestaña Editar): una diapositiva con el fotograma actual de fondo, para dibujar.</li>
+  <li><span class="ui">Diapositiva en blanco</span>: fondo liso con el color de las tarjetas.</li>
+  <li><span class="ui">Cargar PDF / imágenes</span>: una diapositiva por página, por ejemplo de un PowerPoint guardado en PDF. Un PDF corregido se puede volver a cargar.</li>
+</ul>
+
+<h2 id="palette">Paleta</h2>
+<p>Elige un conjunto de objetos que uses a menudo y pulsa <span class="ui">Guardar selección</span>: queda en la paleta de abajo a la derecha, disponible en otros proyectos.</p>
+    <nav class="m-pager" aria-label="Capítulo anterior y siguiente"><a class="prev" href="05-scene.html"><small>Anterior</small>Escenas y videos</a><a class="next" href="07-court.html"><small>Siguiente</small>Vistas sobre la cancha</a></nav>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vistas sobre la cancha — SyncScout Video Editor Manual</title>
+<meta name="description" content="Zonas, trayectorias, mapas de calor, conos, distribución, superposiciones">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Sitio">
+      <a href="../../index.html">Sitio del producto (en inglés)</a>
+      <a href="../../index.html#download">Descargar</a>
+      <a href="../ja/07-court.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/07-court.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Índice</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeros pasos</a></li>
+        <li><a href="02-import.html">2. Importar partidos</a></li>
+        <li><a href="03-project.html">3. Crear un proyecto</a></li>
+        <li><a href="04-find.html">4. Buscar jugadas</a></li>
+        <li><a href="05-scene.html">5. Escenas y videos</a></li>
+        <li><a href="06-draw.html">6. Dibujar sobre el video</a></li>
+        <li><a href="07-court.html" aria-current="page">7. Vistas sobre la cancha</a></li>
+        <li><a href="08-data.html">8. Diapositivas de datos y reportes</a></li>
+        <li><a href="09-compare.html">9. Videos comparativos</a></li>
+        <li><a href="10-export.html">10. La exportación en detalle</a></li>
+        <li><a href="11-help.html">11. Solución de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>7. Vistas sobre la cancha</h1>
+<p class="m-lead">Con la cuadrícula ajustada, las posiciones del archivo de scouting se dibujan sobre la cancha. La configuración está en la pestaña <span class="ui">Mostrar</span>, debajo del video.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="La pestaña Mostrar: la jugada seleccionada, después de la caída y los golpes del jugador." loading="lazy"><figcaption>La pestaña Mostrar: la jugada seleccionada, después de la caída y los golpes del jugador.</figcaption></figure>
+<h2 id="prepare">Preparación de la cancha</h2>
+<p>Está plegada al final de la pestaña. Una vez ajustada en un partido, casi no se necesita.</p>
+<p>Ajusta las esquinas y el <b>Equipo cercano (set 1)</b> (<a href="03-project.html#court">capítulo 3</a>). <b>Mostrar cuadrícula</b> la dibuja: cancha entera, mitad superior o inferior. ⚙ cambia color, intensidad y grosor.</p>
+
+<h2 id="one">Jugada seleccionada</h2>
+<p>Lo que se dibuja para la jugada elegida en la lista o la escena.</p>
+<ul class="dots">
+  <li><b>Zona</b>: zona inicial en verde y final en rojo, unidas por una flecha. También subzonas o los puntos marcados por el scout.</li>
+  <li><b>Efecto de caída</b>: un efecto, como una onda, donde cae el saque o el ataque. Ajusta su momento al balón del video.</li>
+  <li><b>Después de la caída</b>: <b>Insignia de resultado</b> muestra un icono (estrella para punto, cruz para error, escudo para bloqueado). <b>Color según resultado</b> colorea la trayectoria.</li>
+</ul>
+<figure class="m-shot"><img src="../../img/court-zone.jpg" alt="Zona inicial (verde) y final (rojo) de un ataque, unidas por una flecha." loading="lazy"><figcaption>Zona inicial (verde) y final (rojo) de un ataque, unidas por una flecha.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="La trayectoria de un ataque desde la altura de golpeo hasta la caída." loading="lazy"><figcaption>La trayectoria de un ataque desde la altura de golpeo hasta la caída.</figcaption></figure>
+<h2 id="all">Golpes del jugador</h2>
+<p>Con un saque, ataque o colocación elegidos, se dibujan juntas las jugadas de ese jugador en todos los partidos. Saque, ataque y colocación guardan su propia configuración. <b>Jugadas</b> elige todos los partidos, o solo este partido, escena, marcador o rally.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Vista</th><th>Qué muestra</th></tr></thead>
+  <tbody>
+    <tr><td>Mapa de calor</td><td>Hacia dónde golpeó, por intensidad de color. Al pulsar la cancha se listan las cinco más cercanas.</td></tr>
+    <tr><td>Trayectorias de saque</td><td>Todos sus saques vuelan junto al elegido.</td></tr>
+    <tr><td>Caídas</td><td>Puntos de caída. Pulsa uno para ir a esa jugada.</td></tr>
+    <tr><td>Conos</td><td>Cinco direcciones desde el punto de golpeo, con el porcentaje de cada una.</td></tr>
+    <tr><td>Gráfico</td><td>Su gráfico de direcciones, coloreado por resultado, en una esquina.</td></tr>
+    <tr><td>Distribución de colocaciones</td><td>Con una colocación o el ataque siguiente elegidos, adónde colocó ese colocador en esa rotación, sobre la cancha o en gráfico.</td></tr>
+  </tbody>
+</table></div>
+<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="Los saques de un jugador con un mapa de calor de las caídas." loading="lazy"><figcaption>Los saques de un jugador con un mapa de calor de las caídas.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Cinco conos desde el golpeo de un atacante, con sus porcentajes." loading="lazy"><figcaption>Cinco conos desde el golpeo de un atacante, con sus porcentajes.</figcaption></figure>
+<h2 id="auto">Superposiciones automáticas</h2>
+<p>Al final de la pestaña eliges lo que aparece en todos los clips.</p>
+<ul class="dots">
+  <li><b>Marcador de puntos</b>: puntos y sets antes del rally. Nuestro equipo a la izquierda.</li>
+  <li><b>Rótulo</b>: número, nombre, fundamento y evaluación. El nombre se puede reescribir para todos los videos, este video o este clip.</li>
+  <li><b>Superposiciones de análisis</b>: si las vistas de la jugada y del jugador salen en ese clip.</li>
+  <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Editar</span> para ver la velocidad media.</li>
+  <li><b>Rotación</b>: los seis jugadores de cada equipo en una cancha pequeña, el cercano abajo.</li>
+</ul>
+<p>La pestaña decide si se muestran. Posición, tamaño, diseño y colores se cambian en <span class="ui">Configuración del video</span> (<a href="10-export.html">capítulo 10</a>).</p>
+<p>La configuración de la pestaña Mostrar se guarda con cada video.</p>
+    <nav class="m-pager" aria-label="Capítulo anterior y siguiente"><a class="prev" href="06-draw.html"><small>Anterior</small>Dibujar sobre el video</a><a class="next" href="08-data.html"><small>Siguiente</small>Diapositivas de datos y reportes</a></nav>
+  </main>
+</div>
+</body>
+</html>

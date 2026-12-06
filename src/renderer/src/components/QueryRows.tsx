@@ -1,7 +1,7 @@
 // The detailed search's rows (shared/query.ts): chips typed or picked, then match or not, which unit.
 import { Fragment, useState } from 'react'
 import { EMPTY_ROW, TARGETS, namesPlayer, parseTerm, type QueryPlayer, type QueryRow, type QueryTerm } from '../../../shared/query'
-import { SKILL_CODES, effectName, freeballName, skillName } from '../../../shared/labels'
+import { SKILL_CODES, effectName, freeballName, skillName, tempoName } from '../../../shared/labels'
 import { t } from '../../../shared/i18n'
 
 type Combos = { code: string; name: string | null }[]
@@ -17,10 +17,12 @@ function termLabel(q: QueryTerm, combos: Combos, players: QueryPlayer[]): string
   return [
     q.side ? `${q.side === '*' ? t('対象チーム') : t('相手')}${q.jersey === undefined ? '' : ` #${q.jersey}${named ? ` ${named}` : ''}`}` : null,
     q.skill ? (q.skill === 'F' ? freeballName() : skillName(q.skill)) : null,
+    q.type ? `${q.type} ${tempoName(q.type)}` : null,
     q.effect ? (q.skill ? [...q.effect].map(e => `${e} ${effectName(q.skill!, e)}`).join('・') : t('評価 {0}', [...q.effect].join('・'))) : null,
     q.combo ? `${q.combo}${name ? ` ${name}` : ''}` : null,
     q.target ? `→ ${q.target}（${targetName(q.target)}）` : null,
     q.start && q.end ? t('ZONE{0}から{1}へ', q.start, q.end) : q.start ? t('ZONE{0}から', q.start) : q.end ? t('ZONE{0}へ', q.end) : null,
+    q.rec ? `（${t('レセプション {0} から', [...q.rec].join('・'))}）` : null,
     q.rot ? `（${q.rotSide ? `${q.rotSide === '*' ? t('対象チーム') : t('相手')} ` : ''}${t('ローテZ{0}', q.rot)}）` : null,
   ].filter(Boolean).join(' ')
 }
@@ -118,7 +120,7 @@ function TermInput({ combos, calls, players, onAdd }: { combos: Combos; calls: s
   return (
     <div className="query-input">
       <input value={text} className={s && !choices.length ? 'bad' : ''} aria-label={t('条件を入力')}
-        title={t('選手（*5 は対象チームの5番、a17 は相手の17番、aKBF は相手の KBF。ローテはカンマで足す（a17PV,Z1 は打ったチーム、,*Z1 は対象チーム、,aZ1 は相手のローテ）、評価はまとめて指定できる（PV#+）。ホーム・アウェイは試合ごとに読み替える。続けて a17PV、a17PV#、*5R=）、コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）')}
+        title={t('選手（*5 は対象チームの5番、a17 は相手の17番、aKBF は相手の KBF。*80A,R#+ はレセプションが # か + のときのアタック。ローテはカンマで足す（a17PV,Z1 は打ったチーム、,*Z1 は対象チーム、,aZ1 は相手のローテ）、評価はまとめて指定できる（PV#+）。ホーム・アウェイは試合ごとに読み替える。続けて a17PV、a17PV#、*5R=）、コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、スキルとボールの種類（AH はハイボールのアタック）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）')}
         onChange={e => { setText(e.target.value); setMark(0); setOpen(true) }}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}
         onKeyDown={e => {

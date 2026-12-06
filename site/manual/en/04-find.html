@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finding plays — SyncScout Video Editor Manual</title>
+<meta name="description" content="The play list, filters and the detailed query">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/04-find.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/04-find.html" hreflang="es" lang="es">Español</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html" aria-current="page">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html">6. Drawing on the video</a></li>
+        <li><a href="07-court.html">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="11-help.html">11. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>4. Finding plays</h1>
+<p class="m-lead">Narrow the play list on the left to what you want to show. Press a play to watch it.</p>
+
+<h2 id="list">The play list</h2>
+<p>Each row is one play of the DVW: set, score, team, number and name, ball direction (↑↓), skill and evaluation, and the attack combination or zones.</p>
+<ul class="dots">
+  <li>Press a row to play from just before it (the range repeats).</li>
+  <li><kbd>↑</kbd> <kbd>↓</kbd> moves between plays, <kbd>Space</kbd> plays and pauses, <kbd>←</kbd> <kbd>→</kbd> steps back and forward, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> moves one frame.</li>
+  <li><b>1–5</b> at the right end puts the play into the scene (<a href="05-scene.html">chapter 5</a>).</li>
+</ul>
+
+<h2 id="filter">Filters</h2>
+<figure class="m-shot narrow"><img src="../img/en/filter.jpg" alt="The filters narrowing the list by team, skill and evaluation." loading="lazy"><figcaption>The filters narrowing the list by team, skill and evaluation.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Filter</th><th>How to use it</th></tr></thead>
+  <tbody>
+    <tr><td>Matches</td><td>The box at the top picks all matches or one. <span class="ui">Oldest first</span> and <span class="ui">Newest first</span> change the order.</td></tr>
+    <tr><td>Team</td><td>All, our team (the target team) or the opponent.</td></tr>
+    <tr><td>Cut</td><td>The clip's length. <b>Around the play</b> runs from some seconds before to some after the play; <b>To the rally's end</b> runs to the end of the rally. <b>Play through</b> plays rally by rally from the serve.</td></tr>
+    <tr><td>Direction</td><td>Whether the ball goes up or down the screen. Needs a fitted court.</td></tr>
+    <tr><td>Player</td><td>One player or several.</td></tr>
+    <tr><td>Skill</td><td>Serve, Reception, Attack, Block, Dig, Set. Choose as many as you like.</td></tr>
+    <tr><td>Evaluation</td><td># + ! - / =. With a skill chosen, its meaning for that skill is shown.</td></tr>
+    <tr><td>Match situation</td><td>Set, rotation, opponent's rotation, players on court (anywhere, front row, back row), phase (off reception or transition) and the reception's evaluation.</td></tr>
+    <tr><td>Plays around</td><td>The skill, evaluation and team of the play just before or after in the rally. Your own set is skipped over (for example, attacks off reception). To find the sets themselves, choose Set under Skill.</td></tr>
+    <tr><td>Details</td><td>Tempo, combination (attack combinations and setter calls), hit type and zones.</td></tr>
+    <tr><td>Detailed query</td><td>Type numbers and codes as short text (<a href="#query">described below</a>).</td></tr>
+  </tbody>
+</table></div>
+<p>A filter with nothing chosen means all. Below, you see how many plays match out of the total.</p>
+<ul class="dots">
+  <li><span class="ui">Clear filters</span> removes them all.</li>
+  <li><span class="ui">+ Save conditions</span> keeps a set of filters under a name; press it to return to them.</li>
+  <li><span class="ui">Add results to the scene</span> puts all the matching plays into the current scene.</li>
+</ul>
+
+<h2 id="query">Detailed query</h2>
+<p>Open <span class="ui">Detailed query (possession, rally, play)</span> below the filters to type conditions as short text. Suggestions appear as you type: pick one with <kbd>↑</kbd> <kbd>↓</kbd> and press <kbd>Enter</kbd>. Each condition becomes a chip; press it to remove it. Text that can mean two things offers both, so check the words on the chip. Capitals and small letters are the same.</p>
+
+<h3 id="query-who">Team and number</h3>
+<p><kbd>*</kbd> is the target team and <kbd>a</kbd> the opponent, whether each was home or away in the match. (Where the target team is not known, the DVW's own * is home and a is away.) A number is read as a player when a searched match has a player with it.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>*17</kbd></td><td>All plays of the target team's number 17</td></tr>
+    <tr><td><kbd>a17PV</kbd></td><td>The opponent's number 17, combination PV</td></tr>
+    <tr><td><kbd>a17PV#</kbd></td><td>Of those, the ones evaluated #</td></tr>
+    <tr><td><kbd>*5R=</kbd></td><td>Reception errors of the target team's number 5</td></tr>
+    <tr><td><kbd>aKB</kbd></td><td>The opponent's sets with setter call KB</td></tr>
+    <tr><td><kbd>aS</kbd></td><td>The opponent's serves</td></tr>
+  </tbody>
+</table></div>
+<p>With several opponents, <kbd>a17</kbd> matches number 17 of any of them.</p>
+
+<h3 id="query-play">Skill, evaluation, combination, zones</h3>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>S</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>A</kbd> <kbd>D</kbd> <kbd>B</kbd> <kbd>F</kbd></td><td>Serve, reception, set, attack, dig, block, freeball</td></tr>
+    <tr><td><kbd>R#</kbd></td><td>An evaluation (# + ! - / =)</td></tr>
+    <tr><td><kbd>PV#+</kbd> <kbd>aS=/</kbd></td><td>Several evaluations at once; any of them matches</td></tr>
+    <tr><td><kbd>AH</kbd> <kbd>*80AH#</kbd></td><td>The letter right after the skill is the ball type (H M Q T U N O, the same as the Tempo filter). AH is a high ball attack</td></tr>
+    <tr><td><kbd>X5</kbd> <kbd>KB</kbd></td><td>Attack combination, setter call</td></tr>
+    <tr><td><kbd>KBF</kbd></td><td>Setter call and target attacker: F is zone 4, B zone 2/1, C zone 3, P pipe, S setter</td></tr>
+    <tr><td><kbd>A40</kbd> <kbd>A4</kbd></td><td>Zones. Two digits are start and end, 0 meaning any (A40: attacks from zone 4). One digit is the end (A4: to zone 4)</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="query-comma">After a comma: rotation and reception</h3>
+<p>A comma adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in).</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>a17PV,Z1</kbd></td><td>The opponent's number 17, PV, with the hitting team (here the opponent) in Z1</td></tr>
+    <tr><td><kbd>a17PV,*Z1</kbd></td><td>The same, with the target team in Z1</td></tr>
+    <tr><td><kbd>aZ1</kbd></td><td>Plays of both teams while the opponent is in Z1</td></tr>
+    <tr><td><kbd>*80A,R#+</kbd></td><td>Attacks by the target team's number 80 off a # or + reception</td></tr>
+    <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combined: the opponent's KBF off a - reception, with the target team in Z4</td></tr>
+  </tbody>
+</table></div>
+<p>A reception condition covers only the attack that follows that reception, not transition. <kbd>R#+</kbd> on its own searches for the receptions themselves.</p>
+
+<h3 id="query-rows">Combining with the plays around</h3>
+<p>Several chips in one row must all be true of one play. The three choices under a row change how it searches.</p>
+<ul class="dots">
+  <li><b>Matches / Does not match</b>: whether the condition is there or not.</li>
+  <li><b>Same / Previous / Next</b>: where to look.</li>
+  <li><b>Play / Possession / Rally</b>: the unit. A possession is one team's plays until the ball goes to the other side. With Rally you can also choose same team, opponent or either (not shown when a chip names a team).</li>
+</ul>
+<p>Typing a number in the first row sets the unit to Play, so you see that player's plays only. Change it to Possession or Rally to see what happened around them. <span class="ui">+ Add condition</span> adds a row; plays must satisfy every row.</p>
+
+<h2 id="code">Correcting codes</h2>
+<p>Scouting mistakes, such as a wrong evaluation or player, can be fixed in the app. The quickest way is to select the play and press <kbd>Enter</kbd>: its code opens on one line; edit it and press <kbd>Enter</kbd> to save and open the next play. <kbd>↑</kbd> <kbd>↓</kbd> moves between plays (saving changes) and <kbd>Esc</kbd> closes. To pick each part from lists, or to delete or add plays, <b>right-click</b> the row, open <span class="ui">Correct the code</span>, choose player, skill, type, evaluation, combination and zones, or edit the code, and press <span class="ui">Save</span>.</p>
+<ul class="dots">
+  <li>Corrected plays are marked in the list: ✎ code, ⌖ points, ＋ added. Filters, reports, data slides and court overlays all use the corrected codes.</li>
+  <li>For a match with corrections, <span class="ui">Corrected plays only</span> and <span class="ui">Show deleted plays</span> appear above the list.</li>
+  <li>Corrections are kept in the library; the scout file itself is not changed. <span class="ui">Back to the file code</span> undoes them at any time.</li>
+  <li>If you later replace the scout file and that line's code has changed, the correction is not used.</li>
+</ul>
+<h3>Correcting where the ball was hit and landed</h3>
+<p>You can also fix a play's start and end points. The corrected points are used by the court overlays.</p>
+<ul class="dots">
+  <li><b>On the video</b>: select the play, press <span class="ui">Correct the points on the court</span> in the <span class="ui">Edit</span> tab and drag on the court from the start point to the end point. The current points show in green (start) and red (end); drag one, or drag a new line. Press <kbd>Esc</kbd> to finish. Needs a fitted court.</li>
+  <li><b>On a court diagram</b>: drag in the same way in the <span class="ui">Correct the code</span> window, or via <span class="ui">Correct on a court diagram…</span>. The play's team is at the bottom.</li>
+</ul>
+<p>For serves and attacks, if a point's zone differs from the code's, press <span class="ui">Match the zones too</span> to set the code's zones to the points.</p>
+<p><span class="ui">Clear the points</span> removes them and <span class="ui">Back to the file’s points</span> restores them. Reception and dig lines are drawn from the opponent's serve or attack points.</p>
+<h3>Deleting and adding plays</h3>
+<p><span class="ui">Delete this play</span> removes a play entered by mistake, without asking; undo from the notice at the top or with <kbd>Ctrl</kbd> + <kbd>Z</kbd>. Later, turn on <span class="ui">Show deleted plays</span> and right-click the faded row. A clip of a deleted play no longer plays.</p>
+<p><span class="ui">Add a play after this…</span> inserts a play that was missed. Its time starts at the video position or one second after the play above; <span class="ui">Playhead</span> takes the current position and <span class="ui">−1f</span> <span class="ui">+1f</span> step by frames.</p>
+<h3>Writing out the corrected scout file</h3>
+<p><span class="ui">This match’s corrections and export…</span> lists the match's corrections, which you can undo one by one or all at once.</p>
+<ul class="dots">
+  <li><span class="ui">Write out as DVW…</span> writes a new .dvw with the corrections, separate from the original. DataVolley can open it.</li>
+  <li><span class="ui">Write out as VSM…</span> is for matches imported from a VolleyStation .vsm.</li>
+</ul>
+<p>The original scout file is never overwritten.</p>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="03-project.html"><small>Previous</small>Making a project</a><a class="next" href="05-scene.html"><small>Next</small>Scenes and videos</a></nav>
+  </main>
+</div>
+</body>
+</html>

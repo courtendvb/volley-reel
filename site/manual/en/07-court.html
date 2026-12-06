@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Court overlays — SyncScout Video Editor Manual</title>
+<meta name="description" content="Zones, flight paths, heatmaps, cones, set distribution, auto overlays">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/07-court.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/07-court.html" hreflang="es" lang="es">Español</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html">6. Drawing on the video</a></li>
+        <li><a href="07-court.html" aria-current="page">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="11-help.html">11. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>7. Court overlays</h1>
+<p class="m-lead">For matches with a fitted court grid, the positions in the scout file can be drawn on the court. The settings are in the <span class="ui">Shows</span> tab below the video.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="The Shows tab: the selected play, after landing and the player&#x27;s shots. Court setup is folded at the bottom." loading="lazy"><figcaption>The Shows tab: the selected play, after landing and the player's shots. Court setup is folded at the bottom.</figcaption></figure>
+<h2 id="prepare">Court setup</h2>
+<p>Folded at the bottom of the tab. Once fitted for a match, you rarely need it.</p>
+<p>Fit the grid's corners and <b>Near team (set 1)</b> (<a href="03-project.html#court">chapter 3</a>). <b>Show grid</b> displays it: whole court, top half or bottom half. ⚙ changes its colour, strength and width.</p>
+
+<h2 id="one">Selected play</h2>
+<p>What is drawn for the play selected in the list or the scene.</p>
+<ul class="dots">
+  <li><b>Zone</b>: the start zone in green and end zone in red, joined by an arrow. Sub-zones or the scout's clicked points can be shown instead.</li>
+  <li><b>Landing effect</b>: an effect such as a spreading ring where a serve or attack lands. Adjust its timing to the ball in the video.</li>
+  <li><b>After landing</b>: <b>Result badge</b> shows an icon for the result (star for ace or kill, cross for error, shield for blocked). <b>Colour by result</b> colours the path.</li>
+</ul>
+<figure class="m-shot"><img src="../../img/court-zone.jpg" alt="An attack&#x27;s start zone (green) and end zone (red) joined by an arrow." loading="lazy"><figcaption>An attack's start zone (green) and end zone (red) joined by an arrow.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="An attack&#x27;s path from the hitting height to where it landed." loading="lazy"><figcaption>An attack's path from the hitting height to where it landed.</figcaption></figure>
+<h2 id="all">Player's shots</h2>
+<p>With a serve, attack or set selected, that player's plays from all matches are drawn together. Serve, attack and set each keep their own settings. <b>Plays</b> chooses all matches, or only this match, scene, marker or rally.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Overlay</th><th>What it shows</th></tr></thead>
+  <tbody>
+    <tr><td>Heatmap</td><td>Where the player hit to, by colour strength. Click the court to list the five nearest.</td></tr>
+    <tr><td>Serve paths</td><td>All of the player's serves fly with the selected one.</td></tr>
+    <tr><td>Landings</td><td>Landing points as dots. Press a dot to go to that play.</td></tr>
+    <tr><td>Cones</td><td>Five directions fanned out from the hitting point, with the share of each.</td></tr>
+    <tr><td>Chart</td><td>The player's direction chart, coloured by result, in a corner.</td></tr>
+    <tr><td>Set distribution</td><td>With a set or the following attack selected, where that setter set in that rotation, on the court or as a chart.</td></tr>
+  </tbody>
+</table></div>
+<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="One player&#x27;s serve paths with a heatmap of landings." loading="lazy"><figcaption>One player's serve paths with a heatmap of landings.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Five cones from an attacker&#x27;s hitting point, with their shares." loading="lazy"><figcaption>Five cones from an attacker's hitting point, with their shares.</figcaption></figure>
+<h2 id="auto">Auto overlays</h2>
+<p>At the bottom of the tab, choose what appears on every clip.</p>
+<ul class="dots">
+  <li><b>Scoreboard</b>: points and sets before the rally. Our team is on the left.</li>
+  <li><b>Caption</b>: the player's number, name, skill and evaluation. The name can be rewritten for all videos, this video or this clip.</li>
+  <li><b>Analysis overlays</b>: whether the selected play and player's shots overlays appear on that clip.</li>
+  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Edit</span> tab to show the average speed.</li>
+  <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
+</ul>
+<p>The tab decides whether they show. Place, size, design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
+<p>Shows tab settings are saved with each video.</p>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="06-draw.html"><small>Previous</small>Drawing on the video</a><a class="next" href="08-data.html"><small>Next</small>Data slides and reports</a></nav>
+  </main>
+</div>
+</body>
+</html>

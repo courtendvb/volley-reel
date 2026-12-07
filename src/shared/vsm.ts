@@ -6,6 +6,7 @@
 import { parseDVW } from './dvw'
 import type { ParsedDVW, Play } from './types'
 import { applyScoutEdits, editCount, type ScoutEdits } from './codeEdit'
+import type { RosterOut } from './rosterEdits'
 
 interface VsmPoint { x: number; y: number }
 interface VsmPlay {
@@ -243,6 +244,22 @@ function withPath(p: VsmPlay, start: string | undefined, end: string | undefined
   const { travelPath: _old, ...rest } = p
   // A path's first point is the start: an end without a start is kept as both (VolleyStation has no end alone).
   return path.length ? { ...rest, travelPath: s ? path : [e!, e!] } : rest
+}
+
+// The .vsm with the roster changes in (rosterEdits.ts): names replaced, players taken off, players put in.
+export function vsmWithRoster(v: Vsm, r: RosterOut): Vsm {
+  if (!r.names.length && !r.added.length && !r.removed.length) return v
+  const out = JSON.parse(JSON.stringify(v)) as Vsm
+  for (const [side, key] of [['*', 'home'], ['a', 'away']] as const) {
+    const tm = out.team?.[key]
+    if (!tm) continue
+    const players = (tm.players ?? []).filter(p => !r.removed.some(x => x.side === side && x.jersey === p.shirtNumber))
+      .map(p => { const n = r.names.find(x => x.side === side && x.jersey === p.shirtNumber); return n ? { ...p, lastName: n.lastName, firstName: n.firstName } : p })
+    for (const a of r.added.filter(x => x.side === side))
+      players.push({ shirtNumber: a.jersey, lastName: a.lastName, firstName: a.firstName, ...(a.id ? { code: a.id } : {}) })
+    tm.players = players
+  }
+  return out
 }
 
 // The .vsm with the corrections laid in: codes changed on their plays, plays taken out, plays put in after

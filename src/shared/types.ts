@@ -104,6 +104,7 @@ export interface ParsedDVW {
   info?: MatchInfo // for the match report; missing on matches read before it was kept
   stale?: { edits: CodeEdit[]; inserts: ScoutInsert[] } // corrections whose line no longer holds the code they were made on (left out)
   deleted?: Play[] // the plays a correction took out, as the file has them (for the list only; nothing else counts them)
+  rosterChanges?: number // roster lines that differ from the file (rosterEdits.ts rosterOut), written out with the corrections
 }
 
 // The match as the DVW's header tells it: start time, each set's partial scores (at 8, 16, 21), final

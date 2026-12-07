@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { playerIndex, unifyPlayers } from './players'
-import { applyRosterEdits, cleanRosterEdits, rosterSheet, withAdded, type RosterEdits } from './rosterEdits'
+import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterSheet, withAdded, type RosterEdits } from './rosterEdits'
 import type { ParsedDVW, Play, Player, Side } from './types'
 
 const player = (side: Side, jersey: number, key: string, lastName = 'IKEDA', firstName = ''): Player => ({ key, side, jersey, lastName, firstName })
@@ -65,5 +65,25 @@ describe('roster edits', () => {
       { key: 'SAK#6', team: 'SAK', jersey: 6, lastName: 'SATO', firstName: '', name: null, removed: false, added: true, plays: 1 },
     ])
     expect(s.unnamed).toEqual([{ team: 'SAK', jersey: 4, plays: 2 }])
+  })
+})
+
+describe('roster written out', () => {
+  const file = match('HOM', 'AWY', [player('*', 1, 'H-ONE', 'ONE', 'Home'), player('*', 2, 'H-TWO', 'TWO', 'Home'), player('a', 3, 'A-THR', 'THR', 'Away')],
+    [play('*', 1, 'H-ONE'), play('a', 3, 'A-THR'), play('a', 7, 'a7')])
+  const text = ['[3PLAYERS-H]', '0;1;1;5;;;;;H-ONE;ONE;Home;;;2;False;', '0;2;2;;;;;;H-TWO;TWO;Home;;;;False;', '[3PLAYERS-V]',
+    '1;3;1;1;;;;;A-THR;THR;Away;;;4;False;', '', '[3SCOUT]', '*01SH#;;;;;;;'].join('\r\n')
+
+  it('names, added and removed players change only their lines', () => {
+    const e: RosterEdits = { names: { 'H-ONE': { lastName: 'UNO', firstName: 'Ichi' } }, removed: ['H-TWO', 'A-THR'], added: { 'AWY#7': { lastName: 'SEVEN', firstName: '' } } }
+    const r = rosterOut(file, read(file, [file], e))
+    expect(r.kept).toBe(1) // #3 played: stays in the file
+    const out = dvwWithRoster(text, r).split('\r\n')
+    expect(out).toEqual(['[3PLAYERS-H]', '0;1;1;5;;;;;H-ONE;UNO;Ichi;;;2;False;', '[3PLAYERS-V]',
+      '1;3;1;1;;;;;A-THR;THR;Away;;;4;False;', '1;7;2;;;;;;;SEVEN;;;;;False;', '', '[3SCOUT]', '*01SH#;;;;;;;'])
+  })
+
+  it('leaves the text alone when the roster is as the file has it', () => {
+    expect(dvwWithRoster(text, rosterOut(file, read(file, [file], {})))).toBe(text)
   })
 })

@@ -1902,6 +1902,7 @@ export const EN: Record<string, string> = {
   "このまま続ける": "Carry on",
   "DVW で書き出す…": "Write out as DVW…",
   "VSM で書き出す…": "Write out as VSM…",
+  "選手表の変更 {0} 件（名前・追加・削除）も書き出します": "{0} roster changes (names, added and removed players) are written out too",
   "VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです": "Only a match imported from a VolleyStation file (.vsm) can be written out as VSM",
   "{0} 秒": "{0} s",
   "このプレーの後に入れます": "goes in after this play",

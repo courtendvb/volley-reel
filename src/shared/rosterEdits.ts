@@ -79,6 +79,82 @@ export function applyRosterEdits(d: ParsedDVW, edits: RosterEdits): ParsedDVW {
   return { ...d, players }
 }
 
+// A roster line to write: the side, the jersey and the name; id, a DataVolley ID for a player put in.
+export interface RosterLine { side: Side; jersey: number; lastName: string; firstName: string; id?: string }
+
+// What a match's roster changes when its scout file is written out, so the file says what the app shows.
+// file: the match read straight from its file (its plays with the corrections in); shown: as the app
+// shows it (parse: names from other matches and the roster edits). A player taken off who played in the
+// match stays in the file (kept), as the file's plays name them by jersey.
+export interface RosterOut { names: RosterLine[]; added: RosterLine[]; removed: { side: Side; jersey: number }[]; kept: number }
+
+export function rosterOut(file: ParsedDVW, shown: ParsedDVW): RosterOut {
+  const out: RosterOut = { names: [], added: [], removed: [], kept: 0 }
+  for (const [at, p] of Object.entries(file.players)) {
+    const now = shown.players[at]
+    if (!now) {
+      const played = p.sets?.some(s => s !== null) || file.plays.some(pl => pl.side === p.side && pl.jersey === p.jersey)
+      if (played) out.kept++
+      else out.removed.push({ side: p.side, jersey: p.jersey })
+    } else if (now.lastName !== p.lastName || now.firstName !== p.firstName) {
+      out.names.push({ side: p.side, jersey: p.jersey, lastName: now.lastName, firstName: now.firstName })
+    }
+  }
+  for (const [at, p] of Object.entries(shown.players)) {
+    if (file.players[at] || (!p.lastName && !p.firstName)) continue
+    // The library's key is a DataVolley ID unless it was made from a name or a slot.
+    const id = /[|#]/.test(p.key) ? undefined : p.key
+    out.added.push({ side: p.side, jersey: p.jersey, lastName: p.lastName, firstName: p.firstName, ...(id ? { id } : {}) })
+  }
+  out.added.sort((a, b) => a.side.localeCompare(b.side) || a.jersey - b.jersey)
+  return out
+}
+
+export const rosterOutCount = (r: RosterOut) => r.names.length + r.added.length + r.removed.length
+
+// A name as a DVW field: no separator or line break in it.
+const field = (s: string) => s.replace(/[;\r\n]+/g, ' ').trim()
+
+// The DVW text with the roster changes in its [3PLAYERS-H] / [3PLAYERS-V]: names replaced, players taken
+// off, players put in at the end of their team's list. Every other line is as it was.
+export function dvwWithRoster(text: string, r: RosterOut): string {
+  if (!rosterOutCount(r)) return text
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/)
+  const out: string[] = []
+  let side: Side | null = null, last = 0
+  const flush = () => {
+    if (!side) return
+    const s = side, i = s === '*' ? 0 : 1
+    let at = out.length
+    while (at > 0 && !out[at - 1].trim()) at-- // before the section's trailing blank lines
+    out.splice(at, 0, ...r.added.filter(x => x.side === s)
+      .map(a => `${i};${a.jersey};${++last};;;;;;${a.id ?? ''};${field(a.lastName)};${field(a.firstName)};;;;False;`))
+    side = null
+  }
+  for (const line of lines) {
+    if (line.startsWith('[')) {
+      flush()
+      if (line.startsWith('[3PLAYERS-H]')) { side = '*'; last = 0 }
+      else if (line.startsWith('[3PLAYERS-V]')) { side = 'a'; last = 0 }
+      out.push(line)
+      continue
+    }
+    if (side) {
+      const c = line.split(';'), jersey = parseInt(c[1])
+      if (!isNaN(jersey)) {
+        last = Math.max(last, parseInt(c[2]) || 0)
+        if (r.removed.some(x => x.side === side && x.jersey === jersey)) continue
+        const n = r.names.find(x => x.side === side && x.jersey === jersey)
+        if (n) { c[9] = field(n.lastName); c[10] = field(n.firstName); out.push(c.join(';')); continue }
+      }
+    }
+    out.push(line)
+  }
+  flush()
+  return out.join(eol)
+}
+
 export interface SheetPlayer {
   key: string
   team: string

@@ -423,6 +423,13 @@ export function App() {
       if (quickNext.current) quickNext.current.read = true // the list it waits for is the one this reading makes
     } catch (err) { quickNext.current = null; setError(String(err)) } finally { setScoutBusy(false) }
   }
+  // The rosters were fixed by hand: every match read so far is read again with the new names.
+  const reparseAll = async () => {
+    const ids = Object.keys(latest.current.dvwsRef ?? dvws)
+    const fresh: Record<string, ParsedDVW> = {}
+    for (const id of ids) { try { fresh[id] = await api.parseMatch(id) } catch { /* a match that can't be read keeps what it had */ } }
+    setDvws(prev => ({ ...prev, ...fresh }))
+  }
   const saveCode = (r: PlayRef, to: string, mode: 'edit' | 'insert', extra: { time?: number; start?: string | null; end?: string | null } = {}) => {
     const p = r.play, ins = insertOf(r.matchId, p.inserted)
     if (p.line === undefined) return
@@ -1774,7 +1781,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && settings && (
-        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }}
+        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => void reparseAll()}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
     </div>

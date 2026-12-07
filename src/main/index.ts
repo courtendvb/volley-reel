@@ -14,6 +14,7 @@ import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamActio
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ScoutInsert } from '../shared/codeEdit'
+import type { RosterEdits } from '../shared/rosterEdits'
 import { readManifest, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { strToU8, zipSync } from 'fflate'
 import type { Reel } from '../shared/reel'
@@ -609,6 +610,8 @@ function registerIpc(): void {
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())
+  ipcMain.handle('roster:sheet', () => lib().rosterSheet())
+  ipcMain.handle('roster:setEdits', async (_e, edits: RosterEdits) => { await lib().setRosterEdits(edits); return lib().rosterSheet() })
   // A pack made in the app: to a file the user names, or straight into the library. The file name, or
   // null when the save was called off.
   ipcMain.handle('pack:save', async (_e, manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean) => {

@@ -1318,3 +1318,18 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .action-notice button.link { font-weight: 700; }
 .code-time { flex-wrap: wrap; }
 .code-time input { max-width: 7em; }
+
+/* The roster editor (settings → 倉庫 → 選手表) */
+.roster-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.roster-editor > select { align-self: flex-start; }
+.roster-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.roster-table th:nth-child(1) { width: 4.5em; }
+.roster-table th:nth-child(2), .roster-table th:nth-child(3) { width: 30%; }
+.roster-table th { text-align: left; font-weight: 600; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
+.roster-table td { padding: 2px var(--space-2); vertical-align: middle; }
+.roster-table td.num, .roster-table input.num { width: 4em; text-align: right; }
+.roster-table input { width: 100%; box-sizing: border-box; }
+.roster-table .roster-note { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.roster-table tr.removed td { opacity: .5; }
+.roster-table tr.removed input { text-decoration: line-through; }
+.roster-table tr.roster-add td { padding-top: var(--space-2); border-top: 1px solid var(--line); }

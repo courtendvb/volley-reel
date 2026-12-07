@@ -26,6 +26,7 @@ import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
 import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
+import { applyRosterEdits, cleanRosterEdits, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
 import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
 
 // A scout file: a DataVolley .dvw (Windows-1252 or UTF-8 text) or a VolleyStation .vsm (JSON, UTF-8), read alike.
@@ -73,6 +74,22 @@ export class Library {
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
     this.roleMap = cleanRoles(roles) ?? {}
     await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
+  }
+
+  // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
+  private rosterEditMap: RosterEdits = {}
+  rosterEdits(): RosterEdits { return this.rosterEditMap }
+
+  async setRosterEdits(edits: RosterEdits): Promise<void> {
+    this.rosterEditMap = cleanRosterEdits(edits)
+    await writeJSON(join(this.dir, 'roster-edits.json'), this.rosterEditMap)
+  }
+
+  // What the roster editor lists: the library's players as the files have them, and the edits.
+  async rosterSheet(): Promise<RosterSheet> {
+    const all = (await Promise.all(this.list().map(m => this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)))).filter(d => d !== null)
+    const index = playerIndex(all)
+    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEditMap)
   }
 
   // A project's positions from before they were kept here: those the library has no position for
@@ -375,6 +392,14 @@ export class Library {
         lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
       }
     }
+    const rosterFile = join(dir, 'roster-edits.json')
+    if (existsSync(rosterFile) || existsSync(`${rosterFile}.bak`)) {
+      try {
+        lib.rosterEditMap = cleanRosterEdits((await readJSON<unknown>(rosterFile)).data)
+      } catch {
+        lib.notices.push(t('選手表の修正のファイルが読めませんでした（スカウトファイルの選手表を使います）'))
+      }
+    }
     const sharedFile = join(dir, 'shared-defaults.json')
     if (existsSync(sharedFile) || existsSync(`${sharedFile}.bak`)) {
       try {
@@ -574,14 +599,16 @@ export class Library {
   }
 
   // Read from the DVW (plays are never saved, design §6), with each player under one key for the whole
-  // library: the same team and jersey is the same person in every match (players.ts).
+  // library: the same team and jersey is the same person in every match (players.ts); then the
+  // roster's fixes by hand (rosterEdits.ts).
   async parse(id: string): Promise<ParsedDVW> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const dvw = await this.scout(m.dvwPath, scoutEditsOf(m))
     const all = await Promise.all(this.list().map(o => o.id === id ? dvw : this.scout(o.dvwPath, scoutEditsOf(o)).catch(() => null)))
-    return unifyPlayers(dvw, playerIndex(all.filter(d => d !== null)))
+    const edits = this.rosterEditMap
+    return applyRosterEdits(unifyPlayers(dvw, withAdded(playerIndex(all.filter(d => d !== null)), edits)), edits)
   }
 
   private async scout(path: string, edits?: ScoutEdits): Promise<ParsedDVW> {

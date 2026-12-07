@@ -11,6 +11,7 @@ import type { SharedGroup, SharedSettings } from './sharedSettings'
 import type { OverlayPatch, OverlayTheme } from './overlay'
 import type { PackInfo, PackManifest, PhotoTarget } from './pack'
 import type { RosterPlayer } from './packMaker'
+import type { RosterEdits, RosterSheet } from './rosterEdits'
 import type { RangeDefaults, Reel } from './reel'
 import type { Video } from './video'
 import type { CompareFile, CompareSession } from './videoCompare'
@@ -346,6 +347,8 @@ export interface Api {
   importPack(): Promise<PackInfo[]> // asks for a .vrpack; the packs after
   removePack(id: string): Promise<PackInfo[]>
   packRoster(): Promise<RosterPlayer[]> // everyone in the library's matches
+  rosterSheet(): Promise<RosterSheet> // the library's players as the files have them, and the fixes by hand
+  setRosterEdits(edits: RosterEdits): Promise<RosterSheet> // saves the fixes; the sheet after
   saveCard(name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array): Promise<string | null> // asks where; the path (xlsx: the serve scouting sheet, src/internal)
   saveReportPdf(html: string, name: string): Promise<string | null> // the match report as an A4 PDF; asks where; the path
   savePack(manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>

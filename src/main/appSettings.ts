@@ -26,6 +26,18 @@ export function recentProjects(): RecentProject[] {
   return (readSettings().recentProjects ?? []).filter(p => existsSync(join(p.path, 'project.json')))
 }
 
+// The recent projects as the home screen lists them: each with its target team and how many matches it
+// uses, read from its project.json now (a project made from one match of the library is told apart).
+export function recentForHome(): RecentProject[] {
+  return recentProjects().map(r => {
+    try {
+      const f = JSON.parse(readFileSync(join(r.path, 'project.json'), 'utf8')) as { matchIds?: unknown; ourTeamCodes?: unknown }
+      const code = Array.isArray(f.ourTeamCodes) && typeof f.ourTeamCodes[0] === 'string' ? f.ourTeamCodes[0] : undefined
+      return { ...r, ...(code ? { code } : {}), ...(Array.isArray(f.matchIds) ? { matches: f.matchIds.length } : {}) }
+    } catch { return r } // unreadable now: listed as before, opening it tells why
+  })
+}
+
 export function rememberProject(p: Project): void {
   const rest = recentProjects().filter(r => r.path.toLowerCase() !== p.dir.toLowerCase())
   saveSettings({ recentProjects: [{ path: p.dir, name: p.name, openedAt: new Date().toISOString() }, ...rest].slice(0, 12) })

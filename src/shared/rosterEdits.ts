@@ -88,6 +88,7 @@ export interface SheetPlayer {
   name: RosterName | null // the person's own, when set
   removed: boolean
   added: boolean // not in any file: added here
+  plays: number // their plays in the library's matches
 }
 
 export interface RosterSheet {
@@ -104,6 +105,10 @@ export function rosterSheet(dvws: ParsedDVW[], edits: RosterEdits): RosterSheet 
   const players = new Map<string, SheetPlayer>()
   const unnamed = new Map<string, { team: string; jersey: number; plays: number }>()
   const gone = new Set(edits.removed ?? [])
+  const count = new Map<string, number>() // plays by player key
+  for (const d of dvws) {
+    for (const pl of d.plays) if (pl.playerKey) count.set(pl.playerKey, (count.get(pl.playerKey) ?? 0) + 1)
+  }
   for (const d of dvws) {
     d.teams.forEach(x => { const c = x.code.trim().toUpperCase(); if (c && !teams.has(c)) teams.set(c, x.name) })
     const teamOf = (side: Side) => d.teams[side === '*' ? 0 : 1].code.trim().toUpperCase()
@@ -113,7 +118,7 @@ export function rosterSheet(dvws: ParsedDVW[], edits: RosterEdits): RosterSheet 
       // A later match's team and jersey win, as the newest; a name the file leaves empty is not kept.
       const had = players.get(p.key)
       players.set(p.key, { key: p.key, team, jersey: p.jersey, lastName: p.lastName.trim() || had?.lastName || '', firstName: p.firstName.trim() || had?.firstName || '',
-        name: edits.names?.[p.key] ?? null, removed: gone.has(p.key), added: false })
+        name: edits.names?.[p.key] ?? null, removed: gone.has(p.key), added: false, plays: count.get(p.key) ?? 0 })
     }
     if (d.allHome) continue // the side does not say the team
     for (const pl of d.plays) {
@@ -128,7 +133,7 @@ export function rosterSheet(dvws: ParsedDVW[], edits: RosterEdits): RosterSheet 
   for (const [slot, n] of Object.entries(edits.added ?? {})) {
     if (held.has(slot)) continue
     const [team, j] = slot.split('#'), key = addedKey(team, Number(j))
-    players.set(key, { key, team, jersey: Number(j), lastName: n.lastName, firstName: n.firstName, name: null, removed: gone.has(key), added: true })
+    players.set(key, { key, team, jersey: Number(j), lastName: n.lastName, firstName: n.firstName, name: null, removed: gone.has(key), added: true, plays: unnamed.get(slot)?.plays ?? 0 })
     if (!teams.has(team)) teams.set(team, team)
   }
   return {

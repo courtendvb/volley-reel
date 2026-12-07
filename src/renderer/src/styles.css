@@ -1324,7 +1324,9 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .roster-editor > select { align-self: flex-start; }
 .roster-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 .roster-table th:nth-child(1) { width: 4.5em; }
-.roster-table th:nth-child(2), .roster-table th:nth-child(3) { width: 30%; }
+.roster-table th:nth-child(2), .roster-table th:nth-child(3) { width: 28%; }
+.roster-table th:nth-child(4) { width: 4.5em; }
+.roster-table th.num { text-align: right; }
 .roster-table th { text-align: left; font-weight: 600; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
 .roster-table td { padding: 2px var(--space-2); vertical-align: middle; }
 .roster-table td.num, .roster-table input.num { width: 4em; text-align: right; }

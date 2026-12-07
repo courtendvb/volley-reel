@@ -56,13 +56,13 @@ describe('roster edits', () => {
   })
 
   it('lists the files’ players, the edits and the jerseys with no name', () => {
-    const a = match('HYS', 'SAK', [player('*', 11, 'HYS-11', 'IKEDA')], [play('a', 4, 'a4'), play('a', 4, 'a4'), play('a', 6, 'a6')])
+    const a = match('HYS', 'SAK', [player('*', 11, 'HYS-11', 'IKEDA')], [play('a', 4, 'a4'), play('a', 4, 'a4'), play('a', 6, 'a6'), play('*', 11, 'HYS-11')])
     const e: RosterEdits = { names: { 'HYS-11': { lastName: '池田', firstName: '' } }, added: { 'SAK#6': { lastName: 'SATO', firstName: '' } } }
     const s = rosterSheet([unifyPlayers(a, playerIndex([a]))], e)
     expect(s.teams).toEqual([{ code: 'HYS', name: 'HYS name' }, { code: 'SAK', name: 'SAK' }])
     expect(s.players).toEqual([
-      { key: 'HYS-11', team: 'HYS', jersey: 11, lastName: 'IKEDA', firstName: '', name: { lastName: '池田', firstName: '' }, removed: false, added: false },
-      { key: 'SAK#6', team: 'SAK', jersey: 6, lastName: 'SATO', firstName: '', name: null, removed: false, added: true },
+      { key: 'HYS-11', team: 'HYS', jersey: 11, lastName: 'IKEDA', firstName: '', name: { lastName: '池田', firstName: '' }, removed: false, added: false, plays: 1 },
+      { key: 'SAK#6', team: 'SAK', jersey: 6, lastName: 'SATO', firstName: '', name: null, removed: false, added: true, plays: 1 },
     ])
     expect(s.unnamed).toEqual([{ team: 'SAK', jersey: 4, plays: 2 }])
   })

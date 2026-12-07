@@ -2407,7 +2407,8 @@ export const EN: Record<string, string> = {
   "元: {0}": "Was: {0}",
   "戻す": "Restore",
   "選手表から外します。この選手のプレーは背番号だけで残ります": "Takes the player off the roster. Their plays stay, under the jersey number only",
-  "選手表にない背番号（{0} プレー）": "Jersey not on the roster ({0} plays)",
+  "選手表にない背番号": "Not on the roster",
   "名前を付ける": "Name them",
   "この背番号の選手はもういます": "A player already has this jersey",
+  "倉庫のすべての試合でのプレー数": "Plays in all the library's matches",
 }

@@ -2407,7 +2407,8 @@ export const ES: Record<string, string> = {
   "元: {0}": "Antes: {0}",
   "戻す": "Restaurar",
   "選手表から外します。この選手のプレーは背番号だけで残ります": "Quita al jugador de la plantilla. Sus jugadas se mantienen, solo con el dorsal",
-  "選手表にない背番号（{0} プレー）": "Dorsal que no está en la plantilla ({0} jugadas)",
+  "選手表にない背番号": "No está en la plantilla",
   "名前を付ける": "Ponerle nombre",
   "この背番号の選手はもういます": "Ya hay un jugador con este dorsal",
+  "倉庫のすべての試合でのプレー数": "Jugadas en todos los partidos de la biblioteca",
 }

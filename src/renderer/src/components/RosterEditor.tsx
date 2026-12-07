@@ -72,7 +72,7 @@ export function RosterEditor({ firstTeam, onChanged }: { firstTeam: string; onCh
       </select>
       {error && <p className="hint warning">{error}</p>}
       <table className="roster-table">
-        <thead><tr><th>{t('背番号')}</th><th>{t('姓')}</th><th>{t('名')}</th><th /></tr></thead>
+        <thead><tr><th>{t('背番号')}</th><th>{t('姓')}</th><th>{t('名')}</th><th className="num" title={t('倉庫のすべての試合でのプレー数')}>{t('プレー')}</th><th /></tr></thead>
         <tbody>
           {players.map(p => {
             const n = p.name ?? p
@@ -81,6 +81,7 @@ export function RosterEditor({ firstTeam, onChanged }: { firstTeam: string; onCh
                 <td className="num">{p.jersey}</td>
                 <td><NameInput value={n.lastName} disabled={busy || p.removed} onDone={v => rename(p, { lastName: v, firstName: n.firstName })} /></td>
                 <td><NameInput value={n.firstName} disabled={busy || p.removed} onDone={v => rename(p, { lastName: n.lastName, firstName: v })} /></td>
+                <td className="num muted">{p.plays}</td>
                 <td className="roster-note">
                   {p.added && <span className="muted small">{t('追加した選手')}</span>}
                   {p.name && <span className="muted small" title={t('スカウトファイルの名前')}>{t('元: {0}', [p.lastName, p.firstName].filter(Boolean).join(' ') || '—')}</span>}
@@ -95,7 +96,8 @@ export function RosterEditor({ firstTeam, onChanged }: { firstTeam: string; onCh
           {unnamed.map(u => (
             <tr key={`u${u.jersey}`} className="unnamed">
               <td className="num">{u.jersey}</td>
-              <td colSpan={2} className="muted small">{t('選手表にない背番号（{0} プレー）', u.plays)}</td>
+              <td colSpan={2} className="muted small">{t('選手表にない背番号')}</td>
+              <td className="num muted">{u.plays}</td>
               <td><button className="link" disabled={busy} onClick={() => setDraft({ jersey: String(u.jersey), lastName: '', firstName: '' })}>{t('名前を付ける')}</button></td>
             </tr>
           ))}
@@ -103,6 +105,7 @@ export function RosterEditor({ firstTeam, onChanged }: { firstTeam: string; onCh
             <td><input className="num" inputMode="numeric" value={draft.jersey} placeholder="#" aria-label={t('背番号')} onChange={e => setDraft({ ...draft, jersey: e.target.value })} /></td>
             <td><input value={draft.lastName} placeholder={t('姓')} aria-label={t('姓')} onChange={e => setDraft({ ...draft, lastName: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} /></td>
             <td><input value={draft.firstName} placeholder={t('名')} aria-label={t('名')} onChange={e => setDraft({ ...draft, firstName: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} /></td>
+            <td />
             <td><button disabled={busy || !jerseyOk || taken || !draft.lastName.trim()} onClick={add}>{t('追加')}</button>
               {taken && <span className="muted small"> {t('この背番号の選手はもういます')}</span>}</td>
           </tr>

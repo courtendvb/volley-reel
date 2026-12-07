@@ -144,6 +144,18 @@ describe('rotation scouting sheet', () => {
     expect(formationOf({ rot: 1, formation }, { preset: 1 })[3].at).toEqual({ u: 0.05, v: 0.15 })
     expect(readRuns({ 1: { preset: 1 } })).toEqual({ 1: { preset: 1 } })
   })
+  it('has the opposite hit from zone 2 in P1, or from zone 4 in OP→Zone4, whoever the matches show', () => {
+    const at = { u: 0.5, v: 0.2 }, formation = Array.from({ length: 6 }, (_, jersey) => ({ jersey: jersey + 10, at, receives: true }))
+    // the matches have the outside hitter (11) at zone 4 and the opposite (13) at zone 2
+    const spikers = [{ jersey: 11, place: 'left' as const, n: 3, hit: at, start: at, course: null }, { jersey: 13, place: 'right' as const, n: 3, hit: at, start: at, course: null }]
+    const hitter = (preset: number) => Object.fromEntries(runsOf({ rot: 1, formation, spikers }, { preset }).map(x => [x.place, x]))
+    for (const preset of [0, 1]) expect([hitter(preset).left.jersey, hitter(preset).right.jersey]).toEqual([11, 13])
+    const op4 = hitter(2)
+    expect([op4.left.jersey, op4.right.jersey]).toEqual([13, 11])
+    expect(op4.left.start).toEqual(P1_PRESETS[2].edits.spots![3])
+    expect(op4.left.end.u).toBeLessThan(0.2) // zone 4
+    expect(op4.right.end.u).toBeGreaterThan(0.8) // zone 2
+  })
   it('counts the shares after the receptions chosen', () => {
     const all = rotationScout([d], 'IRI')!.rotations[0], perfect = rotationScout([d], 'IRI', PRESETS.overall, { shareRec: '#' })!.rotations[0]
     expect(perfect.shareN).toBeLessThan(all.shareN)

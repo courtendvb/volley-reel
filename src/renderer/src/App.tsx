@@ -1264,7 +1264,7 @@ export function App() {
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
-        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
+        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手のサーブ・アタックのコースを、選手ごとに A4 の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
         {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}

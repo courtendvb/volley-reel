@@ -74,7 +74,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "1 本ごとに、打った位置から落ちた位置までの線を出します": "A line for each ball, from where it was hit to where it landed",
   "ボールが落ちた位置に点を出します": "A dot where each ball landed",
   "多くのボールが入る範囲を示すコーンの形": "The shape of the cone showing where most balls go",
-  "相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）": "A4 portrait sheets of the other team's serves or attacks: each player's courses and numbers (can be saved as a PDF or Excel file)",
+  "相手のサーブ・アタックのコースを、選手ごとに A4 の資料にまとめる（PDF・Excel にも書き出せる）": "Puts the opponent's serve and attack directions, player by player, on A4 pages (also as PDF or Excel)",
   "選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）": "Counts the chosen team's attacks from the DVW: a row per player with where each attack was hit from and went, and kill, error, blocked and efficiency rates. OH: Zone4 attacks that weren't high balls (against the other team's opposite blocking on their right, and against their setter), Zone4 high balls and the pipe; OP: Zone2 and Zone1 (each not high balls, high balls); MB: their two attacks hit most (two to a row)",
   "ボールが落ちた位置の多さを、色の濃さで示します": "Shows how many balls landed where, by how deep the colour is",
   "コートの形": "Court shape",

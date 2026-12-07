@@ -89,7 +89,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onDele
       <span className="match-open">
         {[...new Set(m.teams.map(x => x.code))].map(code => (
           <button key={code} className="small" disabled={busy} onClick={() => onOpen(code)}
-            title={t('この試合だけのプロジェクトを、{0} を対象チームにして開きます（初回は倉庫の projects に作り、次からは同じものを開く）', code)}>{t('{0} で開く', code)}</button>
+            title={t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}>{t('{0} で開く', code)}</button>
         ))}
         {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} />}
         <button className="small" disabled={busy} onClick={onDelete} title={t('この試合を倉庫から削除（動画と DVW のファイルは消えません）')}>{t('削除')}</button>
@@ -103,7 +103,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onDele
 export function ReplaceScoutButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
     <button className="small" disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
-      title={t('修正されたスカウトファイルに差し替えます。作りかけのシーンのクリップは、新しいファイルのプレーに付け直されます（同じ名前で上書きしたときは、差し替えなくても読み直します）')}>{t('スカウトを差し替え…')}</button>
+      title={t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')}>{t('スカウトを差し替え…')}</button>
   )
 }
 

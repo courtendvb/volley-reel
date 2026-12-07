@@ -70,7 +70,7 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
               <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
               <MatchCells m={m} />
               {!!sceneClips?.[m.id] && (
-                <span className="scene-use" title={t('このプロジェクトのシーンに、この試合のクリップがあります。外しても、クリップはそのまま再生・書き出しできます（左のリストに出なくなるだけ）')}>
+                <span className="scene-use" title={t('この試合のクリップがシーンにあります。外しても、再生と書き出しはできます')}>
                   {t('シーンで {0} クリップ', sceneClips[m.id])}</span>
               )}
             </label>

@@ -290,7 +290,7 @@ export function AnnotationTools(p: Props) {
               return (
               <>
                 <select value={mode} aria-label={t('床との向き')} disabled={p.disabled}
-                  title={t('コートの床に文字を寝かせるか、床に立たせて、コートの遠近に合わせる（四隅は後からドラッグで動かせる。文字をコートの床の上に動かすと使えます）')}
+                  title={t('文字をコートの床に寝かせるか、床に立たせる（文字を床の上に置くと使えます）')}
                   onChange={e => update(e.target.value === 'floor' && lay ? lay : e.target.value === 'stand' && stand ? stand : withTextQuad(sel, null))}>
                   <option value="flat">{t('画面に平ら')}</option>
                   <option value="floor" disabled={mode !== 'floor' && !lay}>{t('床に沿わせる')}</option>

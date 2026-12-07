@@ -74,7 +74,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "1 本ごとに、打った位置から落ちた位置までの線を出します": "Una línea por balón, desde donde se golpeó hasta donde cayó",
   "ボールが落ちた位置に点を出します": "Un punto donde cayó cada balón",
   "多くのボールが入る範囲を示すコーンの形": "La forma del cono que muestra adónde van la mayoría de los balones",
-  "相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）": "Hojas A4 verticales de los saques o ataques del otro equipo: las trayectorias y números de cada jugador (se pueden guardar como PDF o Excel)",
+  "相手のサーブ・アタックのコースを、選手ごとに A4 の資料にまとめる（PDF・Excel にも書き出せる）": "Reúne en páginas A4 las direcciones de saque y ataque del rival, jugador por jugador (también en PDF o Excel)",
   "選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）": "Cuenta los ataques del equipo elegido desde el DVW: una fila por jugador con desde dónde se golpeó cada ataque y adónde fue, y los porcentajes de punto, error, bloqueado y eficacia. OH: ataques de Zona 4 que no son bolas altas (con el opuesto rival bloqueando a su derecha, y con su colocador), bolas altas de Zona 4 y pipe; OP: Zona 2 y Zona 1 (cada una no bolas altas, bolas altas); MB: sus dos ataques más usados (dos por fila)",
   "ボールが落ちた位置の多さを、色の濃さで示します": "Muestra cuántos balones cayeron en cada lugar con la intensidad del color",
   "コートの形": "Forma de la cancha",

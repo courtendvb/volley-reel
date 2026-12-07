@@ -49,7 +49,7 @@ export function ExportPanel({ targets, info, chapters, onChapters, quality, onHe
             <input type="checkbox" checked={chapters} disabled={busy} onChange={e => onChapters(e.target.checked)} /> {t('YouTube のチャプターも書き出す')}</label>
         )}
         {quality.can1080 && (
-          <div className="filter-row export-quality" title={t('元の動画がすべて 1080p 以上なので選べます。720p より大きいファイルになり、書き出しにも時間がかかります（この動画の設定）')}>
+          <div className="filter-row export-quality" title={t('1080p は 720p よりきれいですが、ファイルが大きく、書き出しにも時間がかかります（この動画の設定）')}>
             <span className="field-label">{t('画質')}</span>
             <div className="segmented" role="radiogroup" aria-label={t('画質')}>
               {([720, 1080] as const).map(h => <button key={h} role="radio" aria-checked={quality.height === h} className={quality.height === h ? 'on' : ''} disabled={busy} onClick={() => onHeight(h)}>{h}p</button>)}

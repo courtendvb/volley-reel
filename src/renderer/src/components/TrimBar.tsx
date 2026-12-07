@@ -152,7 +152,7 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
           title={t('スキルの起点（ドラッグ）。軌道はここから動きます')} />
         {speed && touchTime !== null && (
           <div className={`trim-touch${drag === 'touch' ? ' dragging' : ''}`} style={{ left: pct(touchTime) }} onPointerDown={startDrag('touch')}
-            title={t('レシーブのタッチ（ドラッグ）。赤線からここまでで速度を出します')} />
+            title={t('レセプションのタッチ（ドラッグ）。赤線からここまでで速度を出します')} />
         )}
         <div className={`trim-handle in${drag === 'in' ? ' dragging' : ''}`} style={{ left: pct(range.in) }} onPointerDown={startDrag('in')} title={t('IN（ドラッグ）')} />
         <div className={`trim-handle out${drag === 'out' ? ' dragging' : ''}`} style={{ left: pct(range.out) }} onPointerDown={startDrag('out')} title={t('OUT（ドラッグ）')} />
@@ -223,7 +223,7 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
           onSet={() => onSkillTime(Math.round(playback.current.time * 100) / 100)} onType={v => onSkillTime(v ? Math.round((keyTime + v) * 100) / 100 : null)} onReset={() => onSkillTime(null)} />
         {speed && (
           <Edge name={t('タッチ')} keyName="◎" value={touchTime === null ? '' : (touchTime - keyTime).toFixed(3)} overridden={touchTime !== null}
-            title={t('レシーブがボールに触れたコマで押します（Shift+← → で 1 コマずつ）')} unsetLabel={t('未設定')}
+            title={t('レセプションでボールに触れたコマで押します（Shift+← → で 1 コマずつ）')} unsetLabel={t('未設定')}
             onSet={() => onTouchTime(Math.round(playback.current.time * 1000) / 1000)}
             onType={v => onTouchTime(Math.round((keyTime + v) * 1000) / 1000)} onReset={() => onTouchTime(null)} resetLabel={t('外す')} />
         )}
@@ -300,7 +300,7 @@ function Speed({ value, usual, onChange }: { value: number | null; usual: number
 // The speed from the red line to the blue one, which the flight then follows (the field gives way to it).
 function Measured({ kmh, sec, hitByHand }: { kmh: number; sec: number; hitByHand: boolean }) {
   return (
-    <span className="trim-edge trim-measured" title={t('赤線（ヒット）から青線（タッチ）までの時間と、サーブ位置からレシーブ位置までの距離から出した平均の速さです')}>
+    <span className="trim-edge trim-measured" title={t('赤線（ヒット）から青線（タッチ）までの時間と、サーブ位置からレセプションの位置までの距離から出した平均の速さです')}>
       {t('速度')} <b>{kmh} km/h</b> <span className="muted small">{t('（{0} 秒）', sec.toFixed(3))}</span>
       {!hitByHand && <span className="overlap" title={t('赤線が DVW の秒のままです。サーブを打ったコマに合わせてください')}>⚠ {t('起点が未調整')}</span>}
     </span>

@@ -252,7 +252,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
               <label key={r} className="check"><input type="checkbox" checked={rotations.includes(r)}
                 onChange={e => setRotations(ROTATIONS.filter(x => (x === r ? e.target.checked : rotations.includes(x))))} /> P{r}</label>
             ))}
-            <span className="check" title={t('選手の円の色。最初はライブラリにあるチームのロゴの色です')}>{t('チームカラー')} <PaletteColor value={teamColor} label={t('チームカラー')} onChange={setPickedColor} /></span>
+            <span className="check" title={t('選手の円の色。最初は倉庫にあるチームのロゴの色です')}>{t('チームカラー')} <PaletteColor value={teamColor} label={t('チームカラー')} onChange={setPickedColor} /></span>
             <span className="check" title={t('リベロ以外の 5 人の円の線の色。最初はチームカラーを暗くした色です')}>{t('線')} <PaletteColor value={discLine} label={t('選手の円の線の色')} onChange={setPickedLine} /></span>
           </div>
         )}

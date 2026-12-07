@@ -4,6 +4,7 @@ import { addScene, moveSceneAt, removeSceneAt, sharedPrefix, type Video } from '
 import { InlineTitle } from './InlineTitle'
 import { NameSelect } from './NameSelect'
 import { t } from '../../../shared/i18n'
+import { ask, askYes } from './AskDialog'
 import { keyName } from '../../../shared/keys'
 import { formatLength } from '../format'
 
@@ -85,18 +86,21 @@ export function VideoPanel(p: Props) {
           onClick={() => p.onVideoCard(!p.videoCardOn)}>{t('カード')}</button>
         <button className="gear" aria-label={t('動画のタイトルカード')} title={t('動画の頭のタイトルカード（動画名）を動画の画面で編集')} onClick={p.onEditVideoCard}>⚙</button>
         {v.preset && (
-          <button onClick={() => { if (confirm(keyName(t('動画「{0}」をプリセットで作り直しますか？\n今「検索する試合」で選んでいる試合から集め直します。この動画だけで使っているシーンは新しいシーンに置き換わります（そこで加えた図形やトリムも消えます。Ctrl+Z で元に戻せます）。', v.name)))) p.onRemake(v.id) }}
+          <button onClick={async () => { if (await askYes({ title: t('動画「{0}」をプリセットで作り直しますか？', v.name), body: keyName(t('今「検索する試合」で選んでいる試合から集め直します。\nこの動画だけで使っているシーンは新しいシーンに置き換わり、そこで加えた図形やトリムも消えます。Ctrl+Z で元に戻せます。')), yes: t('作り直す'), danger: true })) p.onRemake(v.id) }}
             title={t('この動画を作ったプリセットで、今の試合から作り直す')}>{t('作り直す')}</button>
         )}
         {!v.preset && v.insight && (
-          <button onClick={() => { if (confirm(keyName(t('動画「{0}」をインサイトで作り直しますか？\n今「検索する試合」で選んでいる試合から、同じ傾向（同じ選手・ローテなど）を探し直します。数字やトスの上がる選手が変わっていれば新しい中身になり、傾向がはっきりしなくなったものは外れます。この動画だけで使っているシーンは新しいシーンに置き換わります（そこで加えた図形やトリムも消えます。Ctrl+Z で元に戻せます）。', v.name)))) p.onRemake(v.id) }}
+          <button onClick={async () => { if (await askYes({ title: t('動画「{0}」をインサイトで作り直しますか？', v.name), body: keyName(t('今「検索する試合」で選んでいる試合から、同じ傾向（同じ選手・ローテなど）を探し直します。数字やトスの上がる選手が変わっていれば新しい中身になり、傾向がはっきりしなくなったものは外れます。\nこの動画だけで使っているシーンは新しいシーンに置き換わり、そこで加えた図形やトリムも消えます。Ctrl+Z で元に戻せます。')), yes: t('作り直す'), danger: true })) p.onRemake(v.id) }}
             title={t('この動画で選んだ傾向を、今の試合から探し直して作り直す')}>{t('作り直す')}</button>
         )}
-        <button onClick={() => {
+        {/* Deleting can be undone (the notice after it, or Ctrl+Z): it asks only when there is a choice to make. */}
+        <button onClick={async () => {
           const own = [...new Set(v.sceneIds)].filter(id => byId[id] && usedIn(id) === 1).length
-          if (!confirm(own ? t('動画「{0}」を削除しますか？（videos/deleted/ に移動します）', v.name) : t('動画「{0}」を削除しますか？（シーンは残ります。videos/deleted/ に移動します）', v.name))) return
-          p.onDeleteVideo(v.id, own > 0 && confirm(t('この動画だけで使っているシーン {0} 個も削除しますか？\n（OK で削除して reels/deleted/ に移動します。キャンセルするとシーンは残ります）', own)))
-        }} title={t('動画を削除')}>{t('削除')}</button>
+          if (!own) { p.onDeleteVideo(v.id, false); return }
+          const how = await ask({ title: t('動画「{0}」を削除します', v.name), body: t('この動画だけで使っているシーンが {0} 個あります。シーンも一緒に削除しますか？', own),
+            choices: [{ label: t('動画だけ削除'), value: 'video' }, { label: t('シーンも削除'), value: 'scenes', danger: true }] })
+          if (how) p.onDeleteVideo(v.id, how === 'scenes')
+        }} title={t('動画を削除（あとで元に戻せます）')}>{t('削除')}</button>
       </div>
 
       <div className="video-add">

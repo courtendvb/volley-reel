@@ -316,7 +316,7 @@ export function ReelPanel(p: Props) {
         </NameSelect>
         <button onClick={p.onNewReel} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新規')}</button>
         <button className={more ? 'on' : ''} aria-expanded={more} aria-label={t('シーンの設定')} title={t('再生・書き出しに使うクリップ')} onClick={() => setMore(m => !m)}>⚙</button>
-        <button onClick={() => { if (confirm(t('シーン「{0}」を削除しますか？{1}（reels/deleted/ に移動します）', reel.name, p.usedIn ? t('\n{0} 本の動画から外れます。', p.usedIn) : ''))) p.onDeleteReel(reel.id) }} title={t('シーンを削除')}>{t('削除')}</button>
+        <button onClick={() => p.onDeleteReel(reel.id)} title={t('シーンを削除（あとで元に戻せます）')}>{t('削除')}</button>
       </div>
       {p.videoSceneIds && !p.videoSceneIds.includes(reel.id) && (
         <p className="hint pad-x">{t('このシーンは今の動画に入っていません')} <button className="link" onClick={() => p.onAddToVideo(reel.id)}>{t('動画に追加')}</button></p>

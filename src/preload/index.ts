@@ -16,6 +16,7 @@ const api: Api = {
   importMatch: () => ipcRenderer.invoke('match:import'),
   matchUsers: id => ipcRenderer.invoke('match:users', id),
   deleteMatch: id => ipcRenderer.invoke('match:delete', id),
+  restoreMatch: id => ipcRenderer.invoke('match:restore', id),
   deleteProject: path => ipcRenderer.invoke('project:delete', path),
   scoutTimes: ids => ipcRenderer.invoke('match:scoutTimes', ids),
   relocateMatch: (id, part, replace) => ipcRenderer.invoke('match:relocate', id, part, replace),

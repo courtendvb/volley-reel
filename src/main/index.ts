@@ -387,6 +387,13 @@ function registerIpc(): void {
     if (project) await project.setMatches(project.info().matchIds.filter(x => x !== id))
     return { library: l.info(), project: project?.info() ?? null }
   })
+  // Undo of match:delete (the notice after it). The open project gets it back too.
+  ipcMain.handle('match:restore', async (_e, id: string) => {
+    const l = lib()
+    if (!await l.restoreMatch(id)) return null
+    if (project && !project.info().matchIds.includes(id)) await project.setMatches([...project.info().matchIds, id])
+    return { library: l.info(), project: project?.info() ?? null }
+  })
   // A project's folder goes to the trash (it can be put back from there); the open one can't go.
   ipcMain.handle('project:delete', async (_e, path: string) => {
     if (project && project.dir.toLowerCase() === path.toLowerCase()) throw new Error(t('開いているプロジェクトは削除できません。先にホームへ戻ってください'))

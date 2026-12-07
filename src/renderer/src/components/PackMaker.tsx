@@ -5,6 +5,7 @@ import type { Player } from '../../../shared/types'
 import { savePack, usePacks } from '../packs'
 import { composing } from '../keys'
 import { t } from '../../../shared/i18n'
+import { askYes } from './AskDialog'
 import { errorText } from '../format'
 
 interface Picture { name: string; image: ImageBitmap; crop: Crop }
@@ -87,7 +88,7 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
   }
   const drop = (key: string) => { setPhotos(({ [key]: _gone, ...rest }) => rest); setEditing(null) }
 
-  const close = () => { if (!given.length || done || confirm(t('作りかけのパックを閉じますか？（写真の割り当ては残りません）'))) onClose() }
+  const close = async () => { if (!given.length || done || await askYes({ title: t('作りかけのパックを閉じますか？'), body: t('写真の割り当ては残りません。'), yes: t('閉じる'), danger: true, cancelLabel: t('作り続ける') })) onClose() }
 
   const save = async (install: boolean) => {
     setBusy(true); setError(null); setDone(null)

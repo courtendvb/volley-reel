@@ -9,6 +9,7 @@ import { DEFAULT_SET_CHART, DEFAULT_SET_COURT, REC_EFFECTS, SCORE_BANDS, SET_COU
 import { effectName, skillName } from '../../../shared/labels'
 import type { MarkRange } from '../../../shared/markRange'
 import { getLang, t } from '../../../shared/i18n'
+import { askYes } from './AskDialog'
 import { useAnchoredPop } from './anchoredPop'
 import { ZOOM_BEFORE_RANGE, ZOOM_BEFORE_SEC, ZOOM_SCALE, ZOOM_SCALE_RANGE, ZOOM_SEC, ZOOM_SEC_RANGE, cleanZoomBefore, cleanZoomScale, cleanZoomSec } from '../../../shared/autoZoom'
 
@@ -110,7 +111,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
   const [prepOpen, setPrepOpen] = useState(false) // コートの準備 folded unless opened (or while fitting)
   const autoButton = (after?: () => void) => (
     <button disabled={finding} title={t('動画の中のコートの線を探して、四隅の候補を置きます。少し時間がかかります。最後は線に合っているか確かめてください')}
-      onClick={() => { if (match.court && !confirm(t('今の四隅を置き換えますか？'))) return; after?.(); setFinding(true); void onAuto().finally(() => setFinding(false)) }}>{finding ? t('探しています…') : t('自動で合わせる')}</button>
+      onClick={async () => { if (match.court && !await askYes({ title: t('今の四隅を置き換えますか？'), body: t('動画からコートの線を探し直します。手で合わせた四隅は、新しい候補に変わります。'), yes: t('置き換える'), danger: true })) return; after?.(); setFinding(true); void onAuto().finally(() => setFinding(false)) }}>{finding ? t('探しています…') : t('自動で合わせる')}</button>
   )
   const fit = match.court
   const [home, away] = match.teams

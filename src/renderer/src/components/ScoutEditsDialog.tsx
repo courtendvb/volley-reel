@@ -1,6 +1,7 @@
 import type { Match, ParsedDVW } from '../../../shared/types'
 import { editCount } from '../../../shared/codeEdit'
 import { t } from '../../../shared/i18n'
+import { askYes } from './AskDialog'
 
 interface Props {
   match: Match
@@ -48,7 +49,7 @@ export function ScoutEditsDialog({ match: m, dvw, busy, onUndoEdit, onUndoInsert
         ) : <p className="muted">{t('この試合の修正はまだありません。プレー一覧の行を右クリックすると直せます')}</p>}
         <p className="hint">{t('直したスカウトファイルを、元とは別のファイルに書き出します。DataVolley や VolleyStation で開けます')}</p>
         <div className="modal-actions">
-          {n > 0 && <button className="danger" disabled={busy} onClick={() => { if (window.confirm(t('この試合の修正 {0} 件をすべて元に戻しますか？', n))) onClearAll() }}>{t('すべて元に戻す')}</button>}
+          {n > 0 && <button className="danger" disabled={busy} onClick={async () => { if (await askYes({ title: t('この試合の修正 {0} 件をすべて元に戻しますか？', n), body: t('元のスカウトファイルのとおりに戻ります。'), yes: t('すべて元に戻す'), danger: true })) onClearAll() }}>{t('すべて元に戻す')}</button>}
           <span className="spacer" />
           <button disabled={busy || !n} onClick={() => onExport('dvw')}>{t('DVW で書き出す…')}</button>
           <button disabled={busy || !n || !fromVsm} onClick={() => onExport('vsm')}

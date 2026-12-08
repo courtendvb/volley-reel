@@ -12,6 +12,7 @@ import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type S
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
 
+import type { TeamLogo } from '../shared/logo'
 import { rosterOf, type RosterPlayer } from '../shared/packMaker'
 import { LOCAL_PACK, PACK_ID, PACK_PHOTO, isFor, localEntry, localName, readManifest, type PackInfo, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type DvwInfo } from '../shared/pairing'
@@ -233,8 +234,26 @@ export class Library {
     return all
   }
 
-  // Team logos for title cards: logos/<CODE>.<ext>, one per three-letter code, shared by every project.
-  async logos(): Promise<Record<string, string>> {
+  // Team logos for title cards, one per team code, shared by every project: one chosen by hand
+  // (logos/<CODE>.<ext>) wins; a team without one takes an add-on pack's, which goes with the pack.
+  // Packs are taken in name order, a team's own code before the other codes a pack lists for it.
+  async logos(): Promise<Record<string, TeamLogo>> {
+    const out: Record<string, TeamLogo> = Object.fromEntries(Object.entries(await this.ownLogos()).map(([code, f]) => [code, { file: f }]))
+    const packs = await this.packs()
+    for (const other of [false, true]) {
+      for (const pk of packs) {
+        for (const l of pk.logos ?? []) {
+          const path = this.packFile(pk.id, 'logos', l.file)
+          if (!path) continue
+          for (const code of other ? l.teams ?? [] : [l.team]) out[code] ??= { file: path, pack: pk.name }
+        }
+      }
+    }
+    return out
+  }
+
+  // The logos chosen by hand: code -> file name in logos/.
+  private async ownLogos(): Promise<Record<string, string>> {
     const dir = join(this.dir, 'logos')
     if (!existsSync(dir)) return {}
     const out: Record<string, string> = {}
@@ -254,13 +273,14 @@ export class Library {
   }
 
   async removeLogo(code: string): Promise<void> {
-    const f = (await this.logos())[cleanCode(code)]
+    const f = (await this.ownLogos())[cleanCode(code)]
     if (f) await rm(join(this.dir, 'logos', f), { force: true })
   }
 
   async readLogo(code: string): Promise<Uint8Array | null> {
-    const f = (await this.logos())[cleanCode(code)]
-    return f ? new Uint8Array(await readFile(join(this.dir, 'logos', f))) : null
+    const logo = (await this.logos())[cleanCode(code)]
+    if (!logo) return null
+    return new Uint8Array(await readFile(logo.pack === undefined ? join(this.dir, 'logos', logo.file) : logo.file))
   }
 
   // Packs shipped with the app (resources/packs, or vendor/packs in development): set once at start.
@@ -275,7 +295,7 @@ export class Library {
   }
 
   // Reads a .vrpack (a zip) into addons/<id>/, replacing a pack with the same id. Only manifest.json
-  // and the photos it names are taken; the manifest may sit in one top folder (a zipped folder).
+  // and the photos and logos it names are taken; the manifest may sit in one top folder (a zipped folder).
   async importPack(file: string): Promise<PackInfo> {
     return this.importPackData(new Uint8Array(await readFile(file)))
   }
@@ -291,14 +311,17 @@ export class Library {
     if (!m) throw new Error(t('パックの manifest.json が読めません（形式・バージョン・id を確かめてください）'))
     if (m.id === LOCAL_PACK) throw new Error(t('id「{0}」はアプリが使うため、パックには使えません', LOCAL_PACK))
     const players = m.players.filter(p => zip[`${root}photos/${p.photo}`])
-    if (!players.length && !m.names?.length) throw new Error(t('パックに使える写真がありません'))
+    const logos = (m.logos ?? []).filter(l => zip[`${root}logos/${l.file}`])
+    if (!players.length && !m.names?.length && !logos.length) throw new Error(t('パックに使える写真もロゴもありません'))
     const tmp = join(this.dir, 'addons', `.${m.id}-${randomUUID()}`), to = join(this.dir, 'addons', m.id)
     await mkdir(join(tmp, 'photos'), { recursive: true })
     for (const photo of new Set(players.map(p => p.photo))) await writeFile(join(tmp, 'photos', photo), zip[`${root}photos/${photo}`])
-    await writeJSON(join(tmp, 'manifest.json'), { ...m, players })
+    if (logos.length) await mkdir(join(tmp, 'logos'))
+    for (const file of new Set(logos.map(l => l.file))) await writeFile(join(tmp, 'logos', file), zip[`${root}logos/${file}`])
+    await writeJSON(join(tmp, 'manifest.json'), { ...m, players, logos: logos.length ? logos : undefined })
     await rm(to, { recursive: true, force: true })
     await rename(tmp, to)
-    return { id: m.id, name: m.name, players, ...(m.names ? { names: m.names } : {}) }
+    return { id: m.id, name: m.name, players, ...(m.names ? { names: m.names } : {}), ...(logos.length ? { logos } : {}) }
   }
 
   // Photos and caption names set in the app: kept in addons/local/ (shared/pack.ts LOCAL_PACK), one
@@ -351,12 +374,18 @@ export class Library {
   }
 
   private packPhotoPath(id: string, photo: string): string {
-    if (!PACK_ID.test(id) || !PACK_PHOTO.test(photo)) throw new Error(t('写真が見つかりません'))
-    const own = join(this.dir, 'addons', id), f = join(own, 'photos', photo)
-    if (existsSync(f)) return f
-    const shipped = Library.bundledPacks && !existsSync(join(own, 'manifest.json')) ? join(Library.bundledPacks, id, 'photos', photo) : null
-    if (shipped && existsSync(shipped)) return shipped
+    const f = this.packFile(id, 'photos', photo)
+    if (f) return f
     throw new Error(t('写真が見つかりません'))
+  }
+
+  // A file of a pack read in, or of one shipped with the app; null when there is none.
+  private packFile(id: string, folder: 'photos' | 'logos', file: string): string | null {
+    if (!PACK_ID.test(id) || !PACK_PHOTO.test(file)) return null
+    const own = join(this.dir, 'addons', id), f = join(own, folder, file)
+    if (existsSync(f)) return f
+    const shipped = Library.bundledPacks && !existsSync(join(own, 'manifest.json')) ? join(Library.bundledPacks, id, folder, file) : null
+    return shipped && existsSync(shipped) ? shipped : null
   }
 
   async readPackPhoto(id: string, photo: string): Promise<Uint8Array> {
@@ -769,7 +798,7 @@ async function readPacks(dir: string): Promise<PackInfo[]> {
     if (!existsSync(f)) continue
     try {
       const m = readManifest(JSON.parse(await readFile(f, 'utf8')))
-      if (m && m.id === id) out.push({ id: m.id, name: m.name, players: m.players, ...(m.names ? { names: m.names } : {}) })
+      if (m && m.id === id) out.push({ id: m.id, name: m.name, players: m.players, ...(m.names ? { names: m.names } : {}), ...(m.logos ? { logos: m.logos } : {}) })
     } catch { /* an unreadable pack is left out */ }
   }
   return out

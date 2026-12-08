@@ -1,7 +1,7 @@
 // Add-on packs (.vrpack): pictures for a league kept apart from the app, so the app itself holds no
-// league's data. A pack is a zip with manifest.json and photos/; it is read into the library's
-// addons/<id>/ and taken out again as a whole. Today a pack holds player photos, picked from a list
-// and put on a clip or card as a picture.
+// league's data. A pack is a zip with manifest.json, photos/ and logos/; it is read into the
+// library's addons/<id>/ and taken out again as a whole. A pack holds player photos, picked from a
+// list and put on a clip or card as a picture, and team logos.
 import type { ParsedDVW, Play, Player } from './types'
 
 export interface PackPlayer {
@@ -24,6 +24,13 @@ export type PackPerson = Pick<PackPlayer, 'team' | 'teams' | 'jersey' | 'lastNam
 // by their first name in another; this name goes on the caption in every video.
 export interface PackName extends PackPerson { caption: string }
 
+// A team's logo (manifest.logos), a file in the pack's logos/.
+export interface PackLogo {
+  team: string // team code as scouted; teams: other codes the same team is scouted under
+  teams?: string[]
+  file: string
+}
+
 export interface PackManifest {
   format: 'volley-reel-pack'
   version: 1
@@ -31,18 +38,20 @@ export interface PackManifest {
   name: string
   players: PackPlayer[]
   names?: PackName[]
+  logos?: PackLogo[]
 }
 
 // bundled: shipped with the app (resources/packs), read-only; a pack of the same id in the library wins.
-export interface PackInfo { id: string; name: string; players: PackPlayer[]; names?: PackName[]; bundled?: true }
+export interface PackInfo { id: string; name: string; players: PackPlayer[]; names?: PackName[]; logos?: PackLogo[]; bundled?: true }
 
 export const PACK_PHOTO = /^[A-Za-z0-9_.-]{1,80}\.(png|jpg|jpeg)$/i // PNG or JPEG: what the app reads sizes of
 export const PACK_ID = /^[a-z0-9_-]{1,40}$/
+export const TEAM_CODE = /^[A-Z0-9]{1,8}$/ // what a logo is kept under
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-// The manifest as read from a pack: players without a usable photo name or last name are dropped, and
-// names without a last name or a caption; a wrong format, version or id is an error (null: the reason
+// The manifest as read from a pack: players without a usable photo name or last name are dropped,
+// names without a last name or a caption, and logos without a usable team code or file name; a wrong format, version or id is an error (null: the reason
 // is given to the user by the caller).
 export function readManifest(raw: unknown): PackManifest | null {
   const m = raw as Partial<PackManifest> | null
@@ -68,7 +77,14 @@ export function readManifest(raw: unknown): PackManifest | null {
     if (!p || !str(p.team) || !str(p.lastName) || !str(p.caption)) continue
     names.push({ ...person(p), caption: str(p.caption) })
   }
-  return { format: 'volley-reel-pack', version: 1, id: str(m.id), name: str(m.name) || str(m.id), players, ...(names.length ? { names } : {}) }
+  const logos: PackLogo[] = []
+  for (const l of (Array.isArray(m.logos) ? m.logos : []) as Partial<PackLogo>[]) {
+    const team = str(l?.team).toUpperCase(), file = str(l?.file)
+    if (!TEAM_CODE.test(team) || !PACK_PHOTO.test(file)) continue
+    const teams = (Array.isArray(l.teams) ? l.teams : []).map(c => str(c).toUpperCase()).filter(c => TEAM_CODE.test(c))
+    logos.push({ team, ...(teams.length ? { teams } : {}), file })
+  }
+  return { format: 'volley-reel-pack', version: 1, id: str(m.id), name: str(m.name) || str(m.id), players, ...(names.length ? { names } : {}), ...(logos.length ? { logos } : {}) }
 }
 
 const norm = (s: string | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')

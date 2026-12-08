@@ -1,7 +1,7 @@
 // Project folder (v3): project.json (name, our team codes, which library matches it
 // uses) and reels/. Matches live in the library and are referenced by id. A pre-v3 project (with
 // its own matches/) is migrated on open: its matches move into the library under the same ids.
-import { readTeamRuns } from '../internal/rotationRuns'
+import { readTeamRuns } from '../shared/rotationRuns'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'

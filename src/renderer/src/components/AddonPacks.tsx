@@ -20,7 +20,7 @@ export function AddonPacks() {
       {packs.map(p => (
         <div key={p.id} className="logo-row">
           <b>{p.id === LOCAL_PACK ? t('自分で足した写真') : p.name}</b>
-          <span className="muted logo-name">{t('選手写真 {0} 人', p.players.length)}</span>
+          <span className="muted logo-name">{[...(p.players.length || !p.logos ? [t('選手写真 {0} 人', p.players.length)] : []), ...(p.logos ? [t('ロゴ {0} チーム', p.logos.length)] : [])].join(' · ')}</span>
           {p.bundled
             ? <span className="muted small">{t('アプリに同梱')}</span>
             : <button className="link" disabled={busy} onClick={() => void run(() => removePack(p.id))}>{t('外す')}</button>}

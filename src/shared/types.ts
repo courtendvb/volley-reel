@@ -1,6 +1,7 @@
-import type { TeamRuns } from '../internal/rotationRuns'
+import type { TeamRuns } from './rotationRuns'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
+import type { TeamLogo } from './logo'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
@@ -153,7 +154,7 @@ export interface ProjectSettings {
   pointColors?: ChartLineColors // their points the same way
   pointScale?: number // their points' size, 1 = the usual
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
-  rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (internal/rotationRuns.ts)
+  rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them
@@ -287,7 +288,7 @@ export interface Api {
   usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
   setUsagePing(on: boolean): Promise<void>
   // The SyncScout account (shared/account.ts). enabled: false until the release that asks for one.
-  account(): Promise<{ enabled: boolean; state: AccountState }>
+  account(): Promise<{ enabled: boolean; state: AccountState; public?: true }>
   accountSendCode(email: string): Promise<void> // mails a one-time code
   accountSignIn(email: string, code: string): Promise<AccountState>
   accountRefresh(teamId?: number): Promise<AccountState> // a team id: switch to that team
@@ -323,7 +324,7 @@ export interface Api {
   detectCourt(matchId: string): Promise<CourtCorners | null> // the court found in the video
   smokePickSlides?: (paths: string[]) => Promise<SlideFile[]> // copies them into the project first
   smokeTouch?: (path: string) => Promise<void> // a file in the project: marked as just changed
-  // Team logos (library, by team code) for title cards. Each returns the codes that have one -> file.
+  // Team logos (library, by team code) for title cards. Each returns the codes that have one.
   // The palette (library, every project): my colors and saved objects. Pictures in saved objects
   // are copied into the library, and into the project again when the object is used.
   getPalette(): Promise<Palette>
@@ -340,9 +341,9 @@ export interface Api {
   usePaletteItem(id: string): Promise<Annotation[]> // its objects, with their pictures now in the project
   listTeamColors(): Promise<Record<string, string>> // library: #RRGGBB by team code, for the rotation lineup
   setTeamColor(code: string, color: string | null): Promise<Record<string, string>>
-  listLogos(): Promise<Record<string, string>>
-  pickLogo(code: string): Promise<Record<string, string>>
-  removeLogo(code: string): Promise<Record<string, string>>
+  listLogos(): Promise<Record<string, TeamLogo>>
+  pickLogo(code: string): Promise<Record<string, TeamLogo>>
+  removeLogo(code: string): Promise<Record<string, TeamLogo>>
   readLogo(code: string): Promise<Uint8Array | null>
   useLogo(code: string): Promise<{ assetId: string; width: number; height: number } | null> // copied into the project
   listPacks(): Promise<PackInfo[]>
@@ -353,7 +354,7 @@ export interface Api {
   setRosterEdits(edits: RosterEdits): Promise<RosterSheet> // saves the fixes; the sheet after
   saveCard(name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array): Promise<string | null> // asks where; the path (xlsx: the serve scouting sheet, src/internal)
   saveReportPdf(html: string, name: string): Promise<string | null> // the match report as an A4 PDF; asks where; the path
-  savePack(manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>
+  savePack(manifest: PackManifest, files: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>
   readPackPhoto(id: string, photo: string): Promise<Uint8Array>
   setPlayerPhoto(target: PhotoTarget): Promise<PackInfo[]> // asks for a picture; kept in the local pack
   removePlayerPhoto(target: PhotoTarget): Promise<PackInfo[]> // only a photo set in the app
@@ -362,7 +363,7 @@ export interface Api {
   smokeImportPack?: (path: string) => Promise<PackInfo[]>
   smokeSetPhoto?: (target: PhotoTarget, path: string) => Promise<PackInfo[]>
   smokeRelocate?: (id: string, part: MissingPart, path: string) => Promise<{ library: LibraryInfo; project: ProjectInfo | null; note: string }>
-  smokeSetLogo?: (code: string, path: string) => Promise<Record<string, string>>
+  smokeSetLogo?: (code: string, path: string) => Promise<Record<string, TeamLogo>>
   smokeClipboardImage?: (path: string) => Promise<void>
   smokeShot?: (path: string) => Promise<void>
   smokeDrag?: (points: [number, number][]) => Promise<void> // real mouse: press, move through, release

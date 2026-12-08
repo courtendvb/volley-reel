@@ -3,18 +3,17 @@
 // the one at the reception. Each rotation has its side-out and first-ball side-out, a court chart
 // (rotationScoutHtml draws one of four) and eight small tables, chosen from the ones below.
 // Pure: no files, no DOM.
-import { setterCall } from '../shared/setChart'
-import { attackLine, mainCourse, rotationFormation, rotationLineup, rotationSideOut, type FormationSpot, type SideOutRate, type TeamPt } from '../shared/rotationBoard'
-import { ROTATION_ORDER } from '../shared/rotationSplit'
-import { serveTypeName } from '../shared/board'
-import type { ParsedDVW, Play, PlayerRole } from '../shared/types'
+import { setterCall } from './setChart'
+import { attackLine, mainCourse, rotationFormation, rotationLineup, rotationSideOut, type FormationSpot, type SideOutRate, type TeamPt } from './rotationBoard'
+import { ROTATION_ORDER } from './rotationSplit'
+import { serveTypeName } from './board'
+import type { ParsedDVW, Play, PlayerRole } from './types'
 
 export const TABLE_IDS = ['rec#', 'rec+', 'rec!', 'rec-', 'rec#+', 'rec!-', 'call1', 'call2', 'call3', 'trans', 'distK', 'attackers', 'combos', 'passers', 'grades', 'serves', 'late', 'points'] as const
 export type TableId = typeof TABLE_IDS[number]
-// The setter calls the three call tables count: the team's own KA, KB and KC to begin with (this sheet
-// is the team's own, src/internal/README.md); the choices are those the matches have.
+// The setter calls the three call tables count: the team's three most used to begin with (topCalls);
+// the choices are those the matches have.
 export type Calls = [string, string, string]
-export const DEFAULT_CALLS: Calls = ['KA', 'KB', 'KC']
 // The tables' names on the sheet; a call table goes by its call.
 export const TABLE_TITLES: Record<TableId, string> = {
   'rec#': '# REC', 'rec+': '+ REC', 'rec!': '! REC', 'rec-': '- REC', 'rec#+': '#+ REC', 'rec!-': '!- REC', call1: 'CALL 1', call2: 'CALL 2', call3: 'CALL 3', trans: 'TRANSITION',
@@ -230,6 +229,8 @@ export function teamCalls(dvws: ParsedDVW[], code: string): { call: string; n: n
     .flatMap(r => r.attacks.filter(a => a.first && a.call))
   return grouped(first, a => a.call).map(([call, l]) => ({ call, n: l.length }))
 }
+// The three most used of them ('' for a place the team has no call for).
+export const topCalls = (choices: { call: string }[]): Calls => [0, 1, 2].map(i => choices[i]?.call ?? '') as Calls
 
 // The team's rotations over these matches (the team by its code), each with the tables in these places.
 // roles: positions set by hand, by player key, over the rosters'.
@@ -240,6 +241,7 @@ export function rotationScout(dvws: ParsedDVW[], code: string, tables: TableId[]
   const rallies = received(mine, code, o.roles ?? {}), rates = rotationSideOut(mine, code)
   const latest = new Set(mine.map((d, i) => ({ i, date: d.date ?? '' })).sort((a, b) => b.date.localeCompare(a.date)).slice(0, RECENT).map(x => x.i))
   const shareRec = o.shareRec ?? 'all'
+  const calls = o.calls ?? topCalls(grouped(rallies.flatMap(r => r.attacks.filter(a => a.first && a.call)), a => a.call).map(([call]) => ({ call })))
   const rotations = ROTATION_ORDER.map((rot): Rotation => {
     const here = rallies.filter(r => r.rot === rot), attacks = here.flatMap(r => r.attacks)
     const lineup = rotationLineup(mine, code, rot)
@@ -247,7 +249,7 @@ export function rotationScout(dvws: ParsedDVW[], code: string, tables: TableId[]
     const sets = attacks.filter(a => a.first && placeOf(a) !== null && !leftOut(rot, cellOf(a)!) && (shareRec === 'all' || (a.rec !== '' && shareRec.includes(a.rec))))
     const shares = Object.fromEntries(PLACES.map(p => [p, sets.length ? sets.filter(a => placeOf(a) === p).length / sets.length : 0]))
     const recent = here.filter(r => latest.has(r.match)).flatMap(r => r.attacks)
-    return { rot, rate: rates[rot], formation, attacks, recent, spikers: spikers(attacks, formation), shares, shareN: sets.length, tables: tables.map(id => table(id, rot, here, o.calls ?? DEFAULT_CALLS, o.eff)) }
+    return { rot, rate: rates[rot], formation, attacks, recent, spikers: spikers(attacks, formation), shares, shareN: sets.length, tables: tables.map(id => table(id, rot, here, calls, o.eff)) }
   })
   return { code: code.toUpperCase(), name: team.name || team.code, shareRec, matches: mine.length, recent: latest.size, dates: [...new Set(mine.flatMap(d => (d.date ? [d.date] : [])))].sort(), rotations }
 }

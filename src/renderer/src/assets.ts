@@ -96,7 +96,8 @@ export async function preloadAssets(ids: string[]): Promise<{ lookup: ImageLooku
   }
 }
 
-// Team logos (library, by code), decoded once; forgetLogo after one is replaced or removed.
+// Team logos (library, by code), decoded once; forgetLogo after one is replaced or removed,
+// forgetLogos after packs change (any team's may have).
 const logos = new Map<string, Promise<ImageBitmap | null>>()
 const logoReady = new Map<string, ImageBitmap | null>()
 
@@ -128,6 +129,9 @@ export async function logoColor(code: string): Promise<string | null> {
   return mainColor(g.getImageData(0, 0, 48, 48).data)
 }
 
+export function forgetLogos(): void {
+  for (const code of [...logos.keys()]) forgetLogo(code)
+}
 export function forgetLogo(code: string): void {
   logoReady.get(code)?.close()
   logos.delete(code); logoReady.delete(code)

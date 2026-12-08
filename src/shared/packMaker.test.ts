@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PACK_ID, PACK_PHOTO, readManifest } from './pack'
-import { cropHeight, firstCrop, keepCrop, packIdOf, packManifest, photoFile, playerForFile, rosterOf, type RosterPlayer } from './packMaker'
+import { cropHeight, firstCrop, keepCrop, logoEntry, packIdOf, packManifest, photoFile, playerForFile, rosterOf, type RosterPlayer } from './packMaker'
 import type { ParsedDVW } from './types'
 
 const dvw = (home: string, away: string, players: [string, '*' | 'a', number, string, string][]) => ({
@@ -52,6 +52,11 @@ describe('the manifest', () => {
     const m = readManifest(packManifest('Team 2026', [p]))!
     expect(m).toMatchObject({ id: 'team-2026', name: 'Team 2026' })
     expect(m.players[0]).toMatchObject({ team: 'HTH', jersey: 7, ids: ['A-1'], photo: photoFile(p) })
+  })
+  it('carries team logos, with the other codes of the team', () => {
+    const l = logoEntry('HTH', [{ ...p, teams: ['OLD'] }])!
+    expect(readManifest(packManifest('Logos', [], [l]))!.logos).toEqual([{ team: 'HTH', teams: ['OLD'], file: 'HTH.png' }])
+    expect(logoEntry('H&T', [p])).toBeNull()
   })
   it('gives every name a usable id, the same each time', () => {
     expect(packIdOf('2026 シーズン')).toBe(packIdOf('2026 シーズン'))

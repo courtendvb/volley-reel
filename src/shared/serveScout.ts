@@ -3,9 +3,9 @@
 // serve they used and where they aimed. Laid out like the staff's hand-made sheets: setters and
 // opposites in the first row, outside hitters in the second, middles in the third, the rest after.
 // Pure: no files, no DOM. serveScoutHtml draws it as one A4 landscape page for the screen and the PDF.
-import { serveZoneMarker } from '../shared/presets'
-import { SERVE_WEIGHTS } from '../shared/report'
-import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
+import { serveZoneMarker } from './presets'
+import { SERVE_WEIGHTS } from './report'
+import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
 export type ServeType = 'jump' | 'float'
 export const SERVE_TYPES: ServeType[] = ['jump', 'float']

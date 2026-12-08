@@ -577,6 +577,11 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-row.pick { grid-template-columns: 20px 96px 120px minmax(0, 1fr) 64px; cursor: pointer; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }
+/* A row's sign buttons (RowIcons.tsx): the icon alone, or the icon before a short word. */
+button.icon-only, button.icon-text { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+button.icon-only { padding-left: var(--space-2); padding-right: var(--space-2); }
+button.icon-only .row-icon, button.icon-text .row-icon { flex: none; }
+button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-color: var(--danger-text); }
 .match-row.pick.on { background: var(--primary-light); }
 .match-table .match-row:nth-child(even):not(.lost):not(.on) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 .warn-dot { color: var(--amber); }

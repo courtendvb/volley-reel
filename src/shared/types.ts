@@ -261,7 +261,7 @@ export interface Api {
   setCodeEdit(id: string, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): Promise<ProjectInfo | null>
   setInsert(id: string, ins: ScoutInsert): Promise<ProjectInfo | null> // a play put in after a line, changed, or taken off (code '')
   clearScoutEdits(id: string): Promise<ProjectInfo | null> // every correction of the match taken off
-  exportScout(id: string, format: 'dvw' | 'vsm'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked
+  exportScout(id: string, format: 'dvw' | 'vsm' | 'pick'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked (pick: the kind by the name chosen)
   setMatchOffset(id: string, offsetSec: number): Promise<ProjectInfo | null> // DVW time + offset = video time, for every play of the match
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time

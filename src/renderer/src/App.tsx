@@ -471,7 +471,7 @@ export function App() {
   useEffect(() => { if (!actionNotice) return; const id = setTimeout(() => setActionNotice(null), 10_000); return () => clearTimeout(id) }, [actionNotice])
   const actionRef = useRef(actionNotice)
   actionRef.current = actionNotice
-  const exportScout = async (matchId: string, format: 'dvw' | 'vsm') => {
+  const exportScout = async (matchId: string, format: 'dvw' | 'vsm' | 'pick') => {
     setScoutBusy(true)
     try {
       const r = await api.exportScout(matchId, format)
@@ -1349,7 +1349,7 @@ export function App() {
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
-          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onDeleteProject={r => void deleteProject(r)} />
+          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onDeleteProject={r => void deleteProject(r)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>

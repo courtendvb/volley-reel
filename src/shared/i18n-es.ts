@@ -1901,6 +1901,8 @@ export const ES: Record<string, string> = {
   "このまま続ける": "Seguir así",
   "DVW で書き出す…": "Exportar como DVW…",
   "VSM で書き出す…": "Exportar como VSM…",
+  "書き出す…": "Exportar…",
+  "スカウトの修正と選手表の編集を入れたファイルを、元とは別に書き出します（VolleyStation の試合は .vsm か .dvw を選べます）": "Exporta el archivo de scout con sus correcciones y los cambios de la plantilla, aparte del original (un partido de VolleyStation se puede guardar como .vsm o .dvw)",
   "選手表の変更 {0} 件（名前・追加・削除）も書き出します": "También se exportan {0} cambios de la plantilla (nombres, jugadores añadidos y quitados)",
   "VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです": "Solo un partido importado desde un archivo de VolleyStation (.vsm) se puede exportar como VSM",
   "{0} 秒": "{0} s",

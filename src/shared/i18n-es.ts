@@ -2502,4 +2502,6 @@ export const ES: Record<string, string> = {
   "リストで選んだプレーのラリーを、通しで見るとおり（テロップ・コートの印・セット前の停止）の MP4 に書き出す": "Exporta a MP4 el rally de la jugada elegida en la lista, tal como lo reproduce De corrido (rótulos, marcas de la cancha, parada antes de un armado)",
   "リストで選んだラリー": "Rally elegido en la lista",
   "リストでプレーを選んでください": "Elige una jugada en la lista",
+  "チームのロゴ・選手表・アドオンと、このパソコンの設定": "Logos de equipos, plantillas, complementos y los ajustes de este ordenador",
+  "対象チーム・打点の高さ・見出しやチャートの色などは、プロジェクトを開いてから設定します。": "El equipo objetivo, la altura de golpeo, los colores de titulares y gráficos, etc., se ajustan con un proyecto abierto.",
 }

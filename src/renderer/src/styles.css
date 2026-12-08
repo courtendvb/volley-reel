@@ -551,6 +551,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); }
 .settings-nav button { padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
 .settings-nav button:hover { background: var(--soft); }
+.settings-nav-note { margin: 0; padding: 0 var(--space-4); }
 .settings-nav button.on { background: var(--primary-light); color: var(--primary); font-weight: 600; }
 .settings-pane { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; gap: var(--space-6); overflow-y: auto; padding-right: var(--space-3); }
 .settings-pane > section { flex: none; }

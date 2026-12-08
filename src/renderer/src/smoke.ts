@@ -932,7 +932,20 @@ export function installSmoke(h: SmokeHost): void {
   // the sure pairs, create a project of every HTH/HTA match, open it. 'home' / 'picker': screens.
   const smokeHome = async (opts: SmokeOpts) => {
     setLibrary(await api.getLibrary())
-    if (opts.home === 'home') { await sleep(300); return { library: latest.current.library?.matches.length } }
+    if (opts.home === 'home') {
+      await sleep(300)
+      if (!opts.settings) return { library: latest.current.library?.matches.length }
+      // With VR_SMOKE_SETTINGS: the header's 設定 opened from home, its pages read back (a page name: that page shown).
+      const open = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent?.trim() === t('設定')) ?? null, 10000, 'home settings button')
+      open.click()
+      const dialog = await waitFor(() => document.querySelector<HTMLElement>('.modal.settings'), 10000, 'settings dialog')
+      if (opts.settings !== '1') { [...dialog.querySelectorAll<HTMLButtonElement>('.settings-nav button')].find(b => b.textContent?.trim() === opts.settings)?.click(); await sleep(500) }
+      await sleep(300)
+      const pages = [...dialog.querySelectorAll<HTMLButtonElement>('.settings-nav button')].map(b => b.textContent?.trim())
+      const shown = dialog.querySelector<HTMLElement>('.settings-pane > section:not([hidden])')?.dataset.section
+      const actions = [...dialog.querySelectorAll<HTMLButtonElement>('.modal-actions button')].map(b => b.textContent?.trim())
+      return { library: latest.current.library?.matches.length, pages, shown, actions }
+    }
     if (opts.home === 'picker') { setPicker('create'); await sleep(400); return { library: latest.current.library?.matches.length } }
     if (opts.home === 'open-match') {
       // A library row's "<team> で開く": a one-match project made, the same one opened again from

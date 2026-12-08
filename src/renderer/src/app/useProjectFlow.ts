@@ -227,6 +227,12 @@ export function useProjectFlow(h: Host) {
     const ours = project?.settings.ourTeamCodes ?? []
     return [...map.values()].sort((a, b) => Number(ours.includes(a.code)) - Number(ours.includes(b.code)) || a.code.localeCompare(b.code))
   }, [project])
+  // From home, every team in the library, by code: the settings' logo list with no project open.
+  const libraryTeams = useMemo(() => {
+    const map = new Map<string, { code: string; name: string }>()
+    for (const m of library?.matches ?? []) for (const t of m.teams) if (!map.has(t.code)) map.set(t.code, { code: t.code, name: t.name })
+    return [...map.values()].sort((a, b) => a.code.localeCompare(b.code))
+  }, [library])
   // quiet: not a step to undo (it follows from a change that is one).
   const saveSettings = async (s: ProjectSettings, merge = true, quiet = false) => {
     const prev = latest.current.settings
@@ -237,6 +243,6 @@ export function useProjectFlow(h: Host) {
 
   return {
     library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
-    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, saveSettings,
+    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
   }
 }

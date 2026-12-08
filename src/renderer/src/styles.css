@@ -579,6 +579,8 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-row .names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .match-row .names.result .won { margin-left: 1em; color: var(--text); }
 .match-row .names.result .away { margin-left: 1em; }
+.match-row .names.result .sets { margin-left: 0.4em; }
+@media (max-width: 1599.98px) { .match-row .names.result .sets { display: none; } }
 .match-row.pick { grid-template-columns: 20px 96px 120px minmax(0, 1fr) 64px; cursor: pointer; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }

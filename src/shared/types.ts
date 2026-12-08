@@ -19,6 +19,7 @@ import type { CompareFile, CompareSession } from './videoCompare'
 import type { CompareExportJob } from './compareExport'
 import type { ClipTiming } from './timing'
 import type { VideoLook } from './videoLook'
+import type { MatchResult } from './matchResult'
 
 export type Side = '*' | 'a'
 
@@ -103,6 +104,7 @@ export interface ParsedDVW {
   allHome: boolean // every play coded as '*': side can't tell the teams apart
   codeNames: Record<string, string> // attack combinations and setter calls ([3ATTACKCOMBINATION], [3SETTERCALL]): code -> name
   info?: MatchInfo // for the match report; missing on matches read before it was kept
+  setScores?: [number, number][] // each set's home–away score at its last point line, as the scout file runs (a set with none: 0–0)
   stale?: { edits: CodeEdit[]; inserts: ScoutInsert[] } // corrections whose line no longer holds the code they were made on (left out)
   deleted?: Play[] // the plays a correction took out, as the file has them (for the list only; nothing else counts them)
   rosterChanges?: number // roster lines that differ from the file (rosterEdits.ts rosterOut), written out with the corrections
@@ -140,6 +142,7 @@ export interface Match {
   codeEdits?: CodeEdit[] // corrections to the scout file's codes, laid over it when read (codeEdit.ts); the file is not written
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
+  result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 
 // A serve's hit and its reception's touch, video times marked by hand frame by frame.

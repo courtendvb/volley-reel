@@ -19,7 +19,7 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { receptionAreas, receptionOpacity, setStopCourt, setStopLook, setStopRecs, setStopSec, skillSec, skillShift } from './keys'
+import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift } from './keys'
 import { shiftPlays } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
@@ -45,7 +45,7 @@ import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/c
 import { FadeLayer } from './components/FadeLayer'
 import { PalettePanel } from './components/PalettePanel'
 import { PlayerPhotos } from './components/PlayerPhotos'
-import { ExportPanel } from './components/ExportPanel'
+import { ExportPanel, type ExportTarget } from './components/ExportPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { PresetDialog } from './components/PresetDialog'
@@ -211,7 +211,7 @@ export function App() {
   const { staleSlides, checkSlideFiles, laterSlides, reloadSlideFiles } = useSlideFiles(() => latest.current.reels, updateReel, setProgress, setNotice)
   const {
     library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
-    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, saveSettings,
+    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
   } = useProjectFlow({
     latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId,
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
@@ -574,11 +574,8 @@ export function App() {
   const courtStyle = useMemo(() => {
     const pinned = clipCourtStyle(markerCourtStyle(gridStyle, clipMarkerCourt), courtPlay?.skill, clipCourt)
     const base = hideMarks ? withoutPlayerMarks(pinned) : pinned
-    // The stop before a set after a good reception (通し): that setter's set distribution in the rotation, whatever the 表示 tab has on.
-    if (!sharesNow) return base
-    // Kept to the sets after the receptions the stop is for (its setting), whatever the 表示 tab filters.
-    const { setFilter: _f, ...e } = base.bySkill?.E ?? {}, recs = setStopRecs()
-    return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: setStopCourt(setStopLook()), ...(recs.length ? { setFilter: { recs } } : {}) } } }
+    // The stop before a set after a good reception (通し): that setter's set distribution in the rotation.
+    return sharesNow ? withSetStop(base) : base
   }, [hideMarks, gridStyle, sharesNow, clipCourt, clipMarkerCourt, courtPlay?.skill, settingsOpen]) // settingsOpen: the stop's look is read again once the settings close
   const courtZones = useMemo(() => (match?.court && courtPlay
     ? playMarks(courtPlay, match.court, nextPlay, courtStyle, () => Object.values(targetDvws).flatMap(d => d.plays), { filtered: () => results.map(r => r.play), name: chartName(dvws[match.id], courtPlay), setterName: set => chartName(dvws[match.id], set), ranges: clipRangeSource(rangeScene, rangeGroup, match.id, dvws), matchPlays: dvws[match.id]?.plays })
@@ -1075,8 +1072,24 @@ export function App() {
   const activeAnns = useMemo(() => (activeScoped ? mergeScoped(activeScoped) : []), [activeScoped])
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
-  const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportTargets, exportInfo, exportTarget, quality } = useExport(
+  const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
     { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf }, latest, currentPlan, gridStyleRef, cardFramePhoto)
+  // 通し in the list, as an MP4: the rally of the play picked, as the list plays it (same start and end, same windows).
+  const exportListRally = () => {
+    const d = match ? dvws[match.id] : null, p = selectedPlay
+    const rally = d && p && p.rallyId !== null ? d.rallies[p.rallyId] : undefined
+    if (!match || !rally || !p) { setActionNotice({ text: t('書き出すラリーのプレーをリストで選んでください') }); return }
+    const r = listRange
+    void exportRally(match.id, { start: Math.max(0, rally.serveTime - r.rallyLead + match.offsetSec), end: rally.lastActionTime + r.rallyTail + LIST_RALLY_LINGER_SEC + match.offsetSec, keyAfter: r.keyAfter },
+      `${video?.name ?? match.name ?? ''} - S${p.setNum} ${p.score.home}-${p.score.away} ${t('ラリー')}`.trim())
+  }
+  // While the list plays 通し, the export tab also offers the rally of the play picked there.
+  const listRallyTarget = (): ExportTarget => {
+    const d = match ? dvws[match.id] : null, p = selectedPlay
+    const ok = !!d && !!p && p.rallyId !== null && !!d.rallies[p.rallyId]
+    return { key: 'rally', label: t('リストで選んだラリー'), detail: ok && p ? `S${p.setNum} ${p.score.home}-${p.score.away}` : t('リストでプレーを選んでください'), empty: !ok,
+      hint: t('リストで選んだプレーのラリーを、通しで見るとおり（テロップ・コートの印・セット前の停止）の MP4 に書き出す') }
+  }
   latest.current.exportState = exportState
   const exportBadge = exportState?.status === 'running' || exportState?.status === 'preparing' ? `${Math.round(exportState.ratio * 100)}%` : exportState?.status === 'done' ? '✓' : undefined
   const {
@@ -1187,9 +1200,9 @@ export function App() {
   // ---- dev self-check (VR_SMOKE): only loaded when the main process runs one (see smoke.ts)
   useEffect(() => {
     if (!SMOKE) return
-    const host: SmokeHost = { activateClip, currentPlan, editCard, exportClip, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS }
+    const host: SmokeHost = { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS }
     void import('./smoke').then(m => m.installSmoke(host))
-  }, [jump, loadProject, playThrough, activateClip, updateReel, updateVideo, overlayData, setOverlay, startExport, currentPlan])
+  }, [jump, loadProject, playThrough, exportRally, activateClip, updateReel, updateVideo, overlayData, setOverlay, startExport, currentPlan])
 
   // The small court is really on (it needs the edit panel and a play); only then the filter folds into a button.
   // Analysis needs only the search; correcting needs the edit panel and a play from the file.
@@ -1301,7 +1314,7 @@ export function App() {
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
         <button onClick={() => setShortcutsOpen(true)} title={t('ショートカット一覧 (?)')}>{t('ショートカット')}</button>
         <button onClick={() => void window.api.openManual()} title={t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）')}>{t('マニュアル')}</button>
-        {project && <button onClick={() => setSettingsOpen(true)}>{t('設定')}</button>}
+        {(project || !cmp.open) && <button onClick={() => setSettingsOpen(true)} title={project ? undefined : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}>{t('設定')}</button>}
       </header>
 
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}
@@ -1735,7 +1748,7 @@ export function App() {
               onPick={async (pack, photo) => { await placeImage(() => api.usePackPhoto(pack, photo), true) }} />
             </div>
             <div className="right-pane" hidden={rightTab !== 'export'}>
-            <ExportPanel targets={exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={exportTarget}
+            <ExportPanel targets={listThrough ? [...exportTargets, listRallyTarget()] : exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={key => key === 'rally' ? exportListRally() : exportTarget(key)}
               onCancel={() => void api.cancelExport()} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
             </div>
           </div>
@@ -1804,8 +1817,8 @@ export function App() {
           onCreate={c => void makeBoard(c)} onClose={() => { setBoardOpen(false); setBoardEdit(null) }}
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
-      {settingsOpen && settings && (
-        <SettingsDialog settings={settings} shared={project?.shared ?? {}} teams={projectTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => void reparseAll()}
+      {settingsOpen && (settings || !project) && (
+        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
       <AskHost />

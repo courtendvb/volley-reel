@@ -1,7 +1,7 @@
 // Export (design §3.8): the job is built here (PNG layers drawn with the preview's functions) and
 // handed to the main process, which encodes in the background; the app stays usable meanwhile.
 import { autoReception } from '../../../shared/reception'
-import { receptionAreas, receptionOpacity } from '../keys'
+import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, withSetStop } from '../keys'
 import { zoomShot } from '../../../shared/autoZoom'
 import { setPathShot } from '../../../shared/strobe'
 import { chartName } from '../../../shared/chart'
@@ -16,7 +16,9 @@ import { planChapters, planScene, planSceneWithCard, planVideoChapters, sceneFil
 import { fillPlanFrames } from '../../../shared/cardPeople'
 import type { ClipInfo } from '../components/ReelPanel'
 import type { ExportTarget } from '../components/ExportPanel'
-import { buildExportJob } from '../exportRender'
+import { buildExportJob, buildRallyJob, type Deps } from '../exportRender'
+import { courtWindows, setFreezes, FORECAST_AHEAD_SEC } from '../../../shared/courtFollow'
+import { followWindows } from '../../../shared/overlay'
 import type { AppLatest } from './appState'
 import { clipPlayedSec } from '../../../shared/timing'
 import { t } from '../../../shared/i18n'
@@ -66,6 +68,27 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     else setExportState({ status: 'cancelled', ratio: 0, message: t('書き出しをキャンセルしました{0}', run ? t('（{0} / {1} 本は書き出し済み）', run.i, n) : '') })
   }), [])
 
+  // The clip's court as the player shows it, for a look of the grid (gs); read when a job is built.
+  const courtOf = (gs: GridStyle, byId: Record<string, Reel>): NonNullable<Deps['court']> => (c, sceneId, group) => {
+    const ms = latest.current.matches
+    const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
+    const dvws = latest.current.dvwsRef ?? {}, counted = latest.current.targetDvws ?? dvws // figures over the target matches only
+    // The clip's own look when it pins one, and without the player's marks when it leaves them off.
+    const shared = markerCourtStyle(gs, markerCourt(byId[sceneId], group))
+    const pinned = play ? clipCourtStyle(shared, play.skill, c.overlayOverride?.court) : shared
+    const clipStyle = c.overlayOverride?.courtMarks?.hidden ? withoutPlayerMarks(pinned) : pinned
+    if (!fit || !play) return null
+    const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
+    const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
+    return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
+      ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec, playTimes(serveMarkOf(m, play), c).skillSec) : null }
+  }
+  const receptionOf: NonNullable<Deps['reception']> = c => {
+    const ms = latest.current.matches
+    const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
+    return fit && plays && play ? autoReception(receptionAreas(), receptionOpacity(), fit, plays, play) : []
+  }
+
   // The whole video by default, with its YouTube chapters (a .txt beside the MP4) when they are on; part of it (a
   // scene, one marker group) when a plan and a file name are given.
   const startExport = useCallback(async (outPathArg?: string, part?: { plan: PlanItem[]; name: string }) => {
@@ -85,23 +108,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
         { range: (c, sceneId) => inf(c, byId[sceneId] ?? null).range, overlayData: c => latest.current.overlayData!(c), matches: ms,
           sceneAnnotations: id => byId[id]?.annotations ?? [], videoAnnotations: v.annotations ?? [],
           markerAnnotations: (id, g) => (g === 'none' ? [] : byId[id]?.markerAnnotations?.[g] ?? []),
-          court: (c, sceneId, group) => {
-            const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
-            const dvws = latest.current.dvwsRef ?? {}, counted = latest.current.targetDvws ?? dvws // figures over the target matches only
-            // The clip's own look when it pins one, and without the player's marks when it leaves them off.
-            const shared = markerCourtStyle(gs, markerCourt(byId[sceneId], group))
-            const pinned = play ? clipCourtStyle(shared, play.skill, c.overlayOverride?.court) : shared
-            const clipStyle = c.overlayOverride?.courtMarks?.hidden ? withoutPlayerMarks(pinned) : pinned
-            if (!fit || !play) return null
-            const zones = playMarks(play, fit, plays![c.playId + 1], clipStyle, () => Object.values(counted).flatMap(x => x.plays), { filtered: () => latest.current.results.map(r => r.play), name: chartName(dvws[c.matchId], play), setterName: set => chartName(dvws[c.matchId], set), ranges: clipRangeSource(byId[sceneId], group, c.matchId, dvws), matchPlays: plays })
-            const m = ms[c.matchId], flight = flightTiming(play, m.offsetSec, playTimes(serveMarkOf(m, play), c))
-            return { fit, zones, flight, zoom: clipStyle.zoom ? zoomShot(play, zones, fit, flight, m.width || 1280, m.height || 720) : null,
-              ball: clipStyle.setBall ? setPathShot(play, plays!, fit, m.offsetSec, playTimes(serveMarkOf(m, play), c).skillSec) : null }
-          },
-          reception: c => {
-            const fit = ms[c.matchId]?.court, plays = latest.current.dvwsRef?.[c.matchId]?.plays, play = plays?.[c.playId]
-            return fit && plays && play ? autoReception(receptionAreas(), receptionOpacity(), fit, plays, play) : []
-          },
+          court: courtOf(gs, byId), reception: receptionOf,
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);
         // YouTube's list beside it only for the whole video, when it is on.
@@ -208,6 +215,35 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     return startExport(outPath, { plan, name })
   }
 
+  // One rally as 通し plays it in the list (the court's marks and the captions as each play comes, the picture
+  // held before a set after a good reception), as an MP4 of its own. run: where the rally plays, in video seconds,
+  // and keyAfter the scene's seconds after a play (as the list's windows have it).
+  const exportRally = async (matchId: string, run: { start: number; end: number; keyAfter: number }, name: string, outPathArg?: string) => {
+    const { reels: rs, overlay: ov, matches: ms, dvwsRef } = latest.current
+    const m = ms[matchId], d = dvwsRef?.[matchId], gs = gridStyleRef.current
+    if (!m || !d) return null
+    const outPath = outPathArg ?? await api.chooseExportPath(name)
+    if (!outPath) return null
+    setExportState(() => ({ status: 'preparing', ratio: 0, message: t('オーバーレイを準備しています') }))
+    try {
+      const byId = Object.fromEntries(rs.map(s => [s.id, s]))
+      const stop = setStopSec(), recs = setStopRecs()
+      const holds = setFreezes(d.plays, m.offsetSec, stop, recs).map(f => ({ at: f.at, sec: f.sec })).filter(h => h.at > run.start && h.at < run.end)
+      const deps: Deps = { range: () => null, overlayData: c => latest.current.overlayData!(c), matches: ms,
+        sceneAnnotations: () => [], videoAnnotations: [], markerAnnotations: () => [], court: courtOf(gs, byId), courtStyle: gs, reception: receptionOf }
+      const ahead = gs.forecast === false ? 0 : FORECAST_AHEAD_SEC
+      const job = await buildRallyJob({ matchId, in: run.start, out: run.end, holds,
+        display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter),
+        court: courtWindows(d.plays, m.offsetSec, run.keyAfter, stop, ahead, recs),
+        shared: { court: courtOf(withSetStop(gs), byId), courtStyle: withSetStop(gs) } }, ov, deps, outPath)
+      await api.startExport(job)
+      return job
+    } catch (e) {
+      setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', (e as Error).message) })
+      return null
+    }
+  }
+
   // One clip of a scene alone as an MP4 (no title card), named after the scene and the play.
   const exportClip = (sceneId: string, clipId: string, g: Group, outPath?: string) => {
     const { reels: rs, infoFor: inf, video: v } = latest.current
@@ -218,7 +254,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     return startExport(outPath, { plan: [{ kind: 'clip', clip: c, sceneId, group: g }], name: `${v?.name ?? sc.name} - ${sc.name} - ${play}` })
   }
 
-  return { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportTargets, exportInfo, exportTarget, quality }
+  return { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality }
 }
 
 function eta(ratio: number, elapsedSec: number): string {

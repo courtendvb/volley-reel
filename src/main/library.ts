@@ -29,6 +29,7 @@ import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
 import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterOutCount, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
 import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
+import { matchResult, sameResult } from '../shared/matchResult'
 
 // A scout file: a DataVolley .dvw (Windows-1252 or UTF-8 text) or a VolleyStation .vsm (JSON, UTF-8), read alike.
 export const SCOUT_EXTENSIONS = ['dvw', 'vsm']
@@ -448,6 +449,8 @@ export class Library {
         lib.notices.push(t('試合のファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }
+    // Matches saved before the result was kept get it now, once (a scout file that can't be read: next time).
+    for (const m of lib.list()) if (!m.result && existsSync(m.dvwPath)) await lib.saveMatch(m).catch(() => {})
     return lib
   }
 
@@ -623,9 +626,20 @@ export class Library {
     return true
   }
 
+  // Every save works the result out again (the scout file is read once and kept until it changes), so a
+  // correction or another scout file shows on the library's row.
   private async saveMatch(m: Match): Promise<void> {
-    await writeJSON(join(this.dir, 'matches', `${safeId(m.id)}.json`), m)
-    this.matches.set(m.id, m)
+    const next = await this.withResult(m)
+    await writeJSON(join(this.dir, 'matches', `${safeId(next.id)}.json`), next)
+    this.matches.set(next.id, next)
+  }
+
+  // The match with its result as its scout file and corrections give it now; the one it had when the file can't be read.
+  private async withResult(m: Match): Promise<Match> {
+    let r
+    try { r = matchResult(await this.scout(m.dvwPath, scoutEditsOf(m))) } catch { return m }
+    const { result: _old, ...rest } = m
+    return r ? { ...rest, result: r } : rest
   }
 
   list(): Match[] {
@@ -654,6 +668,8 @@ export class Library {
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const dvw = await this.scout(m.dvwPath, scoutEditsOf(m))
+    // The file was written again under the same name: the row's result follows it.
+    if (!sameResult(m.result, matchResult(dvw))) await this.saveMatch(this.matches.get(id) ?? m).catch(() => {})
     const all = await Promise.all(this.list().map(o => o.id === id ? dvw : this.scout(o.dvwPath, scoutEditsOf(o)).catch(() => null)))
     const edits = this.rosterEditMap
     const shown = applyRosterEdits(unifyPlayers(dvw, withAdded(playerIndex(all.filter(d => d !== null)), edits)), edits)

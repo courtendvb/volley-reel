@@ -186,6 +186,7 @@ app.whenReady().then(async () => {
   if (process.env.VR_SMOKE) {
     win.webContents.on('console-message', e => console.log(`[renderer] ${e.message}`))
     if (process.env.VR_SMOKE_MINIMIZE) win.minimize() // reproduces the hidden-window media pause
+    if (process.env.VR_SMOKE_WIDTH) win.setContentSize(Number(process.env.VR_SMOKE_WIDTH), win.getContentSize()[1]) // a layout that depends on the window's width
     await runSmoke(smokeContext, win, process.env.VR_SMOKE)
   }
   startUpdates(win)

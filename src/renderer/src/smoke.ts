@@ -21,6 +21,8 @@ import { assetImage } from './assets'
 import { cap, t } from '../../shared/i18n'
 import type { AppLatest } from './app/appState'
 import { clipPlayedSec } from '../../shared/timing'
+import { DEFAULT_CORNERS } from '../../shared/courtGeometry'
+import { isFreezeSet } from '../../shared/courtFollow'
 import { setPathShot } from '../../shared/strobe'
 import { strobeStats } from './components/StrobeLayer'
 import { buildStats } from './strobeBuild'
@@ -56,6 +58,7 @@ export interface SmokeOpts {
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
   courtPoints?: string // a CourtFit as JSON: the fit set on the match, 座標（点） picked, plays shown, one exported
+  rally?: string // 通し: the court found in the video, and a rally with a stop before a set exported as it plays, to this path
   ball?: boolean // with zoom: セットの軌道 ticked too, a set and an attack seen with their ball, plays changed while playing
   zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
@@ -98,6 +101,7 @@ export interface SmokeHost {
   loadProject: (p: ProjectInfo | null) => Promise<unknown>
   overlapsRef: RefObject<Map<string, string[]>>
   playThrough: (target: 'video' | 'scene', startAt?: number) => void
+  exportRally: (matchId: string, run: { start: number; end: number; keyAfter: number }, name: string, outPath?: string) => Promise<ExportJob | null>
   putSlide: (spot: SlideSpot, how: SlideHow, files?: SlideFile[]) => Promise<void>
   scopedNow: () => ScopedAnnotations | null
   setAnnScope: (annId: string, to: AnnScope) => void
@@ -149,7 +153,7 @@ function waitFor<T>(get: () => T | null, timeoutMs = 20000, label: string | (() 
 // Installs window.__smoke, which the main process calls with the run's options (VR_SMOKE_*).
 // Loaded with a dynamic import only on a self-check run, so normal use never runs or parses it.
 export function installSmoke(h: SmokeHost): void {
-  const { activateClip, currentPlan, editCard, exportClip, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS } = h
+  const { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS } = h
   // A failure's stack is logged here: only its message reaches the main process.
   window.__smoke = (opts: SmokeOpts) => run(opts).catch(e => { console.error(`[smoke stack] ${(e as Error).stack}`); throw e })
   const run = async (opts: SmokeOpts) => {
@@ -185,6 +189,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.captionPhoto) return smokeCaptionPhoto(res, opts.exportTo)
     if (opts.captionNames) return smokeCaptionNames(res)
     if (opts.cardOwn) return smokeCardOwn(res)
+    if (opts.rally) return smokeRally(opts.rally)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
     if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ball)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
@@ -928,7 +933,20 @@ export function installSmoke(h: SmokeHost): void {
   // the sure pairs, create a project of every HTH/HTA match, open it. 'home' / 'picker': screens.
   const smokeHome = async (opts: SmokeOpts) => {
     setLibrary(await api.getLibrary())
-    if (opts.home === 'home') { await sleep(300); return { library: latest.current.library?.matches.length } }
+    if (opts.home === 'home') {
+      await sleep(300)
+      if (!opts.settings) return { library: latest.current.library?.matches.length }
+      // With VR_SMOKE_SETTINGS: the header's 設定 opened from home, its pages read back (a page name: that page shown).
+      const open = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent?.trim() === t('設定')) ?? null, 10000, 'home settings button')
+      open.click()
+      const dialog = await waitFor(() => document.querySelector<HTMLElement>('.modal.settings'), 10000, 'settings dialog')
+      if (opts.settings !== '1') { [...dialog.querySelectorAll<HTMLButtonElement>('.settings-nav button')].find(b => b.textContent?.trim() === opts.settings)?.click(); await sleep(500) }
+      await sleep(300)
+      const pages = [...dialog.querySelectorAll<HTMLButtonElement>('.settings-nav button')].map(b => b.textContent?.trim())
+      const shown = dialog.querySelector<HTMLElement>('.settings-pane > section:not([hidden])')?.dataset.section
+      const actions = [...dialog.querySelectorAll<HTMLButtonElement>('.modal-actions button')].map(b => b.textContent?.trim())
+      return { library: latest.current.library?.matches.length, pages, shown, actions }
+    }
     if (opts.home === 'picker') { setPicker('create'); await sleep(400); return { library: latest.current.library?.matches.length } }
     if (opts.home === 'open-match') {
       // A library row's "<team> で開く": a one-match project made, the same one opened again from
@@ -1578,6 +1596,33 @@ export function installSmoke(h: SmokeHost): void {
 
   // The scout's clicks as points: the given court fit on the match, 座標（点） from the court panel, a
   // serve, attack, reception and block on screen (the block has no click: zones), then an export.
+  // 通し as an MP4: the court found in the video (else the usual place), a rally with a stop before a set
+  // exported as the list plays it, and its layers and holds reported; frames are grabbed from the file.
+  const smokeRally = async (out: string) => {
+    const p0 = await api.getProject()
+    const m = p0!.matches[0]
+    const corners = (await api.detectCourt(m.id)) ?? DEFAULT_CORNERS // a test pattern has no court: the usual place
+    await api.setMatchCourt(m.id, { corners, nearSet1: '*' })
+    await loadProject(await api.getProject())
+    setFilter(EMPTY_FILTER)
+    await waitFor(() => (latest.current.results.length && latest.current.matches[m.id]?.court ? true : null), 20000, 'plays and court')
+    const d = latest.current.dvwsRef![m.id]
+    const offset = latest.current.matches[m.id].offsetSec
+    const stopSet = latest.current.results.find(r => isFreezeSet(r.play) && r.play.rallyId !== null) ?? latest.current.results.find(r => r.play.rallyId !== null)!
+    const rally = d.rallies[stopSet.play.rallyId!]
+    const run = { start: Math.max(0, rally.serveTime - 2 + offset), end: rally.lastActionTime + 3 + 2 + offset, keyAfter: 3 }
+    setOverlay({ ...latest.current.overlay, court: { enabled: true } }); await sleep(400)
+    const job = await exportRally(m.id, run, 'rally', out)
+    if (!job) throw new Error(`rally export did not start: ${JSON.stringify(latest.current.exportState)}`)
+    await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 240000, 'rally export done')
+    const it = job.items[0]
+    const dur = it.kind === 'clip' ? clipPlayedSec(it, it.timing) : 0
+    return { rallyFile: { file: out, checks: [0.25, 0.5, 0.75].map((f, i) => ({ name: `rally${i}`, t: dur * f })) },
+      rally: { state: latest.current.exportState?.status, message: latest.current.exportState?.message, size: [job.width, job.height], playedSec: dur,
+        holds: it.kind === 'clip' ? it.timing?.holds ?? [] : [], layers: it.kind === 'clip' ? it.layers.map(l => [+(l.from ?? 0).toFixed(2), +(l.to ?? dur).toFixed(2), !!l.screen]) : [] },
+      stopSet: { playId: stopSet.play.id, rallyId: stopSet.play.rallyId } }
+  }
+
   const smokeZoom = async (fitJson: string, exportTo?: string, ball?: boolean) => {
     const p0 = await api.getProject()
     const m = p0!.matches[0]

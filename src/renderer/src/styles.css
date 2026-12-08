@@ -556,6 +556,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); }
 .settings-nav button { padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
 .settings-nav button:hover { background: var(--soft); }
+.settings-nav-note { margin: 0; padding: 0 var(--space-4); }
 .settings-nav button.on { background: var(--primary-light); color: var(--primary); font-weight: 600; }
 .settings-pane { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; gap: var(--space-6); overflow-y: auto; padding-right: var(--space-3); }
 .settings-pane > section { flex: none; }
@@ -582,6 +583,17 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-table { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .match-row { display: grid; grid-template-columns: 96px 120px minmax(0, 1fr) 64px 18px auto; gap: var(--space-4); align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .match-row .names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-row .names.result .won { margin-left: 1em; color: var(--text); }
+.match-row .names.result .team-b { margin-left: 1em; }
+.match-row .names.result .sets { display: none; }
+@media (min-width: 1600px) {
+  /* The names fixed widths (each row's own grid sizes its buttons, so the cell's width varies): the scores line up. */
+  .match-row .names.result { display: grid; grid-template-columns: 14em 3ch 14em minmax(0, 1fr); column-gap: 0.8em; }
+  .match-row .names.result .team-a { text-align: right; }
+  .match-row .names.result .team-a, .match-row .names.result .team-b, .match-row .names.result .sets { margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
+  .match-row .names.result .won { margin-left: 0; text-align: center; }
+  .match-row .names.result .sets { display: inline; }
+}
 .match-row.pick { grid-template-columns: 20px 96px 120px minmax(0, 1fr) 64px; cursor: pointer; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }

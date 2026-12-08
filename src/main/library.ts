@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
-import { isVsm, parseScout, scoutDvwText, vsmWithEdits, type Vsm } from '../shared/vsm'
+import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
@@ -26,6 +26,7 @@ import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
 import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
+import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterOutCount, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
 import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
 
 // A scout file: a DataVolley .dvw (Windows-1252 or UTF-8 text) or a VolleyStation .vsm (JSON, UTF-8), read alike.
@@ -73,6 +74,22 @@ export class Library {
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
     this.roleMap = cleanRoles(roles) ?? {}
     await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
+  }
+
+  // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
+  private rosterEditMap: RosterEdits = {}
+  rosterEdits(): RosterEdits { return this.rosterEditMap }
+
+  async setRosterEdits(edits: RosterEdits): Promise<void> {
+    this.rosterEditMap = cleanRosterEdits(edits)
+    await writeJSON(join(this.dir, 'roster-edits.json'), this.rosterEditMap)
+  }
+
+  // What the roster editor lists: the library's players as the files have them, and the edits.
+  async rosterSheet(): Promise<RosterSheet> {
+    const all = (await Promise.all(this.list().map(m => this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)))).filter(d => d !== null)
+    const index = playerIndex(all)
+    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEditMap)
   }
 
   // A project's positions from before they were kept here: those the library has no position for
@@ -375,6 +392,14 @@ export class Library {
         lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
       }
     }
+    const rosterFile = join(dir, 'roster-edits.json')
+    if (existsSync(rosterFile) || existsSync(`${rosterFile}.bak`)) {
+      try {
+        lib.rosterEditMap = cleanRosterEdits((await readJSON<unknown>(rosterFile)).data)
+      } catch {
+        lib.notices.push(t('選手表の修正のファイルが読めませんでした（スカウトファイルの選手表を使います）'))
+      }
+    }
     const sharedFile = join(dir, 'shared-defaults.json')
     if (existsSync(sharedFile) || existsSync(`${sharedFile}.bak`)) {
       try {
@@ -510,22 +535,27 @@ export class Library {
     await this.saveMatch(rest)
   }
 
-  // The scout file with its corrections laid in, written to a new file: a .dvw (from either kind, in the file's
-  // own text encoding) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
+  // The scout file with its corrections and the roster as the app shows it (rosterEdits.ts rosterOut) laid in,
+  // written to a new file: a .dvw (from either kind, in the file's own text encoding, or UTF-8 when a name
+  // needs it) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
   async exportScout(id: string, outPath: string, format: 'dvw' | 'vsm'): Promise<number> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const { text, encoding } = decodeScout(await readFile(m.dvwPath))
     const edits = scoutEditsOf(m)
+    const roster = rosterOut(await this.scout(m.dvwPath, edits), await this.parse(id))
     if (format === 'vsm') {
       if (!isVsm(text)) throw new Error(t('VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです'))
       const r = vsmWithEdits(JSON.parse(text) as Vsm, edits)
-      await writeFile(outPath, JSON.stringify(r.vsm), 'utf8')
+      await writeFile(outPath, JSON.stringify(vsmWithRoster(r.vsm, roster)), 'utf8')
       return r.skipped
     }
     const r = applyScoutEdits(scoutDvwText(text), edits)
-    await writeFile(outPath, Buffer.from(r.text, encoding === 'utf8' ? 'utf8' : 'latin1'))
+    const out = dvwWithRoster(r.text, roster)
+    // eslint-disable-next-line no-control-regex
+    const latin1 = encoding !== 'utf8' && !/[^\u0000-\u00ff]/.test(out)
+    await writeFile(outPath, Buffer.from(out, latin1 ? 'latin1' : 'utf8'))
     return r.stale.edits.length + r.stale.inserts.length
   }
 
@@ -574,14 +604,18 @@ export class Library {
   }
 
   // Read from the DVW (plays are never saved, design §6), with each player under one key for the whole
-  // library: the same team and jersey is the same person in every match (players.ts).
+  // library: the same team and jersey is the same person in every match (players.ts); then the
+  // roster's fixes by hand (rosterEdits.ts).
   async parse(id: string): Promise<ParsedDVW> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const dvw = await this.scout(m.dvwPath, scoutEditsOf(m))
     const all = await Promise.all(this.list().map(o => o.id === id ? dvw : this.scout(o.dvwPath, scoutEditsOf(o)).catch(() => null)))
-    return unifyPlayers(dvw, playerIndex(all.filter(d => d !== null)))
+    const edits = this.rosterEditMap
+    const shown = applyRosterEdits(unifyPlayers(dvw, withAdded(playerIndex(all.filter(d => d !== null)), edits)), edits)
+    const changes = rosterOutCount(rosterOut(dvw, shown))
+    return changes ? { ...shown, rosterChanges: changes } : shown
   }
 
   private async scout(path: string, edits?: ScoutEdits): Promise<ParsedDVW> {

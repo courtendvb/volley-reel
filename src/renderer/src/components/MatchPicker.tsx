@@ -96,11 +96,11 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
 
 // A match's date, teams and length: the columns of the match lists.
 // The team names, and between them the result when the scout file gives one (matchResult.ts):
-// "Team A　3－0（25-18,25-20,25-21）　Team B".
+// "Team A  3-0 (25-18,25-20,25-21)  Team B", the same in every language.
 function MatchNames({ m }: { m: Match }) {
   const [home, away] = m.teams.map(x => x.name || x.code)
   if (!m.result) return <span className="muted names">{home} / {away}</span>
-  const won = t('{0}－{1}', m.result.won[0], m.result.won[1]), sets = t('（{0}）', setsText(m.result))
+  const won = `${m.result.won[0]}-${m.result.won[1]}`, sets = ` (${setsText(m.result)})`
   return (
     <span className="muted names result" title={`${home}  ${won}${sets}  ${away}`}>
       {home}<b className="won">{won}</b>{sets}<span className="away">{away}</span>

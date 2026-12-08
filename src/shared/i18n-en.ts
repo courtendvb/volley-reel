@@ -1656,7 +1656,6 @@ export const EN: Record<string, string> = {
   "このスライド": "This slide",
   "文字・図形・秒数ごと移す。同じマーカーの中へ（同じプレーがあればその下）": "Moves it with its text, objects and seconds, into the same marker (below the same play when that scene has it)",
   "文字・図形・秒数ごと写す。同じマーカーの中へ（同じプレーがあればその下）": "Copies it with its text, objects and seconds, into the same marker (below the same play when that scene has it)",
-  "{0}－{1}": "{0}–{1}",
   "{0} で開く": "Open as {0}",
   "この試合だけのプロジェクトを、{0} を対象チームにして開きます（初回は倉庫の projects に作り、次からは同じものを開く）": "Opens a project with this match alone and {0} as the target team (made in the library's projects the first time, the same one after that)",
   "曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）": "Curved arrow (a Bézier curve: drag from start to end, then move the blue dots to bend it)",

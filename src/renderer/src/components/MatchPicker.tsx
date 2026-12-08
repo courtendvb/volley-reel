@@ -95,15 +95,18 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
 }
 
 // The team names, and between them the sets won when the scout file gives a result (matchResult.ts):
-// "Team A  3-0 (25-18,25-20,25-21)  Team B"; each set's points only in a window 1600px wide or more
-// (styles.css), else in the tooltip alone, so a row stays short.
+// "Team A  3-0 (25-18,25-20,25-21)  Team B". In a window 1600px wide or more (styles.css) the home
+// name, the score and the away name each take an area of their own, so the scores line up row under
+// row; narrower, each set's points are left to the tooltip, so a row stays short.
 function MatchNames({ m }: { m: Match }) {
   const [home, away] = m.teams.map(x => x.name || x.code)
   if (!m.result) return <span className="muted names">{home} / {away}</span>
   const won = `${m.result.won[0]}-${m.result.won[1]}`
   return (
     <span className="muted names result" title={`${home}  ${won} (${setsText(m.result)})  ${away}`}>
-      {home}<b className="won">{won}</b><span className="sets">({setsText(m.result)})</span><span className="away">{away}</span>
+      <span className="team-a">{home}</span>
+      <span className="tally"><b className="won">{won}</b><span className="sets">({setsText(m.result)})</span></span>
+      <span className="team-b">{away}</span>
     </span>
   )
 }

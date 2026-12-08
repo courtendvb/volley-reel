@@ -538,6 +538,9 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .pack-loose-row button { flex: none; padding: var(--space-1); }
 .pack-loose-row button.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .pack-loose-row canvas { display: block; }
+.pack-logo { flex: none; display: flex; flex-direction: column; align-items: center; }
+.pack-logo > button:not(.link) { display: flex; align-items: center; gap: var(--space-2); }
+.pack-logo img { width: 32px; height: 22px; object-fit: contain; }
 .modal.pack-crop { width: 340px; align-items: center; }
 .pack-crop-view { cursor: move; touch-action: none; border-radius: var(--radius-sm); }
 .pack-crop .modal-actions { align-self: stretch; }
@@ -983,6 +986,19 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .analysis-table thead .key { color: var(--danger-strong); font-weight: 700; }
 .analysis-table .side { color: var(--skill-b); }
 .analysis-table thead th.group { color: var(--text); font-weight: 600; border-bottom-color: var(--border-strong); }
+.attack-detail { display: flex; flex-direction: column; gap: var(--space-6); }
+.attack-detail .analysis-table caption { text-align: left; }
+.attack-detail .analysis-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface, #FFFFFF); }
+.attack-detail-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.attack-detail-picker .check { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.attack-detail-picker .segmented { display: inline-flex; }
+.attack-detail-picker .segmented button { border-radius: 0; }
+.attack-detail-picker .segmented button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.attack-detail-picker .segmented button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin-left: -1px; }
+.attack-detail-picker .segmented button.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); font-weight: 600; position: relative; }
+.analysis-table tr.lead th, .analysis-table tr.lead td { border-top: 2px solid var(--border-strong); font-weight: 600; }
+.analysis-table tr.sub th { padding-left: var(--space-6); color: var(--sub); font-weight: 400; }
+.attack-detail-picker .sep { width: 1px; align-self: stretch; background: var(--border); }
 .analysis-pair { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
 .block-sections { display: flex; flex-wrap: nowrap; gap: var(--space-4); align-items: flex-start; } /* three cards side by side at 1920×1080 (the dialog is 1280px at most) */
 .block-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: 8px; }
@@ -1011,7 +1027,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
    button, select and text or number field is one height (sm, 24px), so they line up with each other
    and with the segmented switches. Small round or square pickers and chips are left as they are. */
 :is(.ann-row, .fmt-body, .filter-row, .card-row, .reel-controls, .reel-defaults, .extract-sec, .clip-overlay)
-  :is(button, select, input[type=text], input[type=number], input:not([type])):not(.gear, .ov-gear, .help-btn, .link, .swatch, .ann-swatch, .palette-swatch, .card-toggle, .tag-sort, .tag-chip, .fold, .chip, .photo-edit, .photo-pick, .pack-tile, .ov-look, .mark) {
+  :is(button, select, input[type=text], input[type=number], input:not([type])):not(.gear, .ov-gear, .help-btn, .link, .swatch, .ann-swatch, .palette-swatch, .card-toggle, .tag-sort, .tag-chip, .fold, .chip, .photo-edit, .photo-pick, .pack-tile, .pack-logo > button, .ov-look, .mark) {
   box-sizing: border-box;
   height: var(--control-sm);
   padding-block: 0;

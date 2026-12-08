@@ -574,7 +574,7 @@ function registerIpc(): void {
   ipcMain.handle('logo:use', async (_e, code: string) => {
     const l = lib(), f = (await l.logos())[code.toUpperCase()], data = f ? await l.readLogo(code) : null
     if (!f || !data) return null
-    const ext = extname(f).slice(1).toLowerCase()
+    const ext = extname(f.file).slice(1).toLowerCase()
     const { width, height } = nativeImage.createFromBuffer(Buffer.from(data)).getSize()
     return { assetId: await saveAsset(data, ext === 'jpeg' ? 'jpg' : ext), width: width || 1, height: height || 1 }
   })
@@ -618,10 +618,11 @@ function registerIpc(): void {
   ipcMain.handle('roster:setEdits', async (_e, edits: RosterEdits) => { await lib().setRosterEdits(edits); return lib().rosterSheet() })
   // A pack made in the app: to a file the user names, or straight into the library. The file name, or
   // null when the save was called off.
-  ipcMain.handle('pack:save', async (_e, manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean) => {
+  // files: by their path in the pack (photos/…, logos/…).
+  ipcMain.handle('pack:save', async (_e, manifest: PackManifest, files: Record<string, Uint8Array>, install: boolean) => {
     const m = readManifest(manifest)
-    if (!m || !m.players.length) throw new Error(t('パックの内容が読めません'))
-    const zip = zipSync({ 'manifest.json': strToU8(JSON.stringify(m, null, 1)), ...Object.fromEntries(Object.entries(photos).map(([f, d]) => [`photos/${f}`, d])) }, { level: 0 })
+    if (!m || !(m.players.length || m.logos?.length)) throw new Error(t('パックの内容が読めません'))
+    const zip = zipSync({ 'manifest.json': strToU8(JSON.stringify(m, null, 1)), ...files }, { level: 0 })
     if (install) { await lib().importPackData(zip); return { saved: m.name, packs: await lib().packs() } }
     const r = await dialog.showSaveDialog(win!, { title: t('パックを書き出す'), defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, '_')}.vrpack`, filters: [{ name: t('SyncScout Video Editor パック'), extensions: ['vrpack'] }] })
     if (r.canceled || !r.filePath) return { saved: null, packs: await lib().packs() }

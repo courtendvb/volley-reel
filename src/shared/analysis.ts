@@ -1,11 +1,11 @@
 // Analysis reports: what a team is really like over the project's matches. Pure: the 分析 window
 // draws them (AnalysisDialog.tsx). More reports go in ANALYSIS_REPORTS as they are added.
 import { SERVE_WEIGHTS, type ReportMatch } from './report'
-import type { ParsedDVW, Play, Side } from './types'
+import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'rotation' | 'runs' | 'block'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'rotation', 'runs', 'block']
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'block']
 export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
@@ -292,4 +292,45 @@ export function rotationReport(list: ReportMatch[]): RotationReport {
   const total = rotationZero()
   for (const r of rows) { const { rot: _r, ...nums } = r; addInto(total, nums as RotationCounts) }
   return { rows, total }
+}
+
+// ---- attacks by combination (アタック詳細) --------------------------------------------------------
+// Each of the team's attackers, their attacks by combination (the code's columns 7–8, named from the
+// DVW's [3ATTACKCOMBINATION]; attacks with none go together under ''). The plays are kept so the
+// window can count them by reception evaluation or transition, and show them when a number is clicked.
+export interface AttackRef { m: string | undefined; p: Play } // m: the match's id
+export interface ComboRow { code: string; name: string; refs: AttackRef[] }
+export interface AttackDetailPlayer { key: string; name: string; role: PlayerRole | null; refs: AttackRef[]; combos: ComboRow[] }
+export const comboOf = (p: Play) => { const c = p.code.slice(6, 8); return /^[A-Z0-9]{2}$/i.test(c) ? c.toUpperCase() : '' }
+
+// Which of a player's attacks: all of them, those in the reception phase after a reception of an evaluation, or the transition ones.
+export type AttackSplit = 'all' | Grade | 'trans'
+export const inSplit = (p: Play, s: AttackSplit) => (s === 'all' ? true : s === 'trans' ? p.phase === 't' : p.phase === 'r' && p.recEffect === s)
+export function countAttacks(refs: AttackRef[], s: AttackSplit = 'all'): AttackCount {
+  const c = attackZero()
+  for (const r of refs) if (inSplit(r.p, s)) addAttack(c, r.p)
+  return c
+}
+
+// roles: the project's positions set by hand (ProjectSettings.roles), before the DVW's roster.
+// merge: the combination a code counts under, when some go together (the merged row has the parts' names joined by ' / ').
+export function attackDetailReport(list: ReportMatch[], roles?: Record<string, PlayerRole>, merge?: (code: string) => string): AttackDetailPlayer[] {
+  const players = new Map<string, AttackDetailPlayer & { byCode: Map<string, ComboRow> }>()
+  for (const m of list) {
+    for (const p of m.d.plays) {
+      if (p.side !== m.side || p.skill !== 'A') continue
+      const x = players.get(p.playerKey) ?? { key: p.playerKey, name: playerName(m.d, p), role: roles?.[p.playerKey] ?? null, refs: [], combos: [], byCode: new Map<string, ComboRow>() }
+      x.role ??= m.d.players[`${p.side}${p.jersey}`]?.role ?? null
+      players.set(p.playerKey, x)
+      const own = comboOf(p), code = own && merge ? merge(own) : own, ref = { m: m.id, p }
+      const row = x.byCode.get(code) ?? { code, name: '', refs: [] }
+      if (code !== own) { const n = m.d.codeNames[own]; if (n && !row.name.split(' / ').includes(n)) row.name = [row.name, n].filter(Boolean).join(' / ') }
+      else if (!row.name && code) row.name = m.d.codeNames[code] ?? ''
+      x.byCode.set(code, row)
+      row.refs.push(ref); x.refs.push(ref)
+    }
+  }
+  return [...players.values()].map(({ byCode, ...x }) => ({
+    ...x, combos: [...byCode.values()].sort((a, b) => b.refs.length - a.refs.length || (a.code ? (b.code ? a.code.localeCompare(b.code) : -1) : 1)),
+  })).sort((a, b) => b.refs.length - a.refs.length)
 }

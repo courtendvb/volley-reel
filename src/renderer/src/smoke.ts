@@ -30,7 +30,7 @@ export interface SmokeOpts {
   play: number
   filter: Partial<PlayFilter> | null
   scope: 'match' | 'all'
-  settings?: boolean
+  settings?: string // the settings dialog open; other than 1, the page of that name in its list shown
   keys?: string[]
   trim?: boolean
   ann?: boolean
@@ -217,7 +217,13 @@ export function installSmoke(h: SmokeHost): void {
     jump(r)
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready || null)
     const t = await playback.seekAndWait(r.play.time + latest.current.matches[r.matchId].offsetSec)
-    if (opts.settings) { setSettingsOpen(true); await sleep(300) }
+    if (opts.settings) {
+      setSettingsOpen(true); await sleep(300)
+      if (opts.settings !== '1') {
+        const page = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(b => b.textContent?.trim() === opts.settings) ?? null, 10000, `settings page ${opts.settings}`)
+        page.click(); await sleep(500)
+      }
+    }
     // Real key events, as if typed: each one goes through the window keydown handler.
     const afterKeys: (string | number | null)[] = []
     for (const key of opts.keys ?? []) {
@@ -2146,6 +2152,16 @@ export function installSmoke(h: SmokeHost): void {
       await sleep(300)
       await api.smokeShot!(`analysis-${i + 1}.png`)
       out[tab.textContent ?? String(i)] = tables.map(tb => ({ title: tb.caption?.textContent, head: [...tb.tHead!.rows[tb.tHead!.rows.length - 1].cells].map(c => c.textContent), rows: [...tb.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent).join(' | ')) }))
+      // アタック詳細: also with R ticked (split by reception evaluation and transition).
+      const r = [...document.querySelectorAll<HTMLLabelElement>('.attack-detail-picker label')].find(l => l.textContent === 'R')?.querySelector('input')
+      if (r) {
+        r.click(); await waitFor(() => document.querySelector('.analysis-table tr.sub'), 10000, 'R rows'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-r.png`); r.click()
+        // And by player (選手ごと), with and without R.
+        const byPlayer = [...document.querySelectorAll<HTMLButtonElement>('.attack-detail-picker .segmented button')].find(b => b.textContent === t('選手ごと'))
+        if (!byPlayer) throw new Error('no 選手ごと')
+        byPlayer.click(); await waitFor(() => byPlayer.getAttribute('aria-checked') === 'true' || null, 10000, '選手ごと'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player.png`)
+        r.click(); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player-r.png`); r.click()
+      }
     }
     return { analysis: out }
   }

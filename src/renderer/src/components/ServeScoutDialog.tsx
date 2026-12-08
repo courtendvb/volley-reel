@@ -1,31 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { serveScout } from './serveScout'
-import { attackScout, CONE_COLOR, type AttackSplit } from './attackScout'
-import { attackScoutHtml } from './attackScoutHtml'
-import { attackScoutXlsx } from './attackScoutXlsx'
-import { setterScout } from './setterScout'
-import { optionCourt, setterScoutHtml } from './setterScoutHtml'
-import { setterScoutXlsx } from './setterScoutXlsx'
-import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from './serveScoutHtml'
-import { serveScoutXlsx, type Pic } from './serveScoutXlsx'
-import { DEFAULT_CALLS, PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from './rotationScout'
-import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from './rotationScoutHtml'
-import { rotationScoutXlsx } from './rotationScoutXlsx'
+import { serveScout } from '../../../shared/serveScout'
+import { attackScout, CONE_COLOR, type AttackSplit } from '../../../shared/attackScout'
+import { attackScoutHtml } from '../../../shared/attackScoutHtml'
+import { attackScoutXlsx } from '../../../shared/attackScoutXlsx'
+import { setterScout } from '../../../internal/setterScout'
+import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
+import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
+import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
+import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
+import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
+import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
+import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
 import { RotationRunEditor } from './RotationRunEditor'
-import type { TeamRuns } from './rotationRuns'
-import { findPhoto } from '../shared/pack'
-import { ROLES, roleName } from '../shared/roles'
-import type { Match, ParsedDVW, Player, PlayerRole } from '../shared/types'
-import { t } from '../shared/i18n'
-import { usePacks } from '../renderer/src/packs'
+import type { TeamRuns } from '../../../shared/rotationRuns'
+import { findPhoto } from '../../../shared/pack'
+import { ROLES, roleName } from '../../../shared/roles'
+import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
+import { t } from '../../../shared/i18n'
+import { usePacks } from '../packs'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' // which sheet
 // The rotation sheet's chart and its eight tables' places, kept on this PC.
 const ROTATION_KEY = 'vr.rotationSheet'
-interface RotationLook { look: ChartLook; shareRec: ShareRec; preset: PresetId; tables: TableId[]; calls: Calls }
+interface RotationLook { look: ChartLook; shareRec: ShareRec; preset: PresetId; tables: TableId[] }
 function savedRotation(): RotationLook {
-  const fresh: RotationLook = { look: DEFAULT_CHART, shareRec: 'all', preset: 'overall', tables: PRESETS.overall, calls: DEFAULT_CALLS }
+  const fresh: RotationLook = { look: DEFAULT_CHART, shareRec: 'all', preset: 'overall', tables: PRESETS.overall }
   try {
     const v = JSON.parse(localStorage.getItem(ROTATION_KEY) ?? 'null') as Partial<RotationLook> | null
     if (!v) return fresh
@@ -35,7 +35,6 @@ function savedRotation(): RotationLook {
       shareRec: SHARE_RECS.includes(v.shareRec!) ? v.shareRec! : fresh.shareRec,
       preset,
       tables: v.tables?.length === PRESETS[preset].length && v.tables.every(x => TABLE_IDS.includes(x)) ? v.tables : PRESETS[preset],
-      calls: v.calls?.length === 3 && v.calls.every(x => typeof x === 'string') ? v.calls : fresh.calls,
     }
   } catch { return fresh }
 }
@@ -100,10 +99,12 @@ async function courtPng(svg: string): Promise<Pic> {
   return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
 }
 
-// The serve scouting sheet (the team's own, for the accounts allowed it: src/internal/README.md): one
-// team's servers over the project's matches, as an A4 landscape page, saved as a PDF or an Excel file.
-export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs: projectRuns, onRuns, onClose }: {
+// 「資料作成」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
+// as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
+// (src/internal/README.md): only with `internal`.
+export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
+  internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   runs: Record<string, TeamRuns>; onRuns: (runs: Record<string, TeamRuns>) => void; onClose: () => void
 }) {
@@ -117,7 +118,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
     return [...by.values()].sort((a, b) => Number(ours.includes(b.code)) - Number(ours.includes(a.code)) || b.n - a.n || a.name.localeCompare(b.name))
   }, [matches, dvws, ourCodes])
   const [team, setTeam] = useState(() => teams[0]?.code ?? '')
-  const [kind, setKind] = useState<Kind>('serve') // which sheet
+  const [picked, setKind] = useState<Kind>('serve')
+  const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
   const pickBox = useRef<HTMLDetailsElement>(null)
   useEffect(() => { // the list closes on a click anywhere else
@@ -182,10 +184,15 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
     setAllRuns(all); setSaved(null)
     onRuns(all)
   }
-  const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls: rotation.calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, rotation.calls, rotation.shareRec, rotation.preset])
   const callChoices = useMemo(() => (kind === 'rotation' ? teamCalls(played.map(m => dvws[m.id]), team) : []), [kind, played, dvws, team])
+  // The calls the call tables count: the team's three most used, unless changed by hand here (not kept:
+  // another team or other matches start from their own most used again).
+  const [pickedCalls, setPickedCalls] = useState<Calls | null>(null)
+  useEffect(() => setPickedCalls(null), [callChoices])
+  const calls = useMemo((): Calls => pickedCalls ?? topCalls(callChoices), [pickedCalls, callChoices])
+  const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // A table's name in the lists: a call table by its place and call.
-  const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${rotation.calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
+  const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
   // The servers' photos from the packs, made small, by player key.
   const packs = usePacks()
   // The team's logo from the library (設定 → ロゴ), as a PNG for the top left; none: the place stays empty.
@@ -224,8 +231,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
-    return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, look) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look])
+    return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, look) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, internal])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {
@@ -247,7 +254,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
       } else if (r) {
         const courts: Record<string, Pic> = {}
         for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
-        setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape)))
+        setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal)))
       }
     } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(null) }
   }
@@ -259,7 +266,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
           <select value={kind} aria-label={t('資料')} onChange={e => { setKind(e.target.value as Kind); setSaved(null) }}>
             <option value="serve">{t('サーブ')}</option>
             <option value="attack">{t('アタック')}</option>
-            <option value="setter">{t('セッター')}</option>
+            {internal && <option value="setter">{t('セッター')}</option>}
             <option value="rotation">{t('ローテーション')}</option>
           </select>
           {kind === 'rotation' && <>
@@ -276,8 +283,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, onRoles, runs
             <select value={rotation.preset} aria-label={t('表のセット')} title={t('右の枠に入れる表のまとまり。枠ごとの差し替えは下の「表の枠」で')} onChange={e => setRotationLook({ preset: e.target.value as PresetId, tables: PRESETS[e.target.value as PresetId] })}>
               {(Object.keys(PRESETS) as PresetId[]).map(x => <option key={x} value={x}>{presetNames()[x]}</option>)}
             </select>
-            {rotation.calls.map((call, i) => (
-              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => setRotationLook({ calls: rotation.calls.map((c, k) => (k === i ? e.target.value : c)) as Calls })}>
+            {calls.map((call, i) => (
+              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { setPickedCalls(calls.map((c, k) => (k === i ? e.target.value : c)) as Calls); setSaved(null) }}>
                 {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
               </select>
             ))}

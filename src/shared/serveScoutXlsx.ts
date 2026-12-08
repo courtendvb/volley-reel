@@ -5,7 +5,7 @@
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, PER_ROW, sheetPages, SERVE_TYPES, TYPE_NAMES, type Server, type ServeScout } from './serveScout'
 import { cones, COURT_SHAPE, courtView, TYPE_COLOR, type ConeShape, type CourtShape } from './serveScoutHtml'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
-import type { PlayerRole } from '../shared/types'
+import type { PlayerRole } from './types'
 
 export interface Pic { data: Uint8Array; type: 'png' | 'jpeg'; width: number; height: number }
 const ROLE_FILL: Record<PlayerRole, string> = { OP: '#DC2626', MB: '#16A34A', OH: '#2563EB', S: '#FACC15', L: '#64748B' }
@@ -18,7 +18,7 @@ const ROW_PT = 15, HEAD = 3, COURT_ROWS = 8, TYPE_ROWS = 2, NOTE_ROWS = 4
 const BLOCK = HEAD + COURT_ROWS + TYPE_ROWS + 2 + NOTE_ROWS // a card's rows
 const TOP = 4 // a page's rows above the cards
 
-function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE): void {
+function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false): void {
   const c = s.counts, notes = cardNotes(s), pct: CellStyle = { percent: true, align: 'center', bold: true, size: 11 }
   // The photo in the first column, beside the name and the numbers.
   put(sh, row, col, '', {}, [HEAD, 1])
@@ -27,16 +27,19 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
     const k = Math.min((colPx(COL_W) - 4) / photo.width, (rowPx(ROW_PT) * HEAD - 4) / photo.height)
     sh.pictures.push({ data: photo.data, type: photo.type, col, row, x: 2, y: 2, w: photo.width * k, h: photo.height * k })
   }
-  // The position and the number, then the name, over Idx, BP%, S= and Ace (the four columns after the photo's).
+  // The position and the number, then the name, over Idx, BP%, S= and Ace (the four columns after the photo's;
+  // without Idx, BP% takes its column too).
   const idxCell: CellStyle = { index: true, align: 'center', bold: true, size: 11, bottom: LINE }
   put(sh, row, col + 1, s.role ?? '–', s.role ? { bold: true, fill: ROLE_FILL[s.role], color: s.role === 'S' ? INK : '#FFFFFF', align: 'center', size: 11 } : { bold: true, align: 'center', size: 11 })
   put(sh, row, col + 2, s.jersey, { bold: true, align: 'center', size: 13 })
   put(sh, row, col + 3, s.name, { bold: true, size: 11, shrink: true }, [1, 2])
   // How many serves, in the court's top right cell (its corner of the picture is see-through).
   put(sh, row + HEAD, col + 4, c.n, { align: 'right', bold: true, color: '#334155', size: 11 })
-  ;['Idx', 'BP%', 'S=', 'Ace'].forEach((l, i) => put(sh, row + 1, col + 1 + i, l, { color: MUTED, align: 'center', size: 9 }))
-  put(sh, row + 2, col + 1, c.n ? c.idx / c.n : '–', idxCell)
-  put(sh, row + 2, col + 2, share(c.brk, c.n), { ...pct, bottom: LINE })
+  const label: CellStyle = { color: MUTED, align: 'center', size: 9 }, bp = withIdx ? col + 2 : col + 1, wide: [number, number] = [1, withIdx ? 1 : 2]
+  if (withIdx) { put(sh, row + 1, col + 1, 'Idx', label); put(sh, row + 2, col + 1, c.n ? c.idx / c.n : '–', idxCell) }
+  put(sh, row + 1, bp, 'BP%', label, wide)
+  ;['S=', 'Ace'].forEach((l, i) => put(sh, row + 1, col + 3 + i, l, label))
+  put(sh, row + 2, bp, share(c.brk, c.n), { ...pct, bottom: LINE }, wide)
   put(sh, row + 2, col + 3, share(c.err, c.n), { ...pct, bottom: LINE })
   put(sh, row + 2, col + 4, share(c.ace, c.n), { ...pct, bottom: LINE, ...(aceHot(c) ? { color: '#DC2626' } : {}) })
   // The court, over its rows.
@@ -75,8 +78,8 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
 }
 
 // courts / photos: by player key. logo: the team's, at the top left of each page (none: the place is left empty).
-// cone: the cones' shape (none: no cones).
-export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE): Uint8Array {
+// cone: the cones' shape (none: no cones). withIdx: the serve index too (the team's own: src/internal/README.md).
+export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false): Uint8Array {
   const sh = sheet('Serve scouting', { fitPage: true, noGrid: true })
   for (let i = 0; i < PER_ROW * (COLS + 1) - 1; i++) sh.widths.set(i, i % (COLS + 1) === COLS ? GAP_W : COL_W)
   const t = r.total, when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
@@ -92,7 +95,7 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
     put(sh, row, 2, r.name, { bold: true, italic: true, size: 20 }, [2, 7])
     put(sh, row + 2, 2, `Serve scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}`, { color: MUTED, size: 9 }, [1, 10])
     const th: CellStyle = { bold: true, fill: INK, color: '#FFFFFF', align: 'center' }, tv: CellStyle = { bold: true, align: 'center', size: 12, border: LINE }
-    ;[['Idx', t.n ? t.idx / t.n : '–'], ['BP%', share(t.brk, t.n)], ['S=', share(t.err, t.n)], ['Ace', share(t.ace, t.n)], ['TOTAL', t.n]].forEach(([l, v], i) => {
+    ;[...(withIdx ? [['Idx', t.n ? t.idx / t.n : '–']] : []), ['BP%', share(t.brk, t.n)], ['S=', share(t.err, t.n)], ['Ace', share(t.ace, t.n)], ['TOTAL', t.n]].forEach(([l, v], i) => {
       put(sh, row, 9 + i * 2, l as string, th, [1, 2])
       put(sh, row + 1, 9 + i * 2, v as number, { ...tv, percent: l === 'BP%' || l === 'S=' || l === 'Ace', index: l === 'Idx' }, [1, 2])
     })
@@ -106,29 +109,29 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
     row += TOP
     for (const line of rows) {
       for (let i = 0; i < BLOCK; i++) sh.heights.set(row + i, ROW_PT)
-      line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape) })
+      line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape, withIdx) })
       row += BLOCK + 1
     }
-    put(sh, row, 0, 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8 }, [1, 23])
+    put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8 }, [1, 23])
     row += 1
     if (k < pages.length - 1) sh.breaks.push(row)
   })
-  return xlsx([sh, table(r)])
+  return xlsx([sh, table(r, withIdx)])
 }
 
 // The same numbers as a table, a row per server.
-function table(r: ServeScout): Sheet {
+function table(r: ServeScout, withIdx: boolean): Sheet {
   const sh = sheet('Data', { landscape: true, fitPage: true })
-  const head = ['Pos', 'No', 'Name', 'Serves', 'Idx', 'BP%', 'S=', 'Ace', ...SERVE_TYPES.map(k => TYPE_NAMES[k]), ...COURSES.map(k => COURSE_NAMES[k]), 'Notes']
+  const head = ['Pos', 'No', 'Name', 'Serves', ...(withIdx ? ['Idx'] : []), 'BP%', 'S=', 'Ace', ...SERVE_TYPES.map(k => TYPE_NAMES[k]), ...COURSES.map(k => COURSE_NAMES[k]), 'Notes']
   const hs: CellStyle = { bold: true, fill: '#E2E8F0', align: 'center', border: LINE }
   head.forEach((h, i) => { put(sh, 0, i, h, hs); sh.widths.set(i, i === 2 ? 26 : i === head.length - 1 ? 30 : 8) })
   sheetPages(r.servers).flat(2).filter((s): s is Server => !!s).forEach((s, k) => {
     const row = k + 1, c = s.counts, n = cardNotes(s), typed = SERVE_TYPES.reduce((a, x) => a + (s.types[x] ?? 0), 0), placed = COURSES.reduce((a, x) => a + (s.courses[x] ?? 0), 0)
     const p: CellStyle = { percent: true, align: 'center', border: LINE }, b: CellStyle = { border: LINE }
     ;[s.role ?? '', s.jersey, s.name, c.n].forEach((v, i) => put(sh, row, i, v, i === 2 ? b : { ...b, align: 'center' }))
-    put(sh, row, 4, c.n ? c.idx / c.n : '', { ...b, align: 'center', index: true })
+    if (withIdx) put(sh, row, 4, c.n ? c.idx / c.n : '', { ...b, align: 'center', index: true })
     ;[share(c.brk, c.n), share(c.err, c.n), share(c.ace, c.n), ...SERVE_TYPES.map(x => share(s.types[x] ?? 0, typed)), ...COURSES.map(x => share(s.courses[x] ?? 0, placed))]
-      .forEach((v, i) => put(sh, row, 5 + i, v === '–' ? '' : v, p))
+      .forEach((v, i) => put(sh, row, (withIdx ? 5 : 4) + i, v === '–' ? '' : v, p))
     put(sh, row, head.length - 1, [n.main, n.short ? (n.short === 'many' ? 'Many Short' : 'Short Serve') : null, n.one ? 'Only one serve' : null].filter(Boolean).join(' / '), b)
   })
   return sh

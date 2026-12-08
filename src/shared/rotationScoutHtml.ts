@@ -5,7 +5,7 @@
 import { formationOf, runsOf, type RunEdits, type TeamRuns } from './rotationRuns'
 import { PLACES, type Place, type Rotation, type RotationScout, type TableData } from './rotationScout'
 import { CSS, dateOf, esc, pc, ROLE_FILL } from './serveScoutHtml'
-import type { TeamPt } from '../shared/rotationBoard'
+import type { TeamPt } from './rotationBoard'
 
 // What the chart shows on each side of the net, chosen apart: on the team's own, the formation, the
 // run-ins and the shares of the sets; on the other, each usual course (a line or a cone) or every course.

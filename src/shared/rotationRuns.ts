@@ -4,7 +4,7 @@
 // straight from behind), and can be redrawn by hand, as can where the six players stand. In the team's own frame (u from its left, v from
 // its end line to the net at 0.5). Pure: no files, no DOM.
 import type { Place, Rotation, Spiker } from './rotationScout'
-import type { TeamPt } from '../shared/rotationBoard'
+import type { TeamPt } from './rotationBoard'
 
 export interface RunPath { start: TeamPt; c1: TeamPt; c2: TeamPt; end: TeamPt } // a cubic curve
 export type RunPoint = keyof RunPath

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react'
 import { findPhoto } from '../../../shared/pack'
-import { PHOTO_H, PHOTO_W, cropHeight, firstCrop, keepCrop, packManifest, photoFile, playerForFile, type Crop, type RosterPlayer } from '../../../shared/packMaker'
+import { PHOTO_H, PHOTO_W, cropHeight, firstCrop, keepCrop, logoEntry, packManifest, photoFile, playerForFile, type Crop, type RosterPlayer } from '../../../shared/packMaker'
 import type { Player } from '../../../shared/types'
 import { savePack, usePacks } from '../packs'
 import { composing } from '../keys'
@@ -9,6 +9,7 @@ import { errorText } from '../format'
 
 interface Picture { name: string; image: ImageBitmap; crop: Crop }
 
+const LOGO_LONGEST = 800 // as large as logos are drawn
 const LONGEST = 1200 // big camera files are read down to this: twice a pack photo, and a team's worth stays light
 const isPicture = (f: File) => /\.(png|jpe?g)$/i.test(f.name) || f.type === 'image/png' || f.type === 'image/jpeg'
 
@@ -23,6 +24,22 @@ async function readPicture(file: File): Promise<Picture> {
 const paint = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, p: Picture, w: number, h: number) =>
   ctx.drawImage(p.image, p.crop.x, p.crop.y, p.crop.w, cropHeight(p.crop), 0, 0, w, h)
 
+// A logo as PNG, whole and with its transparency, made smaller when larger than it is drawn.
+async function readLogoFile(file: File): Promise<Blob> {
+  const full = await createImageBitmap(file)
+  const k = Math.min(1, LOGO_LONGEST / Math.max(full.width, full.height))
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(full.width * k)), Math.max(1, Math.round(full.height * k)))
+  canvas.getContext('2d')!.drawImage(full, 0, 0, canvas.width, canvas.height)
+  full.close()
+  return canvas.convertToBlob({ type: 'image/png' })
+}
+
+function LogoShot({ logo }: { logo: Blob }) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => { const u = URL.createObjectURL(logo); setUrl(u); return () => URL.revokeObjectURL(u) }, [logo])
+  return <img src={url} alt="" />
+}
+
 // A photo as it will be in the pack.
 function Shot({ picture, width }: { picture: Picture; width: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -32,7 +49,8 @@ function Shot({ picture, width }: { picture: Picture; width: number }) {
 }
 
 // Makes a .vrpack from the players of the library's matches: photos dropped in find their player by
-// file name (HTH_7.jpg), the rest are given by hand, and each is cropped to the same shape.
+// file name (HTH_7.jpg), the rest are given by hand, and each is cropped to the same shape. Each
+// team can be given a logo too.
 export function PackMaker({ onClose }: { onClose: () => void }) {
   const packs = usePacks()
   const [roster, setRoster] = useState<RosterPlayer[] | null>(null)
@@ -44,6 +62,9 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
   const [team, setTeam] = useState('')
   const [lacking, setLacking] = useState(false)
   const [rights, setRights] = useState(false)
+  const [logos, setLogos] = useState<Record<string, Blob>>({})
+  const logoInput = useRef<HTMLInputElement>(null)
+  const forTeam = useRef('') // the team the logo picker is open for
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -55,6 +76,7 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
   const inPack = (p: RosterPlayer) => !!findPhoto(packs, { key: p.key, side: '*', jersey: p.jersey, lastName: p.lastName, firstName: p.firstName } as Player, p.team)
   const shown = (roster ?? []).filter(p => (!team || p.team === team) && (!lacking || !(photos[p.key] || inPack(p))))
   const given = (roster ?? []).filter(p => photos[p.key])
+  const logoTeams = Object.keys(logos)
 
   // one: the player the picker was opened for gets the first photo; any others find their own.
   const add = async (files: File[], one: string | null = null) => {
@@ -74,6 +96,11 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
     if (unread.length) setError(t('読めない写真がありました: {0}', unread.join(', ')))
     setBusy(false)
   }
+  const addLogo = async (code: string, file: File) => {
+    setError(null); setDone(null)
+    try { const logo = await readLogoFile(file); setLogos(l => ({ ...l, [code]: logo })) }
+    catch { setError(t('読めない写真がありました: {0}', file.name)) }
+  }
   const onDrop = (e: DragEvent) => { e.preventDefault(); void add([...e.dataTransfer.files]) }
 
   const clickPlayer = (p: RosterPlayer) => {
@@ -87,7 +114,7 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
   }
   const drop = (key: string) => { setPhotos(({ [key]: _gone, ...rest }) => rest); setEditing(null) }
 
-  const close = () => { if (!given.length || done || confirm(t('作りかけのパックを閉じますか？（写真の割り当ては残りません）'))) onClose() }
+  const close = () => { if (!(given.length || logoTeams.length) || done || confirm(t('作りかけのパックを閉じますか？（写真とロゴの割り当ては残りません）'))) onClose() }
 
   const save = async (install: boolean) => {
     setBusy(true); setError(null); setDone(null)
@@ -96,15 +123,17 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
       for (const p of given) {
         const canvas = new OffscreenCanvas(PHOTO_W, PHOTO_H)
         paint(canvas.getContext('2d')!, photos[p.key], PHOTO_W, PHOTO_H)
-        files[photoFile(p)] = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer())
+        files[`photos/${photoFile(p)}`] = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer())
       }
-      const saved = await savePack(packManifest(name, given), files, install)
-      if (saved) setDone(install ? t('パックを読み込みました（{0} 人）', given.length) : t('パックを書き出しました: {0}', saved))
+      const entries = logoTeams.flatMap(code => logoEntry(code, roster ?? []) ?? [])
+      for (const l of entries) files[`logos/${l.file}`] = new Uint8Array(await logos[l.team].arrayBuffer())
+      const saved = await savePack(packManifest(name, given, entries), files, install)
+      if (saved) setDone(install ? t('パックを読み込みました（写真 {0} 人、ロゴ {1} チーム）', given.length, entries.length) : t('パックを書き出しました: {0}', saved))
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
   const editingPlayer = editing ? roster?.find(p => p.key === editing) : null
-  const ready = !!name.trim() && !!given.length && rights && !busy
+  const ready = !!name.trim() && !!(given.length || logoTeams.length) && rights && !busy
   return (
     <div className="modal-backdrop" onClick={e => e.stopPropagation()}>
       <div className="modal pack-maker" role="dialog" aria-label={t('パックを作る')} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
@@ -125,6 +154,22 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
           <span className="spacer" />
           <span className="muted">{t('{0} 人に写真あり / 全 {1} 人', given.length, roster?.length ?? 0)}</span>
         </div>
+        {teams.length > 0 && (
+          <div className="pack-loose">
+            <span className="muted small">{t('チームのロゴ（クリックして選ぶ。なくてもかまいません）')}</span>
+            <div className="pack-loose-row">
+              {teams.filter(([code]) => !team || code === team).map(([code, label]) => (
+                <span key={code} className="pack-logo">
+                  <button title={label} disabled={busy} onClick={() => { forTeam.current = code; logoInput.current?.click() }}>
+                    {logos[code] ? <LogoShot logo={logos[code]} /> : <span>＋</span>}<b>{code}</b>
+                  </button>
+                  {logos[code] && <button className="link" aria-label={t('{0} のロゴを外す', code)} onClick={() => { setDone(null); setLogos(({ [code]: _gone, ...rest }) => rest) }}>{t('外す')}</button>}
+                </span>
+              ))}
+            </div>
+            <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void addLogo(forTeam.current, f); e.target.value = '' }} />
+          </div>
+        )}
         {loose.length > 0 && (
           <div className="pack-loose">
             <span className="muted small">{picked === null ? t('選手が分からない写真: クリックしてから、下の選手をクリック') : t('下の選手をクリックすると、この写真を割り当てます')}</span>
@@ -148,7 +193,7 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
         </div>
         {error && <p className="pack-error small">{error}</p>}
         {done && <p className="hint">{done}</p>}
-        <label className="check"><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} /> {t('これらの写真を使う権利があることを確認しました（撮影者・選手・所属先などの許可）')}</label>
+        <label className="check"><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} /> {t('これらの写真とロゴを使う権利があることを確認しました（撮影者・選手・所属先などの許可）')}</label>
         <div className="modal-actions">
           <button onClick={close}>{t('閉じる')}</button>
           <button disabled={!ready} onClick={() => void save(false)} title={t('.vrpack ファイルに保存します。ほかのパソコンでも読み込めます')}>{t('ファイルに書き出す…')}</button>

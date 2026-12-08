@@ -3,7 +3,7 @@
 // (f: the conditions on top of an empty filter, as in the match report: reportHtml.ts ReportPick); one counted
 // by the rally (the side-outs, the rallies of a run, the first attack after a reception…) names its plays (pin:
 // the match's play ids), so the list shows what was counted. The counts here follow analysis.ts.
-import { GRADES, RUN_MIN, RUN_TOP, isGrade, other, rallyFacts, runSpans, serveType, type Grade, type RallyFact, type RunSpan } from './analysis'
+import { GRADES, RUN_MIN, RUN_TOP, inSplit, isGrade, other, rallyFacts, runSpans, serveType, type AttackRef, type AttackSplit, type Grade, type RallyFact, type RunSpan } from './analysis'
 import type { PlayFilter } from './filter'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
@@ -145,4 +145,16 @@ export function runPicks(list: ReportMatch[], rot: number | null): Pick[] {
     const sizes = Array.from({ length: RUN_TOP - RUN_MIN + 1 }, (_, i) => RUN_MIN + i)
     return [pick(() => true), pick(n => n === longest), pick(() => true), ...sizes.map(sz => pick(n => (sz === RUN_TOP ? n >= RUN_TOP : n === sz)))]
   })
+}
+
+// ---- attacks by combination ---------------------------------------------------------------------
+// The attacks of a cell of アタック詳細: those of the split, with this effect when given.
+export function attackRefsPick(refs: AttackRef[], split: AttackSplit = 'all', effect?: string): Pick {
+  const pin: Pin = {}, order: string[] = []
+  for (const r of refs) {
+    if (!r.m || !inSplit(r.p, split) || (effect && r.p.effect !== effect)) continue
+    if (!pin[r.m]) { pin[r.m] = []; order.push(r.m) }
+    pin[r.m].push(r.p.id)
+  }
+  return pinPick(pin, order)
 }

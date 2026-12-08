@@ -11,6 +11,7 @@ import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMo
 import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
 import { TeamLogos } from './TeamLogos'
+import { RosterEditor } from './RosterEditor'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
 import { IS_MAC } from '../../../shared/keys'
 import { FONTS } from '../fonts'
@@ -35,10 +36,11 @@ interface Props {
   onSave: (s: ProjectSettings) => Promise<void>
   onClose: () => void
   onLanguage: (l: Lang) => void // saves the edits, then shows the app in that language
+  onRoster: () => void // the rosters were fixed: the project's matches are read again
 }
 
 // 自チームのチームコード、オーバーレイの配色、チームのロゴ (design §3.2), add-on packs, and the app's own look and language.
-export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage }: Props) {
+export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage, onRoster }: Props) {
   const [code, setCode] = useState(settings.ourTeamCodes[0] ?? '') // one target team per project
   // The app's look shows at once and is kept at once, like the logos (it isn't part of the project).
   const [look, setLook] = useState<Appearance>(loadAppearance)
@@ -76,7 +78,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
   const NAV: [string, [string, string][]][] = [
     [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
     [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
-    [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
+    [t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]],
     [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
   ]
 
@@ -199,6 +201,12 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <span className="field-label wide">{t('チームのロゴ・色')}</span>
           <TeamLogos teams={teams} colors={teamColors} onColors={onTeamColors} />
           <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のテロップ（背番号の札・サーブ速度・スコアボードの帯）とローテーション表示（6人の並び）のチームの色です（動画の設定で「この動画だけの配色」にした動画では使いません）。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
+        </section>
+
+        <section {...page('roster')}>
+          <span className="field-label wide">{t('選手表')}</span>
+          <RosterEditor firstTeam={code} onChanged={onRoster} />
+          <p className="hint">{t('取り込んだスカウトファイルの選手の名前を直したり、選手表にない選手を足したり、選手を外したりできます。スカウトファイルは書き換えず、倉庫に保存して、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
         <section {...page('addons')}>

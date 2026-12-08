@@ -138,7 +138,7 @@ export class Exporter {
         this.child = null
         if (this.cancelled) reject(new ExportCancelled())
         else if (code === 0) resolve()
-        else reject(new Error(t('ffmpeg が失敗しました: {0}', err.trim().split('\n').slice(-3).join(' / '))))
+        else reject(new Error(t('ffmpeg が失敗しました: {0}', err.trim().split('\n').slice(-10).join(' / '))))
       })
     })
   }

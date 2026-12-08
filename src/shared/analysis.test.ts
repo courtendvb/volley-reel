@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { efficiency, percent, recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
+import { attackDetailReport, countAttacks, efficiency, percent, recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
 import { errorTries, errors, pointErrorReport, points, pointTries } from '../internal/pointError'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
@@ -168,5 +168,22 @@ describe('the rotation report', () => {
   it('adds the matches up, the team on either side', () => {
     const r = rotationReport([{ d, side: '*', label: '' }, { d, side: 'a', label: '' }])
     expect(r.total).toMatchObject({ serve: 6, bpWon: 4, ace: 1, serveErr: 1, oppServe: 6, soWon: 2, won: 6, lost: 6 })
+  })
+})
+
+describe('attackDetailReport', () => {
+  it("puts each player's attacks under their combination and splits them by reception evaluation", () => {
+    const d = parseDVW(DVW)
+    const [p] = attackDetailReport([{ id: 'm', d, side: 'a', label: 'm' }])
+    expect(p.key).toBe(d.plays.find(x => x.skill === 'A')!.playerKey)
+    expect(p.role).toBe('MB')
+    expect(attackDetailReport([{ id: 'm', d, side: 'a', label: 'm' }], { [p.key]: 'OP' })[0].role).toBe('OP')
+    expect(p.combos.map(c => [c.code, c.refs.length])).toEqual([['PA', 3]])
+    const all = countAttacks(p.refs)
+    expect([all.att, all.kill, all.err, all.blo]).toEqual([3, 1, 1, 1])
+    expect(countAttacks(p.refs, '+').att).toBe(1)
+    expect(countAttacks(p.refs, '#').att).toBe(2)
+    expect(countAttacks(p.refs, 'trans').att).toBe(0)
+    expect(attackDetailReport([{ id: 'm', d, side: '*', label: 'm' }])).toEqual([])
   })
 })

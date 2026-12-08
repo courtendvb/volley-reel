@@ -1,6 +1,6 @@
 // Making a pack in the app (components/PackMaker.tsx): the players of the library's matches, photos
 // given to them by file name or by hand, and the manifest for shared/pack.ts. Pure: no files, no DOM.
-import { PACK_ID, type PackManifest, type PackPlayer } from './pack'
+import { PACK_ID, TEAM_CODE, type PackLogo, type PackManifest, type PackPlayer } from './pack'
 import type { ParsedDVW } from './types'
 
 export interface RosterPlayer {
@@ -65,12 +65,19 @@ export function packIdOf(name: string): string {
   return id === 'local' || !PACK_ID.test(id) ? `pack-${hash.toString(36)}` : id
 }
 
-export function packManifest(name: string, players: RosterPlayer[]): PackManifest {
+// A team's logo in a pack made here: its entry, with the codes its players were also scouted under.
+export function logoEntry(team: string, roster: RosterPlayer[]): PackLogo | null {
+  if (!TEAM_CODE.test(team)) return null
+  const teams = [...new Set(roster.filter(p => p.team === team).flatMap(p => p.teams))].filter(c => TEAM_CODE.test(c) && !roster.some(p => p.team === c))
+  return { team, ...(teams.length ? { teams } : {}), file: `${team}.png` }
+}
+
+export function packManifest(name: string, players: RosterPlayer[], logos: PackLogo[] = []): PackManifest {
   const entry = (p: RosterPlayer): PackPlayer => ({
     team: p.team, ...(p.teams.length ? { teams: p.teams } : {}), jersey: p.jersey, lastName: p.lastName,
     ...(p.firstName ? { firstName: p.firstName } : {}), ...(p.ids.length ? { ids: p.ids } : {}), photo: photoFile(p),
   })
-  return { format: 'volley-reel-pack', version: 1, id: packIdOf(name), name: name.trim(), players: players.map(entry) }
+  return { format: 'volley-reel-pack', version: 1, id: packIdOf(name), name: name.trim(), players: players.map(entry), ...(logos.length ? { logos } : {}) }
 }
 
 // A pack photo's shape and size, and the part of a picture it shows, in the picture's pixels.

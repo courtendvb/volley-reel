@@ -1,21 +1,24 @@
 import { useMemo, useState } from 'react'
-import { ANALYSIS_REPORTS, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AttackCount, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
-import { attackerPicks, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
+import { ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AttackCount, type AttackRef, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
+import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
-import type { Match, ParsedDVW } from '../../../shared/types'
+import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
+import { ROLES, roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { PointError } from '../../../internal/PointErrorReport'
+import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
 import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
 
-export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
+export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
+  roles?: Record<string, PlayerRole> // the project's positions set by hand (アタック詳細 groups the players by them)
   onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes
 }) {
@@ -51,6 +54,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
+            : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
@@ -66,10 +70,10 @@ export function AnalysisDialog({ matches, dvws, ourCodes, onClose, onPick }: {
 // above the columns, each spanning some of them.
 type Cell = string | number
 interface Col { head: string; cls?: string; title?: string }
-interface Line { label: string; cells: Cell[]; title?: string; picks?: Pick[] } // picks: what each cell shows when clicked
+interface Line { label: string; cells: Cell[]; title?: string; picks?: Pick[]; key?: string; cls?: string } // picks: what each cell shows when clicked; key: when labels repeat
 function Table({ caption, groups, cols, rows, total, rowHead = '' }: { caption: string; groups?: { head: string; span: number }[]; cols: Col[]; rows: Line[]; total?: Line; rowHead?: string }) {
   const line = (r: Line, isTotal = false) => (
-    <tr key={r.label} className={isTotal ? 'total' : ''}>
+    <tr key={r.key ?? r.label} className={[isTotal ? 'total' : '', r.cls ?? ''].join(' ').trim() || undefined}>
       <th title={r.title ?? r.label}>{r.label}</th>
       {r.cells.map((c, i) => <JTd key={i} cls={cols[i]?.cls} pick={r.picks?.[i]} label={`${caption} — ${r.label} — ${cols[i]?.head ?? ''}`}>{c}</JTd>)}
     </tr>
@@ -192,6 +196,106 @@ function RecAttack({ list, team }: { list: ReportMatch[]; team: string }) {
       <p className="hint">{t('攻撃は、レセプションのあと自チームが最初に打ったアタック（ツーアタックを含む）。効果率は（決定 − ミス − 被ブロック）÷ 打数。SO% は相手のサーブをレセプションしたラリーのうち取った割合。選手の表は対象チームだけ（全試合の合計）。アタッカー別はレセプションの評価ごと（/ と = のあとはレセプションからの攻撃がない）')}</p>
       <p className="hint">{t('切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。')}{internal && ` ${t('ポジ率は、打数のうち + （ポジティブ）だった割合。')}`}</p>
     </>
+  )
+}
+
+// ---- attacks by combination (アタック詳細) --------------------------------------------------------
+// Two views of the chosen players' attacks by combination. ポジション別 (the default): a table per position,
+// a row per player and a column group per combination. 選手ごと: a table per player, a row per combination.
+// With R, the attacks are split by the reception evaluation they came after and the transition ones.
+type DetailView = 'position' | 'player'
+const NO_COMBO = () => t('（コンビなし）')
+const comboLabel = (c: { code: string; name: string }) => (c.code ? `${c.code}${c.name ? ` ${c.name}` : ''}` : NO_COMBO())
+function AttackDetail({ list, team, roles }: { list: ReportMatch[]; team: string; roles?: Record<string, PlayerRole> }) {
+  const internal = useInternal() // ポジティブアタック and P1+P2, P4+P5 counted as one: the team's own, for an account allowed it
+  const players = useMemo(() => attackDetailReport(list, roles, internal ? mergedCombo : undefined), [list, roles, internal])
+  const [view, setView] = useState<DetailView>('position')
+  const [off, setOff] = useState<Set<string>>(() => new Set()) // the players unticked (a new attacker shows ticked)
+  const [byRec, setByRec] = useState(false)
+  const shown = players.filter(x => !off.has(x.key))
+  const toggle = (key: string) => setOff(o => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n })
+  const posTitle = t('ポジティブアタック（+）: 決まらなかったがつないだ攻撃')
+  const effTitle = t('（決定 − ミス − 被ブロック）÷ 打数')
+  const splits: AttackSplit[] = [...ATTACK_GRADES, 'trans', 'all']
+  const splitName = (s: AttackSplit) => (s === 'trans' ? t('切り返し（トランジション）') : s === 'all' ? t('合計') : t('レセプション {0}', s))
+  // 打数, 決定率, 効果率 (and ポジ率) of some attacks: a column group of either view.
+  const threeCols = (): Col[] => [{ head: t('打数') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key', title: effTitle }, ...(internal ? [{ head: t('ポジ率'), cls: 'pct', title: posTitle }] : [])]
+  const three = (refs: AttackRef[], s: AttackSplit = 'all'): { cells: Cell[]; picks: Pick[] } => {
+    const a = countAttacks(refs, s)
+    return {
+      cells: [a.att || '', percent(a.kill, a.att), efficiency(a), ...(internal ? [percent(a.pos, a.att)] : [])],
+      picks: [attackRefsPick(refs, s), attackRefsPick(refs, s, '#'), null, ...(internal ? [attackRefsPick(refs, s, '+')] : [])],
+    }
+  }
+  const join = (parts: { cells: Cell[]; picks: Pick[] }[]) => ({ cells: parts.flatMap(x => x.cells), picks: parts.flatMap(x => x.picks) })
+
+  // 選手ごと: without R the whole line of each combination; with R a column group per split.
+  const fullCols: Col[] = [
+    { head: t('打数') }, { head: t('割合'), cls: 'pct', title: t('その選手の打数のうちの割合') }, { head: t('決定') }, { head: t('ミス') }, { head: t('被ブロック') },
+    { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key', title: effTitle },
+    ...(internal ? [{ head: t('ポジ率'), cls: 'pct', title: posTitle }] : []),
+  ]
+  const full = (refs: AttackRef[], of: number): { cells: Cell[]; picks: Pick[] } => {
+    const a = countAttacks(refs), p = (e?: string) => attackRefsPick(refs, 'all', e)
+    return {
+      cells: [a.att, percent(a.att, of), a.kill, a.err, a.blo, percent(a.kill, a.att), efficiency(a), ...(internal ? [percent(a.pos, a.att)] : [])],
+      picks: [p(), null, p('#'), p('='), p('/'), null, null, ...(internal ? [p('+')] : [])],
+    }
+  }
+  const span = 3 + (internal ? 1 : 0)
+  const splitGroups = splits.map(s => ({ head: splitName(s), span }))
+  const byPlayer = (x: typeof players[number]) => {
+    const line = (refs: AttackRef[]) => (byRec ? join(splits.map(s => three(refs, s))) : full(refs, x.refs.length))
+    return (
+      <Table key={x.key} caption={t('アタック詳細 — {0}', x.name)} rowHead={t('コンビ')} groups={byRec ? splitGroups : undefined} cols={byRec ? splits.flatMap(threeCols) : fullCols}
+        rows={x.combos.map(c => ({ label: comboLabel(c), title: c.name || c.code, ...line(c.refs) }))}
+        total={{ label: 'TOTAL', ...line(x.refs) }} />
+    )
+  }
+
+  // ポジション別: the players of a position, a column group per combination they hit (most hit first) and the total.
+  // With R each player has a row per split under their own.
+  const byPosition = (role: PlayerRole | null, ps: typeof players) => {
+    const codes = new Map<string, { code: string; name: string; n: number }>()
+    for (const x of ps) for (const c of x.combos) { const e = codes.get(c.code) ?? { code: c.code, name: c.name, n: 0 }; e.n += c.refs.length; if (!e.name) e.name = c.name; codes.set(c.code, e) }
+    const cols = [...codes.values()].sort((a, b) => b.n - a.n || (a.code ? (b.code ? a.code.localeCompare(b.code) : -1) : 1))
+    const groups = [...cols.map(c => ({ head: comboLabel(c), span })), { head: t('合計'), span }]
+    const line = (refsOf: (code: string) => AttackRef[], all: AttackRef[], s: AttackSplit) => join([...cols.map(c => three(refsOf(c.code), s)), three(all, s)])
+    const of = (x: typeof players[number]) => (code: string) => x.combos.find(c => c.code === code)?.refs ?? []
+    const rows: Line[] = ps.flatMap(x => (byRec ? splits.filter(s => s !== 'all') : []).reduce<Line[]>((out, s) => [...out, { key: `${x.key}|${s}`, label: splitName(s), cls: 'sub', ...line(of(x), x.refs, s) }],
+      [{ key: x.key, label: x.name, cls: byRec ? 'lead' : undefined, ...line(of(x), x.refs, 'all') }]))
+    const allRefs = ps.flatMap(x => x.refs), sumOf = (code: string) => ps.flatMap(x => of(x)(code))
+    return (
+      <Table key={role ?? '-'} caption={t('アタック詳細 — {0}', roleName(role))} rowHead={t('選手')} groups={groups} cols={[...cols, null].flatMap(threeCols)}
+        rows={rows} total={{ label: 'TOTAL', ...line(sumOf, allRefs, 'all') }} />
+    )
+  }
+  const positions = [...ROLES, null].map(role => ({ role, ps: shown.filter(x => x.role === role) })).filter(g => g.ps.length)
+
+  return (
+    <div className="attack-detail">
+      <div className="attack-detail-picker">
+        <span className="segmented" role="radiogroup" aria-label={t('表示')}>
+          {([['position', t('ポジション別')], ['player', t('選手ごと')]] as const).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={view === v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>{label}</button>
+          ))}
+        </span>
+        <label className="check" title={t('レセプションの評価別とトランジション（切り返し）に分けて見る')}><input type="checkbox" checked={byRec} onChange={e => setByRec(e.target.checked)} />R</label>
+        <span className="sep" />
+        <span className="muted">{t('選手')}</span>
+        <button onClick={() => setOff(new Set())}>{t('すべて')}</button>
+        <button onClick={() => setOff(new Set(players.map(x => x.key)))}>{t('なし')}</button>
+        {players.map(x => (
+          <label key={x.key} className="check" title={roleName(x.role)}><input type="checkbox" checked={!off.has(x.key)} onChange={() => toggle(x.key)} />{x.name}<span className="muted"> ({x.refs.length})</span></label>
+        ))}
+      </div>
+      {!players.length ? <p className="muted">{t('アタックがありません')}</p>
+        : !shown.length ? <p className="muted">{t('見る選手にチェックを入れてください')}</p>
+        : view === 'position' ? positions.map(g => byPosition(g.role, g.ps))
+        : shown.map(byPlayer)}
+      <p className="hint">{t('対象チームの選手のアタックを、アタックコード（コンビ）別に全試合で合計します。効果率は（決定 − ミス − 被ブロック）÷ 打数。R にチェックを入れると、レセプションからの攻撃をそのレセプションの評価（# + ! -）ごとに、ディグ・チャンスボールなどからの攻撃を切り返しとして分けます')}</p>
+      {view === 'position' && <p className="hint">{t('ポジションは設定の選手のポジション、なければ DVW の選手表のもの')}</p>}
+    </div>
   )
 }
 

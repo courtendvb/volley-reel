@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { formationOf, keepBend, keepIn, movePlayer, P1_PRESETS, RUN_POINTS, runsOf, type Run, type RunEdits, type RunPoint, type TeamRuns } from './rotationRuns'
-import { PLACE_COLOR, rotationChart } from './rotationScoutHtml'
-import type { Place, RotationScout } from './rotationScout'
-import type { TeamPt } from '../shared/rotationBoard'
-import { t } from '../shared/i18n'
+import { formationOf, keepBend, keepIn, movePlayer, P1_PRESETS, RUN_POINTS, runsOf, type Run, type RunEdits, type RunPoint, type TeamRuns } from '../../../shared/rotationRuns'
+import { PLACE_COLOR, rotationChart } from '../../../shared/rotationScoutHtml'
+import type { Place, RotationScout } from '../../../shared/rotationScout'
+import type { TeamPt } from '../../../shared/rotationBoard'
+import { t } from '../../../shared/i18n'
 
 // Chart A redrawn by hand: one rotation's court, large. Either the players are dragged to where they
 // stand to receive, or each run-in by a handle on its start, its two bends and its end. What was

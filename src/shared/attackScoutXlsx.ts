@@ -7,7 +7,7 @@ import { attackEff, attackPages, CONE_COLOR, type AttackCounts, type Attacker, t
 import { cones, COURT_SHAPE, courtView, type ConeShape, type CourtShape } from './serveScoutHtml'
 import type { Pic } from './serveScoutXlsx'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
-import type { PlayerRole } from '../shared/types'
+import type { PlayerRole } from './types'
 
 const ROLE_FILL: Record<PlayerRole, string> = { OP: '#DC2626', MB: '#16A34A', OH: '#2563EB', S: '#FACC15', L: '#64748B' }
 const LINE = '#CBD5E1', INK = '#0F172A', MUTED = '#64748B', RED = '#DC2626'

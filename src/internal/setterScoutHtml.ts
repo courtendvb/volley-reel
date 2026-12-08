@@ -4,7 +4,7 @@
 // and the option area: the setter's court seen across the net, each area by how often the setter set
 // from it and where those sets went. The place set to most in each is outlined in red.
 import { areaName, CALLS, distance, mostSet, NARROW_AT, OPTION_AREAS, PASSES, PLACE_NAMES, setterPages, share, type OptionArea, type SetDist, type SetPlace, type Setter, type SetterScout } from './setterScout'
-import { CSS, dateOf, esc, pc, ROLE_FILL } from './serveScoutHtml'
+import { CSS, dateOf, esc, pc, ROLE_FILL } from '../shared/serveScoutHtml'
 
 // The places' colours (as set distribution has them, the pipe black as on the paper sheets).
 export const PLACE_FILL: Record<SetPlace, string> = { pipe: '#0F172A', right: '#DC2626', middle: '#16A34A', left: '#2563EB' }

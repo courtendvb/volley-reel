@@ -30,7 +30,7 @@ export interface SmokeOpts {
   play: number
   filter: Partial<PlayFilter> | null
   scope: 'match' | 'all'
-  settings?: boolean
+  settings?: string // the settings dialog open; other than 1, the page of that name in its list shown
   keys?: string[]
   trim?: boolean
   ann?: boolean
@@ -64,6 +64,7 @@ export interface SmokeOpts {
   sceneTitle?: boolean // a scene card with a long name: its title's top-left stays, and dragging it saves a top-left
   cardInsert?: string // "<pack.vrpack>|<logo image>": a player's photo and a team's logo put on a marker card from its bar
   setter?: string // 'reception' | 'rotation': a setter's data slide made from the dialog's buttons
+  sheets?: boolean // the 資料作成 window: each sheet it offers, shot, and whether its page has the serve index
   analysis?: boolean // the 分析 button: the point % and error % tables, each table's rows read back
   matchReport?: boolean // the match report: its numbers clicked, the play list's count checked against each
   clipMenu?: boolean // a clip's right-click menu: copied and moved to another scene, exported alone (with exportTo)
@@ -176,6 +177,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.look) return smokeLook(res, opts.exportTo)
     if (opts.presets || opts.presetServe || opts.presetBlock || opts.presetSideout) return smokePresets(opts.presetServe ? 'serve' : opts.presetBlock ? 'block' : opts.presetSideout ? 'sideout' : 'all')
     if (opts.picker) return smokePicker()
+    if (opts.sheets) return smokeSheets()
     if (opts.analysis) return smokeAnalysis()
     if (opts.matchReport) return smokeMatchReport()
     if (opts.setter) return smokeSetter(opts.setter)
@@ -215,7 +217,13 @@ export function installSmoke(h: SmokeHost): void {
     jump(r)
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready || null)
     const t = await playback.seekAndWait(r.play.time + latest.current.matches[r.matchId].offsetSec)
-    if (opts.settings) { setSettingsOpen(true); await sleep(300) }
+    if (opts.settings) {
+      setSettingsOpen(true); await sleep(300)
+      if (opts.settings !== '1') {
+        const page = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(b => b.textContent?.trim() === opts.settings) ?? null, 10000, `settings page ${opts.settings}`)
+        page.click(); await sleep(500)
+      }
+    }
     // Real key events, as if typed: each one goes through the window keydown handler.
     const afterKeys: (string | number | null)[] = []
     for (const key of opts.keys ?? []) {
@@ -2112,6 +2120,25 @@ export function installSmoke(h: SmokeHost): void {
   // The player picker in the left column, through its real buttons: its list inside the window,
   // a player ticked (which adds the saved-filter row above and moves the column: the list must
   // follow and leave the field uncovered), then closed by 閉じる, by Esc and by a click outside it.
+  // 資料作成: the sheets the window offers (serve and attack for everyone; setter and rotation only for
+  // an account allowed the team's own), each picked in turn, shot (sheet-serve.png, …) and read back.
+  const smokeSheets = async () => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('資料作成'))
+    if (!button) throw new Error('no 資料作成 button')
+    button.click()
+    const select = await waitFor(() => document.querySelector<HTMLSelectElement>(`select[aria-label="${t('資料')}"]`), 10000, 'sheet select')
+    const kinds = [...select.options].map(o => o.value), out: Record<string, unknown> = {}
+    for (const kind of kinds) {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, kind)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      const frame = await waitFor(() => { const f = document.querySelector<HTMLIFrameElement>('iframe.report-page'); return select.value === kind && f?.srcdoc ? f : null }, 20000, `sheet ${kind}`)
+      await sleep(800)
+      await api.smokeShot!(`sheet-${kind}.png`)
+      const doc = frame.srcdoc
+      out[kind] = { pages: (doc.match(/class="page"/g) ?? []).length, idx: /<th>Idx<\/th>|Idx <b>/.test(doc), title: /<h1>([^<]*)<\/h1>/.exec(doc)?.[1] ?? null }
+    }
+    return { sheets: out }
+  }
   const smokeAnalysis = async () => {
     const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('分析'))
     if (!button) throw new Error('no 分析 button')
@@ -2125,6 +2152,16 @@ export function installSmoke(h: SmokeHost): void {
       await sleep(300)
       await api.smokeShot!(`analysis-${i + 1}.png`)
       out[tab.textContent ?? String(i)] = tables.map(tb => ({ title: tb.caption?.textContent, head: [...tb.tHead!.rows[tb.tHead!.rows.length - 1].cells].map(c => c.textContent), rows: [...tb.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent).join(' | ')) }))
+      // アタック詳細: also with R ticked (split by reception evaluation and transition).
+      const r = [...document.querySelectorAll<HTMLLabelElement>('.attack-detail-picker label')].find(l => l.textContent === 'R')?.querySelector('input')
+      if (r) {
+        r.click(); await waitFor(() => document.querySelector('.analysis-table tr.sub'), 10000, 'R rows'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-r.png`); r.click()
+        // And by player (選手ごと), with and without R.
+        const byPlayer = [...document.querySelectorAll<HTMLButtonElement>('.attack-detail-picker .segmented button')].find(b => b.textContent === t('選手ごと'))
+        if (!byPlayer) throw new Error('no 選手ごと')
+        byPlayer.click(); await waitFor(() => byPlayer.getAttribute('aria-checked') === 'true' || null, 10000, '選手ごと'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player.png`)
+        r.click(); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player-r.png`); r.click()
+      }
     }
     return { analysis: out }
   }

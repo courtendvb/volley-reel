@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { forgetLogo, logoImage, subscribeAssets } from '../assets'
 import { t } from '../../../shared/i18n'
+import type { TeamLogo } from '../../../shared/logo'
+import { usePacks } from '../packs'
 
 const api = window.api
 
 // Team logos for title cards: one per team code, kept in the library so every project shares them.
-// Changes are saved at once (not with the dialog's save button).
+// Changes are saved at once (not with the dialog's save button). A team without a logo chosen here
+// shows an add-on pack's, if one has it.
 export function TeamLogos({ teams, colors, onColors }: { teams: { code: string; name: string }[]; colors: Record<string, string>; onColors: (c: Record<string, string>) => void }) {
-  const [have, setHave] = useState<Record<string, string>>({})
+  const [have, setHave] = useState<Record<string, TeamLogo>>({})
   const [busy, setBusy] = useState<string | null>(null)
-  useEffect(() => { void api.listLogos().then(setHave) }, [])
+  const packs = usePacks()
+  useEffect(() => { void api.listLogos().then(setHave) }, [packs])
 
-  const run = async (code: string, fn: () => Promise<Record<string, string>>) => {
+  const run = async (code: string, fn: () => Promise<Record<string, TeamLogo>>) => {
     setBusy(code)
     try { setHave(await fn()); forgetLogo(code) } finally { setBusy(null) }
   }
@@ -24,7 +28,8 @@ export function TeamLogos({ teams, colors, onColors }: { teams: { code: string; 
           <b>{tm.code}</b>
           <span className="muted logo-name">{tm.name}</span>
           <button disabled={busy === tm.code} onClick={() => void run(tm.code, () => api.pickLogo(tm.code))}>{have[tm.code] ? t('変える…') : t('ロゴを選ぶ…')}</button>
-          {have[tm.code] && <button className="link" disabled={busy === tm.code} onClick={() => void run(tm.code, () => api.removeLogo(tm.code))}>{t('外す')}</button>}
+          {have[tm.code] && have[tm.code].pack === undefined && <button className="link" disabled={busy === tm.code} onClick={() => void run(tm.code, () => api.removeLogo(tm.code))}>{t('外す')}</button>}
+          {have[tm.code]?.pack !== undefined && <span className="muted small">{t('パック「{0}」のロゴ', have[tm.code].pack!)}</span>}
           <span className="spacer" />
           <input type="color" className="team-color" aria-label={t('{0} のチームカラー', tm.code)} title={t('チームカラー（テロップとローテーション表示の色）')} value={colors[tm.code.toUpperCase()] ?? '#888888'}
             style={colors[tm.code.toUpperCase()] ? undefined : { opacity: 0.35 }}

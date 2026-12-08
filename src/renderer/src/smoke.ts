@@ -30,7 +30,7 @@ export interface SmokeOpts {
   play: number
   filter: Partial<PlayFilter> | null
   scope: 'match' | 'all'
-  settings?: boolean
+  settings?: string // the settings dialog open; other than 1, the page of that name in its list shown
   keys?: string[]
   trim?: boolean
   ann?: boolean
@@ -215,7 +215,13 @@ export function installSmoke(h: SmokeHost): void {
     jump(r)
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready || null)
     const t = await playback.seekAndWait(r.play.time + latest.current.matches[r.matchId].offsetSec)
-    if (opts.settings) { setSettingsOpen(true); await sleep(300) }
+    if (opts.settings) {
+      setSettingsOpen(true); await sleep(300)
+      if (opts.settings !== '1') {
+        const page = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(b => b.textContent?.trim() === opts.settings) ?? null, 10000, `settings page ${opts.settings}`)
+        page.click(); await sleep(500)
+      }
+    }
     // Real key events, as if typed: each one goes through the window keydown handler.
     const afterKeys: (string | number | null)[] = []
     for (const key of opts.keys ?? []) {

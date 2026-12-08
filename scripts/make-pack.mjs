@@ -1,10 +1,11 @@
 // Builds an add-on pack (.vrpack, see src/shared/pack.ts) from a folder:
 //   <folder>/players.csv  team,jersey,lastName,firstName,label,ids,teams,photo  (UTF-8; Excel: "CSV UTF-8")
+//   <folder>/logos/       team logos, optional: <TEAM>.png / .jpg (e.g. HTH.png)
 //   <folder>/photos/      the photos the csv names (PNG or JPEG); with the photo column empty, a photo
 //                         named <TEAM>_<jersey>.png / .jpg (e.g. HTH_7.jpg) is used
 // ids and teams take several values separated by ';'. Only team, lastName and photo are needed.
 //   node scripts/make-pack.mjs <folder> --id vleague-2026 --name "V.League 2026" [--out file.vrpack]
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 
@@ -67,9 +68,18 @@ rows.forEach((r, n) => {
     photo,
   })
 })
-if (!players.length) { console.error('no players to pack'); process.exit(1) }
+const logos = []
+for (const file of existsSync(join(dir, 'logos')) ? readdirSync(join(dir, 'logos')) : []) {
+  const m = /^([A-Za-z0-9]{1,8})\.(png|jpg|jpeg)$/i.exec(file)
+  if (!m) { console.warn(`logos/${file}: skipped (<TEAM>.png or .jpg)`); continue }
+  const team = m[1].toUpperCase()
+  if (logos.some(l => l.team === team)) { console.warn(`logos/${file}: skipped (${team} already has a logo)`); continue }
+  files[`logos/${file}`] = [readFileSync(join(dir, 'logos', file)), { level: 0 }]
+  logos.push({ team, file })
+}
+if (!players.length && !logos.length) { console.error('nothing to pack'); process.exit(1) }
 
-files['manifest.json'] = strToU8(JSON.stringify({ format: 'volley-reel-pack', version: 1, id, name, players }, null, 2))
+files['manifest.json'] = strToU8(JSON.stringify({ format: 'volley-reel-pack', version: 1, id, name, players, ...(logos.length ? { logos } : {}) }, null, 2))
 const out = resolve(opt('out') ?? `${id}.vrpack`)
 writeFileSync(out, zipSync(files))
-console.log(`${basename(out)}: ${players.length} players${noPhoto ? ` (${noPhoto} without a photo left out)` : ''}`)
+console.log(`${basename(out)}: ${players.length} players${logos.length ? `, ${logos.length} logos` : ''}${noPhoto ? ` (${noPhoto} without a photo left out)` : ''}`)

@@ -3,6 +3,7 @@ import { newestFirst } from '../../../shared/matchOrder'
 import type { LibraryInfo, Match, MissingPart, RecentProject } from '../../../shared/types'
 import { MatchCells } from './MatchPicker'
 import { AccountButton, AccountNote } from './AccountDialog'
+import { RowIcon } from './RowIcons'
 import { t } from '../../../shared/i18n'
 
 interface Props {
@@ -17,12 +18,13 @@ interface Props {
   onOpenMatch: (matchId: string, code: string) => void // the match alone, that team ours
   onRelocate: (id: string, part: MissingPart, replace?: boolean) => void // replace: another scout file in place of one still there
   onDeleteMatch: (m: Match) => void
+  onExportScout: (matchId: string) => void // its scout file with the corrections and the roster edits in
   onDeleteProject: (r: RecentProject) => void
 }
 
 // Entry point (v3): the library on the left — every match, filterable by team code — and
 // projects on the right. A project is made by picking matches out of the library.
-export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onDeleteProject }: Props) {
+export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onDeleteProject }: Props) {
   const [q, setQ] = useState('')
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
@@ -50,7 +52,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
             <AccountNote what="import" matches={library.matches.length} />
             <p className="count">{shown.length} / {library.matches.length} {t('試合')}</p>
             <div className="match-table" role="list">
-              {shown.map(m => <MatchRow key={m.id} m={m} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onDelete={() => onDeleteMatch(m)} />)}
+              {shown.map(m => <MatchRow key={m.id} m={m} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onDelete={() => onDeleteMatch(m)} />)}
               {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。')}</p>}
             </div>
           </>
@@ -79,7 +81,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
   )
 }
 
-function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onDelete }: { m: Match; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onDelete: () => void }) {
+function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onDelete }: { m: Match; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onDelete: () => void }) {
   return (
     <div className={`match-row${missing ? ' lost' : ''}`} role="listitem" title={`${m.sourceVideoPath}\n${m.dvwPath}`}>
       <MatchCells m={m} />
@@ -87,12 +89,16 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onDele
       {missing && <MissingNote parts={missing} busy={busy} onRelocate={onRelocate} />}
       {/* The match alone, one team as ours: its own project (made the first time, opened again after). */}
       <span className="match-open">
+        {/* The team code and an open sign, not "で開く" on every row; the words stay in the tooltip. */}
         {[...new Set(m.teams.map(x => x.code))].map(code => (
-          <button key={code} className="small" disabled={busy} onClick={() => onOpen(code)}
-            title={t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}>{t('{0} で開く', code)}</button>
+          <button key={code} className="small icon-text" disabled={busy} onClick={() => onOpen(code)} aria-label={t('{0} で開く', code)}
+            title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
         ))}
-        {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} />}
-        <button className="small" disabled={busy} onClick={onDelete} title={t('この試合を倉庫から削除（動画と DVW のファイルは消えません）')}>{t('削除')}</button>
+        {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} icon />}
+        {!missing?.includes('dvw') && <button className="small icon-only" disabled={busy} onClick={onExport} aria-label={t('書き出す…')}
+          title={`${t('書き出す…')}\n${t('スカウトの修正と選手表の編集を入れたファイルを、元とは別に書き出します（VolleyStation の試合は .vsm か .dvw を選べます）')}`}><RowIcon name="export" /></button>}
+        <button className="small icon-only danger-hover" disabled={busy} onClick={onDelete} aria-label={t('削除')}
+          title={`${t('削除')}\n${t('この試合を倉庫から削除（動画と DVW のファイルは消えません）')}`}><RowIcon name="delete" /></button>
       </span>
     </div>
   )
@@ -100,10 +106,13 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onDele
 
 // Another scout file of the match in place of its own (the staff's corrections merged into a new file):
 // the scenes' clips find their plays in it, so work in progress stays. Shown on a library row and in a project.
-export function ReplaceScoutButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+// icon: the sign alone (the library's rows), the words in the tooltip.
+export function ReplaceScoutButton({ busy, onClick, icon = false }: { busy: boolean; onClick: () => void; icon?: boolean }) {
+  const what = t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')
   return (
-    <button className="small" disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
-      title={t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')}>{t('スカウトを差し替え…')}</button>
+    <button className={icon ? 'small icon-only' : 'small'} disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
+      aria-label={icon ? t('スカウトを差し替え…') : undefined} title={icon ? `${t('スカウトを差し替え…')}\n${what}` : what}>
+      {icon ? <RowIcon name="replace" /> : t('スカウトを差し替え…')}</button>
   )
 }
 

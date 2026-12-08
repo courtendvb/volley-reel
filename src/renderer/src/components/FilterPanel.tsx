@@ -54,7 +54,6 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
   const queryCount = f.query.filter(q => q.terms.length).length
   const [queryOpen, setQueryOpen] = useState(queryCount > 0)
   useEffect(() => { if (queryCount > 0) setQueryOpen(true) }, [queryCount > 0])
-  const [extractOpen, setExtractOpen] = useState(false) // how the scene cuts a play: a setting more than a condition, so folded
   useEffect(() => { if (nearCount > 0) setNearOpen(true) }, [nearCount > 0])
   // The target team's players, or the opponents' once the team says so; unknown teams (all-home
   // files) stay, and so does anyone already picked.
@@ -88,13 +87,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         <label className="field-label short" title={t('ボールが画面の上へ向かうか下へ向かうか。サーブ・アタックは打った側から、レセプション・ディグ・ブロックは相手側から。セットなどネットを越えないプレーは、手前のコートなら上から下、奥のコートなら下から上。コートのグリッドを合わせた試合だけ分かります')}>{t('向き')}</label>
         <Segmented value={f.dir ?? 'all'} onChange={dir => set({ dir })} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
       </div>
-      <div className="filter-row">
-        <button className="link" aria-expanded={extractOpen} onClick={() => setExtractOpen(o => !o)}
-          title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
-          {extractOpen ? '▾' : '▸'} {t('切り出し')}: {extract === 'keyplay' ? `${t('プレー前後')} −${skillSec?.before ?? d.keyBefore} 〜 +${skillSec?.after ?? d.keyAfter}` : `${t('ラリー終わりまで')} +${d.rallyTail}`}{t('秒')}{through ? ` · ${t('通しで見る')}` : ''}</button>
-      </div>
-      {extractOpen && (
-        <div className="filter-detail">
+      {/* How the scene cuts a play (seconds, plays only or the whole rally): used often, so never folded. */}
       <div className="filter-row" title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
         <label className="field-label">{t('切り出し')}</label>
         <Segmented value={extract} onChange={onExtract} options={[['keyplay', t('プレー前後')], ['toEnd', t('ラリー終わりまで')]]} />
@@ -110,8 +103,6 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         <label className="check" title={t('リストのプレーをラリーごとに、サーブからラリーの終わりまで 1 回ずつ再生する。ラリーの間はリストの選択はそのままで、画面にはサーブ・レセプション・アタックのテロップだけが順に出る。オフ: リストどおり 1 プレーずつ再生する')}>
           <input type="checkbox" checked={through} onChange={e => onThrough(e.target.checked)} /> {t('通しで見る')}</label>
       </div>
-        </div>
-      )}
       {dirUnknown > 0 && f.dir !== 'all' && (
         <p className="hint">{t('コートのグリッドを合わせていない試合のプレー {0} 件は、向きが分からないため除いています', dirUnknown)}</p>
       )}

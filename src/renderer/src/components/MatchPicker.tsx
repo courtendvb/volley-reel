@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Match } from '../../../shared/types'
 import { formatTime } from '../format'
+import { setsText } from '../../../shared/matchResult'
 import { t } from '../../../shared/i18n'
 
 interface Props {
@@ -94,12 +95,25 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
 }
 
 // A match's date, teams and length: the columns of the match lists.
+// The team names, and between them the result when the scout file gives one (matchResult.ts):
+// "Team A　3－0（25-18,25-20,25-21）　Team B".
+function MatchNames({ m }: { m: Match }) {
+  const [home, away] = m.teams.map(x => x.name || x.code)
+  if (!m.result) return <span className="muted names">{home} / {away}</span>
+  const won = t('{0}－{1}', m.result.won[0], m.result.won[1]), sets = t('（{0}）', setsText(m.result))
+  return (
+    <span className="muted names result" title={`${home}  ${won}${sets}  ${away}`}>
+      {home}<b className="won">{won}</b>{sets}<span className="away">{away}</span>
+    </span>
+  )
+}
+
 export function MatchCells({ m }: { m: Match }) {
   return (
     <>
       <span className="date">{m.date ?? '—'}</span>
       <span className="teams"><b>{m.teams[0].code}</b> – <b>{m.teams[1].code}</b></span>
-      <span className="muted names">{m.teams[0].name} / {m.teams[1].name}</span>
+      <MatchNames m={m} />
       <span className="muted dur">{formatTime(m.durationSec)}</span>
     </>
   )

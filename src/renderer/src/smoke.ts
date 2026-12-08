@@ -2125,6 +2125,16 @@ export function installSmoke(h: SmokeHost): void {
       await sleep(300)
       await api.smokeShot!(`analysis-${i + 1}.png`)
       out[tab.textContent ?? String(i)] = tables.map(tb => ({ title: tb.caption?.textContent, head: [...tb.tHead!.rows[tb.tHead!.rows.length - 1].cells].map(c => c.textContent), rows: [...tb.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent).join(' | ')) }))
+      // アタック詳細: also with R ticked (split by reception evaluation and transition).
+      const r = [...document.querySelectorAll<HTMLLabelElement>('.attack-detail-picker label')].find(l => l.textContent === 'R')?.querySelector('input')
+      if (r) {
+        r.click(); await waitFor(() => document.querySelector('.analysis-table tr.sub'), 10000, 'R rows'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-r.png`); r.click()
+        // And by player (選手ごと), with and without R.
+        const byPlayer = [...document.querySelectorAll<HTMLButtonElement>('.attack-detail-picker .segmented button')].find(b => b.textContent === t('選手ごと'))
+        if (!byPlayer) throw new Error('no 選手ごと')
+        byPlayer.click(); await waitFor(() => byPlayer.getAttribute('aria-checked') === 'true' || null, 10000, '選手ごと'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player.png`)
+        r.click(); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-player-r.png`); r.click()
+      }
     }
     return { analysis: out }
   }

@@ -14,6 +14,7 @@
 | データスライド「アタックディレクション」（D） | `attackBoard.ts`、`BoardDialogParts.tsx` の `AttackOptions` |
 | 分析「得点率・ミス率」 | `pointError.ts`、`PointErrorReport.tsx` |
 | 分析「ブロック」: 相手のアタックを、対象チームの選手が前衛にいたときの成績（打数・K%・Eff）で、全アタックと攻撃の種類（10 本以上）ごとに | `blockReport.ts`、`BlockView.tsx` |
+| 分析「アタック詳細」: アタックコード P1 と P2、P4 と P5 を足して 1 つ（P1+P2・P4+P5）にする。ポジ率もここだけ | `comboMerge.ts`、`AnalysisDialog.tsx` の `AttackDetail` |
 | ポッシビリティー（Poss）のすべて: マッチレポートのサーブ欄「Poss」（画面と PDF）、プレー一覧の **P**、チーム比較の「POSS%」「POSSIBILITY/SET」 | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx`、`PlayList.tsx`、`shared/compare.ts` の `internal`（`rowsFor`） |
 | マッチレポートのサーブ欄「Idx」（サーブインデックス。Poss の右、BP% の左。画面と PDF） | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx` |
 | 分析「サーブの効果」の「Idx」（サーブインデックス） | `AnalysisDialog.tsx` の `Serves` |

@@ -2497,4 +2497,9 @@ export const ES: Record<string, string> = {
   "対象チームの選手のアタックを、アタックコード（コンビ）別に全試合で合計します。効果率は（決定 − ミス − 被ブロック）÷ 打数。R にチェックを入れると、レセプションからの攻撃をそのレセプションの評価（# + ! -）ごとに、ディグ・チャンスボールなどからの攻撃を切り返しとして分けます": "Los ataques de los jugadores del equipo objetivo por código de ataque (combinación), en todos los partidos. Eficacia = (puntos − errores − bloqueados) ÷ intentos. Marca R para separar los ataques desde recepción por su evaluación (# + ! -), y los de defensa, balón libre, etc. como transición",
   "選手ごと": "Por jugador",
   "ポジションは設定の選手のポジション、なければ DVW の選手表のもの": "Las posiciones son las de Ajustes, o si no las de la plantilla del DVW",
+  // 通しで見る: one rally as an MP4, from the export tab
+  "書き出すラリーのプレーをリストで選んでください": "Elige en la lista una jugada del rally que quieras exportar",
+  "リストで選んだプレーのラリーを、通しで見るとおり（テロップ・コートの印・セット前の停止）の MP4 に書き出す": "Exporta a MP4 el rally de la jugada elegida en la lista, tal como lo reproduce De corrido (rótulos, marcas de la cancha, parada antes de un armado)",
+  "リストで選んだラリー": "Rally elegido en la lista",
+  "リストでプレーを選んでください": "Elige una jugada en la lista",
 }

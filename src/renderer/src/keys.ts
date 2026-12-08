@@ -5,6 +5,7 @@ import { SKILL_CODES } from '../../shared/labels'
 import { cleanSkillShift, type SkillShift } from '../../shared/skillShift'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
+import type { GridStyle } from '../../shared/court'
 
 // True while an input method (Japanese IME) is composing: its Enter / Escape confirm or cancel the
 // conversion and must not also finish the field. keyCode 229 covers the keydown some browsers send
@@ -48,6 +49,12 @@ export const setStopLook = (): SetStopLook => {
 export const setSetStopLook = (look: SetStopLook) => { try { localStorage.setItem('vr.setStopLook', look) } catch { /* not kept */ } }
 export const setStopCourt = (look: SetStopLook): SetCourtStyle =>
   look === 'spots' ? { layer: 'spots' } : look === 'poles' ? { layer: 'shares' } : { layer: 'shares', look }
+// The court on the stop before a set after a good reception: that setter's set distribution in the rotation, whatever
+// the 表示 tab has on, kept to the sets after the receptions the stop is for (its setting), whatever the tab filters.
+export function withSetStop(base: GridStyle): GridStyle {
+  const { setFilter: _f, ...e } = base.bySkill?.E ?? {}, recs = setStopRecs()
+  return { ...base, bySkill: { ...base.bySkill, E: { ...e, setCourt: setStopCourt(setStopLook()), ...(recs.length ? { setFilter: { recs } } : {}) } } }
+}
 // The team's reception areas (reception.ts) and how strong they show. Kept on this computer.
 export const receptionAreas = (): ReceptionAreas => {
   try { return cleanReception(localStorage.getItem('vr.receptionAreas')) } catch { return cleanReception(null) }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, rotationScout, TABLE_IDS, teamCalls, type TableData } from './rotationScout'
+import { PRESETS, rotationScout, TABLE_IDS, teamCalls, topCalls, type TableData } from './rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml } from './rotationScoutHtml'
 import { rotationScoutXlsx } from './rotationScoutXlsx'
 import { DEFAULT_EDITS, defaultRun, formationOf, movePlayer, P1_PRESETS, readRuns, readTeamRuns, runsOf } from './rotationRuns'
-import type { ParsedDVW, Play, Rally } from '../shared/types'
+import type { ParsedDVW, Play, Rally } from './types'
 
 // The away team (IRI), setter 11 in P1: a rally they receive, its plays, and who won it.
 const lineup = [11, 2, 3, 4, 5, 6]
@@ -151,6 +151,8 @@ describe('rotation scouting sheet', () => {
   })
   it('lists the calls used, most first, and puts the efficiency under the shares when asked', () => {
     expect(teamCalls([d], 'IRI')).toEqual([{ call: 'KA', n: 2 }])
+    expect(topCalls(teamCalls([d], 'IRI'))).toEqual(['KA', '', ''])
+    expect(rotationScout([d], 'IRI', ['call1'])!.rotations.find(r => r.attacks.some(a => a.call))!.tables[0]).toMatchObject({ title: 'KA' })
     const t = rotationScout([d], 'IRI', ['rec#'], { eff: true })!.rotations[0].tables[0]
     expect(t.kind === 'grid' && t.cells.find(c => c.zone === 'Z4')!.sub).toBe('.500')
   })

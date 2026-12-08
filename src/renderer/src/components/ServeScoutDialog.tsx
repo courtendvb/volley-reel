@@ -8,11 +8,11 @@ import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
 import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
-import { DEFAULT_CALLS, PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../internal/rotationScout'
-import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../internal/rotationScoutHtml'
-import { rotationScoutXlsx } from '../../../internal/rotationScoutXlsx'
-import { RotationRunEditor } from '../../../internal/RotationRunEditor'
-import type { TeamRuns } from '../../../internal/rotationRuns'
+import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
+import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
+import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
+import { RotationRunEditor } from './RotationRunEditor'
+import type { TeamRuns } from '../../../shared/rotationRuns'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
@@ -23,9 +23,9 @@ const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' // which sheet
 // The rotation sheet's chart and its eight tables' places, kept on this PC.
 const ROTATION_KEY = 'vr.rotationSheet'
-interface RotationLook { look: ChartLook; shareRec: ShareRec; preset: PresetId; tables: TableId[]; calls: Calls }
+interface RotationLook { look: ChartLook; shareRec: ShareRec; preset: PresetId; tables: TableId[] }
 function savedRotation(): RotationLook {
-  const fresh: RotationLook = { look: DEFAULT_CHART, shareRec: 'all', preset: 'overall', tables: PRESETS.overall, calls: DEFAULT_CALLS }
+  const fresh: RotationLook = { look: DEFAULT_CHART, shareRec: 'all', preset: 'overall', tables: PRESETS.overall }
   try {
     const v = JSON.parse(localStorage.getItem(ROTATION_KEY) ?? 'null') as Partial<RotationLook> | null
     if (!v) return fresh
@@ -35,7 +35,6 @@ function savedRotation(): RotationLook {
       shareRec: SHARE_RECS.includes(v.shareRec!) ? v.shareRec! : fresh.shareRec,
       preset,
       tables: v.tables?.length === PRESETS[preset].length && v.tables.every(x => TABLE_IDS.includes(x)) ? v.tables : PRESETS[preset],
-      calls: v.calls?.length === 3 && v.calls.every(x => typeof x === 'string') ? v.calls : fresh.calls,
     }
   } catch { return fresh }
 }
@@ -100,8 +99,8 @@ async function courtPng(svg: string): Promise<Pic> {
   return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
 }
 
-// 「資料作成」: one team's serves or attacks over the project's matches, as A4 portrait pages, saved as a
-// PDF or an Excel file. The setter and rotation sheets and the serve sheet's Idx are the team's own
+// 「資料作成」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
+// as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
 export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
@@ -120,7 +119,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   }, [matches, dvws, ourCodes])
   const [team, setTeam] = useState(() => teams[0]?.code ?? '')
   const [picked, setKind] = useState<Kind>('serve')
-  const kind: Kind = !internal && (picked === 'setter' || picked === 'rotation') ? 'serve' : picked // which sheet
+  const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
   const pickBox = useRef<HTMLDetailsElement>(null)
   useEffect(() => { // the list closes on a click anywhere else
@@ -185,10 +184,15 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     setAllRuns(all); setSaved(null)
     onRuns(all)
   }
-  const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls: rotation.calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, rotation.calls, rotation.shareRec, rotation.preset])
   const callChoices = useMemo(() => (kind === 'rotation' ? teamCalls(played.map(m => dvws[m.id]), team) : []), [kind, played, dvws, team])
+  // The calls the call tables count: the team's three most used, unless changed by hand here (not kept:
+  // another team or other matches start from their own most used again).
+  const [pickedCalls, setPickedCalls] = useState<Calls | null>(null)
+  useEffect(() => setPickedCalls(null), [callChoices])
+  const calls = useMemo((): Calls => pickedCalls ?? topCalls(callChoices), [pickedCalls, callChoices])
+  const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // A table's name in the lists: a call table by its place and call.
-  const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${rotation.calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
+  const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
   // The servers' photos from the packs, made small, by player key.
   const packs = usePacks()
   // The team's logo from the library (設定 → ロゴ), as a PNG for the top left; none: the place stays empty.
@@ -263,7 +267,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             <option value="serve">{t('サーブ')}</option>
             <option value="attack">{t('アタック')}</option>
             {internal && <option value="setter">{t('セッター')}</option>}
-            {internal && <option value="rotation">{t('ローテーション')}</option>}
+            <option value="rotation">{t('ローテーション')}</option>
           </select>
           {kind === 'rotation' && <>
             <span title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
@@ -279,8 +283,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             <select value={rotation.preset} aria-label={t('表のセット')} title={t('右の枠に入れる表のまとまり。枠ごとの差し替えは下の「表の枠」で')} onChange={e => setRotationLook({ preset: e.target.value as PresetId, tables: PRESETS[e.target.value as PresetId] })}>
               {(Object.keys(PRESETS) as PresetId[]).map(x => <option key={x} value={x}>{presetNames()[x]}</option>)}
             </select>
-            {rotation.calls.map((call, i) => (
-              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => setRotationLook({ calls: rotation.calls.map((c, k) => (k === i ? e.target.value : c)) as Calls })}>
+            {calls.map((call, i) => (
+              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { setPickedCalls(calls.map((c, k) => (k === i ? e.target.value : c)) as Calls); setSaved(null) }}>
                 {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
               </select>
             ))}

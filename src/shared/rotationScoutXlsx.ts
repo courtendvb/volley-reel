@@ -4,9 +4,9 @@
 // sheet has the tables as a list. Pure: the charts come in drawn.
 import type { Rotation, RotationScout, TableData } from './rotationScout'
 import { chartNote, DEFAULT_CHART, PLACE_COLOR, PLACE_TINT, SHEET_NOTE, type ChartLook } from './rotationScoutHtml'
-import { dateOf } from '../shared/serveScoutHtml'
-import type { Pic } from '../shared/serveScoutXlsx'
-import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from '../shared/xlsx'
+import { dateOf } from './serveScoutHtml'
+import type { Pic } from './serveScoutXlsx'
+import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
 
 const LINE = '#CBD5E1', INK = '#0F172A', MUTED = '#64748B', RED = '#DC2626'
 

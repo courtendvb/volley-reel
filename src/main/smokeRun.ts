@@ -211,6 +211,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       captionPhoto: !!process.env.VR_SMOKE_CAPTIONPHOTO,
       captionNames: !!process.env.VR_SMOKE_CAPTIONNAMES,
       courtPoints: process.env.VR_SMOKE_COURTPOINTS,
+      rally: process.env.VR_SMOKE_RALLY,
       zoom: process.env.VR_SMOKE_ZOOM,
       ball: !!process.env.VR_SMOKE_BALL,
       cardOwn: !!process.env.VR_SMOKE_CARDOWN,
@@ -251,6 +252,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
     await writeFile(outPng, (await w.webContents.capturePage()).toPNG())
     console.log(`[smoke] ${JSON.stringify(result)}`)
     if (result?.export) checkExport(c, result)
+    if (result?.rallyFile) grabFrames(result.rallyFile.file, result.rallyFile.checks)
     if (result?.videoExport && result.exported) grabFrames(result.videoExport, result.exported.checks)
   } catch (e) {
     console.error(`[smoke] failed: ${(e as Error).message}`)

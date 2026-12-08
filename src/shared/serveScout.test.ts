@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cardNotes, eff, serveLine, serveScout, serveTypeOf, sheetPages, type Server, type ServeLine } from './serveScout'
 import { cones, court, courses, serveScoutHtml } from './serveScoutHtml'
-import type { ParsedDVW, Play } from '../shared/types'
+import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) serves: jersey, type (Q jump, M and H float), effect, where it landed.
 const serve = (jersey: number, type: string, effect: string, endZone: number | null, extra: Partial<Play> = {}): Partial<Play> =>
@@ -186,5 +186,13 @@ describe('heat map', () => {
     const lines = [l(0.2, 0.8), l(0.5, 0.5)]
     const plain = court(lines, 'x'), heat = court(lines, 'x', { grid: true, lines: true, dots: true, cone: 'none', heat: true })
     expect(heat.match(/<polygon/g)!.length).toBeGreaterThan(plain.match(/<polygon/g)!.length)
+  })
+})
+
+describe('serve index', () => {
+  it('is on the sheet only when asked for', () => {
+    const r = { code: 'X', name: 'X', matches: 1, dates: [], total: { n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 }, servers: [] }
+    expect(serveScoutHtml(r)).not.toMatch(/Idx|serve index/)
+    expect(serveScoutHtml(r, {}, undefined, undefined, true)).toContain('<th>Idx</th>')
   })
 })

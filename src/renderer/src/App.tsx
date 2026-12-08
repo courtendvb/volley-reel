@@ -64,7 +64,7 @@ import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
-import { ServeScoutDialog } from '../../internal/ServeScoutDialog'
+import { ServeScoutDialog } from './components/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
 import { setterCall } from '../../shared/setChart'
@@ -1076,7 +1076,7 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
-  const [scoutOpen, setScoutOpen] = useState(false) // サーブスカウティング (the team's own: src/internal/README.md)
+  const [scoutOpen, setScoutOpen] = useState(false) // 資料作成 (serve and attack sheets; the setter sheet is the team's own)
 
   // A title card's pictures to put on it: the photos of its clips' players (then the rest of those
   // matches'), and the logos the library has for the teams (those matches' first). Its clips: a
@@ -1271,7 +1271,7 @@ export function App() {
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
-        {project && internal && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
+        {project && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブやアタックを、選手ごとのコースの図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
         {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
@@ -1761,7 +1761,7 @@ export function App() {
         <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && internal && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
         <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {

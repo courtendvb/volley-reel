@@ -286,7 +286,7 @@ export interface Api {
   usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
   setUsagePing(on: boolean): Promise<void>
   // The SyncScout account (shared/account.ts). enabled: false until the release that asks for one.
-  account(): Promise<{ enabled: boolean; state: AccountState }>
+  account(): Promise<{ enabled: boolean; state: AccountState; public?: true }>
   accountSendCode(email: string): Promise<void> // mails a one-time code
   accountSignIn(email: string, code: string): Promise<AccountState>
   accountRefresh(teamId?: number): Promise<AccountState> // a team id: switch to that team

@@ -513,7 +513,8 @@ function registerIpc(): void {
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
   ipcMain.handle('app:setUsagePing', (_e, on: boolean) => saveSettings({ usagePing: on === true }))
   ipcMain.handle('update:check', () => checkNow())
-  ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state() }))
+  // VR_SMOKE_PUBLIC: a self-check shows the app as an account not allowed the team's own features.
+  ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state(), ...(process.env.VR_SMOKE && process.env.VR_SMOKE_PUBLIC ? { public: true } : {}) }))
   ipcMain.handle('account:sendCode', (_e, email: string) => withAccount(() => account.sendCode(email)))
   ipcMain.handle('account:signIn', (_e, email: string, code: string) => withAccount(() => account.signIn(email, code)))
   ipcMain.handle('account:refresh', (_e, teamId?: number) => withAccount(() => account.refresh(teamId)))

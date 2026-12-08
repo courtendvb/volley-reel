@@ -6,7 +6,7 @@
 // middles by the two attacks (combinations) they hit most, two middles to a row.
 // Pure: no files, no DOM. attackScoutHtml draws it.
 import { clamp, LAND, spread, type ServeLine } from './serveScout'
-import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
+import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
 // The attack as the code has it: its tempo (the fifth character; H a high ball), its combination
 // (the seventh and eighth: P8 the pipe and the like), and where it was hit from (the start zone: 4 3 2

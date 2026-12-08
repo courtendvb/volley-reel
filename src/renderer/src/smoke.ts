@@ -64,6 +64,7 @@ export interface SmokeOpts {
   sceneTitle?: boolean // a scene card with a long name: its title's top-left stays, and dragging it saves a top-left
   cardInsert?: string // "<pack.vrpack>|<logo image>": a player's photo and a team's logo put on a marker card from its bar
   setter?: string // 'reception' | 'rotation': a setter's data slide made from the dialog's buttons
+  sheets?: boolean // the 資料作成 window: each sheet it offers, shot, and whether its page has the serve index
   analysis?: boolean // the 分析 button: the point % and error % tables, each table's rows read back
   matchReport?: boolean // the match report: its numbers clicked, the play list's count checked against each
   clipMenu?: boolean // a clip's right-click menu: copied and moved to another scene, exported alone (with exportTo)
@@ -176,6 +177,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.look) return smokeLook(res, opts.exportTo)
     if (opts.presets || opts.presetServe || opts.presetBlock || opts.presetSideout) return smokePresets(opts.presetServe ? 'serve' : opts.presetBlock ? 'block' : opts.presetSideout ? 'sideout' : 'all')
     if (opts.picker) return smokePicker()
+    if (opts.sheets) return smokeSheets()
     if (opts.analysis) return smokeAnalysis()
     if (opts.matchReport) return smokeMatchReport()
     if (opts.setter) return smokeSetter(opts.setter)
@@ -2118,6 +2120,25 @@ export function installSmoke(h: SmokeHost): void {
   // The player picker in the left column, through its real buttons: its list inside the window,
   // a player ticked (which adds the saved-filter row above and moves the column: the list must
   // follow and leave the field uncovered), then closed by 閉じる, by Esc and by a click outside it.
+  // 資料作成: the sheets the window offers (serve and attack for everyone; setter and rotation only for
+  // an account allowed the team's own), each picked in turn, shot (sheet-serve.png, …) and read back.
+  const smokeSheets = async () => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('資料作成'))
+    if (!button) throw new Error('no 資料作成 button')
+    button.click()
+    const select = await waitFor(() => document.querySelector<HTMLSelectElement>(`select[aria-label="${t('資料')}"]`), 10000, 'sheet select')
+    const kinds = [...select.options].map(o => o.value), out: Record<string, unknown> = {}
+    for (const kind of kinds) {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, kind)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      const frame = await waitFor(() => { const f = document.querySelector<HTMLIFrameElement>('iframe.report-page'); return select.value === kind && f?.srcdoc ? f : null }, 20000, `sheet ${kind}`)
+      await sleep(800)
+      await api.smokeShot!(`sheet-${kind}.png`)
+      const doc = frame.srcdoc
+      out[kind] = { pages: (doc.match(/class="page"/g) ?? []).length, idx: /<th>Idx<\/th>|Idx <b>/.test(doc), title: /<h1>([^<]*)<\/h1>/.exec(doc)?.[1] ?? null }
+    }
+    return { sheets: out }
+  }
   const smokeAnalysis = async () => {
     const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('分析'))
     if (!button) throw new Error('no 分析 button')

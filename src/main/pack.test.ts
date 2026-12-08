@@ -50,6 +50,35 @@ describe('Library packs', () => {
     await expect(lib.importPack(notZip)).rejects.toThrow()
   })
 
+  it('reads team logos in with the pack, also a pack of logos alone', async () => {
+    const lib = await Library.open(join(dir, 'lib'))
+    const logos = [{ team: 'hth', file: 'HTH.png' }, { team: 'SMT', file: 'gone.png' }, { team: '../X', file: 'HTH.png' }, { team: 'OKB', file: '../evil.png' }]
+    const got = await lib.importPack(pack({ 'manifest.json': manifest({ players: [], logos }), 'logos/HTH.png': png, 'evil.png': png }))
+    expect(got.logos).toEqual([{ team: 'HTH', file: 'HTH.png' }])
+    expect((await lib.packs())[0].logos).toEqual(got.logos)
+    expect(readdirSync(join(dir, 'lib', 'addons', 'test', 'logos'))).toEqual(['HTH.png'])
+    await lib.importPack(pack({ 'manifest.json': manifest(), 'photos/a.png': png })) // a pack without logos, as before
+    expect((await lib.packs())[0].logos).toBeUndefined()
+    expect(existsSync(join(dir, 'lib', 'addons', 'test', 'logos'))).toBe(false)
+  })
+
+  it('uses a pack logo for a team without one chosen by hand, and only while the pack is in', async () => {
+    const lib = await Library.open(join(dir, 'lib'))
+    const mine = join(dir, 'mine.png'), theirs = new Uint8Array([...png, 1]); writeFileSync(mine, png)
+    await lib.setLogo('HTH', mine)
+    const logos = [{ team: 'HTH', file: 'HTH.png' }, { team: 'SMT', teams: ['OLD'], file: 'SMT.png' }]
+    await lib.importPack(pack({ 'manifest.json': manifest({ players: [], logos }), 'logos/HTH.png': theirs, 'logos/SMT.png': theirs }))
+    expect(Object.entries(await lib.logos()).map(([c, l]) => [c, l.pack])).toEqual([['HTH', undefined], ['SMT', 'Test'], ['OLD', 'Test']])
+    expect(await lib.readLogo('HTH')).toEqual(png)
+    expect(await lib.readLogo('OLD')).toEqual(theirs)
+    await lib.removeLogo('HTH') // the one chosen by hand: back to the pack's
+    expect(await lib.readLogo('HTH')).toEqual(theirs)
+    await lib.removeLogo('HTH') // the pack's stays
+    expect(await lib.readLogo('HTH')).toEqual(theirs)
+    await lib.removePack('test')
+    expect(await lib.logos()).toEqual({})
+  })
+
   it('keeps one photo per player set in the app, apart from league packs', async () => {
     const lib = await Library.open(join(dir, 'lib'))
     const tg = { key: 'YAN-YUR-02', team: 'HTH', jersey: 2, lastName: 'YANAKITA', firstName: 'Yuri' }

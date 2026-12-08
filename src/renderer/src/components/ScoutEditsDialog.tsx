@@ -20,6 +20,8 @@ export function ScoutEditsDialog({ match: m, dvw, busy, onUndoEdit, onUndoInsert
   const edits = m.codeEdits ?? [], inserts = m.codeInserts ?? []
   const n = editCount({ edits, inserts })
   const fromVsm = /\.vsm$/i.test(m.dvwPath)
+  const roster = dvw?.rosterChanges ?? 0 // the roster editor's changes to this match, written out too
+  const any = n > 0 || roster > 0
   const staleN = (dvw?.stale?.edits.length ?? 0) + (dvw?.stale?.inserts.length ?? 0)
   const isStale = (line: number) => !!dvw?.stale?.edits.some(e => e.line === line)
   const insStale = (id: string) => !!dvw?.stale?.inserts.some(i => i.id === id)
@@ -47,12 +49,13 @@ export function ScoutEditsDialog({ match: m, dvw, busy, onUndoEdit, onUndoInsert
             ))}
           </ul>
         ) : <p className="muted">{t('この試合の修正はまだありません。プレー一覧の行を右クリックすると直せます')}</p>}
+        {roster > 0 && <p className="hint">{t('選手表の変更 {0} 件（名前・追加・削除）も書き出します', roster)}</p>}
         <p className="hint">{t('直したスカウトファイルを、元とは別のファイルに書き出します。DataVolley や VolleyStation で開けます')}</p>
         <div className="modal-actions">
           {n > 0 && <button className="danger" disabled={busy} onClick={async () => { if (await askYes({ title: t('この試合の修正 {0} 件をすべて元に戻しますか？', n), body: t('元のスカウトファイルのとおりに戻ります。'), yes: t('すべて元に戻す'), danger: true })) onClearAll() }}>{t('すべて元に戻す')}</button>}
           <span className="spacer" />
-          <button disabled={busy || !n} onClick={() => onExport('dvw')}>{t('DVW で書き出す…')}</button>
-          <button disabled={busy || !n || !fromVsm} onClick={() => onExport('vsm')}
+          <button disabled={busy || !any} onClick={() => onExport('dvw')}>{t('DVW で書き出す…')}</button>
+          <button disabled={busy || !any || !fromVsm} onClick={() => onExport('vsm')}
             title={fromVsm ? undefined : t('VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです')}>{t('VSM で書き出す…')}</button>
           <button className="primary" onClick={onClose}>{t('閉じる')}</button>
         </div>

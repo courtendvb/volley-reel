@@ -11,6 +11,7 @@ import type { SharedGroup, SharedSettings } from './sharedSettings'
 import type { OverlayPatch, OverlayTheme } from './overlay'
 import type { PackInfo, PackManifest, PhotoTarget } from './pack'
 import type { RosterPlayer } from './packMaker'
+import type { RosterEdits, RosterSheet } from './rosterEdits'
 import type { RangeDefaults, Reel } from './reel'
 import type { Video } from './video'
 import type { CompareFile, CompareSession } from './videoCompare'
@@ -103,6 +104,7 @@ export interface ParsedDVW {
   info?: MatchInfo // for the match report; missing on matches read before it was kept
   stale?: { edits: CodeEdit[]; inserts: ScoutInsert[] } // corrections whose line no longer holds the code they were made on (left out)
   deleted?: Play[] // the plays a correction took out, as the file has them (for the list only; nothing else counts them)
+  rosterChanges?: number // roster lines that differ from the file (rosterEdits.ts rosterOut), written out with the corrections
 }
 
 // The match as the DVW's header tells it: start time, each set's partial scores (at 8, 16, 21), final
@@ -260,7 +262,7 @@ export interface Api {
   setCodeEdit(id: string, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): Promise<ProjectInfo | null>
   setInsert(id: string, ins: ScoutInsert): Promise<ProjectInfo | null> // a play put in after a line, changed, or taken off (code '')
   clearScoutEdits(id: string): Promise<ProjectInfo | null> // every correction of the match taken off
-  exportScout(id: string, format: 'dvw' | 'vsm'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked
+  exportScout(id: string, format: 'dvw' | 'vsm' | 'pick'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked (pick: the kind by the name chosen)
   setMatchOffset(id: string, offsetSec: number): Promise<ProjectInfo | null> // DVW time + offset = video time, for every play of the match
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time
@@ -347,6 +349,8 @@ export interface Api {
   importPack(): Promise<PackInfo[]> // asks for a .vrpack; the packs after
   removePack(id: string): Promise<PackInfo[]>
   packRoster(): Promise<RosterPlayer[]> // everyone in the library's matches
+  rosterSheet(): Promise<RosterSheet> // the library's players as the files have them, and the fixes by hand
+  setRosterEdits(edits: RosterEdits): Promise<RosterSheet> // saves the fixes; the sheet after
   saveCard(name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array): Promise<string | null> // asks where; the path (xlsx: the serve scouting sheet, src/internal)
   saveReportPdf(html: string, name: string): Promise<string | null> // the match report as an A4 PDF; asks where; the path
   savePack(manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>

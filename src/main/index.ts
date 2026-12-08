@@ -14,6 +14,7 @@ import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamActio
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ScoutInsert } from '../shared/codeEdit'
+import type { RosterEdits } from '../shared/rosterEdits'
 import { readManifest, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { strToU8, zipSync } from 'fflate'
 import type { Reel } from '../shared/reel'
@@ -429,18 +430,21 @@ function registerIpc(): void {
     return project?.info() ?? null
   })
   // The corrected scout file, saved where the person picks (next to the original by default, named so it is
-  // not mistaken for it). null: cancelled.
-  ipcMain.handle('match:exportScout', async (_e, id: string, format: 'dvw' | 'vsm') => {
+  // not mistaken for it). null: cancelled. pick (the library's match list): a .vsm's match may be saved as
+  // either kind, told by the name chosen.
+  ipcMain.handle('match:exportScout', async (_e, id: string, format: 'dvw' | 'vsm' | 'pick') => {
     mayExport()
     const m = lib().getMatch(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    const ext = format === 'vsm' ? 'vsm' : 'dvw'
+    const fromVsm = extname(m.dvwPath).toLowerCase() === '.vsm'
+    const kinds: ('dvw' | 'vsm')[] = format === 'pick' ? (fromVsm ? ['vsm', 'dvw'] : ['dvw']) : [format]
     const stem = basename(m.dvwPath, extname(m.dvwPath))
-    const r = await dialog.showSaveDialog(win!, { title: t('直したスカウトファイルを書き出す'), defaultPath: join(dirname(m.dvwPath), `${stem} ${t('修正済み')}.${ext}`),
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    const r = await dialog.showSaveDialog(win!, { title: t('直したスカウトファイルを書き出す'), defaultPath: join(dirname(m.dvwPath), `${stem} ${t('修正済み')}.${kinds[0]}`),
+      filters: kinds.map(k => ({ name: k.toUpperCase(), extensions: [k] })) })
     if (r.canceled || !r.filePath) return null
     if (r.filePath === m.dvwPath) throw new Error(t('元のスカウトファイルには上書きできません。別の名前にしてください'))
-    const skipped = await lib().exportScout(id, r.filePath, format)
+    const kind = format !== 'pick' ? format : fromVsm && extname(r.filePath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
+    const skipped = await lib().exportScout(id, r.filePath, kind)
     return { path: r.filePath, skipped }
   })
   ipcMain.handle('match:setServeMark', (_e, id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => lib().setServeMark(id, fingerprint, patch))
@@ -616,6 +620,8 @@ function registerIpc(): void {
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())
+  ipcMain.handle('roster:sheet', () => lib().rosterSheet())
+  ipcMain.handle('roster:setEdits', async (_e, edits: RosterEdits) => { await lib().setRosterEdits(edits); return lib().rosterSheet() })
   // A pack made in the app: to a file the user names, or straight into the library. The file name, or
   // null when the save was called off.
   ipcMain.handle('pack:save', async (_e, manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean) => {

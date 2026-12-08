@@ -582,6 +582,11 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-row.pick { grid-template-columns: 20px 96px 120px minmax(0, 1fr) 64px; cursor: pointer; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }
+/* A row's sign buttons (RowIcons.tsx): the icon alone, or the icon before a short word. */
+button.icon-only, button.icon-text { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+button.icon-only { padding-left: var(--space-2); padding-right: var(--space-2); }
+button.icon-only .row-icon, button.icon-text .row-icon { flex: none; }
+button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-color: var(--danger-text); }
 .match-row.pick.on { background: var(--primary-light); }
 .match-table .match-row:nth-child(even):not(.lost):not(.on) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 .warn-dot { color: var(--amber); }
@@ -1164,16 +1169,16 @@ button.warn { border-color: var(--amber); color: var(--danger-text); }
 .court-fix .court-picker { width: 200px; }
 .filter-modal { max-height: 85vh; overflow-y: auto; }
 /* In the left column under the list: the video keeps the room. */
-/* The small court as a card: a quiet surface, a hairline border and a soft shadow, like the app's floating panels. */
+/* The small court as a card: a plain white surface, a hairline border and a light shadow. */
 .sub-court {
   display: flex; flex-direction: column; gap: var(--space-3);
   --ac-ring: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 .sidebar .sub-court {
   flex: none; margin: var(--space-2) var(--space-3) var(--space-3); padding: var(--space-3);
-  background: linear-gradient(180deg, var(--surface), var(--soft));
+  background: var(--surface);
   border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 20px -12px rgba(15,23,42,.35);
+  box-shadow: 0 2px 10px -6px rgba(15,23,42,.12);
 }
 .sidebar .court-fix { flex-direction: column; align-items: stretch; gap: var(--space-3); }
 .sidebar .court-fix .code-court-side { order: -1; flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; }
@@ -1240,26 +1245,26 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .ac-rail input[type="range"]:disabled { cursor: default; }
 .ac-rail input[type="range"]:focus-visible { outline: 2px solid var(--ac-ring); outline-offset: 4px; }
 
-/* The court itself: a deep navy surround like a broadcast graphic, a warm floor, crisp white lines. */
+/* The court itself: a green surround like a hall's free zone, a warm floor, crisp white lines. */
 .ac-stage {
   position: relative; display: grid; place-items: center; padding: var(--space-2); border-radius: 10px;
-  background: radial-gradient(120% 80% at 50% 0%, #22324D 0%, #131C2E 60%, #0B1220 100%);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 8px 18px -10px rgba(2,6,23,.6);
+  background: #5C9959;
+  box-shadow: inset 0 0 0 1px rgba(15,23,42,.08);
 }
 /* The window the court is seen through: its size fixed (the court at 100%); a larger court scrolls inside. */
 .ac-view {
   width: 100%; max-width: 270px; aspect-ratio: 252 / 432; overflow: auto; scrollbar-width: none; border-radius: 6px;
 }
 .ac-view::-webkit-scrollbar { display: none; }
-.ac-view.zoomed { box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.ac-view.zoomed { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
 .ac-view.panning { cursor: grabbing; }
 .analysis-court-svg { display: block; max-width: none; }
-.analysis-court-svg .ac-free { fill: rgba(255,255,255,.035); stroke: rgba(255,255,255,.08); }
+.analysis-court-svg .ac-free { fill: rgba(255,255,255,.06); stroke: rgba(255,255,255,.16); }
 .analysis-court-svg .ac-floor { fill: url(#ac-floor); stroke: #FFFFFF; stroke-width: 2; }
 .analysis-court-svg .cp-zone { stroke: rgba(255,255,255,.28); stroke-dasharray: 3 4; }
 .analysis-court-svg .ac-attack-line { stroke: #FFFFFF; stroke-width: 1.4; }
-.analysis-court-svg .ac-net { stroke: #F8FAFC; stroke-width: 3.5; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
-.analysis-court-svg .ac-side { font-size: 11px; font-weight: 600; letter-spacing: .08em; fill: rgba(226,232,240,.7); }
+.analysis-court-svg .ac-net { stroke: #F8FAFC; stroke-width: 3.5; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.analysis-court-svg .ac-side { font-size: 11px; font-weight: 600; letter-spacing: .08em; fill: rgba(255,255,255,.88); }
 .court-picker .ac-dot { stroke: #FFFFFF; stroke-width: 1; filter: drop-shadow(0 1px .6px rgba(0,0,0,.35)); transition: opacity var(--dur-fast) var(--ease-standard); }
 .court-picker .ac-dot.big { stroke: #0F172A; stroke-width: 1.6; }
 .court-picker .ac-dot.ring { fill: none; stroke-width: 2; }
@@ -1285,9 +1290,9 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .sc-zoom button:disabled { opacity: .35; }
 .ac-stage .sc-zoom {
   position: absolute; top: 8px; right: 8px; z-index: 1;
-  background: rgba(15,23,42,.55); border-color: rgba(255,255,255,.14); color: rgba(226,232,240,.85); backdrop-filter: blur(6px);
+  background: rgba(255,255,255,.85); border-color: #E2E8F0; color: #475569; backdrop-filter: blur(6px);
 }
-.ac-stage .sc-zoom button:hover:not(:disabled) { background: rgba(255,255,255,.14); color: #FFFFFF; }
+.ac-stage .sc-zoom button:hover:not(:disabled) { background: #F1F5F9; color: #0F172A; }
 
 /* The switches: small caps headings over pill chips with their counts; an off chip fades out. */
 .ac-side-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 76px; max-width: 96px; max-height: 470px; overflow-y: auto; padding-right: 2px; }
@@ -1323,3 +1328,20 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .action-notice button.link { font-weight: 700; }
 .code-time { flex-wrap: wrap; }
 .code-time input { max-width: 7em; }
+
+/* The roster editor (settings → 倉庫 → 選手表) */
+.roster-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.roster-editor > select { align-self: flex-start; }
+.roster-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.roster-table th:nth-child(1) { width: 4.5em; }
+.roster-table th:nth-child(2), .roster-table th:nth-child(3) { width: 28%; }
+.roster-table th:nth-child(4) { width: 4.5em; }
+.roster-table th.num { text-align: right; }
+.roster-table th { text-align: left; font-weight: 600; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
+.roster-table td { padding: 2px var(--space-2); vertical-align: middle; }
+.roster-table td.num, .roster-table input.num { width: 4em; text-align: right; }
+.roster-table input { width: 100%; box-sizing: border-box; }
+.roster-table .roster-note { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.roster-table tr.removed td { opacity: .5; }
+.roster-table tr.removed input { text-decoration: line-through; }
+.roster-table tr.roster-add td { padding-top: var(--space-2); border-top: 1px solid var(--line); }

@@ -581,11 +581,10 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-row .names.result .team-b { margin-left: 1em; }
 .match-row .names.result .sets { display: none; }
 @media (min-width: 1600px) {
-  /* The home name a fixed width (each row's own grid sizes its buttons, so the cell's width varies): the scores line up. */
-  .match-row .names.result { display: grid; grid-template-columns: 15em auto minmax(0, 1fr); column-gap: 1em; }
+  /* The names fixed widths (each row's own grid sizes its buttons, so the cell's width varies): the scores line up. */
+  .match-row .names.result { display: grid; grid-template-columns: 14em 3ch 14em minmax(0, 1fr); column-gap: 0.8em; }
   .match-row .names.result .team-a { text-align: right; }
-  .match-row .names.result .team-a, .match-row .names.result .team-b { margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
-  .match-row .names.result .tally { display: grid; grid-template-columns: 3ch 30ch; column-gap: 0.4em; }
+  .match-row .names.result .team-a, .match-row .names.result .team-b, .match-row .names.result .sets { margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
   .match-row .names.result .won { margin-left: 0; text-align: center; }
   .match-row .names.result .sets { display: inline; }
 }

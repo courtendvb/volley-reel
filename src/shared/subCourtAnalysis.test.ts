@@ -8,7 +8,8 @@ const play = (p: Partial<Play>): Play => ({ ...base, ...p } as unknown as Play)
 describe('pointKinds', () => {
   it('offers an attack its direction and its set, a set start or end, the rest both together', () => {
     expect(pointKinds('A')).toEqual(['path', 'set'])
-    expect(pointKinds('S')).toEqual(['path'])
+    expect(pointKinds('S')).toEqual(['path', 'end'])
+    expect(pointKinds('D')).toEqual(['path', 'end'])
     expect(pointKinds('E')).toEqual(['start', 'end'])
   })
 })

@@ -41,7 +41,8 @@ const GROUP_LABELS: Record<GroupKey, () => string> = { type: () => t('種類'), 
 const itemLabel = (key: GroupKey, code: string): string =>
   key === 'phase' ? (code === 'r' ? t('レセプション') : code === 't' ? t('トランジション') : '–') : code || '–'
 
-export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKind, plays, area, onArea, shown, total, flip, onFlip, lines: lineAlpha, onLines, groups, onToggle }: {
+export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKind, plays, picked = -1, area, onArea, shown, total, flip, onFlip, lines: lineAlpha, onLines, groups, onToggle }: {
+  picked?: number // the index in `plays` of the play picked in the list: its points get a halo (-1: none)
   zoomControl?: React.ReactNode // the size buttons, laid on the court's corner
   zoom?: number // how large the court is drawn inside its frame (the frame keeps its size; past 1 it scrolls)
   skill: string
@@ -143,6 +144,15 @@ export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKin
                 </g>
               )
             })}
+            {picked >= 0 && plays[picked] && (() => {
+              const pts = plays[picked]
+              return (
+                <g className="ac-picked" pointerEvents="none">
+                  {pts.length === 2 && <line x1={px(pts[0].at.u)} y1={py(pts[0].at.v)} x2={px(pts[1].at.u)} y2={py(pts[1].at.v)} className="ac-picked-line" />}
+                  {pts.map((p, k) => <circle key={k} cx={px(p.at.u)} cy={py(p.at.v)} r={p.from ? 8 : 11} className={`ac-picked-ring${p.from ? ' from' : ''}`} />)}
+                </g>
+              )
+            })()}
             {box && <rect x={Math.min(px(box.u0), px(box.u1))} y={Math.min(py(box.v0), py(box.v1))} width={Math.abs(box.u1 - box.u0) * W} height={Math.abs(box.v1 - box.v0) * H} rx={3} className="ac-box" />}
           </svg>
           </div>

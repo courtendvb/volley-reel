@@ -1328,6 +1328,9 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .court-picker .ac-dot.from { opacity: .8; }
 .court-picker .ac-dot.from.off { opacity: .14; }
 .court-picker .ac-path { stroke-width: 1.1; stroke-linecap: round; pointer-events: none; }
+.court-picker .ac-picked-ring { fill: none; stroke: #2563EB; stroke-width: 2.4; }
+.court-picker .ac-picked-ring.from { stroke-width: 1.6; opacity: .8; }
+.court-picker .ac-picked-line { stroke: #2563EB; stroke-width: 2; stroke-linecap: round; opacity: .85; }
 .court-picker .ac-box { fill: rgba(96,165,250,.16); stroke: #93C5FD; stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
 
 /* The size buttons, a small glass pill on the court's corner (above the normal court, a plain one). */

@@ -5,7 +5,7 @@ import { readTeamRuns } from '../shared/rotationRuns'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanSavedFilters, splitSavedFilters, type SavedFilter } from '../shared/filter'
 import { cleanHeadline, type HeadlineStyle } from '../shared/annotation'
@@ -265,6 +265,20 @@ export class Project {
 
   async saveReel(r: Reel): Promise<void> {
     await writeJSON(join(this.dir, 'reels', `${safeId(r.id)}.json`), r)
+  }
+
+  // A clip's voice-over (narration/<clip id>-<time>.webm). A new take is a new file, so undoing back to
+  // the old one still finds it; the folder is the project's own.
+  async saveNarration(clipId: string, data: Buffer): Promise<string> {
+    const file = `${safeId(clipId)}-${Date.now()}.webm`
+    await mkdir(join(this.dir, 'narration'), { recursive: true })
+    await writeFile(join(this.dir, 'narration', file), data)
+    return file
+  }
+
+  async readNarration(file: string): Promise<Buffer> {
+    if (basename(file) !== file) throw new Error(`invalid narration file: ${file}`)
+    return readFile(join(this.dir, 'narration', file))
   }
 
   // Deleting moves the file to reels/deleted/ rather than erasing it.

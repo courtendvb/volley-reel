@@ -9,7 +9,7 @@ import type { ExportFolders } from '../shared/exportFolders'
 import type { Project } from './project'
 
 // exportFolders: where each project last wrote its videos and its documents (shared/exportFolders.ts).
-export interface AppSettings { libraryPath?: string; recentProjects?: RecentProject[]; lang?: Lang; exportFolders?: ExportFolders; scanFolders?: string[]; usagePing?: boolean }
+export interface AppSettings { libraryPath?: string; recentProjects?: RecentProject[]; lang?: Lang; exportFolders?: ExportFolders; scanFolders?: string[]; usagePing?: boolean; narration?: boolean; originalSound?: boolean }
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 

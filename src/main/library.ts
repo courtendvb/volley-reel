@@ -45,6 +45,7 @@ const cleanCode = (code: string) => {
 
 export class Library {
   private matches = new Map<string, Match>()
+  private deleted = new Map<string, string>() // match id → its file in matches/deleted/, for undo
   private scouts = new Map<string, { mtime: number; dvw: ParsedDVW }>() // by DVW path, read again when the file changes
   notices: string[] = []
   private shared: SharedSettings = {} // shared-defaults.json: the settings every project uses unless it keeps its own
@@ -607,9 +608,22 @@ export class Library {
     const f = join(this.dir, 'matches', `${safeId(id)}.json`)
     if (existsSync(f)) {
       await mkdir(join(this.dir, 'matches', 'deleted'), { recursive: true })
-      await rename(f, join(this.dir, 'matches', 'deleted', `${safeId(id)}-${Date.now()}.json`))
+      const gone = join(this.dir, 'matches', 'deleted', `${safeId(id)}-${Date.now()}.json`)
+      await rename(f, gone)
+      this.deleted.set(id, gone)
     }
     this.matches.delete(id)
+  }
+
+  // A match deleted since the app started, back in the library (its file moved back from deleted/).
+  // False when it can't be: not deleted here, its file gone from deleted/, or a match of that id is back.
+  async restoreMatch(id: string): Promise<boolean> {
+    const gone = this.deleted.get(id), f = join(this.dir, 'matches', `${safeId(id)}.json`)
+    if (!gone || !existsSync(gone) || this.matches.has(id) || existsSync(f)) return false
+    await rename(gone, f)
+    this.deleted.delete(id)
+    this.matches.set(id, repairedDate((await readJSON<Match>(f)).data))
+    return true
   }
 
   // Every save works the result out again (the scout file is read once and kept until it changes), so a

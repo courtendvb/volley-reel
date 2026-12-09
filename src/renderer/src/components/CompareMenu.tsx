@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CompareSession } from '../../../shared/videoCompare'
 import { t } from '../../../shared/i18n'
+import { askYes } from './AskDialog'
 
 // The top bar's entry to video comparison: a new one, or one saved before (comparisons save themselves).
 export function CompareMenu({ compares, onOpenMenu, onNew, onOpen, onDelete }: {
@@ -28,7 +29,7 @@ export function CompareMenu({ compares, onOpenMenu, onNew, onOpen, onDelete }: {
             {compares.map(c => (
               <div key={c.id} className="cmp-saved">
                 <button onClick={() => { setOpen(false); onOpen(c) }} title={c.name}>{c.name}</button>
-                <button className="small" onClick={() => { if (window.confirm(t('比較「{0}」を削除します（動画は消えません）。よろしいですか？', c.name))) onDelete(c) }} title={t('この比較を削除（動画は消えません）')}>{t('削除')}</button>
+                <button className="small" onClick={async () => { if (await askYes({ title: t('比較「{0}」を削除しますか？', c.name), body: t('動画は消えません。'), yes: t('削除する'), danger: true })) onDelete(c) }} title={t('この比較を削除（動画は消えません）')}>{t('削除')}</button>
               </div>
             ))}
             {!compares.length && <p className="muted small">{t('まだありません')}</p>}

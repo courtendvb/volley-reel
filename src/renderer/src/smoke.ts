@@ -27,6 +27,7 @@ import { setPathShot } from '../../shared/strobe'
 import { strobeStats } from './components/StrobeLayer'
 import { buildStats } from './strobeBuild'
 import { grabStats } from './frameGrab'
+import { setAskAnswer } from './components/AskDialog'
 
 export interface SmokeOpts {
   play: number
@@ -2615,8 +2616,8 @@ export function installSmoke(h: SmokeHost): void {
       title: r.querySelector('b')!.textContent!, total: parseInt(r.querySelector('.preset-total')!.textContent!),
       markers: [...r.querySelectorAll('.preset-marker:not(.muted)')].map(m => { const s = m.textContent!; const i = s.lastIndexOf(' '); return { name: s.slice(0, i), n: Number(s.slice(i + 1)) } }),
     }))
-    const realConfirm = window.confirm
-    window.confirm = () => true // 作り直す and 削除 ask first
+    // 作り直す asks first, and 削除 asks whether the scenes go too: the last choice (作り直す, シーンも削除).
+    setAskAnswer(o => o.choices[o.choices.length - 1].value)
     try {
       const code = latest.current.settings?.ourTeamCodes[0] ?? ''
       if (serveOnly) {
@@ -2762,7 +2763,7 @@ export function installSmoke(h: SmokeHost): void {
       await until(async () => { const d = await onDisk(); return !d.video && !d.scenes ? true : null }, 'deletion redone', SAVE_DELAY_MS + 10000)
       return { presets: { scenes: rows.map(r => `${r.title} ${r.total} (${r.markers.map(m => `${m.name} ${m.n}`).join(', ')})`), remade: remade.sceneIds.length, position: { who, saved: Object.keys(saved).length, middles: [mbBefore, mbAfter] }, deleted: true, undoRedo: true } }
     } finally {
-      window.confirm = realConfirm
+      setAskAnswer(null)
     }
   }
 

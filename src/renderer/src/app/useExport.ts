@@ -22,6 +22,7 @@ import { followWindows } from '../../../shared/overlay'
 import type { AppLatest } from './appState'
 import { clipPlayedSec } from '../../../shared/timing'
 import { t } from '../../../shared/i18n'
+import { askYes } from '../components/AskDialog'
 import { formatLength } from '../format'
 
 const api = window.api
@@ -197,7 +198,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     if (!list.length) return
     const r = dir ? { paths: list.map(x => `${dir}/${x.file}.mp4`), existing: [] } : await api.chooseExportFolder(list.map(x => x.file))
     if (!r) return
-    if (r.existing.length && !confirm(t('同じ名前のファイルが {0} 本あります。上書きしますか？\n{1}', r.existing.length, r.existing.map(p => p.split(/[\\/]/).pop()).join('\n')))) return
+    if (r.existing.length && !await askYes({ title: t('同じ名前のファイルが {0} 本あります。上書きしますか？', r.existing.length), body: r.existing.map(p => p.split(/[\\/]/).pop()).join('\n'), yes: t('上書きする'), danger: true })) return
     sceneRun.current = { items: list.map((x, i) => ({ name: x.name, plan: x.plan, path: r.paths[i] })), i: 0 }
     const first = sceneRun.current.items[0]
     if (!await startExport(first.path, { plan: first.plan, name: first.name })) sceneRun.current = null

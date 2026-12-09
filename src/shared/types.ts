@@ -240,6 +240,7 @@ export interface Api {
   importMatch(): Promise<Match | null> // into the library, choosing a video and a DVW
   matchUsers(id: string): Promise<string[]> // names of the projects that list this match
   deleteMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null }> // off the library (its file moves to matches/deleted/; the video and DVW stay)
+  restoreMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null } | null> // a match deleted since the app started, back (null: it can't be)
   deleteProject(path: string): Promise<RecentProject[]> // the folder to the trash; the recent list as it is now
   scoutTimes(ids: string[]): Promise<Record<string, number | null>> // when each match's scout file was last written (null: not there)
   relocateMatch(id: string, part: MissingPart, replace?: boolean): Promise<{ library: LibraryInfo; project: ProjectInfo | null; note: string } | null> // choose where the moved file is now (replace: another scout file in place of one still there)

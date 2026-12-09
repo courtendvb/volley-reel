@@ -94,6 +94,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .segmented button:focus-visible, .accordion-head:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
 button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.danger { background: var(--danger-strong); border-color: var(--danger-strong); color: #fff; }
 button:disabled { opacity: 0.6; cursor: default; }
 
 .muted { color: var(--sub); }
@@ -265,6 +266,10 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .accent-swatch.on { box-shadow: 0 0 0 2px var(--text); }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); color: var(--sub); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
+.modal-backdrop.ask-backdrop { z-index: 30; }
+.modal.ask-dialog { width: min(480px, 92vw); gap: var(--space-3); }
+.ask-dialog .ask-body { margin: 0; line-height: 1.6; white-space: pre-wrap; }
+.ask-dialog .modal-actions { margin-top: var(--space-3); }
 /* The preset dialog (PresetDialog.tsx): its options, the scenes it will make, the positions. */
 .preset-dialog { width: min(640px, 92vw); }
 .preset-dialog .filter-row .field-label { width: 80px; }

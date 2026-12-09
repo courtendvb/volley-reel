@@ -97,6 +97,7 @@ import { useExport } from './app/useExport'
 import { useShortcuts } from './app/useShortcuts'
 import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
+import { AskHost } from './components/AskDialog'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
 import { OffsetBar } from './components/OffsetBar'
@@ -193,11 +194,17 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null)
   // A notice says what just happened; it goes by itself after 10 seconds (a click closes it sooner).
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), NOTICE_SEC * 1000); return () => clearTimeout(id) }, [notice])
+  // A notice with an action (bring back a deleted play, match the zones): 10 seconds, like the others.
+  // fromHistory: its undo is the top step of the undo history, so Ctrl+Z goes to the history as always.
+  const [actionNotice, setActionNotice] = useState<{ text: string; undo?: () => void; fromHistory?: boolean; action?: { label: string; run: () => void } } | null>(null)
+  useEffect(() => { if (!actionNotice) return; const id = setTimeout(() => setActionNotice(null), 10_000); return () => clearTimeout(id) }, [actionNotice])
+  const actionRef = useRef(actionNotice)
+  actionRef.current = actionNotice
   // The latest state for callbacks and steps in the same tick; filled in on every render below.
   const latest = useRef<AppLatest>({ overlayData: null, exportState: null, notice: null, dvwsRef: null, library: null, projectPath: null, activeGroup: null } as AppLatest)
   const {
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
-    saveState, flushAll, markSaved, record, undoRedo, clearHistory,
+    saveState, flushAll, markSaved, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
     updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   } = useSceneStore({ latest, setActiveClipId, setProject, setError })
@@ -208,7 +215,29 @@ export function App() {
   } = useProjectFlow({
     latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId,
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
+    onUndoable: (text, undo) => setActionNotice({ text, undo }),
   })
+  // Deleting a scene or a video asks nothing (only which, when a video has scenes of its own): the
+  // notice after it undoes it, as Ctrl+Z does. Its 元に戻す acts only while the delete is still the
+  // last step, so a later edit is never the one taken back.
+  const undoableNotice = (text: string) => {
+    const step = undoTop()
+    setActionNotice({ text, fromHistory: true, undo: () => { if (undoTop() === step) undoRedo('undo') } })
+  }
+  const deleteSceneUndoable = (id: string) => {
+    const r = latest.current.reels.find(x => x.id === id)
+    if (!r) return
+    const users = latest.current.videos.filter(v => v.sceneIds.includes(id)).length
+    deleteReel(id)
+    undoableNotice(users ? t('シーン「{0}」を削除しました（{1} 本の動画から外しました）', r.name, users) : t('シーン「{0}」を削除しました', r.name))
+  }
+  const deleteVideoUndoable = (id: string, withScenes: boolean) => {
+    const v = latest.current.videos.find(x => x.id === id)
+    if (!v) return
+    const own = withScenes ? scenesOnlyIn(v).length : 0
+    deleteVideo(id, withScenes)
+    undoableNotice(own ? t('動画「{0}」とシーン {1} 個を削除しました', v.name, own) : t('動画「{0}」を削除しました', v.name))
+  }
   const cmp = useCompare(setError)
   useEffect(() => { if (library) void api.listTeamColors().then(setTeamColors).catch(() => undefined) }, [!!library])
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -466,11 +495,6 @@ export function App() {
         { to: was?.to && was.to !== '' ? was.to : p.original ?? p.code, start: was?.start ?? null, end: was?.end ?? null })) })
     }
   }
-  // A notice with an action (bring back a deleted play, match the zones): 10 seconds, like the others.
-  const [actionNotice, setActionNotice] = useState<{ text: string; undo?: () => void; action?: { label: string; run: () => void } } | null>(null)
-  useEffect(() => { if (!actionNotice) return; const id = setTimeout(() => setActionNotice(null), 10_000); return () => clearTimeout(id) }, [actionNotice])
-  const actionRef = useRef(actionNotice)
-  actionRef.current = actionNotice
   const exportScout = async (matchId: string, format: 'dvw' | 'vsm' | 'pick') => {
     setScoutBusy(true)
     try {
@@ -1173,7 +1197,7 @@ export function App() {
   useShortcuts({
     latest, paused: settingsOpen || !!codeEditing || !!scoutEditsOf, focusPane, editingCard: () => !!cardEditRef.current, cardAnns: () => cardAnnsRef.current, setCardAnns,
     scopedNow, setAnns, extraSel: () => extraSelRef.current, clearSelection: () => { setSelectedAnn(null); setExtraSel([]) },
-    undoRedo: kind => { const a = actionRef.current; if (kind === 'undo' && a?.undo) { a.undo(); setActionNotice(null) } else undoRedo(kind) }, copyObjects, pasteObjects, pasteImage: () => void pasteImage(), toggleShortcuts: () => setShortcutsOpen(o => !o), toggleRight: () => setRightFolded(f => !f),
+    undoRedo: kind => { const a = actionRef.current; if (kind === 'undo' && a?.undo && !a.fromHistory) { a.undo(); setActionNotice(null) } else { if (a?.fromHistory) setActionNotice(null); undoRedo(kind) } }, copyObjects, pasteObjects, pasteImage: () => void pasteImage(), toggleShortcuts: () => setShortcutsOpen(o => !o), toggleRight: () => setRightFolded(f => !f),
     activateClip, whenIn, jump, setAnnTool, trim, markerKey, sceneKey, videoTab: () => videoTabRef.current, editCode: r => setQuickCode(r),
     setTag: n => { const { reel: r, activeClipId: id } = latest.current; if (r && id && r.clips[id]) updateReel(setTag(r, id, n === '0' || r.clips[id].tag === n ? null : n)) },
   })
@@ -1705,7 +1729,7 @@ export function App() {
             {(['head', 'list'] as const).map(part => {
               const panel = <VideoPanel key={part} part={part}
               videos={videos} video={video} scenes={reels} sceneStats={sceneStats} currentSceneId={reelId}
-              onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideo} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
+              onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideoUndoable} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
               onSelectScene={id => { closeCard(); setReelId(id); setActiveClipId(null); setRightTab('scene') }} onNewScene={() => { closeCard(); makeScene(); setRightTab('scene') }}
               onEditCard={id => editCard(id, null)} onEditVideoCard={() => editCard(null, null)}
               videoCardOn={!!overlay.titleCard.videoCard} onVideoCard={on => setOverlay({ ...overlay, titleCard: { ...overlay.titleCard, videoCard: on } })}
@@ -1724,7 +1748,7 @@ export function App() {
             <div className="right-pane" hidden={rightTab !== 'scene'}>
             <ReelPanel
               reels={reels} reel={reel} onSelectReel={id => { closeCard(); setReelId(id); setActiveClipId(null) }}
-              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteReel} onChange={updateReel}
+              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteSceneUndoable} onChange={updateReel}
               info={clipInfo} missing={missing} offTarget={offTarget} activeClipId={activeClipId} playingClipId={playingClipId}
               onActivate={activateClip} playing={seqPlaying} onPlayThrough={() => playThrough('scene', 0)} onPlayMax={() => void playMaximized(() => playThrough('scene', 0))} onStop={() => playback.stopSequence()}
               orderCount={order.length} orderSec={orderSec} overlaps={overlaps} usedIn={reel ? videos.filter(v => v.sceneIds.includes(reel.id)).length : 0}
@@ -1815,6 +1839,7 @@ export function App() {
         <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
+      <AskHost />
     </div>
   )
 }

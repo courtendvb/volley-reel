@@ -669,6 +669,8 @@ export const ES: Record<string, string> = {
   "最近のプロジェクト": "Proyectos recientes",
   "1 試合だけのプロジェクト": "Proyecto de un solo partido",
   "分析対象チームごとにプロジェクトを作るのがお勧めです。1 試合だけ見るときは、左の試合の「〜で開く」が早い（その試合だけのプロジェクトができます）": "Recomendamos un proyecto por equipo analizado. Para ver un solo partido, su Abrir como … de la izquierda es más rápido (crea un proyecto solo de ese partido)",
+  "前のページ": "Página anterior",
+  "次のページ": "Página siguiente",
   "まだありません": "Ninguno todavía",
   "が見つかりません": " no encontrado",
   "移動したファイルを選び直します": "Elige de nuevo el archivo movido",

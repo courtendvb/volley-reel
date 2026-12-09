@@ -674,6 +674,8 @@ export const EN: Record<string, string> = {
   "最近のプロジェクト": "Recent projects",
   "1 試合だけのプロジェクト": "A project of one match",
   "分析対象チームごとにプロジェクトを作るのがお勧めです。1 試合だけ見るときは、左の試合の「〜で開く」が早い（その試合だけのプロジェクトができます）": "We recommend one project per team you analyze. To look at one match, its Open as … on the left is quicker (it makes a project of that match alone)",
+  "前のページ": "Previous page",
+  "次のページ": "Next page",
   "まだありません": "None yet",
   "が見つかりません": " not found",
   "移動したファイルを選び直します": "Choose the moved file again",

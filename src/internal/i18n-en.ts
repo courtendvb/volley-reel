@@ -34,7 +34,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "味方のブロッカー（黄、サイドには 2 人、ミドルには 3 人）とディガー 3 人（緑）のコマを置きます。ドラッグで動かせます": "Puts discs for our blockers (yellow: two against a side attacker, three against a middle) and three diggers (green), to drag into place",
   "配置": "Defence",
   "守備の配置": "How the defence stands",
-  "サイド：2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル：3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます": "Side: a two-player block and three diggers (turned round for zone 4). Middle: three blockers and three diggers. Auto goes by the position (else where they hit from)",
+  "サイド: 2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル: 3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます": "Side: a two-player block and three diggers (turned round for zone 4). Middle: three blockers and three diggers. Auto goes by the position (else where they hit from)",
   "サイド": "Side",
   "ミドル": "Middle",
   "列の分け方": "Columns by",
@@ -54,5 +54,5 @@ export const INTERNAL_EN: Record<string, string> = {
   "多くのサーブが入る範囲を示すコーンの形": "The shape of the cone showing where most serves go",
   "セッター": "Setter",
   "対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る": "The target team's point and error rates and more, a row per match",
-  "選んだチームのセッターについて、サーブレシーブのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レシーブの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です": "Counts, from the DVW, where the chosen team's setters set after their team's reception (the pipe, Zone2/1, the quick, Zone4): by the pass (#, +, !), by the middle's call (A, B), and by where they set from (the option area). The place set to most is outlined in red",
+  "選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です": "Counts, from the DVW, where the chosen team's setters set after their team's reception (the pipe, Zone2/1, the quick, Zone4): by the pass (#, +, !), by the middle's call (A, B), and by where they set from (the option area). The place set to most is outlined in red",
 }

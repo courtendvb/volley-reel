@@ -184,7 +184,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         </Layer>
         <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる')} on={!!s.zoom}
           onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
-          help={[t('ボールに触る前後だけ、その選手に映像を寄せます。'), t('・調整: 寄るのが遅いときは「秒前から」を大きくします。'), t('・位置はスカウトの入力をもとにするため、選手が中央からずれることがあります。'), t('・スコアボードと字幕は拡大されません。')]}>
+          help={[t('ボールに触る前後だけ、その選手に映像を寄せます。'), t('・調整: 寄るのが遅いときは「秒前から」を大きくします。'), t('・位置はスカウトの入力をもとにするため、選手が中央からずれることがあります。'), t('・スコアボードとテロップは拡大されません。')]}>
           <label className="check" title={t('ズームの倍率')}>{t('倍率')}
             <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />

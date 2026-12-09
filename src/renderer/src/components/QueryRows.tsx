@@ -21,7 +21,7 @@ function termLabel(q: QueryTerm, combos: Combos, players: QueryPlayer[]): string
     q.effect ? (q.skill ? [...q.effect].map(e => `${e} ${effectName(q.skill!, e)}`).join('・') : t('評価 {0}', [...q.effect].join('・'))) : null,
     q.combo ? `${q.combo}${name ? ` ${name}` : ''}` : null,
     q.target ? `→ ${q.target}（${targetName(q.target)}）` : null,
-    q.start && q.end ? t('ZONE{0}から{1}へ', q.start, q.end) : q.start ? t('ZONE{0}から', q.start) : q.end ? t('ZONE{0}へ', q.end) : null,
+    q.start && q.end ? t('ゾーン {0} から {1} へ', q.start, q.end) : q.start ? t('ゾーン {0} から', q.start) : q.end ? t('ゾーン {0} へ', q.end) : null,
     q.rec ? `（${t('レセプション {0} から', [...q.rec].join('・'))}）` : null,
     q.rot ? `（${q.rotSide ? `${q.rotSide === '*' ? t('対象チーム') : t('相手')} ` : ''}${t('ローテZ{0}', q.rot)}）` : null,
   ].filter(Boolean).join(' ')

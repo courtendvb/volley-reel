@@ -27,7 +27,7 @@ import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } f
 import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
-import { readSettings, recentProjects, rememberProject, saveSettings } from './appSettings'
+import { readSettings, recentForHome, recentProjects, rememberProject, saveSettings } from './appSettings'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame } from './media'
@@ -244,7 +244,7 @@ function registerIpc(): void {
   ipcMain.handle('compare:save', (_e, s: CompareSession) => compares.save(s))
   ipcMain.handle('compare:remove', (_e, id: string) => compares.remove(id))
 
-  ipcMain.handle('project:recent', () => recentProjects())
+  ipcMain.handle('project:recent', () => recentForHome())
 
   ipcMain.handle('project:create', async (_e, init: ProjectInit) => {
     const l = lib()
@@ -394,7 +394,7 @@ function registerIpc(): void {
     if (project && project.dir.toLowerCase() === path.toLowerCase()) throw new Error(t('開いているプロジェクトは削除できません。先にホームへ戻ってください'))
     if (!existsSync(join(path, 'project.json'))) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
     await shell.trashItem(path)
-    return recentProjects()
+    return recentForHome()
   })
 
   ipcMain.handle('match:setCourt', async (_e, id: string, court: CourtFit | null) => {

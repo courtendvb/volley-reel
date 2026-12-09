@@ -61,7 +61,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
 
       <section className="home-projects">
         <header className="home-head"><h2>{t('プロジェクト')}</h2><span className="spacer" /><AccountButton /></header>
-        <p className="muted small">{t('分析対象チームごとにプロジェクトを作るのがお勧めです')}</p>
+        <p className="muted small">{t('分析対象チームごとにプロジェクトを作るのがお勧めです。1 試合だけ見るときは、左の試合の「〜で開く」が早い（その試合だけのプロジェクトができます）')}</p>
         <div className="home-actions">
           <button className="primary" onClick={onNewProject} disabled={!library?.matches.length} title={library?.matches.length ? '' : t('先に倉庫に試合を入れてください')}>{t('新しいプロジェクト')}</button>
           <button onClick={() => onOpenProject()} disabled={!library}>{t('開く…')}</button>
@@ -71,7 +71,9 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
         {recent.length ? recent.map(r => (
           <div key={r.path} className="recent-row">
             <button className="recent" onClick={() => onOpenProject(r.path)} title={r.path}>
-              <b>{r.name}</b><span className="muted">{r.path}</span>
+              <b>{r.name}</b>
+              {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
+              <span className="muted">{r.path}</span>
             </button>
             <button className="small" disabled={busy} onClick={() => onDeleteProject(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
           </div>

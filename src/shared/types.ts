@@ -211,6 +211,8 @@ export interface RecentProject {
   path: string
   name: string
   openedAt: string
+  code?: string // its target team, and how many matches it uses: for the home screen (read from its project.json, never kept)
+  matches?: number
 }
 
 // Another project, for comparing its target team with this one's (分析 → 相手との比較).

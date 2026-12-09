@@ -134,10 +134,10 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
           {seg(t('1 シーンの本数'), limit, setLimit, LIMITS.map(([n, l]) => [n, n ? t('{0} 本まで', l) : t('すべて')]))}
           <div className="filter-row">
             <span className="field-label" />
-            <label className="insight-others" title={t('ライブラリにある同じシーズンのほかのチームと比べ、どのチームでも同じように変わる傾向は外します')}>
+            <label className="insight-others" title={t('倉庫にある同じシーズンのほかのチームと比べ、どのチームでも同じように変わる傾向は外します')}>
               <input type="checkbox" checked={useLeague} onChange={e => setUseLeague(e.target.checked)} /> {t('リーグ平均と比べる')}
             </label>
-            {useLeague && <span className="muted">{leagueStatus === 'loading' ? t('リーグの試合を読み込んでいます…') : leagueStatus === 'ready' && league ? t('{0} チーム・{1} 試合の平均', league.teams, league.matches) : leagueStatus === 'none' ? t('比べられるほかのチームの試合がライブラリにありません') : ''}</span>}
+            {useLeague && <span className="muted">{leagueStatus === 'loading' ? t('リーグの試合を読み込んでいます…') : leagueStatus === 'ready' && league ? t('{0} チーム・{1} 試合の平均', league.teams, league.matches) : leagueStatus === 'none' ? t('比べられるほかのチームの試合が倉庫にありません') : ''}</span>}
           </div>
           {seg(t('並び順'), order, setOrder, [['random', t('ランダム')], ['new', t('新しい順')], ['old', t('古い順')]])}
           {headlineLangs().length > 1 && seg(t('見出しの言語'), lang, setLang, headlineLangs().map(id => [id, LANGS.find(l => l.id === id)!.name] as [Lang, string]))}

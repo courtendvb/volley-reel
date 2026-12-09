@@ -54,7 +54,7 @@ export function SlidePickDialog({ slides, current, thumbs, onSave, onClose }: {
             </label>
           ))}
         </div>
-        <label className="check" title={t('文字・矢印・図形・画像を、PowerPoint で動かしたり直したりできる図形として入れます。背景とコートの表示は画像のままです。外すと、スライド全体を 1 枚の画像にします')}>
+        <label className="check" title={t('文字や図形を、PowerPoint で直せる図形として入れる。外すと、スライド全体が 1 枚の画像になる')}>
           <input type="checkbox" checked={editable} onChange={e => setEditable(e.target.checked)} disabled={busy} /> {t('図形を PowerPoint で動かせる形にする')}</label>
         <div className="modal-actions">
           <button onClick={onClose} disabled={busy}>{t('キャンセル')}</button>

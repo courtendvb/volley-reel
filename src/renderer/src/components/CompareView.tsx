@@ -269,7 +269,7 @@ export function CompareView({ initial, library, onExit, onError }: Props) {
           ))}
         </div>
         {s.layout === 'overlay' ? (
-          <label className="compare-alpha" title={t('右の動画を、左の動画の上にどれだけ見せるか。動画の位置と大きさは、下のタイムラインの左・右のスイッチを入れた側が、ホイールとドラッグで動きます')}>
+          <label className="compare-alpha" title={t('右の動画の透け具合。動くのは、タイムラインでスイッチを入れた側の動画です')}>
             {t('重ね具合')}
             <input type="range" min={0} max={100} step={5} value={Math.round(s.overlayAlpha * 100)} onChange={e => update(p => ({ ...p, overlayAlpha: +e.target.value / 100 }))} />
             <span className="muted">{Math.round(s.overlayAlpha * 100)}%</span>

@@ -303,7 +303,7 @@ export function SlideEditBar({ slide, onChange, onReload, onDone, target, onMark
       <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
       <button className="primary" onClick={onDone}>{t('完了')}</button>
       <div className="slide-marks">
-        <span className="court-row-label" title={t('左の一覧で選んだプレーから、コートの表示をこのスライドに載せます。載せた内容は固定され、あとでプレーを変えても変わりません')}>{t('コートの表示')}</span>
+        <span className="court-row-label" title={t('左の一覧で選んだプレーのコートの表示を、このスライドに固定して載せます')}>{t('コートの表示')}</span>
         {([['zones', t('ゾーン')], ['heat', t('ヒートマップ')], ['landings', t('落下点')], ['flights', t('サーブ軌道')], ['cones', t('コーン')], ['chart', t('チャート')]] as [SlideMark, string][]).map(([m, label]) => (
           <label key={m} className="check">
             <input type="checkbox" checked={!!slide[m]} disabled={!target && !slide[m]} onChange={e => onMark(m, e.target.checked)} /> {label}</label>

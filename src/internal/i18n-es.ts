@@ -34,7 +34,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "味方のブロッカー（黄、サイドには 2 人、ミドルには 3 人）とディガー 3 人（緑）のコマを置きます。ドラッグで動かせます": "Coloca fichas para nuestros bloqueadores (amarillo: dos contra un atacante de punta, tres contra un central) y tres defensores (verde), para arrastrarlas a su sitio",
   "配置": "Defensa",
   "守備の配置": "Cómo se coloca la defensa",
-  "サイド：2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル：3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます": "Punta: bloqueo de dos y tres defensores (invertido para la zona 4). Central: tres bloqueadores y tres defensores. Automático según el puesto (si no, desde dónde atacó)",
+  "サイド: 2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル: 3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます": "Punta: bloqueo de dos y tres defensores (invertido para la zona 4). Central: tres bloqueadores y tres defensores. Automático según el puesto (si no, desde dónde atacó)",
   "サイド": "Punta",
   "ミドル": "Central",
   "列の分け方": "Columnas por",
@@ -54,5 +54,5 @@ export const INTERNAL_ES: Record<string, string> = {
   "多くのサーブが入る範囲を示すコーンの形": "La forma del cono que muestra adónde van la mayoría de los saques",
   "セッター": "Colocador",
   "対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る": "Los porcentajes de puntos y errores del equipo analizado y más, una fila por partido",
-  "選んだチームのセッターについて、サーブレシーブのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レシーブの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です": "Cuenta desde el DVW adónde colocan los colocadores del equipo elegido tras la recepción (pipe, Zona 2/1, rápida, Zona 4): por la recepción (#, +, !), por la llamada del central (A, B) y por dónde colocaron (el área de opción). El lugar más usado lleva un marco rojo",
+  "選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です": "Cuenta desde el DVW adónde colocan los colocadores del equipo elegido tras la recepción (pipe, Zona 2/1, rápida, Zona 4): por la recepción (#, +, !), por la llamada del central (A, B) y por dónde colocaron (el área de opción). El lugar más usado lleva un marco rojo",
 }

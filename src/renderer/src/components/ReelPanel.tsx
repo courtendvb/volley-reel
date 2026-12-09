@@ -316,7 +316,7 @@ export function ReelPanel(p: Props) {
         </NameSelect>
         <button onClick={p.onNewReel} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新規')}</button>
         <button className={more ? 'on' : ''} aria-expanded={more} aria-label={t('シーンの設定')} title={t('再生・書き出しに使うクリップ')} onClick={() => setMore(m => !m)}>⚙</button>
-        <button onClick={() => { if (confirm(t('シーン「{0}」を削除しますか？{1}（reels/deleted/ に移動します）', reel.name, p.usedIn ? t('\n{0} 本の動画から外れます。', p.usedIn) : ''))) p.onDeleteReel(reel.id) }} title={t('シーンを削除')}>{t('削除')}</button>
+        <button onClick={() => p.onDeleteReel(reel.id)} title={t('シーンを削除（あとで元に戻せます）')}>{t('削除')}</button>
       </div>
       {p.videoSceneIds && !p.videoSceneIds.includes(reel.id) && (
         <p className="hint pad-x">{t('このシーンは今の動画に入っていません')} <button className="link" onClick={() => p.onAddToVideo(reel.id)}>{t('動画に追加')}</button></p>
@@ -349,7 +349,7 @@ export function ReelPanel(p: Props) {
           onDragOver={e => { if (dragging(e, DT_SLIDE)) { e.preventDefault(); setDragOver({ key: 'ghead', after: false }) } }}
           onDrop={e => { if (dragging(e, DT_SLIDE)) { onDropSlide(e, 'head', headRows, headRows.length); setSlideDrag(false) } }}>
           <header className="group-head" onContextMenu={e => openMenu(e, spotAt(headRows, 'head', 0), AT_HEAD)}
-            title={t('マーカーに入らないスライド。シーンのタイトルカードのあと、マーカーより前にいつも流れます（右クリックで入れる・スライドをここへドラッグ）')}>
+            title={t('マーカーに入らないスライド。シーンの頭にいつも流れます（スライドをここへドラッグ）')}>
             <span className="swatch none">▣</span>
             <span className="none-title">{t('シーンの頭')}<span className="muted"> {t('マーカーより前にいつも流れます')}</span></span>
             <span className="muted">{headRows.length}</span>

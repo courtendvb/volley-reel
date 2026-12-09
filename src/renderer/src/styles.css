@@ -572,6 +572,16 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .home-head h2 { margin: 0; font-size: 16px; }
 .home-tools input { flex: 1; }
 .home-actions { display: flex; gap: var(--space-4); }
+.home.with-steps { grid-template-rows: auto minmax(0, 1fr); }
+.home section.first-steps { grid-column: 1 / -1; gap: var(--space-3); }
+.first-steps .home-head { flex-wrap: wrap; }
+.first-steps-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.first-steps-list li { display: flex; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.first-steps-list li.now { border-color: var(--primary); }
+.first-steps-list li.done { opacity: 0.6; }
+.first-steps-list p { margin: var(--space-2) 0 var(--space-3); }
+.first-steps-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; border: 1px solid var(--border); color: var(--sub); }
+.first-steps-list li.now .first-steps-mark { background: var(--primary); border-color: var(--primary); color: #fff; }
 .small-head { margin: var(--space-4) 0 0; font-size: var(--fs-label); font-weight: 600; }
 .recent { display: grid; gap: var(--space-1); text-align: left; padding: var(--space-4) var(--space-4); }
 .recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; margin-bottom: var(--space-2); }

@@ -5,6 +5,7 @@ import { MatchCells } from './MatchPicker'
 import { AccountButton, AccountNote } from './AccountDialog'
 import { RowIcon } from './RowIcons'
 import { t } from '../../../shared/i18n'
+import { FirstSteps, firstStepsLeft } from './FirstSteps'
 
 interface Props {
   library: LibraryInfo | null
@@ -28,8 +29,10 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
   const [q, setQ] = useState('')
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
+  const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
   return (
-    <main className="home">
+    <main className={`home${firstStepsLeft(counts) ? ' with-steps' : ''}`}>
+      <FirstSteps {...counts} busy={busy} onChooseLibrary={onChooseLibrary} onScan={() => onScan()} onNewProject={onNewProject} />
       <section className="home-library">
         <header className="home-head">
           <h2>{t('倉庫')}</h2>

@@ -5,13 +5,16 @@ import type { Slide } from '../../../shared/reel'
 // Picking which of a scene's slides go into a PowerPoint file: a small picture of each, in the
 // scene's order, all ticked at first. They are saved in that order, one to a slide; their objects as
 // PowerPoint shapes unless that is switched off.
-export function SlidePickDialog({ slides, current, thumbs, onSave, onClose }: {
-  slides: Slide[]
+export function SlidePickDialog({ slides: sceneSlides, current, video, thumbs, onSave, onClose }: {
+  slides: Slide[] // the open scene's
   current: string // the slide open when this was asked for
+  video: { slides: Slide[]; sceneOf: Record<string, string>; name: string } | null // every slide of the video, when it has more than the scene
   thumbs: (slides: Slide[]) => Promise<Uint8Array[]> // JPEGs
-  onSave: (slides: Slide[], editable: boolean) => Promise<void>
+  onSave: (slides: Slide[], editable: boolean, name?: string) => Promise<void>
   onClose: () => void
 }) {
+  const [whole, setWhole] = useState(false)
+  const slides = whole && video ? video.slides : sceneSlides
   const [picked, setPicked] = useState(() => new Set(slides.map(s => s.id)))
   const [urls, setUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -30,13 +33,21 @@ export function SlidePickDialog({ slides, current, thumbs, onSave, onClose }: {
 
   const toggle = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const chosen = slides.filter(s => picked.has(s.id))
-  const save = async () => { setBusy(true); try { await onSave(chosen, editable) } finally { setBusy(false) } }
+  const save = async () => { setBusy(true); try { await onSave(chosen, editable, whole && video ? video.name : undefined) } finally { setBusy(false) } }
+  const setScope = (w: boolean) => { setWhole(w); setPicked(new Set((w && video ? video.slides : sceneSlides).map(s => s.id))) }
 
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
       <div className="modal slide-pick" role="dialog" aria-label={t('PowerPoint に書き出す')} onClick={e => e.stopPropagation()}>
         <h2>{t('PowerPoint に書き出す')}</h2>
         <p className="hint">{t('書き出すスライドを選んでください。シーンの順に、1 枚ずつ PowerPoint のスライドになります。')}</p>
+        {video && (
+          <div className="slide-pick-actions" role="radiogroup" aria-label={t('書き出す範囲')}>
+            <label className="check"><input type="radio" name="slide-scope" checked={!whole} onChange={() => setScope(false)} disabled={busy} /> {t('このシーンだけ')}</label>
+            <label className="check" title={t('動画「{0}」の全シーンのスライドを、シーンの順に 1 つのファイルにします', video.name)}>
+              <input type="radio" name="slide-scope" checked={whole} onChange={() => setScope(true)} disabled={busy} /> {t('動画全体（{0} 枚）', video.slides.length)}</label>
+          </div>
+        )}
         <div className="slide-pick-actions">
           <button className="link" onClick={() => setPicked(new Set(slides.map(s => s.id)))}>{t('すべて選ぶ')}</button>
           <button className="link" onClick={() => setPicked(new Set())}>{t('すべて外す')}</button>
@@ -49,7 +60,7 @@ export function SlidePickDialog({ slides, current, thumbs, onSave, onClose }: {
               {urls[i] ? <img src={urls[i]} alt="" /> : <span className="slide-pick-blank" />}
               <span className="slide-pick-label">
                 <input type="checkbox" checked={picked.has(s.id)} onChange={() => toggle(s.id)} aria-label={t('スライド {0}', i + 1)} />
-                {i + 1}{s.id === current ? t('（開いている）') : ''}
+                {i + 1}{s.id === current ? t('（開いている）') : ''}{whole && video ? ` ${video.sceneOf[s.id] ?? ''}` : ''}
               </span>
             </label>
           ))}

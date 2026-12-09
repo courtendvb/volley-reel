@@ -73,23 +73,30 @@ export const DEFAULT_EDITS: TeamRuns = {
 }
 
 // P1 differs most between teams, so it has several usual pictures to choose from. The first is the default.
-export const P1_PRESETS: { name: string; edits: RunEdits }[] = [
-  { name: 'OP→Zone2/Front', edits: DEFAULT_EDITS[1] },
-  { name: 'OP→Zone2/Back', edits: {
+// hitters: who hits at each place, by their place in the formation's list (in P1: 1 the outside hitter
+// in zone 2, 2 the front middle, 3 the opposite in zone 4, 4 the outside hitter in zone 5), so the
+// arrows follow the picture whoever the matches show there. The opposite stays in zone 4 to hit in
+// OP→Zone4 and swings over to zone 2 in the other two.
+const OP_RIGHT: Partial<Record<Place, number>> = { left: 1, middle: 2, right: 3, pipe: 4 }
+const OP_LEFT: Partial<Record<Place, number>> = { left: 3, middle: 2, right: 1, pipe: 4 }
+export const P1_PRESETS: { name: string; edits: RunEdits; hitters: Partial<Record<Place, number>> }[] = [
+  { name: 'OP→Zone2/Front', hitters: OP_RIGHT, edits: DEFAULT_EDITS[1] },
+  { name: 'OP→Zone2/Back', hitters: OP_RIGHT, edits: {
     ...DEFAULT_EDITS[1],
     right: { start: { u: 0.05, v: 0.15 }, c1: { u: -0.11, v: -0.05 }, c2: { u: 1.3, v: -0.07 }, end: { u: 0.93, v: 0.47 } },
     middle: { start: { u: 0.2, v: 0.25 }, c1: { u: 0.44, v: 0.31 }, c2: { u: 0.47, v: 0.36 }, end: { u: 0.45, v: 0.48 } },
     spots: { ...DEFAULT_EDITS[1].spots, 3: { u: 0.05, v: 0.15 } },
   } },
-  { name: 'OP→Zone4', edits: {
-    left: { start: { u: 0.74, v: 0.14 }, c1: { u: 0.87, v: 0.18 }, c2: { u: 1.11, v: 0.23 }, end: { u: 0.91, v: 0.46 } },
+  { name: 'OP→Zone4', hitters: OP_LEFT, edits: {
+    left: { start: { u: 0.08, v: 0.25 }, c1: { u: -0.11, v: 0.21 }, c2: { u: -0.09, v: 0.39 }, end: { u: 0.05, v: 0.46 } },
     middle: { start: { u: 0.44, v: 0.3 }, c1: { u: 0.42, v: 0.29 }, c2: { u: 0.47, v: 0.36 }, end: { u: 0.45, v: 0.48 } },
-    right: { start: { u: 0.08, v: 0.25 }, c1: { u: -0.11, v: 0.21 }, c2: { u: -0.09, v: 0.39 }, end: { u: 0.05, v: 0.46 } },
+    right: { start: { u: 0.74, v: 0.14 }, c1: { u: 0.87, v: 0.18 }, c2: { u: 1.11, v: 0.23 }, end: { u: 0.91, v: 0.46 } },
     pipe: { start: { u: 0.18, v: 0.11 }, c1: { u: 0.29, v: 0.11 }, c2: { u: 0.56, v: 0.1 }, end: { u: 0.55, v: 0.36 } },
     spots: { 1: { u: 0.74, v: 0.14 }, 2: { u: 0.44, v: 0.3 }, 3: { u: 0.08, v: 0.25 }, 4: { u: 0.18, v: 0.11 }, 5: { u: 0.5, v: 0.09 } },
   } },
 ]
-const usualOf = (rot: number, edits: RunEdits): RunEdits | undefined => (rot === 1 ? (P1_PRESETS[edits.preset ?? 0] ?? P1_PRESETS[0]).edits : DEFAULT_EDITS[rot])
+const presetOf = (edits: RunEdits) => P1_PRESETS[edits.preset ?? 0] ?? P1_PRESETS[0]
+const usualOf = (rot: number, edits: RunEdits): RunEdits | undefined => (rot === 1 ? presetOf(edits).edits : DEFAULT_EDITS[rot])
 
 // The six where they stand to receive: moved by hand, else as usual for the rotation.
 export const formationOf = (r: Pick<Rotation, 'formation'> & Partial<Pick<Rotation, 'rot'>>, edits: RunEdits = {}): Rotation['formation'] =>
@@ -98,13 +105,17 @@ export const formationOf = (r: Pick<Rotation, 'formation'> & Partial<Pick<Rotati
 // A shape carried to another start: its first bend goes with it.
 const from = (path: RunPath, start: TeamPt): RunPath => ({ ...path, start, c1: keepBend({ u: path.c1.u + start.u - path.start.u, v: path.c1.v + start.v - path.start.v }) })
 
-// A run not redrawn by hand starts where its hitter stands (moved or not).
+// A run not redrawn by hand starts where its hitter stands (moved or not). In P1 the hitter of each
+// place is the preset's (by the formation), not the one the matches show most there.
 export const runsOf = (r: Pick<Rotation, 'rot' | 'spikers'> & Partial<Pick<Rotation, 'formation'>>, edits: RunEdits = {}): Run[] => {
   const six = formationOf({ rot: r.rot, formation: r.formation ?? [] }, edits)
+  const hitters = r.rot === 1 ? presetOf(edits).hitters : {}
   return r.spikers.map(s => {
-    const own = edits[s.place], start = six.find(p => p.jersey === s.jersey)?.at ?? s.start
+    const by = hitters[s.place], who = by !== undefined ? six[by] : undefined
+    const jersey = who?.jersey ?? s.jersey
+    const own = edits[s.place], start = (who ?? six.find(p => p.jersey === jersey))?.at ?? s.start
     const usual = usualOf(r.rot, edits)?.[s.place]
-    return { place: s.place, jersey: s.jersey, edited: !!own, ...(own ?? (usual ? from(usual, start ?? usual.start) : defaultRun({ place: s.place, start }, r.rot))) }
+    return { place: s.place, jersey, edited: !!own, ...(own ?? (usual ? from(usual, start ?? usual.start) : defaultRun({ place: s.place, start }, r.rot))) }
   })
 }
 

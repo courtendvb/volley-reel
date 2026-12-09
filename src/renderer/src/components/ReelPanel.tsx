@@ -11,6 +11,7 @@ import { NameSelect } from './NameSelect'
 import { cap, t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
 import { composing } from '../keys'
+import { narrationEnabled, soundEnabled } from '../narration'
 
 export interface ClipInfo {
   ref: PlayRef | undefined
@@ -557,13 +558,16 @@ export function SecInput({ v, label, onChange, disabled }: { v: number; label: s
 // auto overlays hidden or rewritten (a changed length shows in its blue seconds). Hover for the details.
 function EditMarks({ c }: { c: Clip }) {
   const e = clipEdits(c)
-  if (!e.headline && !e.objects && !e.timing && !e.overlay) return null
+  const voice = !!c.narration && narrationEnabled(), own = !!c.sound && soundEnabled()
+  if (!e.headline && !e.objects && !e.timing && !e.overlay && !voice && !own) return null
   return (
     <span className="edit-marks">
       {e.headline && <span className="edit-mark head" title={t('見出し: {0}', e.headline)}>{t('見')}</span>}
       {e.objects > 0 && <span className="edit-mark" title={t('図形・コメント {0} 個', e.objects)}>◇{e.objects}</span>}
       {e.timing && <span className="edit-mark" title={t('スロー・停止あり')}>◷</span>}
       {e.overlay && <span className="edit-mark" title={t('スコアボード・テロップを個別に変更')}>▣</span>}
+      {voice && <span className="edit-mark voice" title={t('ナレーションあり（{0} 秒）。クリップを選ぶとナレーションつきで流れます', c.narration!.sec.toFixed(1))}>🎙</span>}
+      {own && <span className="edit-mark voice" title={t('元の音を使う（音量 {0}%）', Math.round(c.sound!.volume * 100))}>🔊</span>}
     </span>
   )
 }

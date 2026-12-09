@@ -370,6 +370,7 @@ button.link { border: 0; background: none; color: var(--primary); padding: var(-
 .clip-dur.trimmed { color: var(--primary); font-weight: 600; }
 .edit-marks { flex: none; display: inline-flex; gap: var(--space-1); }
 .edit-mark { font-size: var(--fs-caption); line-height: 1; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.edit-mark.voice { background: var(--primary-light); color: var(--primary); }
 .edit-mark.head { background: var(--primary-light); color: var(--primary); }
 
 .reel-defaults { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; font-size: var(--fs-label); color: var(--sub); }

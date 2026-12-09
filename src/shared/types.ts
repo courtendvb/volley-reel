@@ -211,6 +211,8 @@ export interface RecentProject {
   path: string
   name: string
   openedAt: string
+  code?: string // its target team, and how many matches it uses: for the home screen (read from its project.json, never kept)
+  matches?: number
 }
 
 // Another project, for comparing its target team with this one's (分析 → 相手との比較).
@@ -286,7 +288,7 @@ export interface Api {
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version
   updateHelp(what: 'page' | 'log'): Promise<void> // the releases page in the browser, or update.log in its folder
-  openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name, or the index)
+  openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name with an optional #section, or the index)
   appVersion(): Promise<string>
   usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
   setUsagePing(on: boolean): Promise<void>

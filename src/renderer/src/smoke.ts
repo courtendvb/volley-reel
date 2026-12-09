@@ -1419,7 +1419,25 @@ export function installSmoke(h: SmokeHost): void {
     await waitFor(() => !folded() || null, 5000, 'opened from the strip')
     await sleep(200)
     const openTab = document.querySelector('.right-tabs [aria-selected=true]')?.textContent
-    return { fold: { marks, before, after, openedByKey, foldedByKey, openTab } }
+    // The left column: its « shows only while a clip is being edited on the シーン tab; folded, it opens
+    // again by itself once that editing ends (another tab).
+    const leftFolded = () => document.querySelector('.workspace')?.classList.contains('left-folded') ?? false
+    const leftBtn = () => document.querySelector<HTMLElement>('.sidebar-head .left-fold')
+    const tabBtn = (label: string) => [...document.querySelectorAll<HTMLElement>('.right-tabs [role=tab]')].find(b => b.textContent?.startsWith(label))!
+    const leftBtnWhileExport = !!leftBtn()
+    tabBtn(cap(t('シーン'))).click(); await sleep(200)
+    const leftBtnNoClip = !!leftBtn()
+    activateClip(Object.values(latest.current.reel!.clips)[0]); await sleep(400)
+    const lb = (await waitFor(leftBtn, 5000, 'left «')).getBoundingClientRect()
+    const leftBefore = { video: w('.video-box'), left: w('.sidebar') }
+    await api.smokeDrag!([[lb.left + lb.width / 2, lb.top + lb.height / 2]])
+    await waitFor(() => leftFolded() || null, 5000, 'left folded by «')
+    await sleep(400)
+    const leftAfter = { video: w('.video-box'), left: w('.sidebar') }
+    await api.smokeShot!('fold-left.png')
+    tabBtn(t('書き出し')).click(); await sleep(300)
+    const leftOpenedByTab = !leftFolded()
+    return { fold: { marks, before, after, openedByKey, foldedByKey, openTab, left: { leftBtnWhileExport, leftBtnNoClip, before: leftBefore, after: leftAfter, leftOpenedByTab } } }
   }
 
   // 動画の構成 open: 2 puts the selected play into the video's second scene, 2 again takes it out,
@@ -2605,7 +2623,7 @@ export function installSmoke(h: SmokeHost): void {
       if (serveOnly) {
         // Serves: the order of servers and their markers chosen apart.
         await open()
-        await pick(t('ビデオ'), t('サーブ'))
+        await pick(t('動画'), t('サーブ'))
         await pick(t('選手の並べ方'), t('打数順'))
         await pick(t('マーカーの分け方'), t('ゾーン別'))
         const byZone = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
@@ -2622,7 +2640,7 @@ export function installSmoke(h: SmokeHost): void {
         // Side-out: one scene with the rotations as markers, then a scene per rotation marked each
         // way; serves: the starting lineup as markers.
         await open()
-        await pick(t('ビデオ'), t('サイドアウト'))
+        await pick(t('動画'), t('サイドアウト'))
         await pick(t('作り方'), t('ローテをマーカーに'))
         const one = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
         if (one.length !== 1) throw new Error(`one scene: ${one.length}`)
@@ -2637,7 +2655,7 @@ export function installSmoke(h: SmokeHost): void {
           out[k] = rows.slice(0, 2)
           await api.smokeShot!(`preset-sideout-${k}.png`)
         }
-        await pick(t('ビデオ'), t('サーブ'))
+        await pick(t('動画'), t('サーブ'))
         await pick(t('選手の並べ方'), t('スタメン'))
         const lineup = preview()
         if (lineup.length !== 1 || lineup[0].markers.length !== 6) throw new Error(`lineup: ${JSON.stringify(lineup)}`)
@@ -2648,7 +2666,7 @@ export function installSmoke(h: SmokeHost): void {
         // Middles by reception, then by the opposing setter: fewer attacks (good receptions only),
         // markers back row / front row; made with the newest matches first.
         await open()
-        await pick(t('ビデオ'), t('ブロック'))
+        await pick(t('動画'), t('ブロック'))
         await pick(t('作り方'), t('ミドル別'))
         await pick(t('マーカーの分け方'), t('レセプション別'))
         const byPhase = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
@@ -2678,7 +2696,7 @@ export function installSmoke(h: SmokeHost): void {
       }
       // 1. A block video by middle, for the target team.
       await open()
-      await pick(t('ビデオ'), t('ブロック'))
+      await pick(t('動画'), t('ブロック'))
       await pick(t('作り方'), t('ミドル別'))
       const rows = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
       const before = new Set(latest.current.videos.map(v => v.id))
@@ -2710,7 +2728,7 @@ export function installSmoke(h: SmokeHost): void {
 
       // 3. A position set by hand: attack by position, an outside hitter made a middle, then undone.
       await open()
-      await pick(t('ビデオ'), t('アタック'))
+      await pick(t('動画'), t('アタック'))
       await pick(t('作り方'), t('ポジション別'))
       const mbTotal = () => preview().find(r => r.title === t('ミドルブロッカー'))?.total ?? 0
       const mbBefore = mbTotal()

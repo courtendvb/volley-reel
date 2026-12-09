@@ -1100,6 +1100,12 @@ export function App() {
   } = useCardEdit({ latest, settings, video, reels, matches, overlay, setOverlay: o => setOverlay(o), selectedAnn, setSelectedAnn, updateReel, updateVideo })
   const closeCard = () => { if (cardEditRef.current) { setCardEdit(null); setSelectedAnn(null) } }
   closeCardRef.current = closeCard
+  // The left column folds only while a clip or card is being edited in the open scene on the right,
+  // and opens again on its own once that editing ends, so the list is never lost out of sight.
+  const rightEditing = !focusEdit && !rightFolded && rightTab === 'scene' && (!!activeClipId || !!cardEdit)
+  const [leftFoldAsked, setLeftFoldAsked] = useState(false)
+  useEffect(() => { if (!rightEditing) setLeftFoldAsked(false) }, [rightEditing])
+  const leftFolded = rightEditing && leftFoldAsked
   const {
     scopedNow, setAnns, setAnnScope, setObjectSpan, insertImage, pasteImage, placeImage, paletteSelection, putPaletteItem, copyObjects, pasteObjects,
   } = useObjects({
@@ -1304,7 +1310,7 @@ export function App() {
         {project && <button onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}>{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
-        {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックのビデオを、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
+        {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
@@ -1392,11 +1398,23 @@ export function App() {
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
           <button className="primary" onClick={() => setPicker('edit')}>{t('試合を選ぶ')}</button></div>
       ) : (
-        <main className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}`}>
+        <main className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
           <aside className="sidebar" onPointerDownCapture={() => { focusPane.current = 'list' }}>
-            <CheckPicker className="match-select" label={t('検索する試合')} all={t('すべての試合（{0}）', project.matches.length)}
-              options={project.matches.map(m => ({ key: m.id, label: m.name }))} selected={matchIds}
-              onChange={ids => { setMatchIds(ids); if (ids.length && !ids.includes(matchId ?? '')) setMatchId(ids[0]) }} />
+            {leftFolded && (
+              <div className="left-strip">
+                <button className="left-fold" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')} aria-label={t('左の欄を開く')}>»</button>
+                <button className="left-strip-tab" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')}>{t('プレー一覧')}</button>
+              </div>
+            )}
+            <div className="sidebar-head">
+              <CheckPicker className="match-select" label={t('検索する試合')} all={t('すべての試合（{0}）', project.matches.length)}
+                options={project.matches.map(m => ({ key: m.id, label: m.name }))} selected={matchIds}
+                onChange={ids => { setMatchIds(ids); if (ids.length && !ids.includes(matchId ?? '')) setMatchId(ids[0]) }} />
+              {rightEditing && (
+                <button className="left-fold" onClick={() => { setLeftFoldAsked(true); focusPane.current = 'scene' }}
+                  title={t('編集のあいだ左の欄をたたむ')} aria-label={t('左の欄をたたむ')}>«</button>
+              )}
+            </div>
             {!courtFixOn && matchIds.length !== 1 && project.matches.length > 1 && (
               <div className="segmented match-order" role="radiogroup" aria-label={t('試合の並び')}>
                 {([['old', t('古い試合から')], ['new', t('新しい試合から')]] as const).map(([v, l]) => (

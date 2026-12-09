@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newestFirst } from '../../../shared/matchOrder'
 import type { LibraryInfo, Match, MissingPart, RecentProject } from '../../../shared/types'
 import { MatchCells } from './MatchPicker'
 import { AccountButton, AccountNote } from './AccountDialog'
 import { RowIcon } from './RowIcons'
 import { t } from '../../../shared/i18n'
+import { FirstSteps, firstStepsLeft } from './FirstSteps'
 
 interface Props {
   library: LibraryInfo | null
@@ -28,8 +29,10 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
   const [q, setQ] = useState('')
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
+  const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
   return (
-    <main className="home">
+    <main className={`home${firstStepsLeft(counts) ? ' with-steps' : ''}`}>
+      <FirstSteps {...counts} busy={busy} onChooseLibrary={onChooseLibrary} onScan={() => onScan()} onNewProject={onNewProject} />
       <section className="home-library">
         <header className="home-head">
           <h2>{t('倉庫')}</h2>
@@ -61,23 +64,69 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
 
       <section className="home-projects">
         <header className="home-head"><h2>{t('プロジェクト')}</h2><span className="spacer" /><AccountButton /></header>
-        <p className="muted small">{t('分析対象チームごとにプロジェクトを作るのがお勧めです')}</p>
+        <p className="muted small">{t('分析対象チームごとにプロジェクトを作るのがお勧めです。1 試合だけ見るときは、左の試合の「〜で開く」が早い（その試合だけのプロジェクトができます）')}</p>
         <div className="home-actions">
           <button className="primary" onClick={onNewProject} disabled={!library?.matches.length} title={library?.matches.length ? '' : t('先に倉庫に試合を入れてください')}>{t('新しいプロジェクト')}</button>
           <button onClick={() => onOpenProject()} disabled={!library}>{t('開く…')}</button>
         </div>
         <AccountNote what="newProject" />
         <h3 className="muted small-head">{t('最近のプロジェクト')}</h3>
-        {recent.length ? recent.map(r => (
-          <div key={r.path} className="recent-row">
-            <button className="recent" onClick={() => onOpenProject(r.path)} title={r.path}>
-              <b>{r.name}</b><span className="muted">{r.path}</span>
-            </button>
-            <button className="small" disabled={busy} onClick={() => onDeleteProject(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
-          </div>
-        )) : <p className="muted">{t('まだありません')}</p>}
+        {recent.length ? <RecentList recent={recent} busy={busy} onOpen={onOpenProject} onDelete={onDeleteProject} />
+          : <p className="muted">{t('まだありません')}</p>}
       </section>
     </main>
+  )
+}
+
+// Recent projects, in pages rather than a scroll: as many rows as the panel's height holds,
+// with ‹ › to turn. The page size follows the window as it is resized.
+function RecentList({ recent, busy, onOpen, onDelete }: { recent: RecentProject[]; busy: boolean; onOpen: (path: string) => void; onDelete: (r: RecentProject) => void }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [perPage, setPerPage] = useState(8)
+  const [page, setPage] = useState(0)
+
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const fit = () => {
+      const row = box.querySelector<HTMLElement>('.recent-row')
+      if (!row) return
+      const gap = parseFloat(getComputedStyle(row).marginBottom || '0')
+      const pitch = row.offsetHeight + gap // the last row's bottom margin may hang past the box
+      if (pitch > 0) setPerPage(Math.max(1, Math.floor((box.clientHeight + gap) / pitch)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [recent.length > 0])
+
+  const pages = Math.max(1, Math.ceil(recent.length / perPage))
+  const at = Math.min(page, pages - 1) // a deletion or a taller window can leave fewer pages
+  const shown = recent.slice(at * perPage, at * perPage + perPage)
+
+  return (
+    <>
+      <div className="recent-list" ref={boxRef}>
+        {shown.map(r => (
+          <div key={r.path} className="recent-row">
+            <button className="recent" onClick={() => onOpen(r.path)} title={r.path}>
+              <b>{r.name}</b>
+              {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
+              <span className="muted">{r.path}</span>
+            </button>
+            <button className="small" disabled={busy} onClick={() => onDelete(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
+          </div>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="recent-pager">
+          <button className="small" disabled={at === 0} onClick={() => setPage(at - 1)} aria-label={t('前のページ')}>‹</button>
+          <span className="muted">{at + 1} / {pages}</span>
+          <button className="small" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} aria-label={t('次のページ')}>›</button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -92,7 +141,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExpo
         {/* The team code and an open sign, not "で開く" on every row; the words stay in the tooltip. */}
         {[...new Set(m.teams.map(x => x.code))].map(code => (
           <button key={code} className="small icon-text" disabled={busy} onClick={() => onOpen(code)} aria-label={t('{0} で開く', code)}
-            title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開きます（初回は倉庫の projects に作り、次からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
+            title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
         ))}
         {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} icon />}
         {!missing?.includes('dvw') && <button className="small icon-only" disabled={busy} onClick={onExport} aria-label={t('書き出す…')}
@@ -108,7 +157,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExpo
 // the scenes' clips find their plays in it, so work in progress stays. Shown on a library row and in a project.
 // icon: the sign alone (the library's rows), the words in the tooltip.
 export function ReplaceScoutButton({ busy, onClick, icon = false }: { busy: boolean; onClick: () => void; icon?: boolean }) {
-  const what = t('修正されたスカウトファイルに差し替えます。作りかけのシーンのクリップは、新しいファイルのプレーに付け直されます（同じ名前で上書きしたときは、差し替えなくても読み直します）')
+  const what = t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')
   return (
     <button className={icon ? 'small icon-only' : 'small'} disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
       aria-label={icon ? t('スカウトを差し替え…') : undefined} title={icon ? `${t('スカウトを差し替え…')}\n${what}` : what}>

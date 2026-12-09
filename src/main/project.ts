@@ -249,11 +249,11 @@ export class Project {
       if (!f.endsWith('.json')) continue
       try {
         const { data, fromBackup } = await readJSON<Reel>(join(this.dir, 'reels', f))
-        if (fromBackup) this.notices.push(t('リール「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
+        if (fromBackup) this.notices.push(t('シーン「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
         out.push(withAllMarkers(data))
       } catch {
         if (!existsSync(join(this.dir, 'reels', f))) continue // deleted while the list was read
-        this.notices.push(t('リールのファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
+        this.notices.push(t('シーンのファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name))

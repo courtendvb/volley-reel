@@ -47,7 +47,7 @@ function ChartOptions({ chart: c, onChange }: { chart: NonNullable<GridStyle['ch
       {c.lines && <label className="check">{t('線の濃さ')} <input type="range" min={0.1} max={1} step={0.05} value={c.lineOpacity ?? 0.7} aria-label={t('線の濃さ')} onChange={e => onChange({ ...c, lineOpacity: +e.target.value })} /></label>}
       <label className="check"><input type="checkbox" checked={c.stats} onChange={e => onChange({ ...c, stats: e.target.checked })} /> {t('データ')}</label>
       <label className="check"><input type="checkbox" checked={c.name} onChange={e => onChange({ ...c, name: e.target.checked })} /> {t('名前')}</label>
-      <select value={c.followCourt ? 'court' : c.flip ? 'down' : 'up'} aria-label={t('チャートの向き')} title={t('打った側のエンドラインを上か下に置く。コートの向きに合わせる: 打った選手が映像の手前ならエンドラインを下、奥なら上にする')}
+      <select value={c.followCourt ? 'court' : c.flip ? 'down' : 'up'} aria-label={t('チャートの向き')} title={t('打った側のエンドラインの位置。「コートの向きに合わせる」は、手前の選手なら下にします')}
         onChange={e => { const { flip: _f, followCourt: _c, ...rest } = c; const v = e.target.value; onChange(v === 'court' ? { ...rest, followCourt: true } : v === 'down' ? { ...rest, flip: true } : rest) }}>
         <option value="up">{t('打った側を上')}</option>
         <option value="down">{t('打った側を下')}</option>
@@ -134,7 +134,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
   )
   const ripple = s.ripple
   const forecast = (
-    <label className="check" title={t('サーブ・アタックの前に、放物線の予告線、着弾点とゾーン、打つ直前のカウントを出す。クリップの頭から、次に何が起こるかが分かる')}>
+    <label className="check" title={t('サーブ・アタックの前に、軌道の予告線・着弾点・カウントを出す')}>
       <input type="checkbox" checked={s.forecast !== false} onChange={e => { const { forecast: _f, ...rest } = s; onStyle(e.target.checked ? rest : { ...rest, forecast: false }) }} /> {t('先読み')}</label>
   )
   return (
@@ -144,9 +144,9 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
       <Fold id="one" title={t('選んだ1本')} tip={t('一覧やシーンで選んだプレー 1 本の表示')} count={[s.playZones, s.ripple, s.setSpot].filter(Boolean).length}>
         {pin && (
           <div className="ann-row">
-            <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）を自分の設定にする。オンにした時点の設定が入り、あとから「表示」を変えてもこのクリップは変わらない')}>
+            <label className={`check${pinned ? ' on' : ''}`} title={t('このクリップだけ、下の表示を別の設定にする（あとで「表示」を変えても変わらない）')}>
               <input type="checkbox" checked={pinned} onChange={e => pin.onChange(e.target.checked)} /> {t('このクリップだけ別の表示')}</label>
-            {markerPin && <label className={`check${markerPin.on ? ' on' : ''}`} title={t('このマーカーのすべてのクリップを、下の表示（ゾーンの細かさ・着弾の演出・選手の全本数）の自分の設定にする。あとから足したクリップにも効く。クリップ個別の表示があれば、そちらが優先')}>
+            {markerPin && <label className={`check${markerPin.on ? ' on' : ''}`} title={t('このマーカーのクリップすべてを、下の表示の別の設定にする（あとで足したクリップにも効く）')}>
               <input type="checkbox" checked={markerPin.on} onChange={e => markerPin.onChange(e.target.checked)} /> {t('このマーカーだけ別の表示')}</label>}
             {!pinned && markerPin?.on && <span className="muted small">{t('下の変更は、このマーカーのすべてのクリップに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
             {pinned && <span className="muted small">{t('下の変更は、このクリップだけに入ります。グリッドと手前のチームは、これまでどおり試合の設定です')}</span>}
@@ -162,7 +162,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           </select>
           {points && (
             <>
-              <label className="check" title={t('矢印の代わりに打点から着地までの軌道を放物線で描き、プレーに合わせて伸ばす。DVW の時刻は秒単位なので、実際のボールとは重なりません')}>
+              <label className="check" title={t('矢印の代わりに放物線の軌道を描く（時刻が秒単位なので、実際のボールとは重ならない）')}>
                 <input type="checkbox" checked={!!s.flight} onChange={e => onStyle({ ...s, flight: e.target.checked })} /> {t('軌道（放物線）')}</label>
               {s.flight && animate}
               {s.flight && !s.flightStill && forecast}
@@ -185,7 +185,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         </Layer>
         <Layer label={t('オート・ズーム')} title={t('選んだプレーの選手に、ボールに触る前後だけ映像を寄せる')} on={!!s.zoom}
           onToggle={on => { const { zoom: _z, ...rest } = s; onStyle(on ? { ...rest, zoom: true } : rest) }}
-          help={[t('ボールに触る前後だけ、その選手に映像を寄せます。'), t('・調整: 寄るのが遅いときは「秒前から」を大きくします。'), t('・位置はスカウトの入力をもとにするため、選手が中央からずれることがあります。'), t('・スコアボードと字幕は拡大されません。')]}>
+          help={[t('ボールに触る前後だけ、その選手に映像を寄せます。'), t('・調整: 寄るのが遅いときは「秒前から」を大きくします。'), t('・位置はスカウトの入力をもとにするため、選手が中央からずれることがあります。'), t('・スコアボードとテロップは拡大されません。')]}>
           <label className="check" title={t('ズームの倍率')}>{t('倍率')}
             <input type="number" className="num-short" min={ZOOM_SCALE_RANGE.min} max={ZOOM_SCALE_RANGE.max} step={ZOOM_SCALE_RANGE.step} value={s.zoomScale ?? ZOOM_SCALE} aria-label={t('ズームの倍率')}
               onChange={e => { const v = cleanZoomScale(parseFloat(e.target.value)); if (v === undefined) return; const { zoomScale: _s, ...rest } = s; onStyle(v === ZOOM_SCALE ? rest : { ...rest, zoomScale: v }) }} />
@@ -236,7 +236,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           </div>
           <label className="check" title={t('下の表示に使うプレーの範囲。ふだんは選手の全試合の全本')}>{t('対象')}
             <select value={m.range ?? 'all'} aria-label={t('表示に使うプレーの範囲')} className={m.range ? 'on' : ''}
-              title={t('ヒートマップ・落下点・軌道・コーン・チャート・セット配分チャートを、どのプレーから作るか。シーン・マーカーは、いま開いているクリップのシーンやマーカーの中のプレーだけ')}
+              title={t('集計の表示（ヒートマップ・チャートなど）に使うプレーの範囲')}
               onChange={e => put('range', e.target.value === 'all' ? undefined : e.target.value as MarkRange)}>
               <option value="all">{t('全試合の全本')}</option>
               <option value="match">{t('この試合だけ')}</option>
@@ -266,7 +266,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             title={tab === 'S' ? t('その選手のサーブの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ') : t('その選手の同じアタックコードのアタックの落下点を点で出す。点をクリックするとそのプレーへ飛ぶ')} />
         )}
         {tab === 'A' && (
-          <Layer label={t('コーン')} title={t('その選手の同じアタックコードのアタックが、打った位置から相手コートのどの方向へ行ったかを 5 つのコーンと割合で出す。多いコーンほど濃い')} on={!!m.cones} onToggle={on => put('cones', on || undefined)}>
+          <Layer label={t('コーン')} title={t('同じアタックコードの打球の方向を、5 つのコーンと割合で出す（多いほど濃い）')} on={!!m.cones} onToggle={on => put('cones', on || undefined)}>
             <PaletteColor label={t('コーンの色')} value={s.coneColor ?? CONE_COLOR} onChange={c => onStyle({ ...s, coneColor: c })} />
           </Layer>
         )}
@@ -281,7 +281,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
             help={tab === 'E' ? [t('このローテーションのセットの配分を、動画の隅に出します（対象の範囲の分）。'), t('・点の色: Zone4 青、Zone3 緑、Zone2/1 赤、Pipe 紫、SD 黄。'), t('・塗りは決定、白抜きは続行、×は失点です。'), t('・最も多い先は赤枠、少ない先は青枠です。')] : undefined}>
             {m.setChart && (
               <>
-                <select value={m.setChart.view ?? 'auto'} aria-label={t('セット配分の見せ方')} title={t('点はトスを上げた位置（DVW にセットの座標が要る）。ゾーンはアタックのゾーンだけで、行き先ごとの割合を塗る。自動は、座標のあるセットが半分以上なら点')}
+                <select value={m.setChart.view ?? 'auto'} aria-label={t('セット配分の見せ方')} title={t('点: トスを上げた位置（DVW にセットの座標が必要）。ゾーン: 行き先ごとの割合。自動: 座標が半分以上あれば点')}
                   onChange={e => { const { view: _v, ...rest } = m.setChart!; const v = e.target.value as SetChartView; put('setChart', v === 'auto' ? rest : { ...rest, view: v }) }}>
                   <option value="auto">{t('自動')}</option><option value="points">{t('トスの位置（点）')}</option><option value="zones">{t('ゾーンだけ（簡略）')}</option>
                 </select>
@@ -301,7 +301,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
               </select>
             )}
             {m.setCourt?.layer === 'shares' && (
-              <select aria-label={t('割合の書き方')} title={t('割合の書き方。ポール: エリア名と割合を札にしてポールで立てる。光のカーテン: エリアの縁から光を立ち上げ、高さで割合を表す。床: 割合の数字だけを床に書く。立てる: 割合の数字だけを床の上に立てる')} value={m.setCourt.look ?? 'poles'}
+              <select aria-label={t('割合の書き方')} title={t('割合の見せ方。ポール: 札、光のカーテン: 光の高さ、床・立てる: 数字だけ')} value={m.setCourt.look ?? 'poles'}
                 onChange={e => { const { look: _l, ...rest } = m.setCourt!; put('setCourt', e.target.value !== 'poles' ? { ...rest, look: e.target.value as SetShareLook } : rest) }}>
                 <option value="poles">{t('ポール')}</option><option value="curtain">{t('光のカーテン')}</option><option value="floor">{t('床に数字')}</option><option value="stand">{t('床に立てる')}</option>
               </select>

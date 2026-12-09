@@ -349,7 +349,7 @@ export function ReelPanel(p: Props) {
           onDragOver={e => { if (dragging(e, DT_SLIDE)) { e.preventDefault(); setDragOver({ key: 'ghead', after: false }) } }}
           onDrop={e => { if (dragging(e, DT_SLIDE)) { onDropSlide(e, 'head', headRows, headRows.length); setSlideDrag(false) } }}>
           <header className="group-head" onContextMenu={e => openMenu(e, spotAt(headRows, 'head', 0), AT_HEAD)}
-            title={t('マーカーに入らないスライド。シーンのタイトルカードのあと、マーカーより前にいつも流れます（右クリックで入れる・スライドをここへドラッグ）')}>
+            title={t('マーカーに入らないスライド。シーンの頭にいつも流れます（スライドをここへドラッグ）')}>
             <span className="swatch none">▣</span>
             <span className="none-title">{t('シーンの頭')}<span className="muted"> {t('マーカーより前にいつも流れます')}</span></span>
             <span className="muted">{headRows.length}</span>

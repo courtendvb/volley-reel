@@ -94,7 +94,7 @@ function Transport({ editMode, look }: { editMode?: { on: boolean; onToggle: () 
         <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}>|▶</button>
         <input
           type="range" min={0} max={s.duration || 0} step={0.01} value={s.time}
-          onChange={e => playback.seek(+e.target.value)}
+          onChange={e => playback.seekWithin(+e.target.value)}
           aria-label={t('再生位置')}
         />
         <span className="time">{formatTime(s.time, true)} / {formatTime(s.duration)}</span>

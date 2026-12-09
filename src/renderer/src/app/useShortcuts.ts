@@ -103,6 +103,10 @@ export function useShortcuts(handlers: ShortcutHandlers) {
           return
         }
       }
+      // A through-play running: Up / Down (or D / F) skip to the previous / next clip of it, keeping it going.
+      if (playback.current.seq && !h.editingCard() && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || (/^[fd]$/i.test(e.key) && !e.shiftKey))) {
+        e.preventDefault(); playback.skip(e.key === 'ArrowDown' || e.key.toLowerCase() === 'f' ? 1 : -1); return
+      }
       if (e.code === 'Space') { e.preventDefault(); playback.toggle() }
       else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && h.focusPane.current === 'scene') {
         // Up / Down in the scene editor (last clicked): the clip above / below, opened like a click on it.

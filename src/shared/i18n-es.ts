@@ -1068,6 +1068,8 @@ export const ES: Record<string, string> = {
   "見": "T",
   "図形・コメント {0} 個": "{0} objetos / comentarios",
   "スロー・停止あり": "Tiene cámara lenta o pausa",
+  "ナレーションあり（{0} 秒）。クリップを選ぶとナレーションつきで流れます": "Tiene narración ({0} s). Selecciona el clip para oírlo con la narración",
+  "元の音を使う（音量 {0}%）": "Usa su propio sonido (volumen {0}%)",
   "スコアボード・テロップを個別に変更": "Marcador de puntos / rótulo cambiado para este clip",
   "表示時間": "Tiempo en pantalla",
   "クリックで再生位置を動かす": "Haz clic para mover el cabezal",

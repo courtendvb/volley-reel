@@ -1074,6 +1074,8 @@ export const EN: Record<string, string> = {
   "見": "H",
   "図形・コメント {0} 個": "{0} objects / comments",
   "スロー・停止あり": "Has slow or hold",
+  "ナレーションあり（{0} 秒）。クリップを選ぶとナレーションつきで流れます": "Has a voice-over ({0} s). Select the clip to play it with the voice-over",
+  "元の音を使う（音量 {0}%）": "Uses its own sound (volume {0}%)",
   "スコアボード・テロップを個別に変更": "Scoreboard / caption changed for this clip",
   "表示時間": "Show time",
   "クリックで再生位置を動かす": "Click to move the playhead",

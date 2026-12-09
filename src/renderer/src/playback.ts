@@ -191,14 +191,37 @@ class Playback {
   }
 
   nudge(sec: number): void {
-    if (this.video) this.seek(this.video.currentTime + sec)
+    if (this.video) this.seekWithin(this.video.currentTime + sec)
+  }
+
+  // A seek the user makes while a through-play runs (bar, arrows, frame steps) stays inside the clip
+  // on screen and keeps the play going: it is a preview of the video, not a hand-over to the clip's loop.
+  // On a title card there is nothing to move. Without a through-play it is a plain seek.
+  seekWithin(t: number): void {
+    const s = this.seq, v = this.video
+    if (!s || !v) { this.seek(t); return }
+    const it = s.items[s.index]
+    if (isCard(it) || it.key !== this.key) return
+    this.rawSeek(Math.max(it.in, Math.min(t, it.out - 0.1)), !v.paused)
+  }
+
+  // Up / Down during a through-play: the next item, or the previous clip (back over its cards). False
+  // when no through-play runs.
+  skip(dir: 1 | -1): boolean {
+    const s = this.seq
+    if (!s) return false
+    let i = s.index + dir
+    if (dir < 0) { while (i > 0 && isCard(s.items[i])) i--; i = Math.max(0, i) }
+    if (i >= s.items.length) return true // the last one: nothing to skip to
+    this.startItem(i)
+    return true
   }
 
   stepFrames(n: number): void {
     const v = this.video
     if (!v) return
     v.pause()
-    this.seek(v.currentTime + n / this.fps)
+    this.seekWithin(v.currentTime + n / this.fps)
   }
 
   private startItem(i: number): void {

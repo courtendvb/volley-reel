@@ -204,7 +204,7 @@ export function App() {
   const { staleSlides, checkSlideFiles, laterSlides, reloadSlideFiles } = useSlideFiles(() => latest.current.reels, updateReel, setProgress, setNotice)
   const {
     library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
-    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
+    openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings, renameProject, renameRecent,
   } = useProjectFlow({
     latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId,
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
@@ -216,6 +216,7 @@ export function App() {
   // corners belong to each match. With no video open, or a video not yet set, it is this computer's.
   const [localGridStyle, setLocalGridStyle] = useState<GridStyle>(() => { try { return cleanGridStyle(JSON.parse(localStorage.getItem('vr.courtGrid') ?? '{}')) } catch { return marksBySkill(DEFAULT_GRID_STYLE) } })
   useEffect(() => { try { localStorage.setItem('vr.courtGrid', JSON.stringify(localGridStyle)) } catch { /* not kept */ } }, [localGridStyle])
+  const [renamingProject, setRenamingProject] = useState(false)
   // The grid's 濃さ alone is the project's (ProjectSettings.gridOpacity), the same in every video; until it
   // is set there, each video's own (or this computer's) stands.
   const videoCourt = video?.court
@@ -1282,7 +1283,12 @@ export function App() {
         <strong className="brand">{APP_NAME}</strong>
         {appVersion && <span className="app-version" title={t('このアプリのバージョン')}>v{appVersion}</span>}
         {project && <button onClick={() => void goHome()} title={t('倉庫とプロジェクトの一覧に戻る')}>{t('ホーム')}</button>}
-        {project && <strong className="project-name" title={project.path}>{project.name}</strong>}
+        {project && (renamingProject
+          ? <input className="project-name" autoFocus defaultValue={project.name} maxLength={80}
+              onFocus={e => e.currentTarget.select()}
+              onBlur={e => { setRenamingProject(false); const n = e.currentTarget.value.trim(); if (n && n !== project.name) void renameProject(n) }}
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = project.name; e.currentTarget.blur() } }} />
+          : <strong className="project-name" title={`${project.path}\n${t('クリックで名前を変更')}`} style={{ cursor: 'text' }} onClick={() => setRenamingProject(true)}>{project.name}</strong>)}
         {project && <button onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}>{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
@@ -1368,7 +1374,7 @@ export function App() {
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
-          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onDeleteProject={r => void deleteProject(r)} />
+          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>

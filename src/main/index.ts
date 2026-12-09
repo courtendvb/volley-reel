@@ -1,6 +1,7 @@
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { writeJSON } from './store'
 import { basename, dirname, extname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { folderName, uniqueName } from '../shared/folderName'
@@ -330,6 +331,13 @@ function registerIpc(): void {
     return { name: f.name || basename(dir), code: f.ourTeamCodes?.[0] ?? '', dvws, failed }
   })
 
+  ipcMain.handle('project:rename', async (_e, name: string) => {
+    const p = proj()
+    await p.rename(name)
+    rememberProject(p)
+    return p.info()
+  })
+
   ipcMain.handle('project:setMatches', async (_e, ids: string[]) => {
     const p = proj()
     await p.setMatches(ids)
@@ -388,6 +396,17 @@ function registerIpc(): void {
     await l.deleteMatch(id)
     if (project) await project.setMatches(project.info().matchIds.filter(x => x !== id))
     return { library: l.info(), project: project?.info() ?? null }
+  })
+  // A project from the home list renamed in its project.json (its folder keeps its name).
+  ipcMain.handle('project:renameAt', async (_e, path: string, name: string) => {
+    const n = name.trim()
+    if (!n) throw new Error(t('プロジェクト名が空です'))
+    if (project && project.dir.toLowerCase() === path.toLowerCase()) { await project.rename(n); rememberProject(project); return recentForHome() }
+    const f = await projectFile(path)
+    if (!f) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
+    await writeJSON(join(path, 'project.json'), { ...f, name: n })
+    saveSettings({ recentProjects: recentProjects().map(r => r.path.toLowerCase() === path.toLowerCase() ? { ...r, name: n } : r) })
+    return recentForHome()
   })
   // A project's folder goes to the trash (it can be put back from there); the open one can't go.
   ipcMain.handle('project:delete', async (_e, path: string) => {

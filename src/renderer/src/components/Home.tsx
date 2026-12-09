@@ -20,11 +20,12 @@ interface Props {
   onDeleteMatch: (m: Match) => void
   onExportScout: (matchId: string) => void // its scout file with the corrections and the roster edits in
   onDeleteProject: (r: RecentProject) => void
+  onRenameProject: (r: RecentProject, name: string) => void
 }
 
 // Entry point (v3): the library on the left — every match, filterable by team code — and
 // projects on the right. A project is made by picking matches out of the library.
-export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onDeleteProject }: Props) {
+export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onDeleteProject, onRenameProject }: Props) {
   const [q, setQ] = useState('')
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
@@ -68,7 +69,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
         </div>
         <AccountNote what="newProject" />
         <h3 className="muted small-head">{t('最近のプロジェクト')}</h3>
-        {recent.length ? <RecentList recent={recent} busy={busy} onOpen={onOpenProject} onDelete={onDeleteProject} />
+        {recent.length ? <RecentList recent={recent} busy={busy} onOpen={onOpenProject} onDelete={onDeleteProject} onRename={onRenameProject} />
           : <p className="muted">{t('まだありません')}</p>}
       </section>
     </main>
@@ -77,8 +78,9 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
 
 // Recent projects, in pages rather than a scroll: as many rows as the panel's height holds,
 // with ‹ › to turn. The page size follows the window as it is resized.
-function RecentList({ recent, busy, onOpen, onDelete }: { recent: RecentProject[]; busy: boolean; onOpen: (path: string) => void; onDelete: (r: RecentProject) => void }) {
+function RecentList({ recent, busy, onOpen, onDelete, onRename }: { recent: RecentProject[]; busy: boolean; onOpen: (path: string) => void; onDelete: (r: RecentProject) => void; onRename: (r: RecentProject, name: string) => void }) {
   const boxRef = useRef<HTMLDivElement>(null)
+  const [editing, setEditing] = useState<string | null>(null) // the path of the row whose name is being typed
   const [perPage, setPerPage] = useState(8)
   const [page, setPage] = useState(0)
 
@@ -107,12 +109,20 @@ function RecentList({ recent, busy, onOpen, onDelete }: { recent: RecentProject[
       <div className="recent-list" ref={boxRef}>
         {shown.map(r => (
           <div key={r.path} className="recent-row">
-            <button className="recent" onClick={() => onOpen(r.path)} title={r.path}>
-              <b>{r.name}</b>
-              {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
-              <span className="muted">{r.path}</span>
-            </button>
-            <button className="small" disabled={busy} onClick={() => onDelete(r)} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}>{t('削除')}</button>
+            {editing === r.path ? (
+              <input className="recent" autoFocus defaultValue={r.name} maxLength={80} aria-label={t('プロジェクト名')}
+                onFocus={e => e.currentTarget.select()}
+                onBlur={e => { setEditing(null); const n = e.currentTarget.value.trim(); if (n && n !== r.name) onRename(r, n) }}
+                onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = r.name; e.currentTarget.blur() } }} />
+            ) : (
+              <button className="recent" onClick={() => onOpen(r.path)} title={r.path}>
+                <b>{r.name}</b>
+                {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
+                <span className="muted">{r.path}</span>
+              </button>
+            )}
+            <button className="small icon-only" disabled={busy} onClick={() => setEditing(r.path)} aria-label={t('名前変更')} title={t('このプロジェクトの名前を変更')}><RowIcon name="rename" /></button>
+            <button className="small icon-only danger-hover" disabled={busy} onClick={() => onDelete(r)} aria-label={t('削除')} title={t('このプロジェクトを削除（フォルダをゴミ箱へ）')}><RowIcon name="delete" /></button>
           </div>
         ))}
       </div>

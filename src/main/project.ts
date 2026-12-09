@@ -205,6 +205,13 @@ export class Project {
     return this.library.parse(id)
   }
 
+  async rename(name: string): Promise<void> {
+    const n = name.trim()
+    if (!n) throw new Error(t('プロジェクト名が空です'))
+    this.file.name = n
+    await this.save()
+  }
+
   async setMatches(ids: string[]): Promise<void> {
     this.file.matchIds = [...new Set(ids)].filter(id => this.library.getMatch(id))
     await this.save()

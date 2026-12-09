@@ -1418,7 +1418,25 @@ export function installSmoke(h: SmokeHost): void {
     await waitFor(() => !folded() || null, 5000, 'opened from the strip')
     await sleep(200)
     const openTab = document.querySelector('.right-tabs [aria-selected=true]')?.textContent
-    return { fold: { marks, before, after, openedByKey, foldedByKey, openTab } }
+    // The left column: its « shows only while a clip is being edited on the シーン tab; folded, it opens
+    // again by itself once that editing ends (another tab).
+    const leftFolded = () => document.querySelector('.workspace')?.classList.contains('left-folded') ?? false
+    const leftBtn = () => document.querySelector<HTMLElement>('.sidebar-head .left-fold')
+    const tabBtn = (label: string) => [...document.querySelectorAll<HTMLElement>('.right-tabs [role=tab]')].find(b => b.textContent?.startsWith(label))!
+    const leftBtnWhileExport = !!leftBtn()
+    tabBtn(cap(t('シーン'))).click(); await sleep(200)
+    const leftBtnNoClip = !!leftBtn()
+    activateClip(Object.values(latest.current.reel!.clips)[0]); await sleep(400)
+    const lb = (await waitFor(leftBtn, 5000, 'left «')).getBoundingClientRect()
+    const leftBefore = { video: w('.video-box'), left: w('.sidebar') }
+    await api.smokeDrag!([[lb.left + lb.width / 2, lb.top + lb.height / 2]])
+    await waitFor(() => leftFolded() || null, 5000, 'left folded by «')
+    await sleep(400)
+    const leftAfter = { video: w('.video-box'), left: w('.sidebar') }
+    await api.smokeShot!('fold-left.png')
+    tabBtn(t('書き出し')).click(); await sleep(300)
+    const leftOpenedByTab = !leftFolded()
+    return { fold: { marks, before, after, openedByKey, foldedByKey, openTab, left: { leftBtnWhileExport, leftBtnNoClip, before: leftBefore, after: leftAfter, leftOpenedByTab } } }
   }
 
   // 動画の構成 open: 2 puts the selected play into the video's second scene, 2 again takes it out,

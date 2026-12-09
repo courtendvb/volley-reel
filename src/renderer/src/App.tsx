@@ -19,6 +19,10 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
+import { NarrationBar } from './components/NarrationBar'
+import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, setSoundEnabled, soundEnabled } from './narration'
+import { hasNarration } from '../../shared/narration'
+import { setNarration, setSound } from '../../shared/reel'
 import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift } from './keys'
 import { shiftPlays } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
@@ -791,6 +795,16 @@ export function App() {
   // Which list the Up / Down keys walk: the one clicked last (left: plays, right: the scene's clips).
   const focusPane = useRef<'list' | 'scene'>('list')
   const [loopOn, setLoopOn] = useState(true) // the trim bar's ループ再生 box: off lets the clip play on past OUT
+  // The voice-over setting (off until switched on in the settings), and whether a take is being recorded
+  // (the clip's old voice stays silent then). Bumped when a file has been read, so the loop picks it up.
+  const [narrationOn, setNarrationOn] = useState(false)
+  const [soundOn, setSoundOn] = useState(false) // the clips' own sound (a setting of its own)
+  const [narrRec, setNarrRec] = useState(false)
+  const [narrLoaded, setNarrLoaded] = useState(0)
+  useEffect(() => {
+    void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) })
+    void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) })
+  }, [])
   const stopListRun = useCallback(() => { listRunRef.current = null; setListRun(false); setFollowPlay(null) }, [])
   // Going to something else (a play, a clip, a scene, a video, playing through) ends the editing of a
   // title card or slide, which has the video window; its edits are already saved. Set where useCardEdit is.
@@ -896,6 +910,9 @@ export function App() {
   const playThrough = useCallback((target: 'video' | 'scene', startAt = 0) => {
     closeCardRef.current()
     stopListRun()
+    // The voice-overs are read first (once), so the items below carry them.
+    const files = narrationEnabled() ? currentPlan(target).flatMap(p => (p.kind !== 'card' && hasNarration(p.clip.narration) ? [p.clip.narration.file] : [])) : []
+    const go = () => {
     const { reels: rs, infoFor: inf } = latest.current
     const byId = Object.fromEntries(rs.map(s => [s.id, s]))
     const items: SequenceItem[] = [], clipAt: ({ clip: Clip; sceneId: string; group: Group } | null)[] = []
@@ -905,7 +922,7 @@ export function App() {
       // the start points at the first of them.
       if (p.kind === 'card') { if (clipNo === startAt && startItem < 0) startItem = items.length; items.push({ card: p.card, durationSec: p.durationSec }); clipAt.push(null); continue }
       if (clipNo === startAt && startItem < 0) startItem = items.length
-      items.push({ key: p.clip.matchId, ...inf(p.clip, byId[p.sceneId] ?? null).range!, timing: p.clip.timing })
+      items.push({ key: p.clip.matchId, ...inf(p.clip, byId[p.sceneId] ?? null).range!, timing: p.clip.timing, ...narrationItem(p.clip.narration), ...(soundEnabled() && p.clip.sound ? { sound: p.clip.sound.volume } : {}) })
       clipAt.push({ clip: p.clip, sceneId: p.sceneId, group: p.group })
       clipNo++
     }
@@ -915,6 +932,8 @@ export function App() {
       setPlayingClipId(at?.clip.id ?? null)
       if (at) { setReelId(at.sceneId); setActiveClipId(at.clip.id); setActiveGroup(at.group); setSelected({ matchId: at.clip.matchId, playId: at.clip.playId }); setMatchId(at.clip.matchId) }
     }, Math.max(0, startItem))
+    }
+    if (files.length) void ensureNarration(files).then(go); else go()
   }, [currentPlan])
 
   // Number keys tag the active clip — the one playing in a through-play, or the last clicked.
@@ -996,9 +1015,12 @@ export function App() {
     : null
   const loopIn = activeInfo?.range?.in, loopOut = activeInfo?.range?.out
   // The active clip loops while it's being trimmed; a through-play overrides the loop.
+  const narrFile = narrationOn && !narrRec && hasNarration(active?.narration) ? active!.narration!.file : null
+  useEffect(() => { if (narrFile) void ensureNarration([narrFile]).then(() => setNarrLoaded(n => n + 1)) }, [narrFile])
+  const soundVol = soundOn && !narrRec ? active?.sound?.volume : undefined // silent while a take is recorded: the microphone would hear it
   useEffect(() => {
-    playback.setLoop(active && loopIn !== undefined && loopOut !== undefined && !seqPlaying && !listRun && loopOn ? { key: active.matchId, in: loopIn, out: loopOut, timing: active.timing } : null)
-  }, [active, loopIn, loopOut, seqPlaying, listRun, loopOn])
+    playback.setLoop(active && loopIn !== undefined && loopOut !== undefined && !seqPlaying && !listRun && loopOn ? { key: active.matchId, in: loopIn, out: loopOut, timing: active.timing, ...(narrFile ? narrationItem(active.narration) : {}), ...(soundVol !== undefined ? { sound: soundVol } : {}) } : null)
+  }, [active, loopIn, loopOut, seqPlaying, listRun, loopOn, narrFile, narrLoaded, soundVol])
 
   useEffect(() => setSelectedAnn(null), [activeClipId])
 
@@ -1682,6 +1704,9 @@ export function App() {
                   updateReel(next)
                 }}
               />
+              {(narrationOn || soundOn) && <NarrationBar narrationOn={narrationOn} soundOn={soundOn} clipId={active.id} narration={active.narration} range={activeInfo.range} sound={active.sound}
+                onChange={n => { const r = latest.current.reel; if (r) updateReel(setNarration(r, active.id, n)) }} onRecording={setNarrRec}
+                onSound={s => { const r = latest.current.reel; if (r) updateReel(setSound(r, active.id, s)) }} />}
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && active.matchId === matchId && (
@@ -1836,7 +1861,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && (settings || !project) && (
-        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
+        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
       <AskHost />

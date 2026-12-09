@@ -483,7 +483,9 @@ function registerIpc(): void {
     const p = proj()
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
-    void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, ev => {
+    const narrationOf = (f: string) => { const q = join(p.dir, 'narration', basename(f)); return existsSync(q) ? q : undefined }
+    const soundOf = (id: string) => { const m = p.getMatch(id); return m?.sourceVideoPath && existsSync(m.sourceVideoPath) ? m.sourceVideoPath : m?.videoPath }
+    void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, { narration: narrationOf, sound: soundOf }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
     })
   })
@@ -520,6 +522,10 @@ function registerIpc(): void {
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
   ipcMain.handle('app:setUsagePing', (_e, on: boolean) => saveSettings({ usagePing: on === true }))
+  ipcMain.handle('app:narration', () => readSettings().narration === true) // off until switched on in the settings
+  ipcMain.handle('app:setNarration', (_e, on: boolean) => saveSettings({ narration: on === true }))
+  ipcMain.handle('app:originalSound', () => readSettings().originalSound === true) // off until switched on in the settings
+  ipcMain.handle('app:setOriginalSound', (_e, on: boolean) => saveSettings({ originalSound: on === true }))
   ipcMain.handle('update:check', () => checkNow())
   // VR_SMOKE_PUBLIC: a self-check shows the app as an account not allowed the team's own features.
   ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state(), ...(process.env.VR_SMOKE && process.env.VR_SMOKE_PUBLIC ? { public: true } : {}) }))
@@ -730,6 +736,8 @@ function registerIpc(): void {
   ipcMain.handle('video:delete', (_e, id: string) => project?.deleteVideo(id))
   ipcMain.handle('reel:list', () => project?.listReels() ?? [])
   ipcMain.handle('reel:save', (_e, r: Reel) => proj().saveReel(r))
+  ipcMain.handle('narration:save', (_e, clipId: string, data: ArrayBuffer) => proj().saveNarration(clipId, Buffer.from(data)))
+  ipcMain.handle('narration:read', async (_e, file: string) => { const b = await proj().readNarration(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) })
   ipcMain.handle('reel:delete', (_e, id: string) => project?.deleteReel(id))
 
   ipcMain.handle('match:parse', (_e, id: string) => proj().parse(id))

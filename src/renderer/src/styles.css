@@ -1398,3 +1398,13 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .roster-table tr.removed td { opacity: .5; }
 .roster-table tr.removed input { text-decoration: line-through; }
 .roster-table tr.roster-add td { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+
+.narration-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); font-size: var(--fs-label); padding: var(--space-3) var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.narration-title { font-weight: 600; }
+.narration-len { font-variant-numeric: tabular-nums; color: var(--sub); }
+.narration-count { font-size: 1.4em; font-weight: 700; min-width: 1.2em; text-align: center; }
+.narration-stop { color: #DC2626; font-weight: 600; }
+.narration-meter { display: inline-block; width: 120px; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.narration-meter > span { display: block; height: 100%; background: #16A34A; }
+.narration-error { color: #DC2626; }
+.narration-sound { display: inline-flex; align-items: center; gap: var(--space-3); margin-left: auto; }

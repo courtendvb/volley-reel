@@ -54,6 +54,12 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   // The start record (main/ping.ts): this computer's, kept at once.
   const [usagePing, setUsagePing] = useState<boolean>()
   useEffect(() => { void window.api.usagePing().then(setUsagePing) }, [])
+  // The voice-over (a recording tool on each clip): this computer's, kept at once, off until switched on.
+  const [narration, setNarration] = useState<boolean>()
+  useEffect(() => { void window.api.narrationOn().then(setNarration) }, [])
+  // The clips' own sound: its own setting, kept at once, off until switched on.
+  const [originalSound, setOriginalSound] = useState<boolean>()
+  useEffect(() => { void window.api.originalSoundOn().then(setOriginalSound) }, [])
   // 通し's stop on a set: kept at once, like the keys. The length is remembered while the stop is off.
   const [stopOn, setStopOn] = useState(() => setStopSec() > 0)
   const [stopLen, setStopLen] = useState(() => setStopSec() || 2)
@@ -76,7 +82,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     onPush: () => setOnly(only.filter(x => x !== g)),
   })
   // The list on the left picks the one setting shown on the right.
-  const [here, setHere] = useState(settings ? 'team' : library ? 'logos' : 'through')
+  const [here, setHere] = useState(settings ? 'team' : library ? 'logos' : 'look')
   const page = (id: string) => ({ 'data-section': id, hidden: here !== id })
   const NAV: [string, [string, string][]][] = [
     ...(settings ? [
@@ -84,7 +90,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     ] as [string, [string, string][]][] : []),
     ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
-    [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['look', t('一般')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -230,6 +236,10 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           </select>
           <p className="hint">{t('アプリの表示の言語。このパソコンのすべてのプロジェクトに使います（変えると画面を読み直します。編集中の内容は保存されます）。')}</p>
           <label className="check"><input type="checkbox" checked={usagePing !== false} disabled={usagePing === undefined} onChange={e => { setUsagePing(e.target.checked); void window.api.setUsagePing(e.target.checked) }} /> {t('起動の記録を送る')}</label>
+          <label className="check"><input type="checkbox" checked={narration === true} disabled={narration === undefined} onChange={e => { setNarration(e.target.checked); void window.api.setNarrationOn(e.target.checked) }} /> {t('ナレーションを使う')}</label>
+          <p className="hint">{t('クリップに声を録音して付けられます（編集の下に録音の欄が出ます）。声がクリップより長いときは、声が終わるまでクリップを繰り返します。オフのあいだは、録音済みの声も表示・再生・書き出しされません。')}</p>
+          <label className="check"><input type="checkbox" checked={originalSound === true} disabled={originalSound === undefined} onChange={e => { setOriginalSound(e.target.checked); void window.api.setOriginalSoundOn(e.target.checked) }} /> {t('元の音を使う')}</label>
+          <p className="hint">{t('試合の動画の音（歓声や笛）を、クリップごとに流せます（編集の下に欄が出ます。クリップの既定はオフ）。オフのあいだは、クリップに設定済みでも再生・書き出しされません。')}</p>
           <p className="hint">{t('このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。')}</p>
         </section>
 

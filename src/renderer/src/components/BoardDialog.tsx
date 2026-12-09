@@ -28,7 +28,7 @@ export function ChartShow({ value, skill, onChange }: { value: ChartDisplay & { 
   )
 }
 
-export interface BoardChoice { setView: SetView; setLayout: SetLayout; rotations: number[]; display: ChartDisplay; skill: BoardSkill; columns: BoardPlayer[]; split: boolean; notes: boolean; noteSize: number; noteFills: [string, string]; photos: boolean; background: string; marker: Marker | 'head'; team: string; searched: boolean; teamColor: string; discLine: string; cones: boolean; tables: RotationTables; court: CourtLook; attackers: number; callGroups?: boolean; callGroupSize: number; compare?: { left: CompareSide; right: CompareSide }; compareProject?: string; compareRows: string[]; stat: StatKind; statTop: number; statLook: StatLook; attack?: AttackBoard } // marker 'head': the scene's head, in no marker // marker 'head': the scene's head, in no marker
+export interface BoardChoice { setView: SetView; setLayout: SetLayout; rotations: number[]; display: ChartDisplay; skill: BoardSkill; columns: BoardPlayer[]; split: boolean; notes: boolean; noteSize: number; noteFills: [string, string]; photos: boolean; background: string; marker: Marker | 'head'; team: string; searched: boolean; teamColor: string; discLine: string; cones: boolean; tables: RotationTables; court: CourtLook; attackers: number; callGroups?: boolean; callGroupSize: number; compare?: { left: CompareSide; right: CompareSide }; compareProject?: string; compareMatch?: number; compareRows: string[]; stat: StatKind; statTop: number; statLook: StatLook; attack?: AttackBoard } // marker 'head': the scene's head, in no marker // marker 'head': the scene's head, in no marker
 
 // The choices of tables on a rotation slide.
 const TABLE_NAMES: Record<RotationTables, string> = {
@@ -43,6 +43,17 @@ const STAT_NAMES: Record<StatKind, [string, string]> = {
   attack: [t('アタック'), t('打数・決定・決定率・効果率')],
   reception: [t('レセプション'), t('全体の受け数と、スピン・フロートそれぞれの受け数・#+%・#%・被エース率・サイドアウト%')],
 }
+
+// The matches of a project all between the same two teams (two or more of them): the codes, and the matches by date.
+function samePair(dvws: ParsedDVW[]): { codes: [string, string]; sorted: ParsedDVW[] } | null {
+  if (dvws.length < 2) return null
+  const key = (d: ParsedDVW) => d.teams.map(x => x.code.toUpperCase()).sort().join('|')
+  const k = key(dvws[0])
+  if (d0Bad(dvws[0]) || dvws.some(d => key(d) !== k)) return null
+  const codes = k.split('|') as [string, string]
+  return { codes, sorted: dvws.map((d, i) => ({ d, i })).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '') || a.i - b.i).map(x => x.d) }
+}
+const d0Bad = (d: ParsedDVW) => d.teams.length !== 2 || d.teams[0].code.toUpperCase() === d.teams[1].code.toUpperCase()
 
 // A comparison's own team: another project (its target team over its matches), remembered for the next slide.
 const loadOwnProject = () => { try { return localStorage.getItem('vr.compareProject') ?? '' } catch { return '' } }
@@ -182,9 +193,17 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
   const marker: Marker | 'head' = asCard ? 'head' : inMarker
   const setView: SetView = initial?.setView ?? 'zones' // set slides paint the zones only (no arrows); kept for cards made before
   const [setLayout, setSetLayout] = useState<SetLayout>(initial?.setLayout ?? 'reception')
-  const ownTeam = useOwnTeam(skill === 'C', initial?.compareProject)
-  const right = useMemo(() => (skill === 'C' && open ? compareSide(dvws, open) : null), [skill, open, dvws])
-  const compare = ownTeam.own && right ? { left: ownTeam.own.side, right } : undefined
+  // A project of matches between the same two teams (a weekend's two games): they can be compared with each other,
+  // over all its matches or one of them.
+  const pair = useMemo(() => samePair(dvws), [dvws])
+  const [inner, setInner] = useState(() => (initial?.skill === 'C' ? !initial.compareProject : false) && !!pair)
+  const [matchAt, setMatchAt] = useState<number | null>(initial?.compareMatch ?? null)
+  const ownTeam = useOwnTeam(skill === 'C' && !inner, initial?.compareProject)
+  const rightCode = pair ? (pair.codes.includes(open) ? open : pair.codes[1]) : open
+  const scoped = useMemo(() => (pair && matchAt !== null && pair.sorted[matchAt] ? [pair.sorted[matchAt]] : dvws), [pair, matchAt, dvws])
+  const right = useMemo(() => (skill === 'C' && rightCode ? compareSide(inner ? scoped : dvws, rightCode) : null), [skill, rightCode, dvws, inner, scoped])
+  const innerLeft = useMemo(() => (inner && pair ? compareSide(scoped, pair.codes.find(c => c !== rightCode) ?? '') : null), [inner, pair, scoped, rightCode])
+  const compare = right && (inner ? innerLeft : ownTeam.own?.side) ? { left: (inner ? innerLeft : ownTeam.own?.side) as CompareSide, right } : undefined
   const [keptRowIds, setRowIds0] = useState<string[]>(() => rowsOf(initial?.skill === 'C' ? initial.compareRows : loadCompareRows()).map(r => r.id)) // the figures on a comparison
   const rowIds = idsFor(keptRowIds, internal) // without the team's own figures (possibilities) for an account not allowed them
   const setRowIds = (ids: string[]) => { setRowIds0(ids); if (ids.length) saveCompareRows(ids) }
@@ -290,13 +309,27 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
           </div>
         )}
         {skill === 'C' && <>
-          <div className="filter-row">
+          {pair && <div className="filter-row">
+            <span className="field-label">{t('比べる相手')}</span>
+            <div className="segmented" role="radiogroup">
+              <button role="radio" aria-checked={!inner} className={!inner ? 'on' : ''} onClick={() => setInner(false)} title={t('自チームの数字を別のプロジェクトから取る')}>{t('別プロジェクトの自チーム')}</button>
+              <button role="radio" aria-checked={inner} className={inner ? 'on' : ''} onClick={() => setInner(true)} title={t('このプロジェクトの 2 チームを比べる（同じ相手との試合）')}>{`${pair.codes[0]} vs ${pair.codes[1]}`}</button>
+            </div>
+          </div>}
+          {pair && inner && <div className="filter-row">
+            <span className="field-label">{t('試合')}</span>
+            <div className="segmented" role="radiogroup">
+              <button role="radio" aria-checked={matchAt === null} className={matchAt === null ? 'on' : ''} onClick={() => setMatchAt(null)}>{t('全体')}</button>
+              {pair.sorted.map((d, i) => <button key={i} role="radio" aria-checked={matchAt === i} className={matchAt === i ? 'on' : ''} onClick={() => setMatchAt(i)} title={d.date ?? ''}>{`${t('試合')} ${i + 1}${d.date ? ` (${d.date.slice(5)})` : ''}`}</button>)}
+            </div>
+          </div>}
+          {!inner && <div className="filter-row">
             <label className="field-label" htmlFor="board-own">{t('自チーム')}</label>
             <select id="board-own" value={ownTeam.path} onChange={e => ownTeam.setPath(e.target.value)} title={t('自チームの数字を取るプロジェクト（その対象チームの全試合）')}>
               <option value="" disabled>{ownTeam.projects === null ? t('読み込んでいます…') : ownTeam.projects.length ? t('プロジェクトを選ぶ') : t('ほかのプロジェクトがありません')}</option>
               {ownTeam.projects?.map(p => <option key={p.path} value={p.path} title={p.path}>{`${p.name}${p.code ? ` — ${p.code}` : ''}（${t('{0} 試合', p.matches)}）`}</option>)}
             </select>
-          </div>
+          </div>}
           {ownTeam.error && <p className="muted small">{ownTeam.error}</p>}
           {ownTeam.own && !ownTeam.own.side.counts.matches && <p className="muted small">{t('そのプロジェクトに {0} の試合の DVW がありません', ownTeam.own.side.code || '?')}</p>}
           {ownTeam.own && ownTeam.own.failed.length > 0 && <p className="muted small">{t('読めなかった試合: {0}', ownTeam.own.failed.join(' / '))}</p>}
@@ -390,7 +423,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
         <p className="hint">{t('写真はパックから入れます。文字と写真はあとで動かせて、矢印や図形も足せます。チャートの位置は変えられません。')}</p>
         <div className="modal-actions">
           <button onClick={onClose}>{t('キャンセル')}</button>
-          <button className="primary" disabled={skill === 'C' ? !compare || !rowIds.length : !columns.length || (skill === 'R' && !rotations.length) || (isD && !attack)} onClick={() => { saveLook({ background, notes, noteSize, noteFills }); onCreate({ ...(compare ? { compare, compareProject: ownTeam.path } : {}), compareRows: rowIds, setView, setLayout, rotations, display, skill, columns, split, notes: notes && !single && skill !== 'P', noteSize, noteFills, photos: photos && skill !== 'P', background, marker, team: open, searched, teamColor, discLine, cones, tables, court, attackers, ...(internal ? { callGroups: showCalls } : {}), callGroupSize: callSize, stat, statTop, statLook, ...(isD && attack ? { attack } : {}) }) }}>{initial ? t('更新') : t('作成')}</button>
+          <button className="primary" disabled={skill === 'C' ? !compare || !rowIds.length : !columns.length || (skill === 'R' && !rotations.length) || (isD && !attack)} onClick={() => { saveLook({ background, notes, noteSize, noteFills }); onCreate({ ...(compare ? (inner ? { compare, ...(matchAt !== null ? { compareMatch: matchAt } : {}) } : { compare, compareProject: ownTeam.path }) : {}), compareRows: rowIds, setView, setLayout, rotations, display, skill, columns, split, notes: notes && !single && skill !== 'P', noteSize, noteFills, photos: photos && skill !== 'P', background, marker, team: open, searched, teamColor, discLine, cones, tables, court, attackers, ...(internal ? { callGroups: showCalls } : {}), callGroupSize: callSize, stat, statTop, statLook, ...(isD && attack ? { attack } : {}) }) }}>{initial ? t('更新') : t('作成')}</button>
         </div>
       </div>
     </div>

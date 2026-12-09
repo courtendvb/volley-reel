@@ -255,9 +255,9 @@ function ReflectDialog({ from, counts, onReflect, onClose }: { from: ReflectKind
 // Below the video while a slide is being edited: how long it stays up, reading its file again, done.
 // What can go on a slide from the court: from the play selected in the list.
 // The bar for a data slide: a sheet of data, so only what makes up that sheet.
-export function BoardEditBar({ slide, onChange, onBoard, onSave, onDone }: {
+export function BoardEditBar({ slide, onChange, onBoard, onSave, wholeVideo, onDone }: {
   slide: Slide; onChange: (s: Slide) => void; onBoard?: () => void; // missing: a slide this edition can't make again (board.ts canMake)
-  onSave: (as: 'png' | 'pdf' | 'pptx') => void; onDone: () => void
+  onSave: (as: 'png' | 'pdf' | 'pdf-video' | 'pptx') => void; wholeVideo?: boolean; onDone: () => void
 }) {
   const look = slide.charts?.[0]?.chart.look
   return (
@@ -267,6 +267,7 @@ export function BoardEditBar({ slide, onChange, onBoard, onSave, onDone }: {
       <span className="spacer" />
       <button onClick={() => onSave('png')} title={t('このスライドを画像に書き出します')}>{t('PNG に書き出す…')}</button>
       <button onClick={() => onSave('pdf')} title={t('このシーンのカードとスライドを、順に 1 つの PDF にします')}>{t('PDF に書き出す…')}</button>
+      {wholeVideo && <button onClick={() => onSave('pdf-video')} title={t('動画の全シーンのカードとスライドを、順に 1 つの PDF にします')}>{t('動画全体を PDF に…')}</button>}
       <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
       <button className="primary" onClick={onDone}>{t('完了')}</button>
       <div className="slide-marks">
@@ -282,9 +283,9 @@ export function BoardEditBar({ slide, onChange, onBoard, onSave, onDone }: {
 
 export type SlideMark = 'zones' | 'heat' | 'landings' | 'flights' | 'cones' | 'chart'
 
-export function SlideEditBar({ slide, onChange, onReload, onDone, target, onMark, onSave }: {
+export function SlideEditBar({ slide, onChange, onReload, onDone, target, onMark, onSave, wholeVideo }: {
   slide: Slide; onChange: (s: Slide) => void; onReload: (() => void) | null; onDone: () => void
-  onSave: (as: 'png' | 'pdf' | 'pptx') => void
+  onSave: (as: 'png' | 'pdf' | 'pdf-video' | 'pptx') => void; wholeVideo?: boolean
   target: string | null // the play the court marks come from, in words; null: none to use
   onMark: (mark: SlideMark, on: boolean) => void
 }) {
@@ -300,6 +301,7 @@ export function SlideEditBar({ slide, onChange, onReload, onDone, target, onMark
       <span className="spacer" />
       <button onClick={() => onSave('png')} title={t('このカードを画像に書き出します')}>{t('PNG に書き出す…')}</button>
       <button onClick={() => onSave('pdf')} title={t('このシーンのカードとスライドを、順に 1 つの PDF にします')}>{t('PDF に書き出す…')}</button>
+      {wholeVideo && <button onClick={() => onSave('pdf-video')} title={t('動画の全シーンのカードとスライドを、順に 1 つの PDF にします')}>{t('動画全体を PDF に…')}</button>}
       <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
       <button className="primary" onClick={onDone}>{t('完了')}</button>
       <div className="slide-marks">

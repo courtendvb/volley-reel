@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { attackEff, attackLine, attackPages, attackRows, attackScout, RESULT_COLOR, type Attacker } from './attackScout'
 import { attackScoutHtml } from './attackScoutHtml'
-import type { ParsedDVW, Play } from '../shared/types'
+import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) attacks: jersey, tempo (H a high ball), effect, combination, start zone, end zone.
 const att = (jersey: number, tempo: string, effect: string, combo: string, start: number, end: number | null): Partial<Play> =>

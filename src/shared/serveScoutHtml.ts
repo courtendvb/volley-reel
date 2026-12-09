@@ -4,7 +4,7 @@
 // the net) and a faint cone over where most of each kind went, their Eff. / S= / Ace, the kinds of
 // serve and where they aimed. The lines under each card are left for notes by hand.
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, serveIdx, sheetPages, TYPE_NAMES, type Server, type ServeScout, type ServeLine, type ServeType } from './serveScout'
-import type { PlayerRole } from '../shared/types'
+import type { PlayerRole } from './types'
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 export const pc = (v: number) => `${Math.round(v * 100)}%`
@@ -194,7 +194,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
 
 // photo: the player's photo as a data: URL, beside their name (none: the name and numbers only).
 // null: an empty place on the page.
-function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK): string {
+function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
   if (!s) return '<div class="card empty"></div>'
   const c = s.counts, notes = cardNotes(s)
   const role = s.role ? `<span class="role" style="background:${ROLE_FILL[s.role]};color:${s.role === 'S' ? '#0F172A' : '#FFFFFF'}">${s.role}</span>` : '<span class="role none">–</span>'
@@ -205,7 +205,7 @@ function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK): s
   const lines = [notes.main, notes.one ? 'Only one serve' : null].filter(Boolean).map(x => `<div class="note">${esc(x!)}</div>`)
   if (notes.short) lines.push(`<div class="note warn">※ ${notes.short === 'many' ? 'Many Short' : 'Short Serve'}</div>`)
   while (lines.length < 4) lines.push('<div class="note"></div>') // room to write by hand
-  const stats = `<div class="stats"><span>Idx <b>${serveIdx(c)}</b></span><span>BP% <b>${rate(c.brk, c.n)}</b></span><span>S= <b>${rate(c.err, c.n)}</b></span><span>Ace <b class="${aceHot(c) ? 'ace' : ''}">${rate(c.ace, c.n)}</b></span></div>`
+  const stats = `<div class="stats">${withIdx ? `<span>Idx <b>${serveIdx(c)}</b></span>` : ''}<span>BP% <b>${rate(c.brk, c.n)}</b></span><span>S= <b>${rate(c.err, c.n)}</b></span><span>Ace <b class="${aceHot(c) ? 'ace' : ''}">${rate(c.ace, c.n)}</b></span></div>`
   // The photo, the position over the number, the name; the numbers on a line of their own below.
   return `<div class="card"><div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
     + `<div class="head-text"><span class="name">${esc(s.name)}</span></div></div>${stats}`
@@ -215,18 +215,18 @@ function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK): s
 
 // The sheet as A4 portrait pages (sheetPages). photos: by player key, data: URLs (photos found in the packs).
 // logo: the team's logo as a data: URL, at the top left (none: the place is left empty, for one by hand).
-// look: what the courts show (CourtLook).
-export function serveScoutHtml(r: ServeScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK): string {
+// look: what the courts show (CourtLook). withIdx: the serve index too (the team's own: src/internal/README.md).
+export function serveScoutHtml(r: ServeScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
   const t = r.total, pages = sheetPages(r.servers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
   const legend = (['float', 'jump'] as ServeType[]).map(k => `<span><i style="background:${TYPE_COLOR[k]}"></i>${TYPE_NAMES[k]}</span>`).join('')
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Serve scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
-    + `<table class="totals"><tr><th>Idx</th><th>BP%</th><th>S=</th><th>Ace</th><th>TOTAL</th></tr><tr><td>${serveIdx(t)}</td><td>${rate(t.brk, t.n)}</td><td>${rate(t.err, t.n)}</td><td${aceHot(t) ? ' class="ace"' : ''}>${rate(t.ace, t.n)}</td><td>${t.n}</td></tr></table>`
+    + `<table class="totals"><tr>${withIdx ? '<th>Idx</th>' : ''}<th>BP%</th><th>S=</th><th>Ace</th><th>TOTAL</th></tr><tr>${withIdx ? `<td>${serveIdx(t)}</td>` : ''}<td>${rate(t.brk, t.n)}</td><td>${rate(t.err, t.n)}</td><td${aceHot(t) ? ' class="ace"' : ''}>${rate(t.ace, t.n)}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}<span><i class="dot"></i>Ace</span><span><i class="cone"></i>Course</span><span><i class="short"></i>Short</span></div></header>`
   const page = (rows: (Server | null)[][], k: number) => `<div class="page">${header(k)}`
-    + rows.map(row => `<section class="row">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, look)).join('')}</section>`).join('')
+    + rows.map(row => `<section class="row">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, look, withIdx)).join('')}</section>`).join('')
     + '<div class="spring"></div>'
-    + '<footer>Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · BP% = serves whose rally was won · S= errors · Ace # · Courses of the serves in play: Z1 Zone1, Z6 Zone6, Z5 Zone5 (with the deep half of 9 8 7), Short zones 2 3 4 and the near half of 9 8 7 · Cone: where most serves of a kind go (the widest tenth each side left out)</footer></div>'
+    + `<footer>${withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : ''}BP% = serves whose rally was won · S= errors · Ace # · Courses of the serves in play: Z1 Zone1, Z6 Zone6, Z5 Zone5 (with the deep half of 9 8 7), Short zones 2 3 4 and the near half of 9 8 7 · Cone: where most serves of a kind go (the widest tenth each side left out)</footer></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>Serve scouting</title><style>${CSS}</style></head><body>${pages.map(page).join('')}</body></html>`
 }
 

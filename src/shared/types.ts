@@ -1,6 +1,7 @@
-import type { TeamRuns } from '../internal/rotationRuns'
+import type { TeamRuns } from './rotationRuns'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
+import type { TeamLogo } from './logo'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
@@ -11,12 +12,14 @@ import type { SharedGroup, SharedSettings } from './sharedSettings'
 import type { OverlayPatch, OverlayTheme } from './overlay'
 import type { PackInfo, PackManifest, PhotoTarget } from './pack'
 import type { RosterPlayer } from './packMaker'
+import type { RosterEdits, RosterSheet } from './rosterEdits'
 import type { RangeDefaults, Reel } from './reel'
 import type { Video } from './video'
 import type { CompareFile, CompareSession } from './videoCompare'
 import type { CompareExportJob } from './compareExport'
 import type { ClipTiming } from './timing'
 import type { VideoLook } from './videoLook'
+import type { MatchResult } from './matchResult'
 
 export type Side = '*' | 'a'
 
@@ -101,8 +104,10 @@ export interface ParsedDVW {
   allHome: boolean // every play coded as '*': side can't tell the teams apart
   codeNames: Record<string, string> // attack combinations and setter calls ([3ATTACKCOMBINATION], [3SETTERCALL]): code -> name
   info?: MatchInfo // for the match report; missing on matches read before it was kept
+  setScores?: [number, number][] // each set's home–away score at its last point line, as the scout file runs (a set with none: 0–0)
   stale?: { edits: CodeEdit[]; inserts: ScoutInsert[] } // corrections whose line no longer holds the code they were made on (left out)
   deleted?: Play[] // the plays a correction took out, as the file has them (for the list only; nothing else counts them)
+  rosterChanges?: number // roster lines that differ from the file (rosterEdits.ts rosterOut), written out with the corrections
 }
 
 // The match as the DVW's header tells it: start time, each set's partial scores (at 8, 16, 21), final
@@ -137,6 +142,7 @@ export interface Match {
   codeEdits?: CodeEdit[] // corrections to the scout file's codes, laid over it when read (codeEdit.ts); the file is not written
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
+  result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 
 // A serve's hit and its reception's touch, video times marked by hand frame by frame.
@@ -151,7 +157,7 @@ export interface ProjectSettings {
   pointColors?: ChartLineColors // their points the same way
   pointScale?: number // their points' size, 1 = the usual
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
-  rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (internal/rotationRuns.ts)
+  rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them
@@ -261,7 +267,7 @@ export interface Api {
   setCodeEdit(id: string, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): Promise<ProjectInfo | null>
   setInsert(id: string, ins: ScoutInsert): Promise<ProjectInfo | null> // a play put in after a line, changed, or taken off (code '')
   clearScoutEdits(id: string): Promise<ProjectInfo | null> // every correction of the match taken off
-  exportScout(id: string, format: 'dvw' | 'vsm'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked
+  exportScout(id: string, format: 'dvw' | 'vsm' | 'pick'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked (pick: the kind by the name chosen)
   setMatchOffset(id: string, offsetSec: number): Promise<ProjectInfo | null> // DVW time + offset = video time, for every play of the match
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time
@@ -286,7 +292,7 @@ export interface Api {
   usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
   setUsagePing(on: boolean): Promise<void>
   // The SyncScout account (shared/account.ts). enabled: false until the release that asks for one.
-  account(): Promise<{ enabled: boolean; state: AccountState }>
+  account(): Promise<{ enabled: boolean; state: AccountState; public?: true }>
   accountSendCode(email: string): Promise<void> // mails a one-time code
   accountSignIn(email: string, code: string): Promise<AccountState>
   accountRefresh(teamId?: number): Promise<AccountState> // a team id: switch to that team
@@ -322,7 +328,7 @@ export interface Api {
   detectCourt(matchId: string): Promise<CourtCorners | null> // the court found in the video
   smokePickSlides?: (paths: string[]) => Promise<SlideFile[]> // copies them into the project first
   smokeTouch?: (path: string) => Promise<void> // a file in the project: marked as just changed
-  // Team logos (library, by team code) for title cards. Each returns the codes that have one -> file.
+  // Team logos (library, by team code) for title cards. Each returns the codes that have one.
   // The palette (library, every project): my colors and saved objects. Pictures in saved objects
   // are copied into the library, and into the project again when the object is used.
   getPalette(): Promise<Palette>
@@ -339,18 +345,20 @@ export interface Api {
   usePaletteItem(id: string): Promise<Annotation[]> // its objects, with their pictures now in the project
   listTeamColors(): Promise<Record<string, string>> // library: #RRGGBB by team code, for the rotation lineup
   setTeamColor(code: string, color: string | null): Promise<Record<string, string>>
-  listLogos(): Promise<Record<string, string>>
-  pickLogo(code: string): Promise<Record<string, string>>
-  removeLogo(code: string): Promise<Record<string, string>>
+  listLogos(): Promise<Record<string, TeamLogo>>
+  pickLogo(code: string): Promise<Record<string, TeamLogo>>
+  removeLogo(code: string): Promise<Record<string, TeamLogo>>
   readLogo(code: string): Promise<Uint8Array | null>
   useLogo(code: string): Promise<{ assetId: string; width: number; height: number } | null> // copied into the project
   listPacks(): Promise<PackInfo[]>
   importPack(): Promise<PackInfo[]> // asks for a .vrpack; the packs after
   removePack(id: string): Promise<PackInfo[]>
   packRoster(): Promise<RosterPlayer[]> // everyone in the library's matches
+  rosterSheet(): Promise<RosterSheet> // the library's players as the files have them, and the fixes by hand
+  setRosterEdits(edits: RosterEdits): Promise<RosterSheet> // saves the fixes; the sheet after
   saveCard(name: string, ext: 'png' | 'pdf' | 'pptx' | 'xlsx', data: Uint8Array): Promise<string | null> // asks where; the path (xlsx: the serve scouting sheet, src/internal)
   saveReportPdf(html: string, name: string): Promise<string | null> // the match report as an A4 PDF; asks where; the path
-  savePack(manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>
+  savePack(manifest: PackManifest, files: Record<string, Uint8Array>, install: boolean): Promise<{ saved: string | null; packs: PackInfo[] }>
   readPackPhoto(id: string, photo: string): Promise<Uint8Array>
   setPlayerPhoto(target: PhotoTarget): Promise<PackInfo[]> // asks for a picture; kept in the local pack
   removePlayerPhoto(target: PhotoTarget): Promise<PackInfo[]> // only a photo set in the app
@@ -359,7 +367,7 @@ export interface Api {
   smokeImportPack?: (path: string) => Promise<PackInfo[]>
   smokeSetPhoto?: (target: PhotoTarget, path: string) => Promise<PackInfo[]>
   smokeRelocate?: (id: string, part: MissingPart, path: string) => Promise<{ library: LibraryInfo; project: ProjectInfo | null; note: string }>
-  smokeSetLogo?: (code: string, path: string) => Promise<Record<string, string>>
+  smokeSetLogo?: (code: string, path: string) => Promise<Record<string, TeamLogo>>
   smokeClipboardImage?: (path: string) => Promise<void>
   smokeShot?: (path: string) => Promise<void>
   smokeDrag?: (points: [number, number][]) => Promise<void> // real mouse: press, move through, release

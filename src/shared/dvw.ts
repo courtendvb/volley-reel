@@ -21,6 +21,7 @@ export function parseDVW(text: string, sources?: ScoutSource[]): ParsedDVW {
   let score = { home: 0, away: 0 }
   const sets = { home: 0, away: 0 }
   let setsEnded = 0 // set number comes from the markers, not sets won, so odd files stay consistent
+  const setScores: [number, number][] = [] // each set's score after its last point line (matchResult.ts)
   let homeRot: number | null = null
   let awayRot: number | null = null
   let rally: Rally | null = null
@@ -104,6 +105,7 @@ export function parseDVW(text: string, sources?: ScoutSource[]): ParsedDVW {
       const wonBy: Side = next.home > score.home ? '*' : next.away > score.away ? 'a' : (code[0].toLowerCase() as Side)
       if (rally) { rally.pointTime = isNaN(time) ? null : time; rally.wonBy = wonBy }
       score = next
+      setScores[setsEnded] = [next.home, next.away]
       rally = null; contacts = []
       continue
     }
@@ -214,7 +216,7 @@ export function parseDVW(text: string, sources?: ScoutSource[]): ParsedDVW {
 
   while (teams.length < 2) teams.push({ code: '?', name: '' })
   const allHome = plays.length > 0 && plays.every(p => p.side === '*')
-  return { date, teams: [teams[0], teams[1]], players, plays, rallies, allHome, codeNames, info }
+  return { date, teams: [teams[0], teams[1]], players, plays, rallies, allHome, codeNames, info, setScores: Array.from(setScores, s => s ?? [0, 0]) }
 }
 
 // A possibility: the serving team got an attack of its own out of the rally. Its serve, its blocks

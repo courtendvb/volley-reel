@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react'
 import type { AccountState } from '../../shared/account'
 
-export interface AccountInfo { enabled: boolean; state: AccountState }
+export interface AccountInfo { enabled: boolean; state: AccountState; public?: true } // public: a self-check as an account not allowed the team's own (VR_SMOKE_PUBLIC)
 
 let info: AccountInfo | null = null
 const listeners = new Set<(i: AccountInfo) => void>()
 
 export function setAccountState(state: AccountState): void {
-  info = { enabled: info?.enabled ?? true, state }
+  info = { enabled: info?.enabled ?? true, state, ...(info?.public ? { public: true as const } : {}) }
   for (const l of listeners) l(info)
 }
 
@@ -34,9 +34,10 @@ export function useAccount(): AccountInfo | null {
 }
 
 // Whether the team's own features are open here (src/internal/README.md): for an account allowed them
-// (shared/account.ts leaseState). Without accounts (a self-check) they are open.
+// (shared/account.ts leaseState). Without accounts (a self-check) they are open, unless the self-check
+// is run as everyone else sees the app (VR_SMOKE_PUBLIC=1).
 export function useInternal(): boolean {
   const a = useAccount()
-  if (!a) return false
+  if (!a || a.public) return false
   return !a.enabled || ('internal' in a.state && a.state.internal)
 }

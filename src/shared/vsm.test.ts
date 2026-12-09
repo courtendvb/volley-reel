@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { parseDVW } from './dvw'
-import { isVsm, parseScout, playCode, vsmPlayFromCode, vsmToDvw, vsmWithEdits, type Vsm } from './vsm'
+import { isVsm, parseScout, playCode, vsmPlayFromCode, vsmToDvw, vsmWithEdits, vsmWithRoster, type Vsm } from './vsm'
 
 const lineup = { home: { positions: { 1: 7, 2: 4, 3: 21, 4: 5, 5: 15, 6: 80 }, setterAt: 3 }, away: { positions: { 1: 99, 2: 21, 3: 77, 4: 90, 5: 10, 6: 9 }, setterAt: 6 } }
 const vsm: Vsm = {
@@ -95,5 +95,15 @@ describe('corrections written back to a .vsm', () => {
   })
   it('skips a correction whose line holds another code', () => {
     expect(vsmWithEdits(vsm, { edits: [{ line: 3, from: 'nope', to: '*04AQ=' }] }).skipped).toBe(1)
+  })
+})
+
+describe('VolleyStation roster written out', () => {
+  it('replaces names, takes players off and puts them in, by team', () => {
+    const out = vsmWithRoster(vsm, { kept: 0, names: [{ side: '*', jersey: 4, lastName: 'MIWA', firstName: 'Hiro' }], removed: [{ side: '*', jersey: 3 }],
+      added: [{ side: 'a', jersey: 12, lastName: 'NEW', firstName: 'Player', id: 'NEW-PLA-01' }] })
+    expect(out.team!.home!.players!.map(p => [p.shirtNumber, p.firstName])).toEqual([[4, 'Hiro'], [21, undefined], [7, undefined]])
+    expect(out.team!.away!.players!.at(-1)).toEqual({ shirtNumber: 12, lastName: 'NEW', firstName: 'Player', code: 'NEW-PLA-01' })
+    expect(vsm.team!.home!.players!.length).toBe(4) // the file read is not changed
   })
 })

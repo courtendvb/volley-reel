@@ -5,9 +5,9 @@
 // the same numbers as a table. Pure: the option courts and photos come in drawn.
 import { AREA_ZONE, areaName, CALLS, mostSet, OPTION_AREAS, PASSES, PLACE_NAMES, setterPages, share, type SetDist, type SetPlace, type Setter, type SetterScout } from './setterScout'
 import { CAPTION, PLACE_FILL } from './setterScoutHtml'
-import type { Pic } from './serveScoutXlsx'
-import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
-import { ROLE_FILL } from './serveScoutHtml'
+import type { Pic } from '../shared/serveScoutXlsx'
+import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from '../shared/xlsx'
+import { ROLE_FILL } from '../shared/serveScoutHtml'
 
 const LINE = '#CBD5E1', INK = '#0F172A', MUTED = '#64748B', RED = '#DC2626'
 const dateOf = (d: string) => d.split('-').reverse().join('/')

@@ -11,6 +11,7 @@ import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMo
 import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
 import { TeamLogos } from './TeamLogos'
+import { RosterEditor } from './RosterEditor'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
 import { IS_MAC } from '../../../shared/keys'
 import { FONTS } from '../fonts'
@@ -27,23 +28,27 @@ import { SKILL_SHIFT_MAX, type SkillShift } from '../../../shared/skillShift'
 // Fonts every computer of its kind has; the list a project's headline can pick from.
 
 interface Props {
-  settings: ProjectSettings
+  settings: ProjectSettings | null // null: opened from home, with no project open
+  library: boolean // a library is open (its own pages need one)
   shared: SharedSettings // the library's shared settings, for a group set back to them
-  teams: { code: string; name: string }[] // the teams in the project's matches, opponents first
+  teams: { code: string; name: string }[] // the teams in the project's matches, opponents first (from home: the library's)
   teamColors: Record<string, string> // the library's, by team code
   onTeamColors: (c: Record<string, string>) => void
   onSave: (s: ProjectSettings) => Promise<void>
   onClose: () => void
   onLanguage: (l: Lang) => void // saves the edits, then shows the app in that language
+  onRoster: () => void // the rosters were fixed: the project's matches are read again
 }
 
 // 自チームのチームコード、オーバーレイの配色、チームのロゴ (design §3.2), add-on packs, and the app's own look and language.
-export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage }: Props) {
-  const [code, setCode] = useState(settings.ourTeamCodes[0] ?? '') // one target team per project
+// From home (settings null) it shows only what is kept apart from a project: the library's pages and this
+// computer's, all saved at once, so it has a close button and no save.
+export function SettingsDialog({ settings, library, shared, teams, teamColors, onTeamColors, onSave, onClose, onLanguage, onRoster }: Props) {
+  const [code, setCode] = useState(settings?.ourTeamCodes[0] ?? '') // one target team per project
   // The app's look shows at once and is kept at once, like the logos (it isn't part of the project).
   const [look, setLook] = useState<Appearance>(loadAppearance)
   const changeLook = (a: Appearance) => { setLook(a); applyAppearance(a) }
-  const [headline, setHeadline] = useState<HeadlineStyle>(settings.headline ?? {})
+  const [headline, setHeadline] = useState<HeadlineStyle>(settings?.headline ?? {})
   const head = (patch: HeadlineStyle) => setHeadline({ ...headline, ...patch })
   const [saving, setSaving] = useState(false)
   // The start record (main/ping.ts): this computer's, kept at once.
@@ -55,32 +60,35 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
   const [stopRecs, setStopRecsNow] = useState(setStopRecs)
   const [stopLook, setStopLookNow] = useState(setStopLook)
   const toggleRec = (e: string) => { const n = FREEZE_RECEPTION_CHOICES.filter(x => (x === e) !== stopRecs.includes(x)); setStopRecsNow(n); setSetStopRecs(n) }
-  const [lines, setLines] = useState<ChartLineColors>(settings.lineColors ?? {})
-  const [points, setPoints] = useState<ChartLineColors>(settings.pointColors ?? {})
-  const [pointScale, setPointScale] = useState(settings.pointScale ?? 1)
+  const [lines, setLines] = useState<ChartLineColors>(settings?.lineColors ?? {})
+  const [points, setPoints] = useState<ChartLineColors>(settings?.pointColors ?? {})
+  const [pointScale, setPointScale] = useState(settings?.pointScale ?? 1)
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
-  const [heights, setHeights] = useState<StrikeHeights>(settings.strikeHeights ?? {})
+  const [heights, setHeights] = useState<StrikeHeights>(settings?.strikeHeights ?? {})
   // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
   // a group takes the shared values; 「これを全プロジェクト共通にする」 keeps these and makes them the shared ones.
-  const [only, setOnly] = useState<SharedGroup[]>(settings.projectOnly ?? [])
-  const [overlay, setOverlay] = useState(settings.overlay)
-  const [tabLook, setTabLook] = useState(settings.tabLook)
+  const [only, setOnly] = useState<SharedGroup[]>(settings?.projectOnly ?? [])
+  const [overlay, setOverlay] = useState(settings?.overlay)
+  const [tabLook, setTabLook] = useState(settings?.tabLook)
   const scope = (g: SharedGroup, back: () => void) => ({
     own: only.includes(g),
     onChange: (own: boolean) => { setOnly(own ? [...only, g] : only.filter(x => x !== g)); if (!own) back() },
     onPush: () => setOnly(only.filter(x => x !== g)),
   })
   // The list on the left picks the one setting shown on the right.
-  const [here, setHere] = useState('team')
+  const [here, setHere] = useState(settings ? 'team' : library ? 'logos' : 'through')
   const page = (id: string) => ({ 'data-section': id, hidden: here !== id })
   const NAV: [string, [string, string][]][] = [
-    [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
-    [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
-    [t('倉庫'), [['logos', t('チームのロゴ')], ['addons', t('アドオン')]]],
+    ...(settings ? [
+      [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
+      [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
+    ] as [string, [string, string][]][] : []),
+    ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
     [t('このパソコン'), [['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['look', `${t('アプリの見た目')} / Language`], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
+    if (!settings) { onClose(); return }
     setSaving(true)
     try {
       await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only })
@@ -103,6 +111,7 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
               {items.map(([id, label]) => <button key={id} className={here === id ? 'on' : ''} aria-current={here === id ? 'true' : undefined} onClick={() => setHere(id)}>{label}</button>)}
             </div>
           ))}
+          {!settings && <p className="hint settings-nav-note">{t('対象チーム・打点の高さ・見出しやチャートの色などは、プロジェクトを開いてから設定します。')}</p>}
         </nav>
         <div className="settings-pane">
         <section {...page('team')}>
@@ -201,6 +210,12 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
           <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のテロップ（背番号の札・サーブ速度・スコアボードの帯）とローテーション表示（6人の並び）のチームの色です（動画の設定で「この動画だけの配色」にした動画では使いません）。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
+        <section {...page('roster')}>
+          <span className="field-label wide">{t('選手表')}</span>
+          <RosterEditor firstTeam={code} onChanged={onRoster} />
+          <p className="hint">{t('取り込んだスカウトファイルの選手の名前を直したり、選手表にない選手を足したり、選手を外したりできます。スカウトファイルは書き換えず、倉庫に保存して、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
+        </section>
+
         <section {...page('addons')}>
           <span className="field-label wide">{t('アドオン')}</span>
           <AddonPacks />
@@ -294,8 +309,10 @@ export function SettingsDialog({ settings, shared, teams, teamColors, onTeamColo
         </div>
 
         <div className="modal-actions">
-          <button onClick={onClose}>{t('キャンセル')}</button>
-          <button className="primary" onClick={save} disabled={saving}>{t('保存')}</button>
+          {settings ? <>
+            <button onClick={onClose}>{t('キャンセル')}</button>
+            <button className="primary" onClick={save} disabled={saving}>{t('保存')}</button>
+          </> : <button className="primary" onClick={onClose}>{t('閉じる')}</button>}
         </div>
       </div>
     </div>

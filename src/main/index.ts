@@ -14,6 +14,7 @@ import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamActio
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ScoutInsert } from '../shared/codeEdit'
+import type { RosterEdits } from '../shared/rosterEdits'
 import { readManifest, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { strToU8, zipSync } from 'fflate'
 import type { Reel } from '../shared/reel'
@@ -185,6 +186,7 @@ app.whenReady().then(async () => {
   if (process.env.VR_SMOKE) {
     win.webContents.on('console-message', e => console.log(`[renderer] ${e.message}`))
     if (process.env.VR_SMOKE_MINIMIZE) win.minimize() // reproduces the hidden-window media pause
+    if (process.env.VR_SMOKE_WIDTH) win.setContentSize(Number(process.env.VR_SMOKE_WIDTH), win.getContentSize()[1]) // a layout that depends on the window's width
     await runSmoke(smokeContext, win, process.env.VR_SMOKE)
   }
   startUpdates(win)
@@ -422,18 +424,21 @@ function registerIpc(): void {
     return project?.info() ?? null
   })
   // The corrected scout file, saved where the person picks (next to the original by default, named so it is
-  // not mistaken for it). null: cancelled.
-  ipcMain.handle('match:exportScout', async (_e, id: string, format: 'dvw' | 'vsm') => {
+  // not mistaken for it). null: cancelled. pick (the library's match list): a .vsm's match may be saved as
+  // either kind, told by the name chosen.
+  ipcMain.handle('match:exportScout', async (_e, id: string, format: 'dvw' | 'vsm' | 'pick') => {
     mayExport()
     const m = lib().getMatch(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    const ext = format === 'vsm' ? 'vsm' : 'dvw'
+    const fromVsm = extname(m.dvwPath).toLowerCase() === '.vsm'
+    const kinds: ('dvw' | 'vsm')[] = format === 'pick' ? (fromVsm ? ['vsm', 'dvw'] : ['dvw']) : [format]
     const stem = basename(m.dvwPath, extname(m.dvwPath))
-    const r = await dialog.showSaveDialog(win!, { title: t('直したスカウトファイルを書き出す'), defaultPath: join(dirname(m.dvwPath), `${stem} ${t('修正済み')}.${ext}`),
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    const r = await dialog.showSaveDialog(win!, { title: t('直したスカウトファイルを書き出す'), defaultPath: join(dirname(m.dvwPath), `${stem} ${t('修正済み')}.${kinds[0]}`),
+      filters: kinds.map(k => ({ name: k.toUpperCase(), extensions: [k] })) })
     if (r.canceled || !r.filePath) return null
     if (r.filePath === m.dvwPath) throw new Error(t('元のスカウトファイルには上書きできません。別の名前にしてください'))
-    const skipped = await lib().exportScout(id, r.filePath, format)
+    const kind = format !== 'pick' ? format : fromVsm && extname(r.filePath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
+    const skipped = await lib().exportScout(id, r.filePath, kind)
     return { path: r.filePath, skipped }
   })
   ipcMain.handle('match:setServeMark', (_e, id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => lib().setServeMark(id, fingerprint, patch))
@@ -509,7 +514,8 @@ function registerIpc(): void {
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
   ipcMain.handle('app:setUsagePing', (_e, on: boolean) => saveSettings({ usagePing: on === true }))
   ipcMain.handle('update:check', () => checkNow())
-  ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state() }))
+  // VR_SMOKE_PUBLIC: a self-check shows the app as an account not allowed the team's own features.
+  ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state(), ...(process.env.VR_SMOKE && process.env.VR_SMOKE_PUBLIC ? { public: true } : {}) }))
   ipcMain.handle('account:sendCode', (_e, email: string) => withAccount(() => account.sendCode(email)))
   ipcMain.handle('account:signIn', (_e, email: string, code: string) => withAccount(() => account.signIn(email, code)))
   ipcMain.handle('account:refresh', (_e, teamId?: number) => withAccount(() => account.refresh(teamId)))
@@ -569,7 +575,7 @@ function registerIpc(): void {
   ipcMain.handle('logo:use', async (_e, code: string) => {
     const l = lib(), f = (await l.logos())[code.toUpperCase()], data = f ? await l.readLogo(code) : null
     if (!f || !data) return null
-    const ext = extname(f).slice(1).toLowerCase()
+    const ext = extname(f.file).slice(1).toLowerCase()
     const { width, height } = nativeImage.createFromBuffer(Buffer.from(data)).getSize()
     return { assetId: await saveAsset(data, ext === 'jpeg' ? 'jpg' : ext), width: width || 1, height: height || 1 }
   })
@@ -609,12 +615,15 @@ function registerIpc(): void {
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())
+  ipcMain.handle('roster:sheet', () => lib().rosterSheet())
+  ipcMain.handle('roster:setEdits', async (_e, edits: RosterEdits) => { await lib().setRosterEdits(edits); return lib().rosterSheet() })
   // A pack made in the app: to a file the user names, or straight into the library. The file name, or
   // null when the save was called off.
-  ipcMain.handle('pack:save', async (_e, manifest: PackManifest, photos: Record<string, Uint8Array>, install: boolean) => {
+  // files: by their path in the pack (photos/…, logos/…).
+  ipcMain.handle('pack:save', async (_e, manifest: PackManifest, files: Record<string, Uint8Array>, install: boolean) => {
     const m = readManifest(manifest)
-    if (!m || !m.players.length) throw new Error(t('パックの内容が読めません'))
-    const zip = zipSync({ 'manifest.json': strToU8(JSON.stringify(m, null, 1)), ...Object.fromEntries(Object.entries(photos).map(([f, d]) => [`photos/${f}`, d])) }, { level: 0 })
+    if (!m || !(m.players.length || m.logos?.length)) throw new Error(t('パックの内容が読めません'))
+    const zip = zipSync({ 'manifest.json': strToU8(JSON.stringify(m, null, 1)), ...files }, { level: 0 })
     if (install) { await lib().importPackData(zip); return { saved: m.name, packs: await lib().packs() } }
     const r = await dialog.showSaveDialog(win!, { title: t('パックを書き出す'), defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, '_')}.vrpack`, filters: [{ name: t('SyncScout Video Editor パック'), extensions: ['vrpack'] }] })
     if (r.canceled || !r.filePath) return { saved: null, packs: await lib().packs() }

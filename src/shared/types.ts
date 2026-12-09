@@ -261,6 +261,8 @@ export interface Api {
   openMatchProject(matchId: string, code: string): Promise<ProjectInfo> // one match with that team as ours: its project made before, else a new one
   closeProject(): Promise<void>
   setProjectMatches(ids: string[]): Promise<ProjectInfo>
+  renameProjectAt(path: string, name: string): Promise<RecentProject[]> // a project on the home list; the recent list as it is now
+  renameProject(name: string): Promise<ProjectInfo> // the project's name (its folder keeps its name)
   parseMatch(id: string): Promise<ParsedDVW>
   otherProjects(): Promise<ProjectSummary[]> // the projects in <library>/projects and the recent ones, but the open one
   projectDvws(path: string): Promise<{ name: string; code: string; dvws: ParsedDVW[]; failed: string[] }> // that project's matches, parsed

@@ -252,8 +252,15 @@ export function useProjectFlow(h: Host) {
     setProject(await api.saveSettings(s))
   }
 
+  const renameProject = (name: string) => guard(async () => {
+    setProject(await api.renameProject(name))
+    setRecent(await api.recentProjects())
+  })
+
+  const renameRecent = (r: RecentProject, name: string) => guard(async () => { setRecent(await api.renameProjectAt(r.path, name)) })
+
   return {
-    library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
+    renameRecent, renameProject, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
     openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
   }
 }

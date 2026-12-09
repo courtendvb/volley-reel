@@ -589,7 +589,7 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .first-steps-list li.now .first-steps-mark { background: var(--primary); border-color: var(--primary); color: #fff; }
 .small-head { margin: var(--space-4) 0 0; font-size: var(--fs-label); font-weight: 600; }
 .recent { display: grid; gap: var(--space-1); text-align: left; padding: var(--space-4) var(--space-4); }
-.recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; margin-bottom: var(--space-2); }
+.recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; margin-bottom: var(--space-2); }
 .recent span { font-size: var(--fs-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent .recent-meta { display: flex; gap: var(--space-2); align-items: center; color: var(--text); }
 .recent .recent-code { font-weight: 600; color: var(--primary); }

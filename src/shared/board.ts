@@ -246,7 +246,8 @@ export interface BoardConfig {
   attackers?: number // and with the attackers there, how many (missing: three)
   callGroups?: boolean // and the team's own CALL A and CALL B at the bottom left (rotationBoard.ts CALL_GROUPS)
   callGroupSize?: number // and their size (missing: 1)
-  compareProject?: string // a comparison: our own team's project (its folder), whose figures go left
+  compareProject?: string // a comparison: our own team's project (its folder), whose figures go left; missing: the two teams of this project itself
+  compareMatch?: number // a comparison inside the project: one match of it (its place by date, 0-based); missing: all of them
   attack?: AttackBoard // an attacker's slide: its columns and what its attacks are kept to
   compareRows?: string[] // and the figures it shows, SKILL_ROWS ids (missing: DEFAULT_COMPARE_ROWS)
   stat?: StatKind // a table of figures: of which skill

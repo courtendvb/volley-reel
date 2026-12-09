@@ -27,6 +27,7 @@ import { setPathShot } from '../../shared/strobe'
 import { strobeStats } from './components/StrobeLayer'
 import { buildStats } from './strobeBuild'
 import { grabStats } from './frameGrab'
+import { setAskAnswer } from './components/AskDialog'
 
 export interface SmokeOpts {
   play: number
@@ -2615,14 +2616,14 @@ export function installSmoke(h: SmokeHost): void {
       title: r.querySelector('b')!.textContent!, total: parseInt(r.querySelector('.preset-total')!.textContent!),
       markers: [...r.querySelectorAll('.preset-marker:not(.muted)')].map(m => { const s = m.textContent!; const i = s.lastIndexOf(' '); return { name: s.slice(0, i), n: Number(s.slice(i + 1)) } }),
     }))
-    const realConfirm = window.confirm
-    window.confirm = () => true // 作り直す and 削除 ask first
+    // 作り直す asks first, and 削除 asks whether the scenes go too: the last choice (作り直す, シーンも削除).
+    setAskAnswer(o => o.choices[o.choices.length - 1].value)
     try {
       const code = latest.current.settings?.ourTeamCodes[0] ?? ''
       if (serveOnly) {
         // Serves: the order of servers and their markers chosen apart.
         await open()
-        await pick(t('ビデオ'), t('サーブ'))
+        await pick(t('動画'), t('サーブ'))
         await pick(t('選手の並べ方'), t('打数順'))
         await pick(t('マーカーの分け方'), t('ゾーン別'))
         const byZone = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
@@ -2639,7 +2640,7 @@ export function installSmoke(h: SmokeHost): void {
         // Side-out: one scene with the rotations as markers, then a scene per rotation marked each
         // way; serves: the starting lineup as markers.
         await open()
-        await pick(t('ビデオ'), t('サイドアウト'))
+        await pick(t('動画'), t('サイドアウト'))
         await pick(t('作り方'), t('ローテをマーカーに'))
         const one = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
         if (one.length !== 1) throw new Error(`one scene: ${one.length}`)
@@ -2654,7 +2655,7 @@ export function installSmoke(h: SmokeHost): void {
           out[k] = rows.slice(0, 2)
           await api.smokeShot!(`preset-sideout-${k}.png`)
         }
-        await pick(t('ビデオ'), t('サーブ'))
+        await pick(t('動画'), t('サーブ'))
         await pick(t('選手の並べ方'), t('スタメン'))
         const lineup = preview()
         if (lineup.length !== 1 || lineup[0].markers.length !== 6) throw new Error(`lineup: ${JSON.stringify(lineup)}`)
@@ -2665,7 +2666,7 @@ export function installSmoke(h: SmokeHost): void {
         // Middles by reception, then by the opposing setter: fewer attacks (good receptions only),
         // markers back row / front row; made with the newest matches first.
         await open()
-        await pick(t('ビデオ'), t('ブロック'))
+        await pick(t('動画'), t('ブロック'))
         await pick(t('作り方'), t('ミドル別'))
         await pick(t('マーカーの分け方'), t('レセプション別'))
         const byPhase = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
@@ -2695,7 +2696,7 @@ export function installSmoke(h: SmokeHost): void {
       }
       // 1. A block video by middle, for the target team.
       await open()
-      await pick(t('ビデオ'), t('ブロック'))
+      await pick(t('動画'), t('ブロック'))
       await pick(t('作り方'), t('ミドル別'))
       const rows = await waitFor(() => { const p = preview(); return p.length ? p : null }, 5000, 'preview rows')
       const before = new Set(latest.current.videos.map(v => v.id))
@@ -2727,7 +2728,7 @@ export function installSmoke(h: SmokeHost): void {
 
       // 3. A position set by hand: attack by position, an outside hitter made a middle, then undone.
       await open()
-      await pick(t('ビデオ'), t('アタック'))
+      await pick(t('動画'), t('アタック'))
       await pick(t('作り方'), t('ポジション別'))
       const mbTotal = () => preview().find(r => r.title === t('ミドルブロッカー'))?.total ?? 0
       const mbBefore = mbTotal()
@@ -2762,7 +2763,7 @@ export function installSmoke(h: SmokeHost): void {
       await until(async () => { const d = await onDisk(); return !d.video && !d.scenes ? true : null }, 'deletion redone', SAVE_DELAY_MS + 10000)
       return { presets: { scenes: rows.map(r => `${r.title} ${r.total} (${r.markers.map(m => `${m.name} ${m.n}`).join(', ')})`), remade: remade.sceneIds.length, position: { who, saved: Object.keys(saved).length, middles: [mbBefore, mbAfter] }, deleted: true, undoRedo: true } }
     } finally {
-      window.confirm = realConfirm
+      setAskAnswer(null)
     }
   }
 

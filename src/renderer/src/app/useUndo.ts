@@ -61,5 +61,8 @@ export function useUndo(target: UndoTarget) {
     }
   }, [])
   const clearHistory = useCallback(() => { undoStack.current = []; redoStack.current = [] }, [])
-  return { record, undoRedo, clearHistory }
+  // The step undo would take back next (null: none). A notice offering to undo one step keeps it, and
+  // undoes only while it is still on top.
+  const top = useCallback((): object | null => undoStack.current[undoStack.current.length - 1] ?? null, [])
+  return { record, undoRedo, clearHistory, top }
 }

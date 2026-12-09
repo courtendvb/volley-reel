@@ -77,7 +77,7 @@ export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, a
       </select>
       <label className="check"><input type="checkbox" checked={!o?.playerCaption?.hidden}
         onChange={e => write({ ...o, playerCaption: { ...o?.playerCaption, hidden: !e.target.checked } })} /> {t('テロップ')}</label>
-      <label className="check" title={t('ヒートマップ・落下点・軌道・コーン・チャート・セット配分チャート・着弾の波紋を、このクリップでは出さない。グリッドと選んだプレーのゾーンは出たまま（書き出しも同じ）。ほかのクリップは変わらない')}>
+      <label className="check" title={t('このクリップだけ、ヒートマップやチャートなどの集計の表示を消す（グリッドとゾーンは残る）')}>
         <input type="checkbox" checked={!o?.courtMarks?.hidden} onChange={e => write({ ...o, courtMarks: { hidden: !e.target.checked } })} /> {t('分析表示')}</label>
       <ServeSpeedCheck overlay={s} onOverlay={onOverlay} />
       <LineupCheck overlay={s} onOverlay={onOverlay} />
@@ -88,7 +88,7 @@ export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, a
       {nameChoices.length > 0 && <datalist id={listId}>{nameChoices.map(c => <option key={c} value={c} />)}</datalist>}
       {(canVideo || canPlayer) && (
         <select className="ov-pos" value={scope} aria-label={t('名前を使う範囲')}
-          title={t('すべての動画: この選手のテロップに、どの動画でも使う（姓で呼ぶか名で呼ぶかなど）。動画全体: この動画の、この選手のすべてのクリップのテロップに使う。このクリップだけ: このクリップだけ別の名前にする')}
+          title={t('この名前を、どの範囲のテロップに使うか')}
           onChange={e => { const sc = e.target.value as Scope; setScope(sc); setName(nameAt(sc)) }}>
           {canPlayer && <option value="player">{t('すべての動画（この選手）')}</option>}
           {canVideo && <option value="video">{t('動画全体（この選手）')}</option>}

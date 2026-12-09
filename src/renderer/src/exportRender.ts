@@ -6,6 +6,8 @@ import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { drawCard, drawParts, clipParts, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
+import { hasNarration } from '../../shared/narration'
+import { narrationEnabled, soundEnabled } from './narration'
 import { planCounts, type Chapter, type PlanItem } from '../../shared/video'
 import type { ExportItem, ExportJob, ExportLayer, ExportStrobe, ExportZoom, Match } from '../../shared/types'
 import { ZOOM_SCALE, zoomKeys, type ZoomShot } from '../../shared/autoZoom'
@@ -110,7 +112,8 @@ async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, o
     const look = cleanLook(d.matches[c.matchId]?.look) // the match's picture correction, as the preview shows it
     const { layers, zoom, strobe } = await clipLayers(c, p.sceneId, p.group, r, overlay, d, W, H, png, assetImage, counts[at])
     items.push({ kind: 'clip', matchId: c.matchId, in: r.in, out: r.out, layers,
-      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(strobe ? { strobe } : {}) })
+      ...(c.timing ? { timing: c.timing } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}), ...(strobe ? { strobe } : {}),
+      ...(narrationEnabled() && hasNarration(c.narration) ? { narration: c.narration } : {}), ...(soundEnabled() && c.sound ? { sound: c.sound } : {}) })
   }
   // Chapters left with nothing in them (every clip skipped) are dropped.
   const marks = (chapters ?? []).map(c => ({ item: firstItem[c.at] ?? items.length, title: c.title }))

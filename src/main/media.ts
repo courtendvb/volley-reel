@@ -42,7 +42,7 @@ export function prepare(src: string, dst: string, reason: 'reencode' | 'strip-au
     ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p']
     : ['-c:v', 'copy']
   return run(ffmpegBin(),
-    ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', '-i', src, '-map', '0:v:0', '-an', ...video, '-movflags', '+faststart', dst],
+    ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-c:a', 'aac', '-b:a', '192k', ...video, '-movflags', '+faststart', dst],
     chunk => { for (const m of chunk.matchAll(/out_time_us=(\d+)/g)) onRatio(Math.min(1, +m[1] / 1e6 / durationSec)) },
   ).then(() => undefined)
 }

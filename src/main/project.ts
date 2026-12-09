@@ -5,7 +5,7 @@ import { readTeamRuns } from '../shared/rotationRuns'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanSavedFilters, splitSavedFilters, type SavedFilter } from '../shared/filter'
 import { cleanHeadline, type HeadlineStyle } from '../shared/annotation'
@@ -18,6 +18,14 @@ import type { Library } from './library'
 import { SHARED_GROUPS, SHARED_GROUP_NAMES, cleanGroups, cleanShared, groupsWithValues, resolveShared, splitShared, validTheme, type SharedGroup } from '../shared/sharedSettings'
 import { readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
+
+// A scene's or video's file into deleted/, its .bak first: a list read at the same moment then finds
+// no backup to bring the deleted file back from (readJSON restores a missing file from its .bak).
+async function moveToDeleted(dir: string, id: string): Promise<void> {
+  const f = join(dir, `${safeId(id)}.json`), to = join(dir, 'deleted', `${safeId(id)}-${Date.now()}.json`)
+  if (existsSync(`${f}.bak`)) await rename(`${f}.bak`, `${to}.bak`)
+  if (existsSync(f)) await rename(f, to)
+}
 
 const DEFAULT_SETTINGS: ProjectSettings = { ourTeamCodes: ['HTH'] }
 
@@ -165,6 +173,7 @@ export class Project {
         if (fromBackup) this.notices.push(t('動画「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
         out.push(data)
       } catch {
+        if (!existsSync(join(this.dir, 'videos', f))) continue // deleted while the list was read
         this.notices.push(t('動画のファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }
@@ -176,8 +185,7 @@ export class Project {
   }
 
   async deleteVideo(id: string): Promise<void> {
-    const f = join(this.dir, 'videos', `${safeId(id)}.json`)
-    if (existsSync(f)) await rename(f, join(this.dir, 'videos', 'deleted', `${safeId(id)}-${Date.now()}.json`))
+    await moveToDeleted(join(this.dir, 'videos'), id)
   }
 
   get name(): string { return this.file.name }
@@ -248,10 +256,11 @@ export class Project {
       if (!f.endsWith('.json')) continue
       try {
         const { data, fromBackup } = await readJSON<Reel>(join(this.dir, 'reels', f))
-        if (fromBackup) this.notices.push(t('リール「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
+        if (fromBackup) this.notices.push(t('シーン「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
         out.push(withAllMarkers(data))
       } catch {
-        this.notices.push(t('リールのファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
+        if (!existsSync(join(this.dir, 'reels', f))) continue // deleted while the list was read
+        this.notices.push(t('シーンのファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name))
@@ -265,10 +274,23 @@ export class Project {
     await writeJSON(join(this.dir, 'reels', `${safeId(r.id)}.json`), r)
   }
 
+  // A clip's voice-over (narration/<clip id>-<time>.webm). A new take is a new file, so undoing back to
+  // the old one still finds it; the folder is the project's own.
+  async saveNarration(clipId: string, data: Buffer): Promise<string> {
+    const file = `${safeId(clipId)}-${Date.now()}.webm`
+    await mkdir(join(this.dir, 'narration'), { recursive: true })
+    await writeFile(join(this.dir, 'narration', file), data)
+    return file
+  }
+
+  async readNarration(file: string): Promise<Buffer> {
+    if (basename(file) !== file) throw new Error(`invalid narration file: ${file}`)
+    return readFile(join(this.dir, 'narration', file))
+  }
+
   // Deleting moves the file to reels/deleted/ rather than erasing it.
   async deleteReel(id: string): Promise<void> {
-    const f = join(this.dir, 'reels', `${safeId(id)}.json`)
-    if (existsSync(f)) await rename(f, join(this.dir, 'reels', 'deleted', `${safeId(id)}-${Date.now()}.json`))
+    await moveToDeleted(join(this.dir, 'reels'), id)
   }
 
   private save(): Promise<void> {

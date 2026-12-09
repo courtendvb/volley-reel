@@ -5,6 +5,7 @@ import { MatchCells } from './MatchPicker'
 import { AccountButton, AccountNote } from './AccountDialog'
 import { RowIcon } from './RowIcons'
 import { t } from '../../../shared/i18n'
+import { FirstSteps, firstStepsLeft } from './FirstSteps'
 
 interface Props {
   library: LibraryInfo | null
@@ -29,8 +30,10 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
   const [q, setQ] = useState('')
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
+  const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
   return (
-    <main className="home">
+    <main className={`home${firstStepsLeft(counts) ? ' with-steps' : ''}`}>
+      <FirstSteps {...counts} busy={busy} onChooseLibrary={onChooseLibrary} onScan={() => onScan()} onNewProject={onNewProject} />
       <section className="home-library">
         <header className="home-head">
           <h2>{t('倉庫')}</h2>
@@ -148,7 +151,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExpo
         {/* The team code and an open sign, not "で開く" on every row; the words stay in the tooltip. */}
         {[...new Set(m.teams.map(x => x.code))].map(code => (
           <button key={code} className="small icon-text" disabled={busy} onClick={() => onOpen(code)} aria-label={t('{0} で開く', code)}
-            title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開きます（初回は倉庫の projects に作り、次からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
+            title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
         ))}
         {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} icon />}
         {!missing?.includes('dvw') && <button className="small icon-only" disabled={busy} onClick={onExport} aria-label={t('書き出す…')}
@@ -164,7 +167,7 @@ function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExpo
 // the scenes' clips find their plays in it, so work in progress stays. Shown on a library row and in a project.
 // icon: the sign alone (the library's rows), the words in the tooltip.
 export function ReplaceScoutButton({ busy, onClick, icon = false }: { busy: boolean; onClick: () => void; icon?: boolean }) {
-  const what = t('修正されたスカウトファイルに差し替えます。作りかけのシーンのクリップは、新しいファイルのプレーに付け直されます（同じ名前で上書きしたときは、差し替えなくても読み直します）')
+  const what = t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')
   return (
     <button className={icon ? 'small icon-only' : 'small'} disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
       aria-label={icon ? t('スカウトを差し替え…') : undefined} title={icon ? `${t('スカウトを差し替え…')}\n${what}` : what}>

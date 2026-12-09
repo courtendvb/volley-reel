@@ -18,6 +18,7 @@ import type { Video } from './video'
 import type { CompareFile, CompareSession } from './videoCompare'
 import type { CompareExportJob } from './compareExport'
 import type { ClipTiming } from './timing'
+import type { ClipSound, Narration } from './narration'
 import type { VideoLook } from './videoLook'
 import type { MatchResult } from './matchResult'
 
@@ -240,6 +241,7 @@ export interface Api {
   importMatch(): Promise<Match | null> // into the library, choosing a video and a DVW
   matchUsers(id: string): Promise<string[]> // names of the projects that list this match
   deleteMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null }> // off the library (its file moves to matches/deleted/; the video and DVW stay)
+  restoreMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null } | null> // a match deleted since the app started, back (null: it can't be)
   deleteProject(path: string): Promise<RecentProject[]> // the folder to the trash; the recent list as it is now
   scoutTimes(ids: string[]): Promise<Record<string, number | null>> // when each match's scout file was last written (null: not there)
   relocateMatch(id: string, part: MissingPart, replace?: boolean): Promise<{ library: LibraryInfo; project: ProjectInfo | null; note: string } | null> // choose where the moved file is now (replace: another scout file in place of one still there)
@@ -289,10 +291,16 @@ export interface Api {
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version
   updateHelp(what: 'page' | 'log'): Promise<void> // the releases page in the browser, or update.log in its folder
-  openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name, or the index)
+  openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name with an optional #section, or the index)
   appVersion(): Promise<string>
   usagePing(): Promise<boolean> // whether this computer sends the start record (main/ping.ts)
   setUsagePing(on: boolean): Promise<void>
+  narrationOn(): Promise<boolean> // whether this computer shows the voice-over (off until switched on in the settings)
+  setNarrationOn(on: boolean): Promise<void>
+  originalSoundOn(): Promise<boolean> // whether this computer shows the clips' own sound (off until switched on in the settings)
+  setOriginalSoundOn(on: boolean): Promise<void>
+  saveNarration(clipId: string, data: ArrayBuffer): Promise<string> // a clip's recorded take, into the project's narration/; its file name
+  readNarration(file: string): Promise<ArrayBuffer>
   // The SyncScout account (shared/account.ts). enabled: false until the release that asks for one.
   account(): Promise<{ enabled: boolean; state: AccountState; public?: true }>
   accountSendCode(email: string): Promise<void> // mails a one-time code
@@ -418,7 +426,7 @@ export interface ExportStrobe { bg: Uint8Array; area: Uint8Array; stamps: { png:
 export interface ExportZoom { at: { x: number; y: number }; keys: number[]; scale: number }
 
 export type ExportItem =
-  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; strobe?: ExportStrobe } // layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; strobe: the set's ball along its path laid over the picture, under every layer
+  | { kind: 'clip'; matchId: string; in: number; out: number; layers: ExportLayer[]; timing?: ClipTiming; look?: VideoLook; zoom?: ExportZoom; strobe?: ExportStrobe; narration?: Narration; sound?: ClipSound } // narration: its voice starts with the clip, and the picture repeats until it ends; layers' from / to: seconds into the clip as played (with its slows and holds); look: the match's picture correction; zoom: the picture and its layers close in, the screen layers over it; strobe: the set's ball along its path laid over the picture, under every layer
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {

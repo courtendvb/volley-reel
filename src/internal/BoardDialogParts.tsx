@@ -49,7 +49,7 @@ export function AttackOptions({ attacker, names, initial, onChange }: {
     <>
       <div className="filter-row">
         <span className="field-label">{t('配置')}</span>
-        <div className="segmented" role="radiogroup" aria-label={t('守備の配置')} title={t('サイド：2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル：3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます')}>
+        <div className="segmented" role="radiogroup" aria-label={t('守備の配置')} title={t('サイド: 2 枚ブロックとディガー 3 人（ゾーン 4 からは左右反転）。ミドル: 3 枚ブロックとディガー 3 人。自動はポジション（なければ打った位置）で決めます')}>
           {([['', t('自動')], ['side', t('サイド')], ['middle', t('ミドル')]] as [AttackLayout | '', string][]).map(([k, label]) => (
             <button key={k} role="radio" aria-checked={attackLayout === k} className={attackLayout === k ? 'on' : ''} onClick={() => setAttackLayout(k)}>{label}</button>
           ))}

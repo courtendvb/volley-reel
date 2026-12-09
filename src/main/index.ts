@@ -408,6 +408,13 @@ function registerIpc(): void {
     saveSettings({ recentProjects: recentProjects().map(r => r.path.toLowerCase() === path.toLowerCase() ? { ...r, name: n } : r) })
     return recentForHome()
   })
+  // Undo of match:delete (the notice after it). The open project gets it back too.
+  ipcMain.handle('match:restore', async (_e, id: string) => {
+    const l = lib()
+    if (!await l.restoreMatch(id)) return null
+    if (project && !project.info().matchIds.includes(id)) await project.setMatches([...project.info().matchIds, id])
+    return { library: l.info(), project: project?.info() ?? null }
+  })
   // A project's folder goes to the trash (it can be put back from there); the open one can't go.
   ipcMain.handle('project:delete', async (_e, path: string) => {
     if (project && project.dir.toLowerCase() === path.toLowerCase()) throw new Error(t('開いているプロジェクトは削除できません。先にホームへ戻ってください'))
@@ -495,7 +502,9 @@ function registerIpc(): void {
     const p = proj()
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
-    void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, ev => {
+    const narrationOf = (f: string) => { const q = join(p.dir, 'narration', basename(f)); return existsSync(q) ? q : undefined }
+    const soundOf = (id: string) => { const m = p.getMatch(id); return m?.sourceVideoPath && existsSync(m.sourceVideoPath) ? m.sourceVideoPath : m?.videoPath }
+    void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, { narration: narrationOf, sound: soundOf }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
     })
   })
@@ -532,6 +541,10 @@ function registerIpc(): void {
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
   ipcMain.handle('app:setUsagePing', (_e, on: boolean) => saveSettings({ usagePing: on === true }))
+  ipcMain.handle('app:narration', () => readSettings().narration === true) // off until switched on in the settings
+  ipcMain.handle('app:setNarration', (_e, on: boolean) => saveSettings({ narration: on === true }))
+  ipcMain.handle('app:originalSound', () => readSettings().originalSound === true) // off until switched on in the settings
+  ipcMain.handle('app:setOriginalSound', (_e, on: boolean) => saveSettings({ originalSound: on === true }))
   ipcMain.handle('update:check', () => checkNow())
   // VR_SMOKE_PUBLIC: a self-check shows the app as an account not allowed the team's own features.
   ipcMain.handle('account:get', () => ({ enabled: account.enabled, state: account.state(), ...(process.env.VR_SMOKE && process.env.VR_SMOKE_PUBLIC ? { public: true } : {}) }))
@@ -559,8 +572,8 @@ function registerIpc(): void {
   // computer's browser, in the interface's language; page: a chapter's file name (05-scene.html), else the index.
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
-    const name = page && /^[0-9a-z-]+\.html$/.test(page) ? page : 'index.html'
-    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href)
+    const [, name = 'index.html', hash = ''] = (page ?? '').match(/^([0-9a-z-]+\.html)(#[0-9a-z-]+)?$/) ?? []
+    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href + hash)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 
@@ -742,6 +755,8 @@ function registerIpc(): void {
   ipcMain.handle('video:delete', (_e, id: string) => project?.deleteVideo(id))
   ipcMain.handle('reel:list', () => project?.listReels() ?? [])
   ipcMain.handle('reel:save', (_e, r: Reel) => proj().saveReel(r))
+  ipcMain.handle('narration:save', (_e, clipId: string, data: ArrayBuffer) => proj().saveNarration(clipId, Buffer.from(data)))
+  ipcMain.handle('narration:read', async (_e, file: string) => { const b = await proj().readNarration(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) })
   ipcMain.handle('reel:delete', (_e, id: string) => project?.deleteReel(id))
 
   ipcMain.handle('match:parse', (_e, id: string) => proj().parse(id))

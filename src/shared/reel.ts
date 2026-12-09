@@ -1,6 +1,7 @@
 // Reel = the blueprint of one highlight video (design §3.4). Pure functions returning new reels,
 // so the UI can treat a reel as immutable state and every change is unit-testable.
 import { hasTiming, type ClipTiming } from './timing'
+import { cleanVolume, type ClipSound, type Narration } from './narration'
 import { roundCoords, type Annotation } from './annotation'
 import type { BoardMade, PlacedChart } from './board'
 import type { DirectionChart } from './chart'
@@ -26,6 +27,8 @@ export interface Clip {
   mode?: ClipMode // how it was cut when added from the search; missing = the scene's default
   tag?: string // a short note ("1", "A") to sort a group's clips by hand; never played or exported
   timing?: ClipTiming // slow stretches and holds (shared/timing.ts); video times like inSec / outSec
+  narration?: Narration // the voice-over recorded on this clip (shared/narration.ts)
+  sound?: ClipSound // the match video's own sound on this clip; missing: off
   speedKmh?: number // a serve's speed through the air, estimated by hand: how fast its flight goes
   setSpan?: SetSpan // on an attack: when the set distribution (chart and court) shows; missing: the whole clip
   skillSec?: number // when the play really happens, moved by hand from the DVW's whole second (the red line); starts the ball's flight
@@ -570,6 +573,16 @@ export function setAnnotations(reel: Reel, clipId: string, annotations: Annotati
 
 export function setTiming(reel: Reel, clipId: string, timing: ClipTiming): Reel {
   return patchClip(reel, clipId, ({ timing: _old, ...rest }) => (hasTiming(timing) ? { ...rest, timing } : rest))
+}
+
+// The clip's voice-over, or null to take it off (the audio file stays in the project folder).
+export function setNarration(reel: Reel, clipId: string, narration: Narration | null): Reel {
+  return patchClip(reel, clipId, ({ narration: _old, ...rest }) => (narration ? { ...rest, narration } : rest))
+}
+
+// The clip's own sound on (at a volume) or off (null).
+export function setSound(reel: Reel, clipId: string, sound: ClipSound | null): Reel {
+  return patchClip(reel, clipId, ({ sound: _old, ...rest }) => (sound ? { ...rest, sound: { volume: cleanVolume(sound.volume) } } : rest))
 }
 
 // Where the red line of a clip is: a video time, or null back on the DVW's time.

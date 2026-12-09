@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { UpdateEvent } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
+import { askYes } from '../components/AskDialog'
 
 const api = window.api
 
@@ -21,7 +22,7 @@ export function useUpdates(flushAll: () => Promise<unknown>, exporting: () => bo
     })
   }, [])
   const restartToUpdate = async () => {
-    if (exporting() && !confirm(t('書き出し中です。書き出しを中止して再起動しますか？'))) return
+    if (exporting() && !await askYes({ title: t('書き出し中です。書き出しを中止して再起動しますか？'), body: t('書き出しは最初からやり直しになります。'), yes: t('中止して再起動'), danger: true, cancelLabel: t('書き出しを続ける') })) return
     setUpdateBusy(true)
     try {
       await flushAll()

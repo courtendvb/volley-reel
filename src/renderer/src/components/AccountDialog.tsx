@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FREE_MATCHES, gate, priceText, type AccountState, type Gate, type LeaseTeam, type PlanPrices, type WebAccess } from '../../../shared/account'
 import { getLang, t } from '../../../shared/i18n'
+import { askYes } from './AskDialog'
 import { errorText } from '../format'
 import { setAccountState, useAccount } from '../account'
 
@@ -249,8 +250,8 @@ function Signed({ state, busy, run, onPay, onPortalOpen }: { state: Extract<Acco
   const annualPrice = priceText(prices?.annual ?? null, getLang(), t)
   const monthlyPrice = priceText(prices?.monthly ?? null, getLang(), t)
   const freeDays = annualPrice ? prices?.annual_trial_days ?? 0 : 0
-  const leave = () => {
-    if (!confirm(t('「{0}」から抜けますか？ もう一度入るには、チームID と合言葉が必要です。', state.team.name))) return
+  const leave = async () => {
+    if (!await askYes({ title: t('「{0}」から抜けますか？', state.team.name), body: t('もう一度入るには、チームID と合言葉が必要です。'), yes: t('チームから抜ける'), danger: true })) return
     void run(() => window.api.accountTeam({ action: 'leave', team_id: state.team.id }))
   }
   return (

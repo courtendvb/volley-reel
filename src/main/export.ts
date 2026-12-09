@@ -4,7 +4,7 @@
 // Runs in the main process; the renderer only gets progress events, so the app stays usable.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/types'
 import { chapterMetadata, chapterText } from '../shared/video'
@@ -13,6 +13,8 @@ import { clipPlayedSec } from '../shared/timing'
 import { zoomFilter } from '../shared/autoZoom'
 import { STROBE_CHROMA, STROBE_KEY } from '../shared/strobe'
 import { lookFilter } from '../shared/videoLook'
+import { hasNarration } from '../shared/narration'
+import { narrationAudioArgs, narratedSec, originalSoundArgs } from './exportAudio'
 import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
@@ -28,13 +30,16 @@ export class Exporter {
   running = false
 
   // videoOf maps a match id to the file to read (the playable source or its prepared copy).
-  async run(job: ExportJob, workDir: string, videoOf: (matchId: string) => string | undefined, emit: (e: ExportEvent) => void): Promise<void> {
+  // files.narration maps a voice-over's file name to its path (undefined: the file is gone); files.sound maps a match id to the
+  // video that has its sound (the source: a prepared copy may have lost it).
+  async run(job: ExportJob, workDir: string, videoOf: (matchId: string) => string | undefined, files: { narration: (file: string) => string | undefined; sound: (matchId: string) => string | undefined }, emit: (e: ExportEvent) => void): Promise<void> {
     if (this.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     this.running = true
     this.cancelled = false
     const t0 = Date.now()
     const elapsed = () => (Date.now() - t0) / 1000
-    const dur = (it: ExportItem) => (it.kind === 'clip' ? clipPlayedSec(it, it.timing) : it.durationSec)
+    // A clip with a voice-over lasts as long as the voice when that is longer: its picture repeats.
+    const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
     const total = job.items.reduce((s, it) => s + dur(it), 0)
     await rm(workDir, { recursive: true, force: true })
     await mkdir(workDir, { recursive: true })
@@ -44,6 +49,16 @@ export class Exporter {
     try {
       if (!job.items.length) throw new Error(t('書き出すクリップがありません'))
       const enc = encoderArgs(job.fpsStr)
+      // The voice-overs (none: the video stays silent, as without the setting).
+      const voices = new Map<number, string>()
+      const origs = new Map<number, string>() // each clip's own sound, made as it goes
+      const hasSound = new Map<string, boolean>() // by video: whether it has an audio track
+      for (const [i, it] of job.items.entries()) {
+        if (it.kind !== 'clip' || !hasNarration(it.narration)) continue
+        const path = files.narration(it.narration.file)
+        if (!path) throw new Error(t('ナレーションの音声ファイルが見つかりません（{0}）', it.narration.file))
+        voices.set(i, path)
+      }
       const segments: string[] = []
       const segStart: number[] = [0] // with chapters: where each segment starts in the joined file
       let doneSec = 0
@@ -59,10 +74,27 @@ export class Exporter {
           const video = videoOf(it.matchId)
           if (!video || !existsSync(video)) throw new Error(t('動画が見つかりません（試合 {0}）', it.matchId))
           await this.ffmpeg(await clipArgs(it, video, job, workDir, i, enc), report)
+          if (hasNarration(it.narration) && voices.has(i) && it.narration.sec > clipPlayedSec(it, it.timing)) {
+            // The voice is longer than the clip: its picture repeats until the voice ends (the pieces are the same encode, so a copy).
+            const pass = join(workDir, `pass${String(i).padStart(4, '0')}.mp4`)
+            await rename(seg, pass)
+            await this.ffmpeg(['-stream_loop', '-1', '-i', pass, '-t', it.narration.sec.toFixed(3), '-c', 'copy', '-video_track_timescale', '15360', seg], () => {})
+          }
         }
         segments.push(seg)
         // With chapters, each segment's real length (whole frames) times them, so they match the file.
-        if (job.chapters) segStart.push((segStart[i] ?? 0) + (await probe(seg)).durationSec)
+        if (it.kind === 'clip' && it.sound) {
+          const src = files.sound(it.matchId)
+          if (src && existsSync(src)) {
+            if (!hasSound.has(src)) hasSound.set(src, (await probe(src)).audio.length > 0)
+            if (hasSound.get(src)) {
+              const orig = join(workDir, `orig${String(i).padStart(4, '0')}.m4a`)
+              await this.ffmpeg(originalSoundArgs(it, src, orig, it.sound.volume), () => {})
+              origs.set(i, orig)
+            }
+          }
+        }
+        if (job.chapters || voices.size || origs.size) segStart.push((segStart[i] ?? 0) + (await probe(seg)).durationSec)
         doneSec += dur(it)
       }
       const list = join(workDir, 'concat.txt')
@@ -71,7 +103,20 @@ export class Exporter {
       const chapterList = job.chapters?.length ? job.chapters.map(c => ({ startSec: segStart[c.item], title: c.title })) : null
       const meta = join(workDir, 'chapters.ffmeta')
       if (chapterList) await writeFile(meta, chapterMetadata(chapterList, segStart[segments.length]), 'utf8')
-      await this.ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, ...(chapterList ? ['-i', meta, '-map', '0', '-map_metadata', '1', '-map_chapters', '1'] : []),
+      // The sound: one track for the whole video, each voice at its clip's start and silence elsewhere.
+      const sound = join(workDir, 'narration.m4a')
+      const withSound = voices.size > 0 || origs.size > 0
+      if (withSound) {
+        await this.ffmpeg(narrationAudioArgs(segments.map((_, i) => {
+          const it = job.items[i]
+          const looped = it.kind === 'clip' && hasNarration(it.narration) && it.narration.sec > clipPlayedSec(it, it.timing)
+          return { lenSec: segStart[i + 1] - segStart[i], file: voices.get(i), orig: origs.get(i), origLoop: looped }
+        }), sound), () => {})
+      }
+      const metaAt = withSound ? 2 : 1 // the chapters' input follows the sound's
+      await this.ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, ...(withSound ? ['-i', sound] : []), ...(chapterList ? ['-i', meta] : []),
+        ...(withSound ? ['-map', '0:v', '-map', '1:a'] : chapterList ? ['-map', '0'] : []),
+        ...(chapterList ? ['-map_metadata', String(metaAt), '-map_chapters', String(metaAt)] : []),
         '-c', 'copy', '-movflags', '+faststart', job.outPath], () => {})
       const sizeBytes = (await stat(job.outPath)).size
       result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes, ...(chapterList ? { chapterCount: chapterList.length } : {}) }

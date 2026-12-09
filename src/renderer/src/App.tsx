@@ -19,6 +19,10 @@ import { FilterPanel } from './components/FilterPanel'
 import { PlayList, type PlayKey } from './components/PlayList'
 import { ReelPanel, type ClipInfo } from './components/ReelPanel'
 import { SettingsDialog } from './components/SettingsDialog'
+import { NarrationBar } from './components/NarrationBar'
+import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, setSoundEnabled, soundEnabled } from './narration'
+import { hasNarration } from '../../shared/narration'
+import { setNarration, setSound } from '../../shared/reel'
 import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift } from './keys'
 import { shiftPlays } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
@@ -97,6 +101,7 @@ import { useExport } from './app/useExport'
 import { useShortcuts } from './app/useShortcuts'
 import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
+import { AskHost } from './components/AskDialog'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
 import { OffsetBar } from './components/OffsetBar'
@@ -193,11 +198,17 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null)
   // A notice says what just happened; it goes by itself after 10 seconds (a click closes it sooner).
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), NOTICE_SEC * 1000); return () => clearTimeout(id) }, [notice])
+  // A notice with an action (bring back a deleted play, match the zones): 10 seconds, like the others.
+  // fromHistory: its undo is the top step of the undo history, so Ctrl+Z goes to the history as always.
+  const [actionNotice, setActionNotice] = useState<{ text: string; undo?: () => void; fromHistory?: boolean; action?: { label: string; run: () => void } } | null>(null)
+  useEffect(() => { if (!actionNotice) return; const id = setTimeout(() => setActionNotice(null), 10_000); return () => clearTimeout(id) }, [actionNotice])
+  const actionRef = useRef(actionNotice)
+  actionRef.current = actionNotice
   // The latest state for callbacks and steps in the same tick; filled in on every render below.
   const latest = useRef<AppLatest>({ overlayData: null, exportState: null, notice: null, dvwsRef: null, library: null, projectPath: null, activeGroup: null } as AppLatest)
   const {
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
-    saveState, flushAll, markSaved, record, undoRedo, clearHistory,
+    saveState, flushAll, markSaved, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
     updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   } = useSceneStore({ latest, setActiveClipId, setProject, setError })
@@ -208,7 +219,29 @@ export function App() {
   } = useProjectFlow({
     latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId,
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
+    onUndoable: (text, undo) => setActionNotice({ text, undo }),
   })
+  // Deleting a scene or a video asks nothing (only which, when a video has scenes of its own): the
+  // notice after it undoes it, as Ctrl+Z does. Its 元に戻す acts only while the delete is still the
+  // last step, so a later edit is never the one taken back.
+  const undoableNotice = (text: string) => {
+    const step = undoTop()
+    setActionNotice({ text, fromHistory: true, undo: () => { if (undoTop() === step) undoRedo('undo') } })
+  }
+  const deleteSceneUndoable = (id: string) => {
+    const r = latest.current.reels.find(x => x.id === id)
+    if (!r) return
+    const users = latest.current.videos.filter(v => v.sceneIds.includes(id)).length
+    deleteReel(id)
+    undoableNotice(users ? t('シーン「{0}」を削除しました（{1} 本の動画から外しました）', r.name, users) : t('シーン「{0}」を削除しました', r.name))
+  }
+  const deleteVideoUndoable = (id: string, withScenes: boolean) => {
+    const v = latest.current.videos.find(x => x.id === id)
+    if (!v) return
+    const own = withScenes ? scenesOnlyIn(v).length : 0
+    deleteVideo(id, withScenes)
+    undoableNotice(own ? t('動画「{0}」とシーン {1} 個を削除しました', v.name, own) : t('動画「{0}」を削除しました', v.name))
+  }
   const cmp = useCompare(setError)
   useEffect(() => { if (library) void api.listTeamColors().then(setTeamColors).catch(() => undefined) }, [!!library])
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -467,11 +500,6 @@ export function App() {
         { to: was?.to && was.to !== '' ? was.to : p.original ?? p.code, start: was?.start ?? null, end: was?.end ?? null })) })
     }
   }
-  // A notice with an action (bring back a deleted play, match the zones): 10 seconds, like the others.
-  const [actionNotice, setActionNotice] = useState<{ text: string; undo?: () => void; action?: { label: string; run: () => void } } | null>(null)
-  useEffect(() => { if (!actionNotice) return; const id = setTimeout(() => setActionNotice(null), 10_000); return () => clearTimeout(id) }, [actionNotice])
-  const actionRef = useRef(actionNotice)
-  actionRef.current = actionNotice
   const exportScout = async (matchId: string, format: 'dvw' | 'vsm' | 'pick') => {
     setScoutBusy(true)
     try {
@@ -768,6 +796,16 @@ export function App() {
   // Which list the Up / Down keys walk: the one clicked last (left: plays, right: the scene's clips).
   const focusPane = useRef<'list' | 'scene'>('list')
   const [loopOn, setLoopOn] = useState(true) // the trim bar's ループ再生 box: off lets the clip play on past OUT
+  // The voice-over setting (off until switched on in the settings), and whether a take is being recorded
+  // (the clip's old voice stays silent then). Bumped when a file has been read, so the loop picks it up.
+  const [narrationOn, setNarrationOn] = useState(false)
+  const [soundOn, setSoundOn] = useState(false) // the clips' own sound (a setting of its own)
+  const [narrRec, setNarrRec] = useState(false)
+  const [narrLoaded, setNarrLoaded] = useState(0)
+  useEffect(() => {
+    void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) })
+    void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) })
+  }, [])
   const stopListRun = useCallback(() => { listRunRef.current = null; setListRun(false); setFollowPlay(null) }, [])
   // Going to something else (a play, a clip, a scene, a video, playing through) ends the editing of a
   // title card or slide, which has the video window; its edits are already saved. Set where useCardEdit is.
@@ -873,6 +911,9 @@ export function App() {
   const playThrough = useCallback((target: 'video' | 'scene', startAt = 0) => {
     closeCardRef.current()
     stopListRun()
+    // The voice-overs are read first (once), so the items below carry them.
+    const files = narrationEnabled() ? currentPlan(target).flatMap(p => (p.kind !== 'card' && hasNarration(p.clip.narration) ? [p.clip.narration.file] : [])) : []
+    const go = () => {
     const { reels: rs, infoFor: inf } = latest.current
     const byId = Object.fromEntries(rs.map(s => [s.id, s]))
     const items: SequenceItem[] = [], clipAt: ({ clip: Clip; sceneId: string; group: Group } | null)[] = []
@@ -882,7 +923,7 @@ export function App() {
       // the start points at the first of them.
       if (p.kind === 'card') { if (clipNo === startAt && startItem < 0) startItem = items.length; items.push({ card: p.card, durationSec: p.durationSec }); clipAt.push(null); continue }
       if (clipNo === startAt && startItem < 0) startItem = items.length
-      items.push({ key: p.clip.matchId, ...inf(p.clip, byId[p.sceneId] ?? null).range!, timing: p.clip.timing })
+      items.push({ key: p.clip.matchId, ...inf(p.clip, byId[p.sceneId] ?? null).range!, timing: p.clip.timing, ...narrationItem(p.clip.narration), ...(soundEnabled() && p.clip.sound ? { sound: p.clip.sound.volume } : {}) })
       clipAt.push({ clip: p.clip, sceneId: p.sceneId, group: p.group })
       clipNo++
     }
@@ -892,6 +933,8 @@ export function App() {
       setPlayingClipId(at?.clip.id ?? null)
       if (at) { setReelId(at.sceneId); setActiveClipId(at.clip.id); setActiveGroup(at.group); setSelected({ matchId: at.clip.matchId, playId: at.clip.playId }); setMatchId(at.clip.matchId) }
     }, Math.max(0, startItem))
+    }
+    if (files.length) void ensureNarration(files).then(go); else go()
   }, [currentPlan])
 
   // Number keys tag the active clip — the one playing in a through-play, or the last clicked.
@@ -973,9 +1016,12 @@ export function App() {
     : null
   const loopIn = activeInfo?.range?.in, loopOut = activeInfo?.range?.out
   // The active clip loops while it's being trimmed; a through-play overrides the loop.
+  const narrFile = narrationOn && !narrRec && hasNarration(active?.narration) ? active!.narration!.file : null
+  useEffect(() => { if (narrFile) void ensureNarration([narrFile]).then(() => setNarrLoaded(n => n + 1)) }, [narrFile])
+  const soundVol = soundOn && !narrRec ? active?.sound?.volume : undefined // silent while a take is recorded: the microphone would hear it
   useEffect(() => {
-    playback.setLoop(active && loopIn !== undefined && loopOut !== undefined && !seqPlaying && !listRun && loopOn ? { key: active.matchId, in: loopIn, out: loopOut, timing: active.timing } : null)
-  }, [active, loopIn, loopOut, seqPlaying, listRun, loopOn])
+    playback.setLoop(active && loopIn !== undefined && loopOut !== undefined && !seqPlaying && !listRun && loopOn ? { key: active.matchId, in: loopIn, out: loopOut, timing: active.timing, ...(narrFile ? narrationItem(active.narration) : {}), ...(soundVol !== undefined ? { sound: soundVol } : {}) } : null)
+  }, [active, loopIn, loopOut, seqPlaying, listRun, loopOn, narrFile, narrLoaded, soundVol])
 
   useEffect(() => setSelectedAnn(null), [activeClipId])
 
@@ -1174,7 +1220,7 @@ export function App() {
   useShortcuts({
     latest, paused: settingsOpen || !!codeEditing || !!scoutEditsOf, focusPane, editingCard: () => !!cardEditRef.current, cardAnns: () => cardAnnsRef.current, setCardAnns,
     scopedNow, setAnns, extraSel: () => extraSelRef.current, clearSelection: () => { setSelectedAnn(null); setExtraSel([]) },
-    undoRedo: kind => { const a = actionRef.current; if (kind === 'undo' && a?.undo) { a.undo(); setActionNotice(null) } else undoRedo(kind) }, copyObjects, pasteObjects, pasteImage: () => void pasteImage(), toggleShortcuts: () => setShortcutsOpen(o => !o), toggleRight: () => setRightFolded(f => !f),
+    undoRedo: kind => { const a = actionRef.current; if (kind === 'undo' && a?.undo && !a.fromHistory) { a.undo(); setActionNotice(null) } else { if (a?.fromHistory) setActionNotice(null); undoRedo(kind) } }, copyObjects, pasteObjects, pasteImage: () => void pasteImage(), toggleShortcuts: () => setShortcutsOpen(o => !o), toggleRight: () => setRightFolded(f => !f),
     activateClip, whenIn, jump, setAnnTool, trim, markerKey, sceneKey, videoTab: () => videoTabRef.current, editCode: r => setQuickCode(r),
     setTag: n => { const { reel: r, activeClipId: id } = latest.current; if (r && id && r.clips[id]) updateReel(setTag(r, id, n === '0' || r.clips[id].tag === n ? null : n)) },
   })
@@ -1292,7 +1338,7 @@ export function App() {
         {project && <button onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}>{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
-        {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックのビデオを、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
+        {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
         {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
@@ -1664,6 +1710,9 @@ export function App() {
                   updateReel(next)
                 }}
               />
+              {(narrationOn || soundOn) && <NarrationBar narrationOn={narrationOn} soundOn={soundOn} clipId={active.id} narration={active.narration} range={activeInfo.range} sound={active.sound}
+                onChange={n => { const r = latest.current.reel; if (r) updateReel(setNarration(r, active.id, n)) }} onRecording={setNarrRec}
+                onSound={s => { const r = latest.current.reel; if (r) updateReel(setSound(r, active.id, s)) }} />}
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && active.matchId === matchId && (
@@ -1711,7 +1760,7 @@ export function App() {
             {(['head', 'list'] as const).map(part => {
               const panel = <VideoPanel key={part} part={part}
               videos={videos} video={video} scenes={reels} sceneStats={sceneStats} currentSceneId={reelId}
-              onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideo} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
+              onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideoUndoable} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
               onSelectScene={id => { closeCard(); setReelId(id); setActiveClipId(null); setRightTab('scene') }} onNewScene={() => { closeCard(); makeScene(); setRightTab('scene') }}
               onEditCard={id => editCard(id, null)} onEditVideoCard={() => editCard(null, null)}
               videoCardOn={!!overlay.titleCard.videoCard} onVideoCard={on => setOverlay({ ...overlay, titleCard: { ...overlay.titleCard, videoCard: on } })}
@@ -1730,7 +1779,7 @@ export function App() {
             <div className="right-pane" hidden={rightTab !== 'scene'}>
             <ReelPanel
               reels={reels} reel={reel} onSelectReel={id => { closeCard(); setReelId(id); setActiveClipId(null) }}
-              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteReel} onChange={updateReel}
+              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteSceneUndoable} onChange={updateReel}
               info={clipInfo} missing={missing} offTarget={offTarget} activeClipId={activeClipId} playingClipId={playingClipId}
               onActivate={activateClip} playing={seqPlaying} onPlayThrough={() => playThrough('scene', 0)} onPlayMax={() => void playMaximized(() => playThrough('scene', 0))} onStop={() => playback.stopSequence()}
               orderCount={order.length} orderSec={orderSec} overlaps={overlaps} usedIn={reel ? videos.filter(v => v.sceneIds.includes(reel.id)).length : 0}
@@ -1818,9 +1867,10 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && (settings || !project) && (
-        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
+        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
+      <AskHost />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,5 +122,32 @@ describe('Saved conditions', () => {
     expect(JSON.parse(await readFile(join(pdir, 'project.json'), 'utf-8')).filters.map((f: { id: string }) => f.id)).toEqual(['p'])
     await Project.open(pdir, lib) // opened again: nothing added twice
     expect(lib.savedFilters()).toHaveLength(1)
+  })
+})
+
+describe('Deleting, and undoing it', () => {
+  it('puts a deleted match back in the library, once', async () => {
+    const libDir = join(dir, 'lib')
+    await Library.open(libDir)
+    const m = { id: 'm1', name: 'HTH-OKB', date: '2026-09-30', teams: [{ code: 'HTH', name: 'H' }, { code: 'OKB', name: 'O' }], sourceVideoPath: 'v.mp4', dvwPath: 'a.dvw', warnings: [] }
+    await writeFile(join(libDir, 'matches', 'm1.json'), JSON.stringify(m))
+    const lib = await Library.open(libDir)
+    await lib.deleteMatch('m1')
+    expect(lib.list()).toEqual([])
+    expect(await lib.restoreMatch('m1')).toBe(true)
+    expect(lib.list().map(x => x.id)).toEqual(['m1'])
+    expect((await Library.open(libDir)).list().map(x => x.id)).toEqual(['m1']) // its file is back too
+    expect(await lib.restoreMatch('m1')).toBe(false) // nothing left to put back
+  })
+
+  it("doesn't bring a deleted video back from its backup", async () => {
+    const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
+    const v = (await p.listVideos())[0] ?? { id: 'v1', name: 'V', sceneIds: [] }
+    await p.saveVideo(v as never)
+    await p.saveVideo({ ...v, name: 'V2' } as never) // now with a .bak
+    await p.deleteVideo(v.id)
+    // A list read as it was deleted would restore it from a .bak left behind (readJSON's fallback).
+    expect(existsSync(join(dir, 'videos', `${v.id}.json.bak`))).toBe(false)
+    expect((await p.listVideos()).map(x => x.id)).not.toContain(v.id)
   })
 })

@@ -84,7 +84,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       <div className="filter-row two">
         <label className="field-label">{t('チーム')}</label>
         <Segmented value={f.team} onChange={team => set({ team, persons: [] })} options={[['all', t('すべて')], ['our', targetCode || t('対象チーム')], ['opp', t('相手')]]} />
-        <label className="field-label short" title={t('ボールが画面の上へ向かうか下へ向かうか。サーブ・アタックは打った側から、レセプション・ディグ・ブロックは相手側から。セットなどネットを越えないプレーは、手前のコートなら上から下、奥のコートなら下から上。コートのグリッドを合わせた試合だけ分かります')}>{t('向き')}</label>
+        <label className="field-label short" title={t('ボールが画面の上と下のどちらへ向かうか（コートのグリッドを合わせた試合だけ）')}>{t('向き')}</label>
         <Segmented value={f.dir ?? 'all'} onChange={dir => set({ dir })} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
       </div>
       {/* How the scene cuts a play (seconds, plays only or the whole rally): used often, so never folded. */}
@@ -100,7 +100,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         {extract === 'keyplay'
           ? skillSec ? null : <span>{t('〜 +')}<SecInput v={d.keyAfter} label={t('キープレーの何秒後まで')} disabled={!onRange} onChange={n => onRange?.({ ...d, keyAfter: n })} />{t('秒')}</span>
           : <span>{t('〜 ラリー終わり +')}<SecInput v={d.rallyTail} label={t('最後のプレーの何秒後まで')} disabled={!onRange} onChange={n => onRange?.({ ...d, rallyTail: n })} />{t('秒')}</span>}
-        <label className="check" title={t('リストのプレーをラリーごとに、サーブからラリーの終わりまで 1 回ずつ再生する。ラリーの間はリストの選択はそのままで、画面にはサーブ・レセプション・アタックのテロップだけが順に出る。オフ: リストどおり 1 プレーずつ再生する')}>
+        <label className="check" title={t('ラリーごとに、サーブから終わりまで通して再生する。オフ: 1 プレーずつ再生する')}>
           <input type="checkbox" checked={through} onChange={e => onThrough(e.target.checked)} /> {t('通しで見る')}</label>
       </div>
       {dirUnknown > 0 && f.dir !== 'all' && (
@@ -131,12 +131,12 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={() => t('{0}のローテーション', targetCode || t('対象チーム'))} />
         <Chips label={t('相手ローテ')} values={[1, 2, 3, 4, 5, 6]} selected={f.oppRots ?? []} onChange={oppRots => set({ oppRots })}
           title={() => t('相手チームのローテーション')} />
-        <div className="filter-row" title={t('選んだ選手がコートにいるとき（前衛・後衛を選ぶと、そこにいるとき）のプレーに絞ります。どちらのチームの選手でも選べます。複数選ぶと全員がそこにいるとき。例: チームを相手、スキルをアタック、前衛にして自チームのブロッカーを選ぶと、その選手が前衛のときの相手アタック。リベロはスコアのラインナップに入らないため選んでも当たりません')}>
+        <div className="filter-row" title={t('選んだ選手がコートにいるとき（前衛・後衛も選べる）のプレーに絞る。リベロは選べません')}>
           <span className="field-label">{t('コート上')}</span>
           <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={f.courtPlayers ?? []} onChange={courtPlayers => set({ courtPlayers })} options={people.map(personOption)} />
           <Segmented value={f.courtRow ?? 'court'} onChange={courtRow => set({ courtRow })} options={[['court', t('どこでも')], ['front', t('前衛')], ['back', t('後衛')]]} />
         </div>
-        <div className="filter-row" title={t('レセプション: サーブを受けたチームのレセプションから、ボールが相手に返るまで（レセプションアタックとそのトス）。トランジション: それ以外のプレー（ディグ・フリーボール・ブロックフォローからの攻撃など）。サーブはどちらにも入りません')}>
+        <div className="filter-row" title={t('レセプション: サイドアウトの攻撃まで。トランジション: それ以外（ディグ・フリーボールからなど）。サーブはどちらでもない')}>
           <label className="field-label">{t('局面')}</label>
           <Segmented value={f.phase} onChange={phase => set({ phase, recEffects: [] })} options={[['all', t('すべて')], ['reception', t('レセプション')], ['transition', t('トランジション')]]} />
         </div>
@@ -152,8 +152,8 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       </div>}
       {nearCount > 0 && nearOpen && (
         <div className="filter-detail">
-        <Near f={f} set={set} which="prev" label={t('直前')} title={t('同じラリーで一つ前のプレー（フリーボールも数えます）。自チームのトスは飛ばして、その前のプレーで探します（レセプション#からのアタックなど）。トスそのものは、セットを選ぶと探せます')} />
-        <Near f={f} set={set} which="next" label={t('直後')} title={t('同じラリーで一つ後のプレー（フリーボールも数えます）。自チームのトスは飛ばして、その次のプレーで探します（レセプションからのアタックの結果など）。トスそのものは、セットを選ぶと探せます。ラリー最後のプレーは入りません')} />
+        <Near f={f} set={set} which="prev" label={t('直前')} title={t('同じラリーの一つ前のプレー（自チームのトスは飛ばす）')} />
+        <Near f={f} set={set} which="next" label={t('直後')} title={t('同じラリーの一つ後のプレー（自チームのトスは飛ばす）')} />
         </div>
       )}
       <div className="filter-row">
@@ -182,7 +182,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       )}
       <div className="filter-row">
         <button className="link" aria-expanded={queryOpen} onClick={() => setQueryOpen(o => !o)}
-          title={t('一覧に出すのは上の条件に合うプレーです。ここの行で、その前後やポゼッション・ラリーの中身を指定します（行はすべて満たすもの）')}>
+          title={t('上の条件に加えて、前後のプレーやラリーの中身で絞る（行はすべて満たすもの）')}>
           {queryOpen ? '▾' : '▸'} {t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
       </div>
       {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} combos={details.allCombos} calls={details.setCalls} players={details.players} />}

@@ -102,7 +102,7 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
       <div className="modal preset-dialog" role="dialog" aria-label={t('プリセットから作る')} onClick={e => e.stopPropagation()}>
         <h2>{t('プリセットから作る')}</h2>
         <section>
-          {seg(t('ビデオ'), kind, setKind, PRESET_KINDS.map(k => [k, presetName(k)]))}
+          {seg(t('動画'), kind, setKind, PRESET_KINDS.map(k => [k, presetName(k)]))}
           {seg(t('チーム'), source, setSource, [['our', team], ['opp', t('相手')], ['results', t('今の検索結果から')]])}
           {kind === 'sideout' ? (
             <div className="filter-row" title={t('チェックした評価のレセプションからのアタックだけを入れます')}>
@@ -128,7 +128,7 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
         </section>
         <p className="hint">
           {HINTS()[`${kind}:${how[kind]}${kind === 'block' && how.block === 'middle' && how.blockMarks === 'setter' ? ':setter' : ''}`]}
-          {source === 'results' ? t('今の検索結果のうち、このビデオに入るプレーだけを使います。') : t('「検索する試合」で選んでいる試合から集めます。')}
+          {source === 'results' ? t('今の検索結果のうち、この動画に入るプレーだけを使います。') : t('「検索する試合」で選んでいる試合から集めます。')}
           {dir !== 'all' && t('向きは、サーブ・アタックは打った側から、ブロックは相手側から見ます。')}
           {unknownDir > 0 && t('コートのグリッドを合わせていない試合のプレー {0} 件は、向きが分からないため除いています', unknownDir)}
         </p>

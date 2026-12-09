@@ -11,6 +11,7 @@ import { playback } from '../playback'
 import type { AppLatest } from './appState'
 import type { Snapshot } from './useUndo'
 import { t } from '../../../shared/i18n'
+import { askYes } from '../components/AskDialog'
 
 const api = window.api
 type Set<T> = Dispatch<SetStateAction<T>>
@@ -32,6 +33,7 @@ interface Host {
   setVideoId: Set<string | null>
   setError: (e: string | null) => void
   setNotice: (n: string) => void
+  onUndoable: (text: string, undo: () => void) => void // a notice with 元に戻す (also Ctrl+Z while it shows)
   setProgress: (p: ImportProgress | null) => void
   markSaved: (objs: [string, object][]) => void
   clearHistory: () => void
@@ -41,7 +43,7 @@ interface Host {
 }
 
 export function useProjectFlow(h: Host) {
-  const { latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId, setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record } = h
+  const { latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId, setError, setNotice, onUndoable, setProgress, markSaved, clearHistory, flushAll, record } = h
   const [library, setLibrary] = useState<LibraryInfo | null>(null)
   const [recent, setRecent] = useState<RecentProject[]>([])
   const [scan, setScan] = useState<ScanResult | null>(null)
@@ -197,14 +199,23 @@ export function useProjectFlow(h: Host) {
   })
   const deleteMatch = (m: Match) => guard(async () => {
     const users = await api.matchUsers(m.id)
-    const note = users.length ? t('\n{0} 個のプロジェクトがこの試合を使っています（{1}）。そこでは検索の対象から外れ、シーンのクリップは再生できなくなります。', users.length, users.join('、')) : ''
-    if (!confirm(t('試合「{0}」を倉庫から削除しますか？{1}\n動画と DVW のファイルは消えません。（matches/deleted/ に移動します）', m.name, note))) return
+    const note = users.length ? t('{0} 個のプロジェクトがこの試合を使っています（{1}）。そこでは検索の対象から外れ、シーンのクリップは再生できなくなります。', users.length, users.join('、')) : ''
+    if (!await askYes({ title: t('試合「{0}」を倉庫から削除しますか？', m.name), body: [note, t('動画と DVW のファイルは消えません。削除のあと、しばらくは「元に戻す」で戻せます。')].filter(Boolean).join('\n'),
+      yes: t('倉庫から削除'), danger: true })) return
     const r = await api.deleteMatch(m.id)
     setLibrary(r.library)
-    setNotice(t('試合「{0}」を削除しました', m.name))
+    if (r.project) setProject(r.project)
+    onUndoable(t('試合「{0}」を倉庫から削除しました', m.name), () => void guard(async () => {
+      const back = await api.restoreMatch(m.id)
+      if (!back) { setError(t('試合「{0}」を戻せませんでした（「1試合を取り込む」で取り込み直せます）', m.name)); return }
+      setLibrary(back.library)
+      if (back.project) setProject(back.project)
+      setNotice(t('試合「{0}」を倉庫に戻しました', m.name))
+    }))
   })
   const deleteProject = (r: RecentProject) => guard(async () => {
-    if (!confirm(t('プロジェクト「{0}」を削除しますか？\n{1}\nフォルダごとゴミ箱に移します（試合の動画と DVW は消えません）。', r.name, r.path))) return
+    if (!await askYes({ title: t('プロジェクト「{0}」を削除しますか？', r.name), body: t('{0}\nフォルダごとゴミ箱に移します。戻すときは、ゴミ箱から元に戻してください（試合の動画と DVW は消えません）。', r.path),
+      yes: t('ゴミ箱に移す'), danger: true })) return
     setRecent(await api.deleteProject(r.path))
     setNotice(t('プロジェクト「{0}」をゴミ箱に移しました', r.name))
   })

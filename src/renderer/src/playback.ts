@@ -9,6 +9,8 @@ interface SeqItem {
   in: number
   out: number
   timing?: ClipTiming // slow stretches and holds, played as the export will
+  narration?: { url: string; sec: number } // the clip's voice-over: it starts with the clip, and the picture loops until it ends
+  sound?: number // the clip's own sound, at this volume (0 to 1); missing: off
 }
 
 // A title card in a through-play: shown over the paused video for durationSec, then the next item.
@@ -49,6 +51,8 @@ class Playback {
   private held = new Set<number>()
   // 通し in the list (no clip): stops of its own, in video times of one match's video.
   private listHolds: { key: string; holds: { at: number; sec: number }[] } | null = null
+  // The voice-over of the item playing: its audio starts with the picture at IN and runs on its own clock.
+  private narr: { url: string; audio: HTMLAudioElement; started: boolean; ended: boolean; passes: number } | null = null // passes: how many times the picture has looped under the voice
 
   attach(video: HTMLVideoElement | null, fps: number, key: string | null = null): void {
     if (video === this.video) { this.fps = fps || 30; return }
@@ -73,6 +77,8 @@ class Playback {
     const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
       this.set({ ...this.state, time: meta.mediaTime, paused: video.paused })
       this.applyTiming(meta.mediaTime) // first: a hold at OUT stops before the clip ends
+      this.applyNarration(meta.mediaTime)
+      this.applySound()
       this.checkSequence(meta.mediaTime)
       handle = video.requestVideoFrameCallback(onFrame)
     }
@@ -104,6 +110,7 @@ class Playback {
   // User seeks (list clicks, scrubber, nudges) end a through-play: the user has taken over.
   seek(t: number, opts: { play?: boolean } = {}): void {
     this.stopSequence()
+    this.stopNarration()
     this.rawSeek(t, !!opts.play)
   }
 
@@ -111,6 +118,7 @@ class Playback {
   // match's video is attached and has metadata, so it can never land on the outgoing video.
   seekIn(key: string, t: number, opts: { play?: boolean } = {}): void {
     this.stopSequence()
+    this.stopNarration()
     this.queueSeek(key, t, !!opts.play)
   }
 
@@ -132,12 +140,14 @@ class Playback {
   // reaching OUT jumps back to IN. A through-play takes precedence over the loop.
   setLoop(item: SeqItem | null): void {
     const l = this.state.loop
-    if (l === item || (l && item && l.key === item.key && l.in === item.in && l.out === item.out && l.timing === item.timing)) return
+    if (l === item || (l && item && l.key === item.key && l.in === item.in && l.out === item.out && l.timing === item.timing && l.narration?.url === item.narration?.url && l.sound === item.sound)) return
+    if (!this.seq && this.narr && this.narr.url !== item?.narration?.url) this.stopNarration()
     this.set({ ...this.state, loop: item })
   }
 
   stopSequence(): void {
     this.endHold()
+    if (this.seq) this.stopNarration()
     const s = this.seq
     if (!s) return
     this.seq = null
@@ -167,11 +177,16 @@ class Playback {
     const v = this.video
     if (!v) return
     this.endHold()
-    if (v.paused) void v.play(); else v.pause()
+    if (!v.paused) { this.narr?.audio.pause(); v.pause(); return }
+    const it = this.timedItem()
+    if (it?.narration && !this.narrating()) { this.rewindNarration(); this.rawSeek(it.in, true); return } // a voiced clip plays from its start, with its voice
+    if (this.narrating()) void this.narr!.audio.play()
+    void v.play()
   }
 
   pause(): void {
     this.endHold()
+    this.narr?.audio.pause()
     this.video?.pause()
   }
 
@@ -191,6 +206,7 @@ class Playback {
     s.index = i
     const it = s.items[i]
     clearTimeout(this.cardTimer)
+    this.stopNarration()
     this.set({ ...this.state, seq: { index: i, total: s.items.length }, card: isCard(it) ? it.card : null, cardSec: isCard(it) ? it.durationSec : 0 })
     s.onIndex(i)
     if (isCard(it)) {
@@ -216,11 +232,16 @@ class Playback {
     if (!v || v.seeking || this.pending) return
     if (!s) {
       const l = this.state.loop
-      if (l && l.key === this.key && !v.paused && t >= l.out) this.rawSeek(l.in, true)
+      if (l && l.key === this.key && !v.paused && t >= l.out) {
+        if (l.narration && !this.narrating()) this.rewindNarration() // its voice is over: the whole clip again, voice and all
+        else if (this.narr) this.narr.passes++
+        this.rawSeek(l.in, true)
+      }
       return
     }
     const it = s.items[s.index]
     if (isCard(it) || this.key !== it.key || t < it.in - 0.25 || t < it.out) return
+    if (it.narration && this.narrating()) { this.narr!.passes++; this.rawSeek(it.in, true); return } // the picture loops until the voice ends
     this.advance()
   }
 
@@ -250,6 +271,61 @@ class Playback {
     v.currentTime = h.at
     this.set({ ...this.state, holdAt: h.at })
     this.holdTimer = window.setTimeout(() => { this.holdTimer = 0; this.set({ ...this.state, holdAt: null }); void this.video?.play() }, h.sec * 1000)
+  }
+
+  // The video is silent but for a clip that has its own sound switched on (shared/narration.ts ClipSound).
+  private applySound(): void {
+    const v = this.video
+    if (!v) return
+    const vol = this.timedItem()?.sound ?? 0
+    const mute = vol <= 0
+    if (v.muted !== mute) v.muted = mute
+    if (!mute && v.volume !== vol) v.volume = vol
+  }
+
+  private narrating(): boolean { return !!this.narr && this.narr.started && !this.narr.ended }
+
+  private rewindNarration(): void {
+    if (this.narr) { this.narr.started = false; this.narr.ended = false; this.narr.passes = 0 }
+  }
+
+  // The voice ends. If the picture has looped under it, it stops here (the next item, or the clip from its
+  // start again); a voice that ends within the clip's first pass lets the pass run out to OUT.
+  private narrationEnded(n: { passes: number }): void {
+    if (this.narr !== n || n.passes === 0) return
+    if (this.seq) { this.advance(); return }
+    const l = this.state.loop
+    if (l && this.video && !this.video.paused) { this.rewindNarration(); this.rawSeek(l.in, true) }
+  }
+
+  private stopNarration(): void {
+    const n = this.narr
+    if (!n) return
+    this.narr = null
+    n.audio.onended = null
+    n.audio.pause()
+  }
+
+  // Starts the voice-over of the item on screen when its picture plays at IN; the voice runs to its end
+  // however the picture slows, holds or loops (shared/narration.ts).
+  private applyNarration(t: number): void {
+    const v = this.video
+    const it = this.timedItem()
+    const url = it?.narration?.url
+    if (!v || !it || !url) { this.stopNarration(); return }
+    if (this.narr?.url !== url) {
+      this.stopNarration()
+      const audio = new Audio(url)
+      const n = { url, audio, started: false, ended: false, passes: 0 }
+      audio.onended = () => { n.ended = true; this.narrationEnded(n) }
+      audio.onerror = () => { n.ended = true }
+      this.narr = n
+    }
+    const n = this.narr!
+    if (n.started || v.paused || v.seeking || this.pending || t < it.in - 0.05 || t >= it.out) return
+    n.started = true
+    n.audio.currentTime = 0
+    void n.audio.play().catch(() => { n.ended = true })
   }
 
   private endHold(): void {

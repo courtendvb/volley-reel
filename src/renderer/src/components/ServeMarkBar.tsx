@@ -71,7 +71,7 @@ export function ServeMarkBar({ keyTime, mark, measured, onMark, durationSec = 0,
           title={t('スキルの起点（ドラッグ）。軌道はここから動きます')} />
         {serve && mark?.touch !== undefined && (
           <div className={`trim-touch${drag === 'touch' ? ' dragging' : ''}`} style={{ left: pct(mark.touch) }} onPointerDown={start('touch')}
-            title={t('レシーブのタッチ（ドラッグ）。赤線からここまでで速度を出します')} />
+            title={t('レセプションのタッチ（ドラッグ）。赤線からここまでで速度を出します')} />
         )}
         <Playhead lo={lo} hi={hi} />
         {snapGuide !== null && <div className="trim-snap" style={{ left: pct(snapGuide) }} />}
@@ -80,7 +80,7 @@ export function ServeMarkBar({ keyTime, mark, measured, onMark, durationSec = 0,
       <button onClick={() => onMark({ hit: now() })} title={serve ? t('再生位置をサーブのヒットにする') : t('再生位置をこのプレーの起点にする')}>◎ {serve ? t('ヒット') : t('起点')}</button>
       <span className="serve-mark-time">{rel(mark?.hit)}</span>
       {serve && <>
-        <button onClick={() => onMark({ touch: now() })} title={t('再生位置をレシーブのタッチにする')}>◎ {t('タッチ')}</button>
+        <button onClick={() => onMark({ touch: now() })} title={t('再生位置をレセプションのタッチにする')}>◎ {t('タッチ')}</button>
         <span className="serve-mark-time">{rel(mark?.touch)}</span>
         {measured ? <b className="serve-mark-speed">{measured} km/h</b>
           : <span className="muted small">{order ? t('タッチがヒットより前です') : t('タッチを打つと速度が出ます')}</span>}

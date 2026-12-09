@@ -14,7 +14,7 @@ export type PointKind = 'start' | 'end' | 'set' | 'path'
 export function pointKinds(skill: string): PointKind[] {
   if (skill === 'A') return ['path', 'set']
   if (skill === 'E') return ['start', 'end']
-  return ['path']
+  return ['path', 'end'] // the rest: start and end together, or only where it ended (a dig's point, without the line)
 }
 
 // How a point is drawn: its colour and shape (ring: an unfilled circle; crossSquare: a square with an X),

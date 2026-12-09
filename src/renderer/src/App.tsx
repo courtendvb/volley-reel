@@ -1287,7 +1287,7 @@ export function App() {
         {focusEdit && subCourtSwitch()}
         {subMode === 'normal' ? courtFixNormal()
           : subSkill ? (
-            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)}
+            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)} picked={selected ? subShown.findIndex(x => x.ref.matchId === selected.matchId && x.ref.play.id === selected.playId) : -1}
               area={areaOn} onArea={setSubArea} flip={subFlip} onFlip={() => setSubFlip(f => !f)} shown={areaOn ? subShown.filter(x => playInArea(x.points, areaOn)).length : subShown.length} total={subPoints.length}
               lines={subLines} onLines={setSubLines} groups={subGroups}
               onToggle={(key, code, more) => setSubOff(off => ({ ...off, [key]: pressed(subGroups.find(g => g.key === key)?.items.map(i => i.code) ?? [], off[key] ?? [], code, more) }))} />

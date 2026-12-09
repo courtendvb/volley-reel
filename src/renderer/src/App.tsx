@@ -1090,7 +1090,7 @@ export function App() {
   })
 
   // ---- slides ---------------------------------------------------------------------------------
-  const { putSlide, frameAfterClip, boardDvws, boardOpen, setBoardOpen, boardEdit, setBoardEdit, makeBoard, saveCards, pptxPick, setPptxPick, savePptx, slideThumbs } = useSlides({
+  const { videoHasMore, putSlide, frameAfterClip, boardDvws, boardOpen, setBoardOpen, boardEdit, setBoardEdit, makeBoard, saveCards, pptxPick, setPptxPick, savePptx, slideThumbs } = useSlides({
     latest, dvws: targetDvws, settings, packs, gridStyle, overlay, activeGroup, whenIn, cardEdit, editCard, updateScene, makeScene, setProgress, setNotice, setError,
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
@@ -1521,14 +1521,14 @@ export function App() {
             {cardEditCard && editingSlide?.board && (
               <BoardEditBar slide={editingSlide} onDone={closeCard}
                 onChange={s => cardEdit?.sceneId && updateScene(cardEdit.sceneId, r => setSlide(r, s))}
-                {...(canMake(editingSlide.board.config.skill, internal) ? { onBoard: () => setBoardEdit(editingSlide) } : {})} onSave={as => void saveCards(as, editingSlide)} />
+                {...(canMake(editingSlide.board.config.skill, internal) ? { onBoard: () => setBoardEdit(editingSlide) } : {})} wholeVideo={videoHasMore(editingSlide)} onSave={as => void saveCards(as, editingSlide)} />
             )}
             {cardEditCard && editingSlide && !editingSlide.board && (
               <SlideEditBar slide={editingSlide} onDone={closeCard}
                 target={slideTarget} onMark={(mark, on) => markSlide(editingSlide, mark, on)}
                 onChange={s => cardEdit?.sceneId && updateScene(cardEdit.sceneId, r => setSlide(r, s))}
                 onReload={editingSource ? () => void reloadSlideFiles([editingSource.path]) : null}
-                onSave={as => void saveCards(as, editingSlide)} />
+                wholeVideo={videoHasMore(editingSlide)} onSave={as => void saveCards(as, editingSlide)} />
             )}
             {cardEditCard && !editingSlide && (
               <CardEditBar card={cardEditCard} settings={overlay} onChange={setOverlay} onOwn={setCardLayout} counts={cardCounts} onDone={closeCard}
@@ -1803,7 +1803,7 @@ export function App() {
           }} />
       )}
       {pptxPick && (
-        <SlidePickDialog slides={pptxPick.slides} current={pptxPick.current} thumbs={slideThumbs} onSave={savePptx} onClose={() => setPptxPick(null)} />
+        <SlidePickDialog slides={pptxPick.slides} current={pptxPick.current} video={pptxPick.video} thumbs={slideThumbs} onSave={savePptx} onClose={() => setPptxPick(null)} />
       )}
       {(boardOpen || boardEdit) && (
         <BoardDialog chartStyle={k => markStyle(gridStyle, k).chart} dvws={boardDvws} results={results.map(r => r.play)} ourTeam={settings?.ourTeamCodes[0] ?? ''} scene={reel}

@@ -160,24 +160,47 @@ export function useSlides({ latest, dvws, settings, packs, gridStyle, overlay, a
     return scene ? ['head' as const, ...scene.groupOrder, 'none' as const].flatMap(g => groupRows(scene, g).flatMap(r => (r.kind === 'slide' ? [r.slide] : []))) : [slide]
   }
   const sceneName = () => latest.current.reel?.name || t('データスライド')
+  // Every slide of the open video, scene by scene in the video's order (each scene once), with the
+  // name of the scene each is in. Empty when no video is open.
+  const videoSlides = (): { slides: Slide[]; sceneOf: Record<string, string> } => {
+    const { video, reels } = latest.current
+    const slides: Slide[] = [], sceneOf: Record<string, string> = {}
+    if (!video) return { slides, sceneOf }
+    const byId = Object.fromEntries(reels.map(r => [r.id, r]))
+    for (const id of new Set(video.sceneIds)) {
+      const sc = byId[id]
+      if (!sc) continue
+      for (const g of ['head' as const, ...sc.groupOrder, 'none' as const])
+        for (const r of groupRows(sc, g)) if (r.kind === 'slide') { slides.push(r.slide); sceneOf[r.slide.id] = sc.name }
+    }
+    return { slides, sceneOf }
+  }
 
-  // Slides to pick from for a PowerPoint file, with the one open when it was asked for.
-  const [pptxPick, setPptxPick] = useState<{ slides: Slide[]; current: string } | null>(null)
+  // Slides to pick from for a PowerPoint file, with the one open when it was asked for. `video`: all
+  // the open video's slides, to switch to (with the scene each is in).
+  const [pptxPick, setPptxPick] = useState<{ slides: Slide[]; current: string; video: { slides: Slide[]; sceneOf: Record<string, string>; name: string } | null } | null>(null)
 
   // The open card as a picture; all the scene's cards and slides, in order, as a PDF; or (pptx) a
   // choice of them, saved by savePptx.
-  const saveCards = async (as: 'png' | 'pdf' | 'pptx', slide: Slide) => {
+  const saveCards = async (as: 'png' | 'pdf' | 'pdf-video' | 'pptx', slide: Slide) => {
     try {
       const name = sceneName()
-      if (as === 'pptx') { setPptxPick({ slides: sceneSlides(slide), current: slide.id }); return }
+      if (as === 'pptx') {
+        const inScene = sceneSlides(slide), all = videoSlides()
+        const v = latest.current.video
+        // Offered only when the video holds slides beyond this scene's.
+        setPptxPick({ slides: inScene, current: slide.id, video: v && all.slides.length > inScene.length ? { ...all, name: v.name } : null })
+        return
+      }
       if (as === 'png') {
         const [png] = await cardImages([slideCard(slide)], overlay, gridStyle.heatOpacity, 'image/png')
         const path = await api.saveCard(name, 'png', png)
         if (path) setNotice(t('書き出しました: {0}', path))
         return
       }
-      const pages = await cardImages(sceneSlides(slide).map(slideCard), overlay, gridStyle.heatOpacity, 'image/jpeg')
-      const path = await api.saveCard(name, 'pdf', pdfFromJpegs(pages.map(jpeg => ({ jpeg, width: CARD_W, height: CARD_H }))))
+      const whole = as === 'pdf-video'
+      const pages = await cardImages((whole ? videoSlides().slides : sceneSlides(slide)).map(slideCard), overlay, gridStyle.heatOpacity, 'image/jpeg')
+      const path = await api.saveCard(whole ? latest.current.video?.name ?? name : name, 'pdf', pdfFromJpegs(pages.map(jpeg => ({ jpeg, width: CARD_W, height: CARD_H }))))
       if (path) setNotice(t('書き出しました: {0}', path))
     } catch (e) {
       setError(String(e))
@@ -186,9 +209,8 @@ export function useSlides({ latest, dvws, settings, packs, gridStyle, overlay, a
 
   // The picked slides, in the scene's order, one to a PowerPoint slide. Editable: the objects on them
   // go in as PowerPoint shapes over the slide's picture (drawn without them), so they can be moved there.
-  const savePptx = async (slides: Slide[], editable: boolean) => {
+  const savePptx = async (slides: Slide[], editable: boolean, name = sceneName()) => {
     try {
-      const name = sceneName()
       const images = editable ? await shapeImages(slides) : null
       const leaveOut = images ? (a: Annotation) => editableInPptx(a, images) : undefined
       const pics = await cardImages(slides.map(slideCard), overlay, gridStyle.heatOpacity, 'image/jpeg', undefined, leaveOut)
@@ -223,5 +245,8 @@ export function useSlides({ latest, dvws, settings, packs, gridStyle, overlay, a
   // Small pictures of slides, for picking them.
   const slideThumbs = (slides: Slide[]) => cardImages(slides.map(slideCard), overlay, gridStyle.heatOpacity, 'image/jpeg', { w: 320, h: 180 })
 
-  return { putSlide, frameAfterClip, boardDvws, boardOpen, setBoardOpen, boardEdit, setBoardEdit, makeBoard, saveCards, pptxPick, setPptxPick, savePptx, slideThumbs }
+  // Whether the open video holds slides beyond the scene's (then the whole video can be saved too).
+  const videoHasMore = (slide: Slide) => videoSlides().slides.length > sceneSlides(slide).length
+
+  return { videoHasMore, putSlide, frameAfterClip, boardDvws, boardOpen, setBoardOpen, boardEdit, setBoardEdit, makeBoard, saveCards, pptxPick, setPptxPick, savePptx, slideThumbs }
 }

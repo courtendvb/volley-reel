@@ -246,7 +246,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
           </>}
         </div>
         {skill === 'R' && (
-          <div className="filter-row" title={t('ローテーション（セッターの位置）ごとに 1 枚。大きな P 番号、コートにそのローテの並びと # + ! レセプションからの攻撃配分、右に # ・ + ・ ! パス別と、そのローテで多いセッターコール順に 3 つまでの配分の表')}>
+          <div className="filter-row" title={t('ローテごとに 1 枚: ローテの並び、パス別の攻撃配分、多いセッターコール 3 つの配分')}>
             <span className="field-label">{t('ローテ')}</span>
             {ROTATIONS.map(r => (
               <label key={r} className="check"><input type="checkbox" checked={rotations.includes(r)}
@@ -283,9 +283,9 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
             <span className="field-label">{t('スライド')}</span>
             <div className="segmented" role="radiogroup" aria-label={t('セットのスライドの中身')}>
               <button role="radio" aria-checked={setLayout === 'reception'} className={setLayout === 'reception' ? 'on' : ''} onClick={() => setSetLayout('reception')}
-                title={t('上の段に # ・ + ・ ! レセプションからの配球、下の段に # + レセプションからの配球をセッターコールの多い順に 3 つ')}>{t('レセプション・コール別')}</button>
+                title={t('パス別（# ・ + ・ !）の配球と、多いセッターコール 3 つの配球')}>{t('レセプション・コール別')}</button>
               <button role="radio" aria-checked={setLayout === 'rotation'} className={setLayout === 'rotation' ? 'on' : ''} onClick={() => setSetLayout('rotation')}
-                title={t('6 つのローテーション（上の段 S1・S6・S5、下の段 S4・S3・S2）ごとの、# + ! レセプションからのサイドアウトの攻撃配分')}>{t('ローテ別サイドアウト')}</button>
+                title={t('6 つのローテごとの、サイドアウトの攻撃配分（# + ! レセプションから）')}>{t('ローテ別サイドアウト')}</button>
             </div>
           </div>
         )}
@@ -378,7 +378,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
             <button role="radio" aria-checked={!asCard} className={!asCard ? 'on' : ''} onClick={() => setAsCard(false)}
               title={t('マーカーの先頭にスライドとして入ります。そのマーカーを流すときだけ出ます')}>{t('マーカーの中')}</button>
             <button role="radio" aria-checked={asCard} className={asCard ? 'on' : ''} onClick={() => setAsCard(true)}
-              title={t('どのマーカーにも入れず、シーンの頭（シーンのタイトルカードのあと、マーカーより前）にタイトルカードのように入ります。マーカーのオン・オフにかかわらず流れます')}>{t('タイトルカード（マーカー外）')}</button>
+              title={t('マーカーに入れず、シーンの頭（タイトルカードのあと）にいつも流れます')}>{t('タイトルカード（マーカー外）')}</button>
           </div>
           {!asCard && (scene ? (
             <select id="board-marker" value={inMarker} aria-label={t('入れるマーカー')} title={t('マーカーの先頭に、タイトルカードのように入ります')} onChange={e => setInMarker(+e.target.value as Marker)}>

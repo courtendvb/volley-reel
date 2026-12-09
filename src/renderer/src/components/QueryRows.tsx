@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import { EMPTY_ROW, TARGETS, namesPlayer, parseTerm, type QueryPlayer, type QueryRow, type QueryTerm } from '../../../shared/query'
 import { SKILL_CODES, effectName, freeballName, skillName, tempoName } from '../../../shared/labels'
 import { t } from '../../../shared/i18n'
+import { HelpLink } from './HelpLink'
 
 type Combos = { code: string; name: string | null }[]
 const EFFECT_KEYS = ['#', '+', '!', '-', '/', '=']
@@ -50,6 +51,7 @@ export function QueryRows({ rows, onChange, combos, calls, players }: { rows: Qu
             ))}
             {/* A player typed into the blank row asks for that player's plays themselves, not their possessions. */}
             <TermInput combos={combos} calls={calls} players={players} onAdd={q => put(i, { terms: [...row.terms, q], ...(q.jersey !== undefined && !rows.length ? { unit: 'play' as const } : {}) })} />
+            {i === 0 && <HelpLink page="04-find.html#query" what={t('条件の書き方')} />}
           </div>
           <div className="filter-row">
             <select aria-label={t('一致')} value={row.not ? 'not' : 'is'} onChange={e => put(i, { not: e.target.value === 'not' })}>
@@ -120,7 +122,7 @@ function TermInput({ combos, calls, players, onAdd }: { combos: Combos; calls: s
   return (
     <div className="query-input">
       <input value={text} className={s && !choices.length ? 'bad' : ''} aria-label={t('条件を入力')}
-        title={t('選手（*5 は対象チームの5番、a17 は相手の17番、aKBF は相手の KBF。*80A,R#+ はレセプションが # か + のときのアタック。ローテはカンマで足す（a17PV,Z1 は打ったチーム、,*Z1 は対象チーム、,aZ1 は相手のローテ）、評価はまとめて指定できる（PV#+）。ホーム・アウェイは試合ごとに読み替える。続けて a17PV、a17PV#、*5R=）、コンビ・セッターコール（KB）、セッターコールとターゲットアタッカー（KBF）、スキル（A）、スキルとボールの種類（AH はハイボールのアタック）、評価（R#）、ゾーン（2 桁は開始と終了で 0 はどこでも: A40 は ZONE4 から。1 桁は終了: A4 は ZONE4 へ）')}
+        title={t('例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）。書き方は横の ? から')}
         onChange={e => { setText(e.target.value); setMark(0); setOpen(true) }}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}
         onKeyDown={e => {

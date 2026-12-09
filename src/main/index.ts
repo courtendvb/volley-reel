@@ -540,8 +540,8 @@ function registerIpc(): void {
   // computer's browser, in the interface's language; page: a chapter's file name (05-scene.html), else the index.
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
-    const name = page && /^[0-9a-z-]+\.html$/.test(page) ? page : 'index.html'
-    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href)
+    const [, name = 'index.html', hash = ''] = (page ?? '').match(/^([0-9a-z-]+\.html)(#[0-9a-z-]+)?$/) ?? []
+    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href + hash)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 

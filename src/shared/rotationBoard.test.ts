@@ -70,6 +70,15 @@ describe('a rotation', () => {
     for (const a of anns) if (a.kind === 'rect' || a.kind === 'circle') { expect(a.x + a.w).toBeLessThanOrEqual(1); expect(a.y + a.h).toBeLessThanOrEqual(1) }
     for (const a of anns) if (a.kind === 'text' && a.box?.width) expect(a.x + a.box.width / 2).toBeLessThanOrEqual(1)
   })
+  it('reads the court shares and the heading from the receptions chosen', () => {
+    const make = (recs?: string) => rotationSlide({ rotation: 2, team: 'HTH', setter: d.players['*2'], sets, formation: [], ...(recs ? { recs } : {}) }, 'both', '#0F172A')
+    const texts = (recs?: string) => make(recs).flatMap(x => (x.kind === 'text' ? [x.text] : []))
+    expect(texts().some(x => x.endsWith('after # + ! reception'))).toBe(true)
+    expect(texts('#').some(x => x.endsWith('after # reception'))).toBe(true)
+    expect(texts('!#').some(x => x.endsWith('after # ! reception'))).toBe(true) // in # + ! order
+    expect(texts('x').some(x => x.endsWith('after # + ! reception'))).toBe(true) // nothing valid: all three
+    expect(texts('#')).not.toEqual(texts())
+  })
   // The team's own call groups (src/internal/README.md): CALL A = KA + KC, CALL B = KB + KQ, after # + !.
   it('adds CALL A and CALL B at the bottom left only when asked, and only for a setter using those calls', () => {
     const make = (o: object, s = sets) => rotationSlide({ rotation: 2, team: 'HTH', setter: d.players['*2'], sets: s, formation: [], ...o }, 'both', '#0F172A')

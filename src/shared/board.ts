@@ -7,7 +7,7 @@ import { DEFAULT_CHART, chartCourt, chartWidth, type ChartDisplay, type ChartSty
 import { directionChart } from './court'
 import { mix } from './overlayDraw'
 import { setterCourts, setterSets, splitSets, type SetLayout, type SetterSet } from './setterBoard'
-import { ROTATIONS, ROTATION_CHART, attackerCards, rotationAttackers, rotationFormation, rotationLineup, rotationSideOut, rotationSlide, type FormationSpot, type RotationAttacker, type CourtLook, type RotationTables, type SideOutRate } from './rotationBoard'
+import { ROTATIONS, ROTATION_CHART, cleanRecs, attackerCards, rotationAttackers, rotationFormation, rotationLineup, rotationSideOut, rotationSlide, type FormationSpot, type RotationAttacker, type CourtLook, type RotationTables, type SideOutRate } from './rotationBoard'
 import { setBefore, setChart, type SetChart } from './setChart'
 // The team's own slides (T, D): for the accounts allowed them (src/internal/README.md).
 import { SETTER_ROW_NAMES, attackLayoutOf, attackSlide, codeColumn, conditionColumn, setterRowOf, type AttackCondition, type AttackLayout, type SetterRow } from '../internal/attackBoard'
@@ -47,6 +47,7 @@ export interface BoardPlayer {
   formations?: Record<number, FormationSpot[]> // a rotation slide: where the team lines up to receive in each rotation
   sideOut?: Record<number, SideOutRate> // and its serve receive in each
   setCharts?: Record<number, SetChart | null> // and the setter's set chart in each, after a # + ! reception
+  allPlays?: Play[] // and every play of the DVWs, for a set chart read from other receptions than all three
   attackers?: Record<number, RotationAttacker[]> // and the team's attackers with the most attacks in each
   receptions?: Received[] // a serve-target slide: all the team's receptions (the same list on each of its players)
   setOf?: Map<Play, Play | null> // an attacker's slide: the set before each attack
@@ -82,6 +83,7 @@ export function boardPlayers(dvws: ParsedDVW[], skill0: BoardSkill, keep?: (p: P
         p.formations = Object.fromEntries(ROTATIONS.map(r => [r, rotationFormation(dvws, p.team, r, rotationLineup(dvws, p.team, r), p.key)]))
         p.sideOut = rotationSideOut(dvws, p.team, keep)
         const plays = dvws.flatMap(d => d.plays), set = p.plays[0], name = `#${p.player.jersey} ${p.player.lastName.toUpperCase()}`
+        p.allPlays = plays
         p.attackers = Object.fromEntries(ROTATIONS.map(r => [r, rotationAttackers(dvws, p.team, r, keep)]))
         p.setCharts = Object.fromEntries(ROTATIONS.map(r => [r, set ? setChart(set, plays, () => name, { rot: [r], phases: ['r'], recs: ['#', '+', '!'] }) : null]))
       }
@@ -246,6 +248,7 @@ export interface BoardConfig {
   attackers?: number // and with the attackers there, how many (missing: three)
   callGroups?: boolean // and the team's own CALL A and CALL B at the bottom left (rotationBoard.ts CALL_GROUPS)
   callGroupSize?: number // and their size (missing: 1)
+  recs?: string // a rotation slide: the receptions its court shares and set chart are read from, any of # + ! (missing: all three)
   compareProject?: string // a comparison: our own team's project (its folder), whose figures go left; missing: the two teams of this project itself
   compareMatch?: number // a comparison inside the project: one match of it (its place by date, 0-based); missing: all of them
   attack?: AttackBoard // an attacker's slide: its columns and what its attacks are kept to
@@ -282,6 +285,7 @@ export interface BoardOptions {
   attackers?: number // and with the attackers' cards, how many (missing: three)
   callGroups?: boolean // and the team's own CALL A and CALL B at the bottom left (for an account allowed them)
   callGroupSize?: number // and their size (missing: 1)
+  recs?: string // and the receptions its court shares and set chart are read from (missing: # + !)
   compare?: { left: CompareSide; right: CompareSide } // a comparison: our team, and the team of this project
   attack?: AttackBoard
   compareRows?: string[] // and which figures (missing: DEFAULT_COMPARE_ROWS)
@@ -426,12 +430,15 @@ export function boardSlide(columns: BoardPlayer[], skill: BoardSkill, opts: Boar
   }
   if (skill === 'R') {
     const p = columns[0], ink = isLight(opts.background) ? '#0F172A' : '#FFFFFF', r = opts.rotation ?? 1
-    const sc = p?.setCharts?.[r]
+    const recs = cleanRecs(opts.recs), set = p?.plays[0]
+    // The set chart is made for all three receptions when the player is read; other choices are made here.
+    const sc = recs === '#+!' || !p?.allPlays || !set ? p?.setCharts?.[r]
+      : setChart(set, p.allPlays, () => `#${p.player.jersey} ${p.player.lastName.toUpperCase()}`, { rot: [r], phases: ['r'], recs: recs.split('') })
     // The attackers' cards in place of the tables: their numbers here, their charts placed on the slide.
     const cards = p && opts.tables === 'attackers' ? attackerCards(p.attackers?.[r] ?? [], h => chartWidth(h) / ASPECT, opts.attackers) : null
     const look = { ...(opts.style ?? DEFAULT_CHART), points: true, lines: false, heat: false, scope: 'player' as const, name: false, stats: false }
     const cardCharts: PlacedChart[] = (cards?.charts ?? []).map(c => ({ chart: directionChart(c.attacker.plays[0], look, () => c.attacker.plays), x: c.x, y: c.y, h: c.h }))
-    return { annotations: p ? [...rotationSlide({ rotation: r, team: p.team, setter: p.player, sets: p.sets ?? [], formation: p.formations?.[r] ?? [], callNames: p.callNames, ...(opts.teamColor ? { teamColor: opts.teamColor } : {}), ...(opts.discLine ? { discLine: opts.discLine } : {}), ...(opts.cones === false ? { cones: false } : {}), ...(opts.tables ? { tables: opts.tables } : {}), ...(opts.court === '2d' ? { court: '2d' as const } : {}), ...(opts.callGroups ? { callGroups: true, ...(opts.callGroupSize ? { callGroupSize: opts.callGroupSize } : {}) } : {}), ...(photos[p.key] ? { photo: photos[p.key] } : {}), ...(photos[logoKey(p.team)] ? { logo: photos[logoKey(p.team)] } : {}), ...(p.sideOut?.[r] ? { rates: p.sideOut[r] } : {}) }, opts.setView ?? 'both', ink), ...(cards?.annotations ?? [])] : [], charts: cardCharts, noteIds: [],
+    return { annotations: p ? [...rotationSlide({ rotation: r, team: p.team, setter: p.player, sets: p.sets ?? [], formation: p.formations?.[r] ?? [], callNames: p.callNames, ...(opts.teamColor ? { teamColor: opts.teamColor } : {}), ...(opts.discLine ? { discLine: opts.discLine } : {}), ...(opts.cones === false ? { cones: false } : {}), ...(recs !== '#+!' ? { recs } : {}), ...(opts.tables ? { tables: opts.tables } : {}), ...(opts.court === '2d' ? { court: '2d' as const } : {}), ...(opts.callGroups ? { callGroups: true, ...(opts.callGroupSize ? { callGroupSize: opts.callGroupSize } : {}) } : {}), ...(photos[p.key] ? { photo: photos[p.key] } : {}), ...(photos[logoKey(p.team)] ? { logo: photos[logoKey(p.team)] } : {}), ...(p.sideOut?.[r] ? { rates: p.sideOut[r] } : {}) }, opts.setView ?? 'both', ink), ...(cards?.annotations ?? [])] : [], charts: cardCharts, noteIds: [],
       ...(sc ? { setCharts: [{ chart: sc, ...ROTATION_CHART }] } : {}) }
   }
   if (skill === 'E' && opts.setLayout) return { annotations: columns[0] ? setterSlide(columns[0], opts.setLayout, opts, photos[columns[0].key]) : [], charts: [], noteIds: [] }

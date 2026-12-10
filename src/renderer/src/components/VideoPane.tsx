@@ -11,14 +11,19 @@ import { zoomAmount, zoomView, type ZoomShot } from '../../../shared/autoZoom'
 // オート・ズーム on the preview: the shot (where and when, in video time) and how far in.
 export interface PaneZoom { shot: ZoomShot; keys: number[]; scale: number }
 
+// What ▶ plays: the match video where it stands, the open scene, or the whole video, each from its start.
+export type PlayRange = 'match' | 'scene' | 'video'
+export interface PaneRange { value: PlayRange; onChange: (r: PlayRange) => void; onStart: (r: Exclude<PlayRange, 'match'>) => void; can: { scene: boolean; video: boolean } }
+
 // The video sits in a box with its exact aspect ratio, so an overlay (annotations) laid over the
 // box lines up with the picture — normalized 0..1 coordinates map straight onto it.
 // editMode: the edit mode's pencil, left of the maximize button: the stage alone, the side columns put away.
+// range: the switch beside ▶ for what it plays (the side columns have no play buttons of their own).
 // onLook: the ☀ button for the match's picture correction (match.look), drawn on the video here.
 // zoom: the picture and the layers on it (overlay) close in on a player around their touch; the layers
 // of `screen` (the scoreboard, captions) stay where they are on the screen, over it.
-export function VideoPane({ match, overlay, screen, zoom, editMode, onLook }: { match: Match; overlay?: (size: { w: number; h: number }) => ReactNode;
-  screen?: (size: { w: number; h: number }) => ReactNode; zoom?: PaneZoom | null; editMode?: { on: boolean; onToggle: () => void }; onLook?: (look: VideoLook | null) => void }) {
+export function VideoPane({ match, overlay, screen, zoom, editMode, onLook, range }: { match: Match; overlay?: (size: { w: number; h: number }) => ReactNode;
+  screen?: (size: { w: number; h: number }) => ReactNode; zoom?: PaneZoom | null; editMode?: { on: boolean; onToggle: () => void }; onLook?: (look: VideoLook | null) => void; range?: PaneRange }) {
   const ref = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -76,20 +81,26 @@ export function VideoPane({ match, overlay, screen, zoom, editMode, onLook }: { 
           {screen && box.w > 0 && screen(box)}
         </div>
       </div>
-      <Transport editMode={editMode} look={onLook ? { value: match.look, onChange: onLook } : undefined} />
+      <Transport range={range} editMode={editMode} look={onLook ? { value: match.look, onChange: onLook } : undefined} />
     </div>
   )
 }
 
 // Play / step buttons, the seek bar and the time. The only part that changes every frame, so it
 // subscribes on its own: the video box and the layers over it don't re-render as the video plays.
-function Transport({ editMode, look }: { editMode?: { on: boolean; onToggle: () => void }; look?: { value: VideoLook | undefined; onChange: (look: VideoLook | null) => void } }) {
+function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { on: boolean; onToggle: () => void }; look?: { value: VideoLook | undefined; onChange: (look: VideoLook | null) => void } }) {
   const [s, setS] = useState<PlaybackState>(playback.current)
   useEffect(() => playback.subscribe(setS), [])
   const max = useMaximized()
+  // Outside a through-play, ▶ on the scene or the video starts it from its start; within one it pauses and goes on.
+  const through = range && range.value !== 'match' && !s.seq ? range.value : null
+  const empty = through !== null && !range!.can[through]
+  const pick = (r: PlayRange) => { if (s.seq) playback.stopSequence(); range!.onChange(r) }
   return (
       <div className="transport">
-        <button onClick={() => playback.toggle()} title={t('再生 / 一時停止 (Space)')}>{s.paused ? '▶' : '❚❚'}</button>
+        <button onClick={() => { if (through) range!.onStart(through); else playback.toggle() }} disabled={empty}
+          title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}>{s.paused || through ? '▶' : '❚❚'}</button>
+        {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}>■</button>}
         <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}>◀|</button>
         <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}>|▶</button>
         <input
@@ -98,7 +109,13 @@ function Transport({ editMode, look }: { editMode?: { on: boolean; onToggle: () 
           aria-label={t('再生位置')}
         />
         <span className="time">{formatTime(s.time, true)} / {formatTime(s.duration)}</span>
-        {max && s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}>■</button>}
+        {range && (
+          <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
+            <button role="radio" aria-checked={range.value === 'match'} className={range.value === 'match' ? 'on' : ''} onClick={() => pick('match')} title={t('試合の映像を、今の位置から再生')}>{t('試合')}</button>
+            <button role="radio" aria-checked={range.value === 'scene'} className={range.value === 'scene' ? 'on' : ''} onClick={() => pick('scene')} title={t('開いているシーンを、最初から通しで再生')}>{t('シーン')}</button>
+            <button role="radio" aria-checked={range.value === 'video'} className={range.value === 'video' ? 'on' : ''} onClick={() => pick('video')} title={t('動画を、最初から通しで再生')}>{t('動画')}</button>
+          </div>
+        )}
         {look && <LookButton look={look.value} onLook={look.onChange} />}
         {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
           title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}

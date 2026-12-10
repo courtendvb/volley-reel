@@ -623,6 +623,7 @@ export const ES: Record<string, string> = {
   "赤線が DVW の秒のままです。サーブを打ったコマに合わせてください": "La línea roja aún está en el segundo entero del DVW. Muévela al cuadro del golpe de saque",
   "起点が未調整": "Inicio sin fijar",
   "サーブ速度": "Velocidad de saque",
+  "コート上の配分と、右上のセット位置の表に使うレセプションの評価": "Las valoraciones de recepción de las que salen los porcentajes de la pista y el gráfico de colocación de arriba a la derecha",
   "アタッカーごとのよく打つコースの扇形": "El recorrido habitual de cada atacante, como un cono",
   "右下の配分の表。数が少ないほど大きく出ます": "Las tablas de distribución abajo a la derecha. Cuantas menos, más grandes",
   "コートの見せ方。3D は後ろから見た遠近、2D は真上から見た平面": "Cómo se ve la cancha: 3D en perspectiva desde atrás, 2D plana desde arriba",

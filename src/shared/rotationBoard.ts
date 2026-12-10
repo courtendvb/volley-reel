@@ -25,7 +25,11 @@ const afterRec = (s: SetterSet, recs: string) => s.set.phase === 'r' && !!s.set.
 
 // The sets of a rotation, and those after a #, + or ! reception (the side-out).
 export const inRotation = (sets: SetterSet[], r: number) => sets.filter(s => rotationOf(s.set) === r)
-export const sideOut = (sets: SetterSet[]) => sets.filter(s => afterRec(s, '#+!'))
+export const sideOut = (sets: SetterSet[], recs = '#+!') => sets.filter(s => afterRec(s, recs))
+// The receptions the court's shares and the set chart are read from: any of # + ! (missing or none chosen: all three).
+export const REC_GRADES = ['#', '+', '!'] as const
+export const cleanRecs = (recs?: string): string => { const r = REC_GRADES.filter(g => (recs ?? '').includes(g)).join(''); return r || '#+!' }
+export const recsLabel = (recs?: string): string => cleanRecs(recs).split('').join(' ')
 
 // The team's lineup in a rotation, P1 to P6 (jerseys; liberos are not in the lineups), with the
 // players where the DVW names them. One lineup for all six rotations, turned for each: the one the
@@ -508,6 +512,7 @@ export interface RotationSlideData {
   court?: CourtLook // the court in perspective or flat from above (missing: 3D)
   callGroups?: boolean // the team's own CALL A and CALL B at the bottom left (CALL_GROUPS; for an account allowed them)
   callGroupSize?: number // and their size (CALL_GROUP_SIZE; missing: 1)
+  recs?: string // the receptions the court's shares and the heading read from: any of # + ! (missing: all three)
 }
 
 // The tables at the bottom right: all six (# + ! pass and the top three setter calls), only the #
@@ -552,12 +557,12 @@ function setterHeading(v: RotationSlideData, fill: string): Annotation[] {
   }
   out.push(words(x, y + 0.014, `#${v.setter.jersey}`, 22, light(fill) ? ink : '#FFFFFF', { groupId: g, font: NUMBER_FONT, box: { fill, fillOpacity: 1, stroke: null, strokeWidth: 0, padding: 4, radius: 5 } }))
   out.push(words(x + 0.045, y + 0.008, v.setter.lastName.toUpperCase(), 28, ink, { groupId: g }))
-  out.push(words(x, y + 0.062, `S${v.rotation} · ${v.team} · Set distribution after # + ! reception`, 13, '#475569', { bold: false, groupId: g }))
+  out.push(words(x, y + 0.062, `S${v.rotation} · ${v.team} · Set distribution after ${recsLabel(v.recs)} reception`, 13, '#475569', { bold: false, groupId: g }))
   return out
 }
 
 export function rotationSlide(v: RotationSlideData, _view: SetView, ink: string): Annotation[] {
-  const out: Annotation[] = [], rot = inRotation(v.sets, v.rotation), so = sideOut(rot)
+  const out: Annotation[] = [], rot = inRotation(v.sets, v.rotation), so = sideOut(rot, cleanRecs(v.recs))
   const fill = v.teamColor ?? TEAM_COLOR
   // The heading: the team's logo at the top left, the rotation large and underlined, then its serve
   // receive in a table (the setter's name is over the set chart).

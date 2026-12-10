@@ -628,6 +628,7 @@ export const EN: Record<string, string> = {
   "赤線が DVW の秒のままです。サーブを打ったコマに合わせてください": "The red line is still on the DVW's whole second. Move it to the frame of the serve's hit",
   "起点が未調整": "Start not set",
   "サーブ速度": "Serve speed",
+  "コート上の配分と、右上のセット位置の表に使うレセプションの評価": "The reception grades the court shares and the set chart at the top right are read from",
   "アタッカーごとのよく打つコースの扇形": "Each attacker's usual course, as a cone",
   "右下の配分の表。数が少ないほど大きく出ます": "The distribution tables at the bottom right. The fewer, the larger",
   "コートの見せ方。3D は後ろから見た遠近、2D は真上から見た平面": "How the court is shown: 3D in perspective from behind, 2D flat from above",

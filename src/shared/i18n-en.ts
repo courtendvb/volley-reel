@@ -2094,6 +2094,8 @@ export const EN: Record<string, string> = {
   "ローテ {0} のサイドアウト": "Side-out in rotation {0}",
   "ローテ {0}・レセプション {1} のサイドアウトは {2} が {3}": "Side-out in rotation {0} after a {1} reception: {2} {3}",
   "{0} 本中 {1} 本（ローテ {2} 全体では {3}）": "{1} of {0} ({3} in rotation {2} as a whole)",
+  "{0} 本中 {1} 本（前衛のローテ全体では {2}）": "{1} of {0} ({2} over the rotations in the front row)",
+  "{0} 本中 {1} 本（後衛のローテ全体では {2}）": "{1} of {0} ({2} over the rotations in the back row)",
   "ブレイク率 {0}": "break rate {0}",
   "ブレイク率が {0} に落ちる": "the break rate falls to {0}",
   "ほかのゾーンへのサーブ": "a serve to another zone",

@@ -127,6 +127,28 @@ describe('insights', () => {
     expect(findInsights(plays, 'opp', noWon, 50).some(i => i.key === 'share|rot1|opp|opp11|low')).toBe(false)
   })
 
+  it("sets a rotation's attacker against the rotations they stand in the same row", () => {
+    // A middle (#4) in the front row in rotations 2–4 only, a quarter of the side-out there and none
+    // elsewhere: a quarter in rotation 3 is no habit (over every rotation it would be one in eight).
+    const plays: PlayRef[] = []
+    const so = (jersey: number, rot: number, n: number) => {
+      const front = [2, 3, 4].includes(rot) ? [4, 9, 10] : [9, 10, 11]
+      for (let i = 0; i < n; i++) { const r = ref({ skill: 'A', jersey, rot, phase: 'r', recEffect: '+' }); (r.play as { front?: string[] }).front = front.map(j => `opp${j}`); plays.push(r) }
+    }
+    for (const rot of [2, 3, 4]) { so(4, rot, 5); so(9, rot, 8); so(10, rot, 7) }
+    for (const rot of [1, 6, 5]) { so(9, rot, 7); so(10, rot, 7); so(11, rot, 6) }
+    const found = findInsights(plays, 'opp', noWon, 50)
+    expect(found.some(i => i.key === 'share|rot3|opp|opp4')).toBe(false)
+    // Twice the share in rotation 3 is one, against the front-row rotations.
+    plays.length = 0
+    for (const rot of [2, 4]) { so(4, rot, 4); so(9, rot, 8); so(10, rot, 8) }
+    so(4, 3, 14); so(9, 3, 3); so(10, 3, 3)
+    for (const rot of [1, 6, 5]) { so(9, rot, 7); so(10, rot, 7); so(11, rot, 6) }
+    const mb = findInsights(plays, 'opp', noWon, 50).find(i => i.key === 'share|rot3|opp|opp4')!
+    expect(mb.base).toBeCloseTo(22 / 60)
+    expect(mb.detail).toBe('20 本中 14 本（前衛のローテ全体では 37%）')
+  })
+
   it('leaves out a habit seen in too few plays', () => {
     const scope = [...times(4, () => ref({ skill: 'A', jersey: 9, rot: 1, phase: 'r' })), ...times(20, () => ref({ skill: 'A', jersey: 10, rot: 2, phase: 'r' }))]
     expect(findInsights(scope, 'opp', noWon).filter(i => i.key.startsWith('share|rot1|'))).toEqual([])

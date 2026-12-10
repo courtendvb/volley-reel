@@ -68,16 +68,16 @@ const make = (f: Found): Insight => {
 const detailAll = (n: number, hits: number, base: string) => t('{0} 本中 {1} 本（チーム全体では {2}）', n, hits, base)
 
 // For each outcome in the situation: the share of it against its share in the base, kept when worth it.
-function tendencies<K>(s: Tally, kind: InsightKind, ctx: PlayRef[], base: PlayRef[], outcome: (r: PlayRef) => K | null, found: (k: K, refs: PlayRef[], others: PlayRef[], share0: number) => Insight | null): Insight[] {
+// baseFor: an outcome's own base, in place of base (an attacker's side-out when in the same row).
+function tendencies<K>(s: Tally, kind: InsightKind, ctx: PlayRef[], base: PlayRef[], outcome: (r: PlayRef) => K | null, found: (k: K, refs: PlayRef[], others: PlayRef[], share0: number) => Insight | null, baseFor?: (k: K) => PlayRef[]): Insight[] {
   const known = ctx.filter(r => outcome(r) !== null), baseKnown = base.filter(r => outcome(r) !== null)
   if (known.length < MIN_N || !baseKnown.length) return []
-  const counts = new Map<K, number>()
-  for (const r of baseKnown) { const k = outcome(r)!; counts.set(k, (counts.get(k) ?? 0) + 1) }
   const out: Insight[] = []
   const seen = new Set(known.map(r => outcome(r)!))
   tally(s, kind, seen.size)
   for (const k of seen) {
-    const refs = known.filter(r => outcome(r) === k), share0 = (counts.get(k) ?? 0) / baseKnown.length
+    const own = baseFor ? baseFor(k).filter(r => outcome(r) !== null) : baseKnown, from = own.length ? own : baseKnown
+    const refs = known.filter(r => outcome(r) === k), share0 = from.filter(r => outcome(r) === k).length / from.length
     if (!worth(refs.length, known.length, share0)) continue
     const i = found(k, refs, known.filter(r => outcome(r) !== k), share0)
     if (i) out.push(i)
@@ -88,14 +88,15 @@ function tendencies<K>(s: Tally, kind: InsightKind, ctx: PlayRef[], base: PlayRe
 // The other way: each outcome of the base hardly ever seen in the situation (none at all too), with
 // its share well below the base's. ok: an outcome that could have been (an attacker in the front row).
 // The scenes are the situation's other plays.
-function lows<K>(s: Tally, kind: InsightKind, ctx: PlayRef[], base: PlayRef[], outcome: (r: PlayRef) => K | null, ok: (k: K, known: PlayRef[]) => boolean, found: (k: K, refs: PlayRef[], elsewhere: PlayRef[], share0: number, one: PlayRef) => Found | null): Insight[] {
+function lows<K>(s: Tally, kind: InsightKind, ctx: PlayRef[], base: PlayRef[], outcome: (r: PlayRef) => K | null, ok: (k: K, known: PlayRef[]) => boolean, found: (k: K, refs: PlayRef[], elsewhere: PlayRef[], share0: number, one: PlayRef) => Found | null, baseFor?: (k: K) => PlayRef[]): Insight[] {
   const known = ctx.filter(r => outcome(r) !== null), baseKnown = base.filter(r => outcome(r) !== null)
   if (known.length < MIN_N || !baseKnown.length) return []
   const byK = groupBy(baseKnown, r => outcome(r)!)
   tally(s, kind, byK.size)
   const out: Insight[] = []
   for (const [k, theirs] of byK) {
-    const refs = known.filter(r => outcome(r) === k), share0 = theirs.length / baseKnown.length
+    const own = baseFor ? baseFor(k).filter(r => outcome(r) !== null) : baseKnown, from = own.length ? own : baseKnown
+    const refs = known.filter(r => outcome(r) === k), share0 = from === baseKnown ? theirs.length / baseKnown.length : from.filter(r => outcome(r) === k).length / from.length
     if (!worth(refs.length, known.length, share0, false) || !ok(k, known)) continue
     const f = found(k, refs, known.filter(r => outcome(r) !== k), share0, theirs[0])
     if (!f) continue
@@ -133,10 +134,26 @@ function shareInsights(s: Tally, attacks: PlayRef[]): Insight[] {
     ['trans', t('トランジションの攻撃'), attacks.filter(r => r.play.phase === 't'), attacks],
     ['clutch', t('終盤の接戦の攻撃'), attacks.filter(r => isClutch(r.play)), attacks],
   ]
+  // A rotation's attacker against the side-out in the rotations they stand in the same row (a middle
+  // attacks in three rotations only: their share of every rotation's side-out would read low).
+  const inFront = (who: string, r: PlayRef) => r.play.front ? r.play.front.includes(who.split('|').slice(1).join('|')) : null
+  const rowOf = (who: string, ctx: PlayRef[]) => {
+    const told = ctx.map(r => inFront(who, r)).filter((x): x is boolean => x !== null)
+    if (told.length < ctx.length * 0.8) return null
+    const front = told.filter(Boolean).length
+    return front >= told.length * 0.8 ? true : front <= told.length * 0.2 ? false : null
+  }
+  const rowBase = (id: string, ctx: PlayRef[]) => !id.startsWith('rot') ? undefined : (who: string) => {
+    const row = rowOf(who, ctx)
+    return row === null ? so : so.filter(r => inFront(who, r) === row)
+  }
+  const detailRow = (id: string, ctx: PlayRef[], who: string) => rowBase(id, ctx) && rowOf(who, ctx) !== null
+    ? (n: number, hits: number, base: string) => t(rowOf(who, ctx) ? '{0} 本中 {1} 本（前衛のローテ全体では {2}）' : '{0} 本中 {1} 本（後衛のローテ全体では {2}）', n, hits, base)
+    : detailAll
   const whole = situations.flatMap(([id, label, ctx, base]) => tendencies(s, 'share', ctx, base, personOf, (who, refs, others, b) => !leans(id, who, b, true) ? null : make({
     key: `share|${id}|${who}`, subject: `share|${id}`, person: who, kind: 'share', base: b, refs, others, mark: playerLabel(refs[0]), ...(id === 'poor' ? { weight: POOR_WEIGHT } : {}),
-    headline: sh => t('{0}は {1} が {2}', label, playerLabel(refs[0]), sh), detail: detailAll,
-  })))
+    headline: sh => t('{0}は {1} が {2}', label, playerLabel(refs[0]), sh), detail: detailRow(id, ctx, who),
+  }), rowBase(id, ctx)))
   // Each rotation after a good (#+) and a poor (!-) reception, against the rotation's side-out as a
   // whole; kept only when past that reception's share over every rotation too (else the reception
   // says it all).
@@ -159,8 +176,8 @@ function shareInsights(s: Tally, attacks: PlayRef[]): Insight[] {
   // quick away from every team).
   const wholeLow = situations.filter(([id]) => !['good', 'poor', 'trans'].includes(id)).flatMap(([id, label, ctx, base]) => lows(s, 'share', ctx, base, personOf, frontIn, (who, refs, elsewhere, b, one) => !leans(id, who, b, false) ? null : ({
     key: `share|${id}|${who}|low`, subject: `share|${id}|low`, person: who, kind: 'share', base: b, refs: elsewhere, others: refs, mark: t('{0} 以外', playerLabel(one)),
-    headline: sh => t('{0}は {1} が {2}', label, playerLabel(one), sh), detail: detailAll,
-  })))
+    headline: sh => t('{0}は {1} が {2}', label, playerLabel(one), sh), detail: detailRow(id, ctx, who),
+  }), rowBase(id, ctx)))
   const byPassLow = [1, 6, 5, 4, 3, 2].flatMap(rot => {
     const inRot = so.filter(r => rotationOf(r) === rot)
     return ([['good', '#+', good], ['poor', '!-', poor]] as const).flatMap(([id, grade, is]) => {

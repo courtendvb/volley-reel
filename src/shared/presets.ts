@@ -358,11 +358,11 @@ export function presetLookups(dvws: Record<string, ParsedDVW>, roles: Record<str
   }
 }
 
-// The scenes a preset makes: each with its title card, its markers named, its clips in them, every
+// The scenes a preset makes: each with its title (the card itself follows the video's setting, so it can be turned off), its markers named, its clips in them, every
 // clip played (scope 'all'). The name has the prefix so the scene list tells videos' scenes apart;
 // the title card keeps the short title.
 export const presetReels = (specs: SceneSpec[], prefix: string, mode: ClipMode): Reel[] => specs.map(g => {
-  let r: Reel = { ...newReel(prefix ? `${prefix} ${g.title}` : g.title), scope: 'all', sceneCard: true, ...(prefix ? { cardTitle: g.title } : {}) }
+  let r: Reel = { ...newReel(prefix ? `${prefix} ${g.title}` : g.title), scope: 'all', ...(prefix ? { cardTitle: g.title } : {}) }
   r = { ...r, markerNames: { ...r.markerNames, ...g.names }, ...(g.order ? { groupOrder: [...g.order] } : {}) }
   for (const m of [...(g.order ?? MARKERS), null]) {
     const items = g.items.filter(i => i.marker === m).map(i => ({ matchId: i.ref.matchId, play: i.ref.play }))

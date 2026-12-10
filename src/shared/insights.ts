@@ -485,7 +485,7 @@ export function insightReels(list: Insight[], o: InsightReelOptions, matchIndex?
     return shown.filter(r => latest.has(r))
   }
   return list.map(i => {
-    let r: Reel = { ...newReel(o.prefix ? `${o.prefix} ${i.headline}` : i.headline), scope: 'all', sceneCard: true, cardTitle: `${i.headline}\n${i.detail}`, annotations: [insightHeadline(i, dress.headline)] }
+    let r: Reel = { ...newReel(o.prefix ? `${o.prefix} ${i.headline}` : i.headline), scope: 'all', cardTitle: `${i.headline}\n${i.detail}`, annotations: [insightHeadline(i, dress.headline)] }
     r = { ...r, markerNames: { ...r.markerNames, 1: i.mark, ...(o.withOthers ? { 2: t('それ以外') } : {}) } }
     const groups: [Marker, PlayRef[]][] = [[MARKERS[0], take(i.refs)], ...(o.withOthers ? [[MARKERS[1], take(i.others)] as [Marker, PlayRef[]]] : [])]
     for (const [m, refs] of groups) {

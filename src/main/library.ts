@@ -25,6 +25,8 @@ import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
+import { cleanMatchShift } from '../shared/skillShift'
+import { SKILL_CODES } from '../shared/labels'
 import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
 import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterOutCount, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
@@ -524,6 +526,15 @@ export class Library {
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!Number.isFinite(offsetSec) || Math.abs(offsetSec) > Math.max(m.durationSec, 1)) throw new Error(t('ずれの秒数が不正です'))
     await this.saveMatch({ ...m, offsetSec: Math.round(offsetSec * 1000) / 1000 })
+  }
+
+  // This match's key time corrections by skill (skillShift.ts), over the settings'; null or none left: taken off.
+  async setSkillShift(id: string, shift: Record<string, number> | null): Promise<void> {
+    const m = this.matches.get(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    const { skillShift: _old, ...rest } = m
+    const clean = cleanMatchShift(shift, SKILL_CODES)
+    await this.saveMatch(Object.keys(clean).length ? { ...rest, skillShift: clean } : rest)
   }
 
   // The picture's correction (videoLook.ts), for the preview and the export; null or all zeros: none.

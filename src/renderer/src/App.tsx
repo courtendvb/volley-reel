@@ -24,7 +24,7 @@ import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, 
 import { hasNarration } from '../../shared/narration'
 import { setNarration, setSound } from '../../shared/reel'
 import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift } from './keys'
-import { shiftPlays } from '../../shared/skillShift'
+import { mergeSkillShift, shiftPlays, type SkillShift } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
 import { AnnotationLayer, type AnnStyle, type Tool } from './components/AnnotationLayer'
@@ -137,8 +137,13 @@ export function App() {
   // As the files have them; dvws below has each skill's key time corrected (the settings' スキル別の長さ).
   const [rawDvws, setDvws] = useState<Record<string, ParsedDVW>>({})
   const [shift, setShift] = useState(skillShift)
-  const dvws = useMemo(() => Object.fromEntries(Object.entries(rawDvws).map(([id, d]) => [id, shiftPlays(d, shift)])), [rawDvws, shift])
   const [sceneMatches, setSceneMatches] = useState<Match[]>([])
+  // Each match's own corrections over the settings' (Match.skillShift), as text so the plays are only moved again when they change.
+  const matchShiftKey = JSON.stringify(Object.fromEntries([...(project?.matches ?? []), ...sceneMatches].filter(m => m.skillShift).map(m => [m.id, m.skillShift])))
+  const dvws = useMemo(() => {
+    const own = JSON.parse(matchShiftKey) as Record<string, Record<string, number>>
+    return Object.fromEntries(Object.entries(rawDvws).map(([id, d]) => [id, shiftPlays(d, mergeSkillShift(shift, own[id]))]))
+  }, [rawDvws, shift, matchShiftKey])
   const [matchId, setMatchId] = useState<string | null>(null)
   const [shotPick, setShotPick] = useState<{ at: Pt; rows: ShotRow[]; zone: number | null } | null>(null) // a click on the heatmap
   const [matchIds, setMatchIds] = useState<string[]>([]) // the matches the list shows; none picked: all of the project's
@@ -511,6 +516,10 @@ export function App() {
   const setOffset = (id: string, offsetSec: number) => {
     setProject(p => p && { ...p, matches: p.matches.map(m => (m.id !== id ? m : { ...m, offsetSec })) })
     void api.setMatchOffset(id, offsetSec).then(p => p && setProject(p)).catch(err => setError(String(err)))
+  }
+  const setMatchShift = (id: string, own: SkillShift | null) => {
+    setProject(p => p && { ...p, matches: p.matches.map(m => { if (m.id !== id) return m; const { skillShift: _old, ...rest } = m; return own && Object.keys(own).length ? { ...rest, skillShift: own } : rest }) })
+    void api.setMatchSkillShift(id, own).then(p => p && setProject(p)).catch(err => setError(String(err)))
   }
   // The picture's correction: shown at once as the slider moves, saved when it rests (a slider sends many changes).
   const lookSave = useRef<{ id: string; timer: number } | null>(null)
@@ -1622,7 +1631,10 @@ export function App() {
             )}
             <div className="stage-work">
             {!cardEdit && match && selectedPlay && stagePanel === 'edit' && (
-              <OffsetBar play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} />
+              <OffsetBar play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
+            )}
+            {!cardEdit && match && selectedPlay && stagePanel !== 'edit' && listPlayOpen && (
+              <OffsetBar keyOnly play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
             )}
             {!cardEdit && match && selectedPlay && stagePanel === 'edit' && selectedPlay.line !== undefined && (
               <div className="serve-mark click-fix-bar">

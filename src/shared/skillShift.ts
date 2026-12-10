@@ -15,6 +15,18 @@ export function cleanSkillShift(x: unknown, skills: readonly string[]): SkillShi
   return out
 }
 
+// One match's own correction, laid over the computer's: a skill it names (even at 0) takes that value there,
+// the others keep the computer's. Zeros are kept, since "this match: none" differs from "as usual".
+export function cleanMatchShift(x: unknown, skills: readonly string[]): SkillShift {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, out: SkillShift = {}
+  for (const k of skills) {
+    const n = o[k]
+    if (typeof n === 'number' && isFinite(n) && Math.abs(n) <= SKILL_SHIFT_MAX) out[k] = Math.round(n * 10) / 10
+  }
+  return out
+}
+export const mergeSkillShift = (base: SkillShift, own: SkillShift | undefined): SkillShift => (own && Object.keys(own).length ? { ...base, ...own } : base)
+
 // The match with each play at its skill's corrected time, and the rallies' serve and last contact
 // following them. The fingerprints keep the file's time, so clips and marks still find their plays.
 export function shiftPlays(d: ParsedDVW, shift: SkillShift): ParsedDVW {

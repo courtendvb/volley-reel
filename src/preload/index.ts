@@ -30,6 +30,7 @@ const api: Api = {
   setInsert: (id, ins) => ipcRenderer.invoke('match:setInsert', id, ins),
   clearScoutEdits: id => ipcRenderer.invoke('match:clearScoutEdits', id),
   exportScout: (id, format) => ipcRenderer.invoke('match:exportScout', id, format),
+  setMatchSkillShift: (id, shift) => ipcRenderer.invoke('match:setSkillShift', id, shift),
   setMatchOffset: (id, offsetSec) => ipcRenderer.invoke('match:setOffset', id, offsetSec),
   setMatchLook: (id, look) => ipcRenderer.invoke('match:setLook', id, look),
   setServeMark: (id, fingerprint, patch) => ipcRenderer.invoke('match:setServeMark', id, fingerprint, patch),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { cleanSkillShift, shiftPlays } from './skillShift'
+import { cleanMatchShift, cleanSkillShift, mergeSkillShift, shiftPlays } from './skillShift'
 import { addClips, newReel, relink } from './reel'
 
 const DVW = `[3TEAMS]
@@ -18,6 +18,15 @@ describe('key time correction by skill', () => {
   it('keeps known skills with a non-zero shift of at most 5 s', () => {
     expect(cleanSkillShift({ A: 0.8, S: 0, R: 6, D: -1.2, X: 1, B: '1' }, ['S', 'R', 'A', 'B', 'D'])).toEqual({ A: 0.8, D: -1.2 })
     expect(cleanSkillShift(null, ['A'])).toEqual({})
+  })
+
+  it('lays a match own corrections over the settings', () => {
+    expect(cleanMatchShift({ A: 0, S: 0.44, R: 9, X: 1 }, ['S', 'R', 'A'])).toEqual({ A: 0, S: 0.4 })
+    const base = { A: 0.8, S: -0.5 }
+    expect(mergeSkillShift(base, undefined)).toBe(base)
+    expect(mergeSkillShift(base, {})).toBe(base)
+    expect(mergeSkillShift(base, { A: 0 })).toEqual({ A: 0, S: -0.5 })
+    expect(shiftPlays(d, mergeSkillShift(base, { A: 0 })).plays.map(p => p.time)).toEqual([99.5, 102, 104])
   })
 
   it('moves each play by its skill and the rally with them, keeping the fingerprints', () => {

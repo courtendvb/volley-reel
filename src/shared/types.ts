@@ -129,6 +129,7 @@ export interface Match {
   videoPath: string // what <video> plays: the source, or a cache file with audio removed
   dvwPath: string
   offsetSec: number // DVW time + offset = video time
+  skillShift?: Partial<Record<string, number>> // key time corrections of this match, by skill, over the computer's (skillShift.ts); missing: the computer's only
   fps: number
   fpsStr: string
   durationSec: number
@@ -272,6 +273,7 @@ export interface Api {
   setInsert(id: string, ins: ScoutInsert): Promise<ProjectInfo | null> // a play put in after a line, changed, or taken off (code '')
   clearScoutEdits(id: string): Promise<ProjectInfo | null> // every correction of the match taken off
   exportScout(id: string, format: 'dvw' | 'vsm' | 'pick'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked (pick: the kind by the name chosen)
+  setMatchSkillShift(id: string, shift: Partial<Record<string, number>> | null): Promise<ProjectInfo | null> // this match's key time corrections over the settings' (null: take them off)
   setMatchOffset(id: string, offsetSec: number): Promise<ProjectInfo | null> // DVW time + offset = video time, for every play of the match
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time

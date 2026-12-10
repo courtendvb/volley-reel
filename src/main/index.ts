@@ -429,6 +429,10 @@ function registerIpc(): void {
     return project?.info() ?? null
   })
 
+  ipcMain.handle('match:setSkillShift', async (_e, id: string, shift: Record<string, number> | null) => {
+    await lib().setSkillShift(id, shift)
+    return project?.info() ?? null
+  })
   ipcMain.handle('match:setOffset', async (_e, id: string, offsetSec: number) => {
     await lib().setOffset(id, offsetSec)
     return project?.info() ?? null

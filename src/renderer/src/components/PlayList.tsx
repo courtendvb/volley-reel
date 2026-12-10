@@ -66,6 +66,15 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
     if (top < el.scrollTop || top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top - el.clientHeight / 2
   }, [selIndex])
 
+  // Matches alternate between two tones (by their place in the project): the rows, the headers and the side strip all share it.
+  const tones = useMemo(() => new Map(Object.keys(matches).map((id, i) => [id, i % 2])), [matches])
+  const heads = useMemo(() => { const a: number[] = []; items.forEach((it, i) => { if (it.kind === 'match') a.push(i) }); return a }, [items])
+  const topItem = Math.min(items.length - 1, Math.floor(scrollTop / ROW))
+  let stickyIdx = -1 // the header of the match at the top of the view, pinned while its own row has scrolled away
+  for (const h of heads) { if (h <= topItem) stickyIdx = h; else break }
+  const sticky = stickyIdx >= 0 && stickyIdx * ROW < scrollTop ? items[stickyIdx] : null
+  const total = items.length * ROW
+
   const first = Math.max(0, Math.floor(scrollTop / ROW) - 10)
   const last = Math.min(items.length, Math.ceil((scrollTop + height) / ROW) + 10)
   const rows = []
@@ -73,16 +82,14 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
     const it = items[i]
     if (it.kind === 'match') {
       rows.push(
-        <div key={`m:${it.matchId}`} className="play-match-head" style={{ top: i * ROW, height: ROW }} role="listitem">
-          <b>{matches[it.matchId]?.name ?? it.matchId}</b><span className="muted">{it.count.toLocaleString()} {t('プレー')}</span>
-        </div>,
+        <MatchHead key={`m:${it.matchId}`} it={it} name={matches[it.matchId]?.name ?? it.matchId} tone={tones.get(it.matchId)} cur={it.matchId === currentMatchId} style={{ top: i * ROW, height: ROW }} />,
       )
       continue
     }
     const r = it.r
     rows.push(
       <PlayRow
-        key={r.play.deleted ? `${r.matchId}:d${r.play.line}` : `${r.matchId}:${r.play.id}`} r={r} top={i * ROW} odd={i % 2 === 1}
+        key={r.play.deleted ? `${r.matchId}:d${r.play.line}` : `${r.matchId}:${r.play.id}`} r={r} top={i * ROW} odd={i % 2 === 1} tone={showMatch ? tones.get(r.matchId) : undefined}
         videoTime={r.play.time + (matches[r.matchId]?.offsetSec ?? 0)}
         selected={i === selIndex} now={r.matchId === currentMatchId && r.play.id === nowId} onJump={onJump} poss={poss}
         marks={reelGroups.get(`${r.matchId}:${r.play.id}`) ?? null} onMark={onMark} onEditCode={onEditCode}
@@ -91,25 +98,58 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
     )
   }
 
+  const jumpTo = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = box.current
+    if (!el) return
+    const b = e.currentTarget.getBoundingClientRect()
+    el.scrollTop = ((e.clientY - b.top) / b.height) * total - el.clientHeight / 2
+  }
+
   return (
-    <div className="play-list" ref={box} role="list" onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
-      {refs.length === 0
-        ? <p className="muted pad">{t('条件に合うプレーがありません')}</p>
-        : <div style={{ height: items.length * ROW, position: 'relative' }}>{rows}</div>}
+    <div className="play-list-wrap">
+      <div className="play-list" ref={box} role="list" onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+        {sticky && sticky.kind === 'match' &&
+          <MatchHead it={sticky} name={matches[sticky.matchId]?.name ?? sticky.matchId} tone={tones.get(sticky.matchId)} cur={sticky.matchId === currentMatchId} className="sticky" style={{ height: ROW, marginBottom: -ROW }} />}
+        {refs.length === 0
+          ? <p className="muted pad">{t('条件に合うプレーがありません')}</p>
+          : <div style={{ height: total, position: 'relative' }}>{rows}</div>}
+      </div>
+      {showMatch && total > 0 && (
+        <div className="play-strip" onClick={jumpTo} aria-hidden="true">
+          {heads.map((h, k) => {
+            const it = items[h]
+            if (it.kind !== 'match') return null
+            const end = k + 1 < heads.length ? heads[k + 1] : items.length
+            return <i key={it.matchId} className={`tone-${tones.get(it.matchId) ?? 0}${it.matchId === currentMatchId ? ' cur' : ''}`} title={matches[it.matchId]?.name ?? it.matchId}
+              style={{ top: `${(h / items.length) * 100}%`, height: `${((end - h) / items.length) * 100}%`, }} />
+          })}
+          <b style={{ top: `${(scrollTop / total) * 100}%`, height: `${Math.min(100, (height / total) * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MatchHead({ it, name, tone, cur, style, className }: {
+  it: { count: number }; name: string; tone?: number; cur: boolean; style: React.CSSProperties; className?: string
+}) {
+  return (
+    <div className={`play-match-head tone-${tone ?? 0}${cur ? ' cur' : ''}${className ? ` ${className}` : ''}`} style={style} role="listitem">
+      <b>{name}</b><span className="muted">{it.count.toLocaleString()} {t('プレー')}</span>
     </div>
   )
 }
 
 // odd: every other row is shaded a little (by its place in the list, so the stripes stay put while scrolling).
-const PlayRow = memo(function PlayRow({ r, top, odd, videoTime, selected, now, onJump, marks, onMark, onEditCode, poss, editor }: {
-  r: PlayRef; top: number; odd: boolean; videoTime: number; selected: boolean; now: boolean; poss: boolean
+const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, now, onJump, marks, onMark, onEditCode, poss, editor }: {
+  r: PlayRef; top: number; odd: boolean; tone?: number; videoTime: number; selected: boolean; now: boolean; poss: boolean
   onJump: (r: PlayRef) => void; marks: string | null; onMark: (r: PlayRef, m: Marker) => void; onEditCode?: (r: PlayRef) => void
   editor?: ReactNode
 }) {
   const p = r.play
   return (
     <div role="listitem" style={{ top, height: ROW }}
-      className={`play-row${odd ? ' odd' : ''}${selected && !p.deleted ? ' selected' : ''}${now && !p.deleted ? ' now' : ''}${marks === '' ? ' in-scene' : ''}${p.deleted ? ' deleted' : ''}${editor ? ' editing' : ''}`} onClick={() => { if (!p.deleted) onJump(r) }}
+      className={`play-row${odd ? ' odd' : ''}${tone === undefined ? '' : ` tone-${tone}`}${selected && !p.deleted ? ' selected' : ''}${now && !p.deleted ? ' now' : ''}${marks === '' ? ' in-scene' : ''}${p.deleted ? ' deleted' : ''}${editor ? ' editing' : ''}`} onClick={() => { if (!p.deleted) onJump(r) }}
       onContextMenu={onEditCode && p.line !== undefined ? e => { e.preventDefault(); onEditCode(r) } : undefined}
       title={p.deleted ? t('削除したプレーです（右クリックで元に戻す）') : t('映像 {0}{1}', formatTime(videoTime), marks === '' ? t('・シーンに入っています（マーカーなし）') : '')}>
       <span className="set">S{p.setNum}</span>

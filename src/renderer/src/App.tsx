@@ -60,6 +60,8 @@ import { usePresetVideos } from './app/usePresetVideos'
 import { Home, MissingNote, ReplaceScoutButton } from './components/Home'
 import { CompareView } from './components/CompareView'
 import { CompareMenu } from './components/CompareMenu'
+import { TopMenu } from './components/TopMenu'
+import { TopIcon } from './components/TopIcons'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { MatchPicker } from './components/MatchPicker'
@@ -1339,28 +1341,32 @@ export function App() {
       <header className="topbar">
         <strong className="brand">{APP_NAME}</strong>
         {appVersion && <span className="app-version" title={t('このアプリのバージョン')}>v{appVersion}</span>}
-        {project && <button onClick={() => void goHome()} title={t('倉庫とプロジェクトの一覧に戻る')}>{t('ホーム')}</button>}
+        {project && <button className="top-btn" onClick={() => void goHome()} title={t('倉庫とプロジェクトの一覧に戻る')}><TopIcon name="home" />{t('ホーム')}</button>}
         {project && (renamingProject
           ? <input className="project-name" autoFocus defaultValue={project.name} maxLength={80}
               onFocus={e => e.currentTarget.select()}
               onBlur={e => { setRenamingProject(false); const n = e.currentTarget.value.trim(); if (n && n !== project.name) void renameProject(n) }}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = project.name; e.currentTarget.blur() } }} />
           : <strong className="project-name" title={`${project.path}\n${t('クリックで名前を変更')}`} style={{ cursor: 'text' }} onClick={() => setRenamingProject(true)}>{project.name}</strong>)}
-        {project && <button onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}>{t('試合')} {project.matches.length}</button>}
+        {project && <button className="top-btn" onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}><TopIcon name="matches" />{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
-        {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
-        {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
-        {project && <button onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}>{t('ローテーション')}</button>}
-        {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
-          ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
-        {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
-        {project && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
-        {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
+        {project && <TopMenu label={t('作る')} icon="make" items={[
+          { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
+          { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },
+          { label: t('データスライド作成'), icon: 'slides', note: t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る'), onClick: () => setBoardOpen(true) },
+          { label: t('資料作成'), icon: 'scout', note: t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）'), onClick: () => setScoutOpen(true) },
+        ]} />}
+        {project && <button className="top-btn" onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}><TopIcon name="report" />{t('マッチレポート')}</button>}
+        {project && <button className="top-btn" onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}><TopIcon name="rotation" />{t('ローテーション')}</button>}
+        {project && <button className="top-btn" onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
+          ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}><TopIcon name="analysis" />{t('分析')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
-        <button onClick={() => setShortcutsOpen(true)} title={t('ショートカット一覧 (?)')}>{t('ショートカット')}</button>
-        <button onClick={() => void window.api.openManual()} title={t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）')}>{t('マニュアル')}</button>
-        {(project || !cmp.open) && <button onClick={() => setSettingsOpen(true)} title={project ? undefined : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}>{t('設定')}</button>}
+        <TopMenu icon="help" title={t('ヘルプ')} items={[
+          { label: t('マニュアル'), icon: 'manual', note: t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）'), onClick: () => void window.api.openManual() },
+          { label: t('ショートカット'), icon: 'keys', note: t('ショートカット一覧 (?)'), onClick: () => setShortcutsOpen(true) },
+        ]} />
+        {(project || !cmp.open) && <button className="top-btn" onClick={() => setSettingsOpen(true)} title={project ? undefined : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}><TopIcon name="settings" />{t('設定')}</button>}
       </header>
 
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}

@@ -2589,4 +2589,9 @@ export const EN: Record<string, string> = {
   "試合の動画の音（歓声や笛）を、クリップごとに流せます（編集の下に欄が出ます。クリップの既定はオフ）。オフのあいだは、クリップに設定済みでも再生・書き出しされません。": "Play the match video's own sound (cheers, whistles) clip by clip (a row appears under 編集; off by default on each clip). While this is off, it is neither played nor exported, even on clips already set.",
   "一般": "General",
   "プリセットから動画を作る": "Make a video from a preset",
+  "このシーンを最初から再生": "Play this scene from its start",
+  "▶ で再生するもの": "What ▶ plays",
+  "試合の映像を、今の位置から再生": "Play the match video from where it is",
+  "開いているシーンを、最初から通しで再生": "Play the open scene through, from its start",
+  "動画を、最初から通しで再生": "Play the video through, from its start",
 }

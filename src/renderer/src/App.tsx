@@ -65,7 +65,7 @@ import { TopIcon } from './components/TopIcons'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { MatchPicker } from './components/MatchPicker'
-import { VideoPane } from './components/VideoPane'
+import { VideoPane, type PlayRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
@@ -88,7 +88,6 @@ import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
 import { captionPhoto, findPhoto, nameChoices, packCaption, playTarget } from '../../shared/pack'
 import { setPlayerCaption, usePacks } from './packs'
-import { playMaximized } from './maximize'
 import { clipPlayedSec } from '../../shared/timing'
 import { markerFor, missingOf, overlaySample, type AppLatest } from './app/appState'
 import { SAVE_DELAY_MS } from './app/useAutosave'
@@ -291,6 +290,9 @@ export function App() {
   }, [updateVideo, saveSettings])
   const [courtFitting, setCourtFitting] = useState(false)
   // The right column's tab, kept on this computer.
+  // What the ▶ under the video plays (the match video, the open scene, the whole video), kept between runs.
+  const [playRange, setPlayRangeState] = useState<PlayRange>(() => { try { const r = localStorage.getItem('vr.playRange'); return r === 'scene' || r === 'video' ? r : 'match' } catch { return 'match' } })
+  const setPlayRange = (r: PlayRange) => { setPlayRangeState(r); try { localStorage.setItem('vr.playRange', r) } catch { /* not kept */ } }
   const [rightTab, setRightTab] = useState<RightTab>(() => { try { const r = localStorage.getItem('vr.rightTab'); return RIGHT_TABS.find(x => x === r) ?? 'scene' } catch { return 'scene' } })
   useEffect(() => { try { localStorage.setItem('vr.rightTab', rightTab) } catch { /* not kept */ } }, [rightTab])
   // The right column folded to a thin strip, for a bigger video; kept on this computer.
@@ -1334,6 +1336,7 @@ export function App() {
     drawParts(ctx, size.w, size.h, parts, overlay, lookTheme(overlay), 'none', boxes)
     return clearHeadline(ctx, activeAnns, boxes, size.w, size.h)
   }
+  const videoCanPlay = !!video && video.sceneIds.some(id => { const r = reels.find(x => x.id === id); return !!r && (orderOf(r).length > 0 || !!r.slides?.length) })
   const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
 
   return (
@@ -1518,7 +1521,7 @@ export function App() {
                 clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} float={{ onDock: () => setFocusEdit(false) }} />
             )}
             {match && (
-              <VideoPane key={match.id} match={match} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f) }} zoom={paneZoom}
+              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f) }} zoom={paneZoom}
                 screen={cardEditCard || !zoomLayout ? undefined : size => {
                   // On the screen, not on the picture: they stay put while it zooms, over everything on the picture (as the export has them).
                   const here = active && activeInfo?.range && active.matchId === match.id ? { key: active.matchId, ...activeInfo.range } : null
@@ -1662,7 +1665,7 @@ export function App() {
             {!cardEdit && match && (
               <div className="stage-panel" hidden={stagePanel !== 'view' && !courtFitting}>
               {!(active && activeInfo?.ref && activeInfo.range && active.matchId === matchId) && (
-                <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />{video && <button className="link look-link" onClick={() => setOverlayOpen(true)} title={t('出すかどうかはここで、位置・大きさ・デザイン・配色は「動画の設定」で決めます')}>{t('見た目は「動画の設定」')}</button>}</div>
+                <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} /></div>
               )}
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }
@@ -1750,7 +1753,6 @@ export function App() {
             )}
             {!cardEdit && active && activeInfo?.ref && activeInfo.range && active.matchId === matchId && (
               <div className="stage-panel" hidden={stagePanel !== 'view'}>
-              {video && <button className="link look-link look-link-clip" onClick={() => setOverlayOpen(true)} title={t('出すかどうかはここで、位置・大きさ・デザイン・配色は「動画の設定」で決めます')}>{t('見た目は「動画の設定」')}</button>}
               <ClipOverlayRow
                 override={active.overlayOverride} overlay={overlay} onOverlay={setOverlay}
                 autoName={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showName: true }).name ?? '' : ''}
@@ -1788,7 +1790,7 @@ export function App() {
               sceneCardOn={s => s.sceneCard ?? overlay.titleCard.sceneCards}
               onSceneCard={(s, on) => updateReel({ ...s, sceneCard: on, updatedAt: new Date().toISOString() })}
               onRenameScene={(id, name) => { const r = latest.current.reels.find(x => x.id === id); if (r && r.name !== name) updateReel({ ...r, name, updatedAt: new Date().toISOString() }) }}
-              onOpenOverlay={() => setOverlayOpen(true)} playing={seqPlaying} onPlay={() => playThrough('video', 0)} onPlayMax={() => void playMaximized(() => playThrough('video', 0))} onStop={() => playback.stopSequence()}
+              onOpenOverlay={() => setOverlayOpen(true)}
                         />
               return part === 'head' ? panel : (
                 <Fragment key={part}>
@@ -1802,7 +1804,7 @@ export function App() {
               reels={reels} reel={reel} onSelectReel={id => { closeCard(); setReelId(id); setActiveClipId(null) }}
               onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteSceneUndoable} onChange={updateReel}
               info={clipInfo} missing={missing} offTarget={offTarget} activeClipId={activeClipId} playingClipId={playingClipId}
-              onActivate={activateClip} playing={seqPlaying} onPlayThrough={() => playThrough('scene', 0)} onPlayMax={() => void playMaximized(() => playThrough('scene', 0))} onStop={() => playback.stopSequence()}
+              onActivate={activateClip}
               orderCount={order.length} orderSec={orderSec} overlaps={overlaps} usedIn={reel ? videos.filter(v => v.sceneIds.includes(reel.id)).length : 0}
               videoSceneIds={video?.sceneIds ?? null} videos={videos} onAddToVideo={id => { if (video) updateVideo(addScene(video, id)) }}
               markerCardDefault={overlay.titleCard.enabled} onEditCard={m => reel && editCard(reel.id, m)}

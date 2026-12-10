@@ -30,10 +30,6 @@ interface Props {
   onSceneCard: (s: Reel, on: boolean) => void
   onNewScene: () => void
   onOpenOverlay: () => void
-  playing: boolean
-  onPlay: () => void
-  onPlayMax: () => void // the same, maximized
-  onStop: () => void
 }
 
 const DT_SCENE = 'application/x-vr-scene-index'
@@ -65,13 +61,9 @@ export function VideoPanel(p: Props) {
                 <option value={NEW_VIDEO}>{t('＋ 別の動画を作る')}</option>
               </select>
             </NameSelect>
-            {p.playing
-              ? <button onClick={p.onStop}>{t('■ 停止')}</button>
-              : <><button className="primary" onClick={p.onPlay} disabled={!total.clips} title={t('動画を最初から再生')}>{t('▶ 再生')}</button>
-                <button onClick={p.onPlayMax} disabled={!total.clips} title={t('最大化して再生（終わると元に戻る）')} aria-label={t('最大化して再生')}>⛶</button></>}
             <button onClick={p.onOpenOverlay} title={t('この動画の設定: スコアボード・テロップ・タイトルカード・フェード')} aria-label={t('動画の設定')}>⚙</button>
           </>
-        ) : <button className="primary" onClick={p.onNewVideo}>{t('動画を作成')}</button>}
+        ) : <button onClick={p.onNewVideo}>{t('動画を作成')}</button>}
       </section>
     )
   }
@@ -104,7 +96,7 @@ export function VideoPanel(p: Props) {
       </div>
 
       <div className="video-add">
-        <button className="primary" onClick={p.onNewScene} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新しいシーン')}</button>
+        <button onClick={p.onNewScene} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新しいシーン')}</button>
         <select value="" onChange={e => { if (e.target.value) p.onChange(addScene(v, e.target.value)) }} aria-label={t('作ったシーンを入れる')}>
           <option value="">{t('作ったシーンを入れる…')}</option>
           {p.scenes.map(s => <option key={s.id} value={s.id}>{s.name}{v.sceneIds.includes(s.id) ? t('（追加済み）') : ''}</option>)}

@@ -70,6 +70,7 @@ import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
 import { ServeScoutDialog } from './components/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
+import { RotationDialog } from './components/RotationDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
 import { setterCall } from '../../shared/setChart'
 import { BoardDialog } from './components/BoardDialog'
@@ -1142,6 +1143,7 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
+  const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
   const [scoutOpen, setScoutOpen] = useState(false) // 資料作成 (serve, attack and rotation sheets; the setter sheet is the team's own)
 
   // A title card's pictures to put on it: the photos of its clips' players (then the rest of those
@@ -1339,12 +1341,13 @@ export function App() {
         <span className="spacer" />
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
         {project && <button onClick={() => setPresetOpen(true)} disabled={!project.matches.length} title={t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります')}>{t('プリセットから作る')}</button>}
-        {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
-        {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
         {project && <button onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}>{t('マッチレポート')}</button>}
-        {project && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
+        {project && <button onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}>{t('ローテーション')}</button>}
         {project && <button onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}>{t('分析')}</button>}
+        {project && <button onClick={() => setBoardOpen(true)} title={t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る')}>{t('データスライド作成')}</button>}
+        {project && <button onClick={() => setScoutOpen(true)} title={t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）')}>{t('資料作成')}</button>}
+        {project && <button onClick={() => setInsightOpen(true)} disabled={!project.matches.length} title={t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます')}>{t('インサイト')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
         <button onClick={() => setShortcutsOpen(true)} title={t('ショートカット一覧 (?)')}>{t('ショートカット')}</button>
         <button onClick={() => void window.api.openManual()} title={t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）')}>{t('マニュアル')}</button>
@@ -1855,6 +1858,15 @@ export function App() {
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
             setFilter(f); setPinned(p.pin ? { pin: p.pin, label, filter: f } : null)
             setFocusEdit(false); setAnalysisOpen(false)
+          }} />
+      )}
+      {rotationOpen && project && (
+        <RotationDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setRotationOpen(false)}
+          onPick={(p, label) => {
+            const f = { ...EMPTY_FILTER, ...p.f }
+            setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
+            setFilter(f); setPinned(p.pin ? { pin: p.pin, label, filter: f } : null)
+            setFocusEdit(false); setRotationOpen(false)
           }} />
       )}
       {pptxPick && (

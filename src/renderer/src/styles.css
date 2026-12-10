@@ -1412,3 +1412,11 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .narration-meter > span { display: block; height: 100%; background: #16A34A; }
 .narration-error { color: #DC2626; }
 .narration-sound { display: inline-flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+
+/* ローテーション: the numbers are there to be clicked, so they are big and answer at once (no transitions). */
+.rotation-dialog .analysis-table { font-size: 1.35rem; }
+.rotation-dialog .analysis-table caption { font-size: 1.25rem; padding: var(--space-3); }
+.rotation-dialog .analysis-table th, .rotation-dialog .analysis-table td { padding: var(--space-2) var(--space-5); }
+.rotation-dialog .analysis-table td.jump { text-decoration: none; font-weight: 600; }
+.rotation-dialog .analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 38%, transparent); }
+.rotation-dialog * { transition: none !important; animation: none !important; }

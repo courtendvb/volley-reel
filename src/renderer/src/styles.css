@@ -138,7 +138,28 @@ button:disabled { opacity: 0.6; cursor: default; }
 .check-picker-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); flex: none; font-size: var(--fs-label); }
 .warning { margin: 0 var(--space-4) var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-label); }
 
-.play-list { flex: 1; overflow-y: auto; border-top: 1px solid var(--border); }
+.play-list-wrap { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--border); }
+.play-list { flex: 1; min-width: 0; overflow-y: auto; }
+/* Several matches: a thin map of them beside the list (click to jump), the viewport as the bright thumb. */
+.play-strip { position: relative; flex: none; width: 10px; cursor: pointer; background: var(--stripe); border-left: 1px solid var(--line); }
+.play-strip i { position: absolute; left: 0; right: 0; }
+/* Two tones that differ in lightness only (the accent is left to the selected row); the headers are a step deeper than their rows. */
+.play-list-wrap {
+  --row-1: color-mix(in srgb, var(--sub) 9%, var(--surface)); --row-1s: color-mix(in srgb, var(--sub) 14%, var(--surface));
+  --head-0: color-mix(in srgb, var(--sub) 14%, var(--surface)); --head-1: color-mix(in srgb, var(--sub) 26%, var(--surface));
+}
+.play-strip i.tone-0 { background: var(--head-0); }
+.play-strip i.tone-1 { background: var(--head-1); }
+.play-strip i.cur { box-shadow: inset 2px 0 0 var(--primary); }
+.play-strip b { position: absolute; left: 0; right: 0; min-height: 4px; border: 1px solid var(--sub); background: rgba(128, 128, 128, 0.18); pointer-events: none; }
+.play-row.tone-1:not(.selected):not(:hover) { background: var(--row-1); }
+.play-row.tone-1.odd:not(.selected):not(:hover) { background: var(--row-1s); }
+.play-match-head { border-left: 3px solid transparent; }
+.play-match-head.tone-0 { background: var(--head-0); }
+.play-match-head.tone-1 { background: var(--head-1); }
+.play-match-head.cur { border-left-color: var(--primary); }
+.play-match-head.cur b::before { content: '▶ '; color: var(--primary); }
+.play-match-head.sticky { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .play-row {
   position: absolute; left: 0; right: 0;
   display: grid; grid-template-columns: 20px 36px 34px minmax(0, 1fr) 112px 88px; gap: var(--space-2); align-items: center; cursor: pointer;

@@ -35,7 +35,7 @@ describe('presets', () => {
     facing[attacks[0].play.id] = [m5]; facing[attacks[1].play.id] = [m5]; facing[attacks[2].play.id] = [m3, m5]; facing[attacks[3].play.id] = [m5]
     const s = buildPreset('block', { ...DEFAULT_HOW, block: 'middle' }, attacks, look).scenes
     expect(titles(s)).toEqual(['#5 N5', '#3 N3'])
-    expect(s[0].names).toEqual({ 1: '良いレセプション', 2: '悪いレセプション', 3: 'トランジション' })
+    expect(s[0].names).toEqual({ 1: 'Good reception', 2: 'Poor reception', 3: 'Transition' })
     expect(s[0].counts).toEqual({ 1: 1, 2: 1, 3: 1 })
     expect(s[0].rest).toBe(1)
     expect(s[1].counts).toEqual({ 3: 1 })
@@ -49,7 +49,7 @@ describe('presets', () => {
     facing[attacks[3].play.id] = [m3]; facing[attacks[4].play.id] = [m3]
     const s = buildPreset('block', { ...DEFAULT_HOW, block: 'middle', blockMarks: 'setter' }, attacks, look).scenes
     expect(titles(s)).toEqual(['#5 N5']) // #3 faced only a poor reception and a transition
-    expect(s[0].names).toEqual({ 1: '相手セッター後衛', 2: '相手セッター前衛' })
+    expect(s[0].names).toEqual({ 1: 'Opp. setter back row', 2: 'Opp. setter front row' })
     expect(s[0].counts).toEqual({ 1: 2, 2: 2 })
     expect(s[0].rest).toBe(0)
     expect(setterMarker(opp(6, 'r', '/'))).toBe(null)
@@ -77,8 +77,8 @@ describe('presets', () => {
   it('marks each server’s serves by result', () => {
     const s = buildPreset('serve', DEFAULT_HOW, [ref({ jersey: 9, effect: '#' }), ref({ jersey: 9, effect: '=' }), ref({ jersey: 9, effect: '-' })], look).scenes[0]
     expect(s.counts).toEqual({ 1: 1, 3: 1, 4: 1 })
-    expect(s.names[1]).toBe('サービスエース')
-    expect(s.names[2]).toBe('CDパス')
+    expect(s.names[1]).toBe('Ace')
+    expect(s.names[2]).toBe('Out of System')
   })
 
   it('marks a serve by where it landed: Zone1, Zone6, Zone5, or short', () => {
@@ -95,7 +95,7 @@ describe('presets', () => {
     ;(serves[1].play as { endZone: number }).endZone = 3
     const byZone = buildPreset('serve', { ...DEFAULT_HOW, serve: 'count', serveMarks: 'zone' }, serves, look).scenes
     expect(byZone.map(x => [x.title, x.counts])).toEqual([['#9 N9', { 1: 1, 4: 1 }], ['#3 N3', {}]])
-    expect(byZone[0].names).toEqual({ 1: 'Zone1', 2: 'Zone6', 3: 'Zone5', 4: 'ショート' })
+    expect(byZone[0].names).toEqual({ 1: 'Zone1', 2: 'Zone6', 3: 'Zone5', 4: 'Short' })
     const byTime = buildPreset('serve', { ...DEFAULT_HOW, serve: 'jersey', serveMarks: 'time' }, serves, look).scenes
     expect(byTime.map(x => [x.title, x.counts])).toEqual([['#3 N3', { 1: 1 }], ['#9 N9', { 1: 2 }]])
     expect(byTime[0].items.map(i => i.ref.play.id)).toEqual([serves[2].play.id])
@@ -105,8 +105,8 @@ describe('presets', () => {
   it('makes one block scene with a marker per rotation, in the order a team rotates', () => {
     const blocks = [ref({ skill: 'B', jersey: 3, rot: 2 }), ref({ skill: 'B', jersey: 5, rot: 6 }), ref({ skill: 'B', jersey: 3, rot: 6 })]
     const s = buildPreset('block', { ...DEFAULT_HOW, block: 'rotation' }, blocks, look).scenes
-    expect(titles(s)).toEqual(['ローテーション別'])
-    expect(s[0].names).toEqual({ 2: 'ローテ 2', 6: 'ローテ 6' })
+    expect(titles(s)).toEqual(['By rotation'])
+    expect(s[0].names).toEqual({ 2: 'Rotation 2', 6: 'Rotation 6' })
     expect(s[0].counts).toEqual({ 2: 1, 6: 2 })
     const [r] = presetReels(s, '', 'keyplay')
     expect(r.groupOrder).toEqual([1, 6, 5, 4, 3, 2])
@@ -123,7 +123,7 @@ describe('presets', () => {
     expect(buildPreset('sideout', good, refs, look).scenes.map(x => x.counts)).toEqual([{ 1: 2 }])
     expect(presetRefs('sideout', { ...DEFAULT_HOW, sideoutRec: [] }, 'our', all, [])).toEqual([])
     expect(buildPreset('sideout', DEFAULT_HOW, [], look).scenes).toEqual([])
-    expect(presetLabels({ kind: 'sideout', how: good, source: 'our', dir: 'all', mode: 'toEnd' }, 'HTH').name).toBe('HTH サイドアウト ローテーション別 レセプション # +')
+    expect(presetLabels({ kind: 'sideout', how: good, source: 'our', dir: 'all', mode: 'toEnd' }, 'HTH').name).toBe('HTH Side-out By rotation Reception # +')
     expect(cleanPreset({ kind: 'sideout', how: { sideout: 'player' } })?.how.sideoutRec).toEqual(DEFAULT_HOW.sideoutRec) // made before: every reception
     expect(cleanPreset({ kind: 'sideout', how: { sideoutRec: ['+', 'x', '#'] } })?.how.sideoutRec).toEqual(['#', '+'])
   })
@@ -132,7 +132,7 @@ describe('presets', () => {
     const attacks = [2, 4, 2, 3, 1, 7, 2, 4].map(j => ref({ skill: 'A', jersey: j }))
     expect(titles(buildPreset('attack', { ...DEFAULT_HOW, attack: 'count' }, attacks, look).scenes)).toEqual(['#2 N2', '#4 N4', '#3 N3', '#1 N1', '#7 N7'])
     const s = buildPreset('attack', { ...DEFAULT_HOW, attack: 'position' }, attacks, look).scenes
-    expect(titles(s)).toEqual(['アウトサイドヒッター', 'オポジット', 'ミドルブロッカー', 'セッター', 'その他'])
+    expect(titles(s)).toEqual(['Outside hitter', 'Opposite', 'Middle blocker', 'Setter', 'Other'])
     expect(s[0].names).toEqual({ 1: '#2 N2' })
     expect(s[0].counts).toEqual({ 1: 3 })
   })
@@ -166,10 +166,10 @@ describe('presets', () => {
 
   it('names the video and its scenes from the preset', () => {
     const p: VideoPreset = { kind: 'block', how: DEFAULT_HOW, source: 'our', dir: 'up', mode: 'keyplay' }
-    expect(presetLabels(p, 'HTH')).toEqual({ name: 'HTH ブロック ミドル別 ↑', prefix: 'HTH ブロック' })
-    expect(presetLabels({ ...p, kind: 'sideout', source: 'opp', dir: 'all' }, 'HTH')).toEqual({ name: '相手 サイドアウト ローテーション別', prefix: '相手 サイドアウト' })
-    expect(presetLabels({ ...p, kind: 'serve', source: 'results', dir: 'all' }, 'HTH').prefix).toBe('サーブ')
-    expect(presetLabels({ ...p, kind: 'serve', how: { ...DEFAULT_HOW, serveMarks: 'zone' }, dir: 'all' }, 'HTH').name).toBe('HTH サーブ ローテ順 ゾーン別')
+    expect(presetLabels(p, 'HTH')).toEqual({ name: 'HTH Block By middle ↑', prefix: 'HTH Block' })
+    expect(presetLabels({ ...p, kind: 'sideout', source: 'opp', dir: 'all' }, 'HTH')).toEqual({ name: 'Opponent Side-out By rotation', prefix: 'Opponent Side-out' })
+    expect(presetLabels({ ...p, kind: 'serve', source: 'results', dir: 'all' }, 'HTH').prefix).toBe('Serve')
+    expect(presetLabels({ ...p, kind: 'serve', how: { ...DEFAULT_HOW, serveMarks: 'zone' }, dir: 'all' }, 'HTH').name).toBe('HTH Serve By rotation By zone')
     expect(cleanPreset({ kind: 'serve', how: { serve: 'count' } })?.how.serveMarks).toBe('reception') // made before the choice: by reception
   })
 
@@ -237,7 +237,7 @@ describe('preset dialog', () => {
     const lk: PresetLookups = { ...look, setOf: r => sets.get(r.play) ?? null, matchLabel: r => `vs ${r.matchId}`, callName: (_r, c) => (c === 'K1' ? 'QUICK' : '') }
     const how = (sideoutMarks: typeof DEFAULT_HOW.sideoutMarks) => ({ ...DEFAULT_HOW, sideout: 'rotation' as const, sideoutMarks })
     const rec = buildPreset('sideout', how('reception'), refs, lk)
-    expect(titles(rec.scenes)).toEqual(['ローテ 1', 'ローテ 6'])
+    expect(titles(rec.scenes)).toEqual(['Rotation 1', 'Rotation 6'])
     expect(rec.skipped).toBe(1)
     expect(rec.scenes[0].counts).toEqual({ 1: 2, 2: 1 })
     expect(buildPreset('sideout', how('target'), refs, lk).scenes[0].counts).toEqual({ 1: 1, 3: 1 })
@@ -247,7 +247,7 @@ describe('preset dialog', () => {
     expect(call.names).toEqual({ 1: 'K1 QUICK' })
     expect(call.rest).toBe(1)
     expect(targetMarker(refs[0].play, null)).toBe(null)
-    expect(presetLabels({ kind: 'sideout', how: how('call'), source: 'our', dir: 'all', mode: 'toEnd' }, 'HTH').name).toBe('HTH サイドアウト ローテーション別 セッターコール別')
+    expect(presetLabels({ kind: 'sideout', how: how('call'), source: 'our', dir: 'all', mode: 'toEnd' }, 'HTH').name).toBe('HTH Side-out By rotation By setter call')
     expect(cleanPreset({ kind: 'sideout', how: { sideout: 'rotation', sideoutMarks: 'target' } })?.how).toMatchObject({ sideout: 'rotation', sideoutMarks: 'target' })
     expect(cleanPreset({ kind: 'sideout', how: { sideout: 'player' } })?.how.sideout).toBe('one') // the split before that: one scene
   })
@@ -260,7 +260,7 @@ describe('preset dialog', () => {
     expect(m.counts).toEqual({ 1: 2, 2: 2, 3: 2, 4: 1, 5: 2, 6: 2 }) // #2's rotation-3 serve stays in its marker
     expect(m.rest).toBe(2)
     const made = buildPreset('serve', { ...DEFAULT_HOW, serve: 'lineup' }, refs, look)
-    expect(titles(made.scenes)).toEqual(['スタメン'])
-    expect(presetLabels({ kind: 'serve', how: { ...DEFAULT_HOW, serve: 'lineup' }, source: 'our', dir: 'all', mode: 'keyplay' }, 'HTH').name).toBe('HTH サーブ スタメン')
+    expect(titles(made.scenes)).toEqual(['Starting lineup'])
+    expect(presetLabels({ kind: 'serve', how: { ...DEFAULT_HOW, serve: 'lineup' }, source: 'our', dir: 'all', mode: 'keyplay' }, 'HTH').name).toBe('HTH Serve Starting lineup')
   })
 })

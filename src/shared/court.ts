@@ -431,8 +431,21 @@ export function flightMoves(style: GridStyle, zones: PlayZones | null | undefine
 
 // Height along the flight, s from 0 to 1: the straight line between the ends, plus the arc. Always a
 // parabola, as a ball under gravity flies.
+// A ball that crosses the net clears it: the straight line from a high hit to the floor can pass under the net's
+// top when struck far from it (a back-row attack), which seen from high up looks like going through the net.
+// So where the path crosses the net (y 0.5) and is lower than the tape plus the ball's size, the arc is raised
+// until it passes just over (never lowered, and never more than NET_ARC_MAX).
+export const NET_TOP_Z = 2.43, BALL_RADIUS_Z = 0.11, NET_ARC_MAX = 3
 export function flightZ(p: PlayPoints, s: number): number {
-  return (p.startZ ?? 0) * (1 - s) + (p.endZ ?? 0) * s + 4 * (p.arc ?? 0) * s * (1 - s)
+  const z0 = p.startZ ?? 0, z1 = p.endZ ?? 0, arc = p.arc ?? 0
+  let lift = arc
+  const a = p.start, b = p.end
+  if (a && b && (a.y - 0.5) * (b.y - 0.5) < 0) {
+    const sn = (0.5 - a.y) / (b.y - a.y), room = 4 * sn * (1 - sn)
+    const need = (NET_TOP_Z + BALL_RADIUS_Z - (z0 * (1 - sn) + z1 * sn)) / room
+    if (need > lift) lift = Math.min(need, Math.max(arc, NET_ARC_MAX))
+  }
+  return z0 * (1 - s) + z1 * s + 4 * lift * s * (1 - s)
 }
 const FLIGHT_STEPS = 32
 

@@ -2094,6 +2094,8 @@ export const ES: Record<string, string> = {
   "ローテ {0} のサイドアウト": "El side-out en la rotación {0}",
   "ローテ {0}・レセプション {1} のサイドアウトは {2} が {3}": "Side-out en la rotación {0} tras recepción {1}: {2} {3}",
   "{0} 本中 {1} 本（ローテ {2} 全体では {3}）": "{1} de {0} ({3} en la rotación {2} en total)",
+  "{0} 本中 {1} 本（前衛のローテ全体では {2}）": "{1} de {0} ({2} en las rotaciones en la red)",
+  "{0} 本中 {1} 本（後衛のローテ全体では {2}）": "{1} de {0} ({2} en las rotaciones en zaguero)",
   "ブレイク率 {0}": "tasa de break {0}",
   "ブレイク率が {0} に落ちる": "la tasa de break cae a {0}",
   "ほかのゾーンへのサーブ": "un saque a otra zona",

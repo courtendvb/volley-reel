@@ -12,7 +12,7 @@ import { displayName } from './dvw'
 import { roleName } from './roles'
 import { SET_TARGETS, setBefore, setTarget, setTargetName, setterCall } from './setChart'
 import type { ParsedDVW, Play, Player, PlayerRole, Side } from './types'
-import { t } from './i18n'
+import { inLang, t } from './i18n'
 
 export type PresetKind = 'sideout' | 'serve' | 'block' | 'attack'
 // How each preset lays the scenes out:
@@ -210,7 +210,12 @@ export function presetRefs(kind: PresetKind, how: PresetHow, source: 'our' | 'op
 // An attack code as a marker names it: the code, and its name from the DVW's table when there is one.
 const comboLabel = (r: PlayRef): string => (r.comboName ? `${r.combo} ${r.comboName}` : r.combo ?? '')
 
-export function buildPreset(kind: PresetKind, how: PresetHow, plays: PlayRef[], look: PresetLookups): { scenes: SceneSpec[]; skipped: number } {
+// A preset video's scene titles, marker names and name are made in English whatever the interface's
+// language is (they are what the video itself shows, its title cards too).
+export const buildPreset = (kind: PresetKind, how: PresetHow, plays: PlayRef[], look: PresetLookups): { scenes: SceneSpec[]; skipped: number } =>
+  inLang('en', () => buildPresetScenes(kind, how, plays, look))
+
+function buildPresetScenes(kind: PresetKind, how: PresetHow, plays: PlayRef[], look: PresetLookups): { scenes: SceneSpec[]; skipped: number } {
   const refs = orderByMatch(plays, how.order, look.matchIndex)
   if (kind === 'sideout' && how.sideout === 'rotation') {
     const known = refs.filter(r => { const rot = rotationOf(r); return rot !== null && rot >= 1 && rot <= 6 })
@@ -286,7 +291,9 @@ export interface VideoPreset {
 
 // The video's name, and what goes before each scene's name so the scene list tells this video's
 // scenes from others' ("HTH ブロック #15 …"); `team` is the project's target team code.
-export function presetLabels(p: VideoPreset, team: string): { name: string; prefix: string } {
+export const presetLabels = (p: VideoPreset, team: string): { name: string; prefix: string } => inLang('en', () => presetLabelsIn(p, team))
+
+function presetLabelsIn(p: VideoPreset, team: string): { name: string; prefix: string } {
   const who = p.source === 'our' ? team || t('対象チーム') : p.source === 'opp' ? t('相手') : null
   const k = p.kind
   const how = k === 'sideout' ? t('ローテーション別') : (HOW_OPTIONS()[k] as [string, string][]).find(([v]) => v === p.how[k])?.[1] ?? ''

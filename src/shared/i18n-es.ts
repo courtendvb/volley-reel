@@ -2589,4 +2589,9 @@ export const ES: Record<string, string> = {
   "試合の動画の音（歓声や笛）を、クリップごとに流せます（編集の下に欄が出ます。クリップの既定はオフ）。オフのあいだは、クリップに設定済みでも再生・書き出しされません。": "Reproduce el sonido del vídeo del partido (gritos, silbatos) clip a clip (aparece una fila bajo 編集; desactivado por defecto en cada clip). Con esto desactivado, no se reproduce ni se exporta, ni siquiera en clips ya configurados.",
   "一般": "General",
   "プリセットから動画を作る": "Crear un vídeo desde una plantilla",
+  "このシーンを最初から再生": "Reproducir esta escena desde el inicio",
+  "▶ で再生するもの": "Qué reproduce ▶",
+  "試合の映像を、今の位置から再生": "Reproducir el vídeo del partido desde donde está",
+  "開いているシーンを、最初から通しで再生": "Reproducir de corrido la escena abierta, desde el inicio",
+  "動画を、最初から通しで再生": "Reproducir de corrido el vídeo, desde el inicio",
 }

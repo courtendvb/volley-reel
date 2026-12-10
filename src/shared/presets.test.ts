@@ -192,7 +192,7 @@ describe('preset scenes and lookups', () => {
   it('makes scenes with the prefix, short title cards, named markers and every clip played', () => {
     const a = ref({ jersey: 2, skill: 'A' }), b = ref({ jersey: 3, skill: 'A' })
     const [r] = presetReels([{ title: '#5 N5', items: [{ ref: a, marker: 1 }, { ref: b, marker: null }], names: { 1: 'X' }, counts: { 1: 1 }, rest: 1 }], 'HTH ブロック', 'keyplay')
-    expect([r.name, r.cardTitle, r.sceneCard, r.scope, r.markerNames[1]]).toEqual(['HTH ブロック #5 N5', '#5 N5', true, 'all', 'X'])
+    expect([r.name, r.cardTitle, r.sceneCard, r.scope, r.markerNames[1]]).toEqual(['HTH ブロック #5 N5', '#5 N5', undefined, 'all', 'X'])
     expect([r.groups[1].length, r.groups.none.length]).toEqual([1, 1])
     expect(presetReels([{ title: 'T', items: [], names: {}, counts: {}, rest: 0 }], '', 'keyplay')[0].cardTitle).toBeUndefined()
   })

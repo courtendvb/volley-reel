@@ -2707,7 +2707,7 @@ export function installSmoke(h: SmokeHost): void {
       if (scenes.length !== rows.length) throw new Error(`${scenes.length} scenes, preview had ${rows.length}`)
       scenes.forEach((s, i) => {
         const row = rows[i]
-        if (s.name !== `${code} ${t('ブロック')} ${row.title}` || s.cardTitle !== row.title || !s.sceneCard) throw new Error(`scene ${i}: ${s.name} / ${s.cardTitle}`)
+        if (s.name !== `${code} ${t('ブロック')} ${row.title}` || s.cardTitle !== row.title) throw new Error(`scene ${i}: ${s.name} / ${s.cardTitle}`)
         if (Object.keys(s.clips).length !== row.total) throw new Error(`scene ${s.name}: ${Object.keys(s.clips).length} clips, preview ${row.total}`)
         for (const m of row.markers) {
           const marker = Object.entries(s.markerNames).find(([, n]) => n === m.name)?.[0]

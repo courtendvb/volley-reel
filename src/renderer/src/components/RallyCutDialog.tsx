@@ -114,7 +114,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
         {margin(t('最後のプレー後の余白'), post, setPost)}
         <p className="rallycut-estimate" aria-live="polite">
           {estError ? <span className="error">{estError}</span>
-            : est ? t('ラリー {0} 本：{1} → {2}（約 {3} 削減、約 {4}）', est.rallies, hms(est.duration), hms(est.kept), pct(est.saved), size(est.sizeBytes * (1 - est.saved)))
+            : est ? t('ラリー {0} 本：時間 {1} → {2}、容量 約 {3} → 約 {4}（約 {5} 削減）', est.rallies, hms(est.duration), hms(est.kept), size(est.sizeBytes), size(est.sizeBytes * (1 - est.saved)), pct(est.saved))
               : t('見積もっています…')}
         </p>
         {est && est.offset !== 0 && <p className="hint">{t('スカウトの時刻は、この試合のずれ（{0} 秒）を足して動画に合わせます', est.offset)}</p>}
@@ -148,7 +148,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
         )}
         {result && (
           <div className="export-result done">
-            <p>{t('できました：{0} → {1}（{2} → {3}、{4} 削減）', hms(result.duration), hms(result.kept), size(result.srcBytes), size(result.outBytes), pct(result.srcBytes ? 1 - result.outBytes / result.srcBytes : 0))}
+            <p>{t('できました：時間 {0} → {1}、容量 {2} → {3}（{4} 削減）', hms(result.duration), hms(result.kept), size(result.srcBytes), size(result.outBytes), pct(result.srcBytes ? 1 - result.outBytes / result.srcBytes : 0))}
               {' '}<button className="link" onClick={() => void api.showInFolder(result.videoPath)}>{t('フォルダを開く')}</button></p>
             {result.matchId && <p className="hint">{where === 'library' ? t('「{0}」として倉庫に取り込みました', `${match?.name ?? ''} ${t('ラリーのみ')}`) : t('「{0}」としてプロジェクトに加えました', `${match?.name ?? ''} ${t('ラリーのみ')}`)}</p>}
             {result.warnings.map(w => <p key={w} className="hint">{w}</p>)}

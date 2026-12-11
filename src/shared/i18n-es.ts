@@ -2654,4 +2654,12 @@ export const ES: Record<string, string> = {
   "容量": "Tamaño",
   "時間": "Duración",
   "（{0} 削減）": " ({0} menos)",
+  "{0} / {1} 本目": "{0} de {1}",
+  "{0} 本目": "Rally {0}",
+  "{0} 本目（{1}〜）": "Rally {0} (desde {1})",
+  "‹ 前のラリー": "‹ Rally anterior",
+  "次のラリー ›": "Rally siguiente ›",
+  "この動画の形式は、ここでは再生できません。「フォルダを開く」から、ふだん使っているプレイヤーで確かめてください": "El formato de este vídeo no se puede reproducir aquí. Usa Abrir carpeta y revísalo en tu reproductor habitual",
+  "ラリーの切れ目": "Dónde empieza cada rally",
+  "初めの 2 本を通しで流します（音は消しています）。ラリーの始まりと終わりが切れていないか確かめてください": "Los dos primeros rallies se reproducen seguidos (sin sonido). Comprueba que el inicio y el final de los rallies no estén cortados",
 }

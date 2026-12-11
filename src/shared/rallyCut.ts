@@ -272,7 +272,8 @@ export interface RallyCutJob { matchId: string; pre: number; post: number; outPa
 
 export type RallyCutEvent =
   | { kind: 'progress'; stage: 'scan' | 'cut' | 'scout' | 'import'; ratio?: number }
-  | { kind: 'done'; videoPath: string; scoutPath: string; matchId: string | null; duration: number; kept: number; srcBytes: number; outBytes: number; warnings: string[] }
+  // spans: the kept stretches in the cut video's time (for the preview); previewId: how media:// serves the cut
+  | { kind: 'done'; videoPath: string; scoutPath: string; matchId: string | null; duration: number; kept: number; srcBytes: number; outBytes: number; warnings: string[]; spans: { start: number; end: number }[]; previewId?: string }
   | { kind: 'error'; message: string }
   | { kind: 'cancelled' }
 

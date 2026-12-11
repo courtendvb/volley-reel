@@ -11,7 +11,7 @@ import { playback } from '../playback'
 import type { AppLatest } from './appState'
 import type { Snapshot } from './useUndo'
 import { t } from '../../../shared/i18n'
-import { askYes } from '../components/AskDialog'
+import { ask, askYes } from '../components/AskDialog'
 
 const api = window.api
 type Set<T> = Dispatch<SetStateAction<T>>
@@ -200,17 +200,28 @@ export function useProjectFlow(h: Host) {
   const deleteMatch = (m: Match) => guard(async () => {
     const users = await api.matchUsers(m.id)
     const note = users.length ? t('{0} 個のプロジェクトがこの試合を使っています（{1}）。そこでは検索の対象から外れ、シーンのクリップは再生できなくなります。', users.length, users.join('、')) : ''
-    if (!await askYes({ title: t('試合「{0}」を倉庫から削除しますか？', m.name), body: [note, t('動画と DVW のファイルは消えません。削除のあと、しばらくは「元に戻す」で戻せます。')].filter(Boolean).join('\n'),
-      yes: t('倉庫から削除'), danger: true })) return
-    const r = await api.deleteMatch(m.id)
+    // Off the library only, or with its own files too (to the trash: they can be put back from there).
+    const files = await api.matchFiles(m.id)
+    const name = (f: string) => f.split(/[\\/]/).pop() ?? f
+    const body = [
+      note,
+      t('「倉庫からだけ削除」では、動画とスカウトのファイルは消えません。削除のあと、しばらくは「元に戻す」で戻せます。'),
+      files.own.length ? t('「ファイルもゴミ箱へ」では、次のファイルもゴミ箱に移します: {0}', files.own.map(name).join('、')) : '',
+      files.shared.length ? t('ほかの試合も使っているファイルは残します: {0}', files.shared.map(name).join('、')) : '',
+    ].filter(Boolean).join('\n')
+    const how = await ask({ title: t('試合「{0}」を削除しますか？', m.name), body,
+      choices: [{ label: t('倉庫からだけ削除'), value: 'library', danger: true }, ...(files.own.length ? [{ label: t('ファイルもゴミ箱へ'), value: 'files', danger: true }] : [])] })
+    if (!how) return
+    const r = await api.deleteMatch(m.id, how === 'files')
     setLibrary(r.library)
     if (r.project) setProject(r.project)
-    onUndoable(t('試合「{0}」を倉庫から削除しました', m.name), () => void guard(async () => {
+    if (r.failed.length) setError(t('ゴミ箱に移せなかったファイルがあります（使用中か、権限がありません）: {0}', r.failed.join('、')))
+    onUndoable(how === 'files' ? t('試合「{0}」を倉庫から削除し、ファイル {1} 個をゴミ箱に移しました', m.name, r.trashed.length) : t('試合「{0}」を倉庫から削除しました', m.name), () => void guard(async () => {
       const back = await api.restoreMatch(m.id)
       if (!back) { setError(t('試合「{0}」を戻せませんでした（「1試合を取り込む」で取り込み直せます）', m.name)); return }
       setLibrary(back.library)
       if (back.project) setProject(back.project)
-      setNotice(t('試合「{0}」を倉庫に戻しました', m.name))
+      setNotice(how === 'files' ? t('試合「{0}」を倉庫に戻しました。ゴミ箱に移したファイルは、ゴミ箱から元に戻してください', m.name) : t('試合「{0}」を倉庫に戻しました', m.name))
     }))
   })
   const deleteProject = (r: RecentProject) => guard(async () => {

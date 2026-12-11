@@ -243,7 +243,8 @@ export interface Api {
   chooseLibrary(): Promise<LibraryInfo | null>
   importMatch(): Promise<Match | null> // into the library, choosing a video and a DVW
   matchUsers(id: string): Promise<string[]> // names of the projects that list this match
-  deleteMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null }> // off the library (its file moves to matches/deleted/; the video and DVW stay)
+  deleteMatch(id: string, withFiles?: boolean): Promise<{ library: LibraryInfo; project: ProjectInfo | null; trashed: string[]; failed: string[] }> // off the library (its file moves to matches/deleted/); withFiles: its own video, scout and the like go to the trash too
+  matchFiles(id: string): Promise<{ own: string[]; shared: string[] }> // what deleting it with its files would trash, and what another match keeps
   restoreMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null } | null> // a match deleted since the app started, back (null: it can't be)
   deleteProject(path: string): Promise<RecentProject[]> // the folder to the trash; the recent list as it is now
   scoutTimes(ids: string[]): Promise<Record<string, number | null>> // when each match's scout file was last written (null: not there)

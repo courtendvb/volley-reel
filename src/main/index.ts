@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { writeJSON } from './store'
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join, normalize } from 'node:path'
 import { tmpdir } from 'node:os'
 import { folderName, uniqueName } from '../shared/folderName'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
@@ -394,11 +394,19 @@ function registerIpc(): void {
     }
     return out
   })
-  ipcMain.handle('match:delete', async (_e, id: string) => {
+  // What deleting a match with its files would move to the trash (and what it keeps, used by another match).
+  ipcMain.handle('match:files', (_e, id: string) => lib().filesOf(id))
+  // withFiles: its own files go to the trash too (they can be put back from there); a file that can't
+  // go is reported, and the match is off the library all the same.
+  ipcMain.handle('match:delete', async (_e, id: string, withFiles?: boolean) => {
     const l = lib()
+    const files = withFiles ? l.filesOf(id).own : []
     await l.deleteMatch(id)
     if (project) await project.setMatches(project.info().matchIds.filter(x => x !== id))
-    return { library: l.info(), project: project?.info() ?? null }
+    const trashed: string[] = [], failed: string[] = []
+    // normalize: the trash takes Windows paths only with backslashes ("Failed to parse path" otherwise)
+    for (const f of files) await shell.trashItem(normalize(f)).then(() => trashed.push(f), (e: Error) => failed.push(`${f}（${e.message}）`))
+    return { library: l.info(), project: project?.info() ?? null, trashed, failed }
   })
   // A project from the home list renamed in its project.json (its folder keeps its name).
   ipcMain.handle('project:renameAt', async (_e, path: string, name: string) => {
@@ -544,16 +552,16 @@ function registerIpc(): void {
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
 
-  // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (beside the
-  // match's video by default, the scout file beside it under the same name); then the cut in the
+  // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (the library's
+  // folder by default, the scout file beside it under the same name); then the cut in the
   // background (rallycut:event), which can be stopped.
   ipcMain.handle('rallycut:estimate', (_e, id: string, pre: number, post: number) => estimateRallyCut(lib(), id, pre, post))
   ipcMain.handle('rallycut:choosePath', async (_e, id: string) => {
     mayExport()
     const m = lib().getMatch(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    const stem = basename(m.sourceVideoPath, extname(m.sourceVideoPath))
-    const r = await dialog.showSaveDialog(win!, { title: t('ラリーだけの試合動画を保存'), defaultPath: join(dirname(m.sourceVideoPath), `${stem} ${t('ラリーのみ')}.mp4`),
+    // In the library's folder by default, named after the match: <match name>_only_Rally.mp4.
+    const r = await dialog.showSaveDialog(win!, { title: t('ラリーだけの試合動画を保存'), defaultPath: join(lib().dir, `${folderName(m.name, 'match')}_only_Rally.mp4`),
       filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'

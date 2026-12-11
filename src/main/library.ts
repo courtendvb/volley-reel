@@ -8,7 +8,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
-import { rallyCutMark, rallyCutReportPath, type RallyCutMark } from '../shared/rallyCut'
+import { rallyCutMark, rallyCutReportPath, samePath, type RallyCutMark } from '../shared/rallyCut'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
@@ -645,6 +645,20 @@ export class Library {
 
   // Takes a match off the library: its file moves to matches/deleted/ (the video and the DVW are never
   // touched). Projects that list it stop searching it; scenes with its clips keep them, unplayable.
+  // A match's own files on disk, for deleting them with it: its video, its scout file, the report beside a
+  // rallies-only cut, and the library's playable copy. shared: those another match in the library also uses
+  // (kept). Only files that are there.
+  filesOf(id: string): { own: string[]; shared: string[] } {
+    const m = this.matches.get(id)
+    if (!m) return { own: [], shared: [] }
+    const report = rallyCutReportPath(m.sourceVideoPath)
+    const list = [m.sourceVideoPath, m.dvwPath, ...(existsSync(report) ? [report] : []), ...(samePath(m.videoPath, m.sourceVideoPath) ? [] : [m.videoPath])]
+      .filter((p, i, a) => existsSync(p) && a.findIndex(q => samePath(q, p)) === i)
+    const others = [...this.matches.values()].filter(o => o.id !== id).flatMap(o => [o.sourceVideoPath, o.dvwPath, o.videoPath])
+    const usedElsewhere = (p: string) => others.some(o => samePath(o, p))
+    return { own: list.filter(p => !usedElsewhere(p)), shared: list.filter(usedElsewhere) }
+  }
+
   async deleteMatch(id: string): Promise<void> {
     if (!this.matches.has(id)) return
     const f = join(this.dir, 'matches', `${safeId(id)}.json`)

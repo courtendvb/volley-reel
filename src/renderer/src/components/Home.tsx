@@ -168,7 +168,7 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
         {!m.rallyCut && !missing && <button className="small icon-only" disabled={busy} onClick={onRallyCut} aria-label={t('ラリーだけの試合動画を作る')}
           title={`${t('ラリーだけの試合動画を作る')}\n${t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）')}`}><RowIcon name="cut" /></button>}
         <button className="small icon-only danger-hover" disabled={busy} onClick={onDelete} aria-label={t('削除')}
-          title={`${t('削除')}\n${t('この試合を倉庫から削除（動画と DVW のファイルは消えません）')}`}><RowIcon name="delete" /></button>
+          title={`${t('削除')}\n${t('この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）')}`}><RowIcon name="delete" /></button>
       </span>
     </div>
   )

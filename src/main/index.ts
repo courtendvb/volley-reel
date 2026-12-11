@@ -25,7 +25,7 @@ import { runLength, type CompareExportJob, type CompareExportSide, type CompareR
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
 import { Exporter } from './export'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
-import type { RallyCutJob } from '../shared/rallyCut'
+import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { CompareStore } from './compare'
@@ -565,6 +565,15 @@ function registerIpc(): void {
     void rallyCutter.run(job, lib(), ev => { if (!e.sender.isDestroyed()) e.sender.send('rallycut:event', ev) })
   })
   ipcMain.handle('rallycut:cancel', () => rallyCutter.cancel())
+  // A cut match's kept stretches (from the .segments.json beside its video), to move clips onto it.
+  ipcMain.handle('rallycut:segments', async (_e, id: string) => {
+    const m = lib().getMatch(id)
+    if (!m?.rallyCut) throw new Error(t('ラリーだけの試合動画ではありません'))
+    const f = rallyCutReportPath(m.sourceVideoPath)
+    const segs = existsSync(f) ? reportSegments(JSON.parse(await readFile(f, 'utf8'))) : null
+    if (!segs) throw new Error(t('{0} が見つからないか読めません。ラリーだけの動画を作ったときに隣にできたファイルです', basename(f)))
+    return segs
+  })
   ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())

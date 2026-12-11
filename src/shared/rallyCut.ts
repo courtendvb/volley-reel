@@ -295,3 +295,11 @@ export function rallyCutMark(report: unknown): RallyCutMark | null {
 
 // The same file, whatever the slashes and letter case (Windows paths).
 export const samePath = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase()
+
+// The kept stretches from a cut's report (the order they play in); null when there are none to trust.
+export function reportSegments(report: unknown): Segment[] | null {
+  const list = (report as { segments?: unknown } | null)?.segments
+  if (!Array.isArray(list) || !list.length) return null
+  const ok = (g: unknown): g is Segment => !!g && typeof g === 'object' && ['srcStart', 'srcEnd', 'outStart', 'outEnd'].every(k => Number.isFinite((g as Record<string, unknown>)[k]))
+  return list.every(ok) ? list.map(g => ({ srcStart: g.srcStart, srcEnd: g.srcEnd, outStart: g.outStart, outEnd: g.outEnd })) : null
+}

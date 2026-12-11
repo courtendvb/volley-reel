@@ -54,6 +54,7 @@ import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { PresetDialog } from './components/PresetDialog'
 import { RallyCutDialog } from './components/RallyCutDialog'
+import { moveClipsToCut, type MoveProblem } from '../../shared/moveToCut'
 import { InsightDialog } from './components/InsightDialog'
 import { useLeague } from './app/useLeague'
 import type { League } from '../../shared/insights'
@@ -236,6 +237,19 @@ export function App() {
     const ids = project?.matchIds ?? []
     if (!ids.includes(id)) await loadProject(await api.setProjectMatches([...ids, id]))
   }, [project, loadProject])
+  // The project's clips on a match's full video, moved onto its rallies-only cut (moveToCut.ts): one undo step.
+  const moveClipsToRallyCut = useCallback(async (fromId: string, toId: string): Promise<{ moved: number; problems: MoveProblem[] }> => {
+    const from = project?.matches.find(m => m.id === fromId), to = project?.matches.find(m => m.id === toId)
+    if (!from || !to) throw new Error(t('試合が見つかりません: {0}', from ? toId : fromId))
+    const [segs, fromDvw, toDvw] = await Promise.all([api.rallyCutSegments(toId), api.parseMatch(fromId), api.parseMatch(toId)])
+    const before = latest.current.reels
+    const r = moveClipsToCut(before, { id: fromId, offsetSec: from.offsetSec, dvw: fromDvw }, { id: toId, offsetSec: to.offsetSec, dvw: toDvw }, segs)
+    if (r.changed.length) {
+      record(r.changed.map(n => ({ kind: 'scene' as const, id: n.id, value: before.find(x => x.id === n.id)! })))
+      for (const n of r.changed) putScene(n)
+    }
+    return { moved: r.moved, problems: r.problems }
+  }, [project, record, putScene])
   // Deleting a scene or a video asks nothing (only which, when a video has scenes of its own): the
   // notice after it undoes it, as Ctrl+Z does. Its 元に戻す acts only while the delete is still the
   // last step, so a later edit is never the one taken back.
@@ -1866,7 +1880,7 @@ export function App() {
           onExport={f => void exportScout(scoutEditsOf, f)} onClose={() => setScoutEditsOf(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
-      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
+      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
       {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}

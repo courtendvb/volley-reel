@@ -87,6 +87,7 @@ const api: Api = {
   rallyCutChoosePath: id => ipcRenderer.invoke('rallycut:choosePath', id),
   rallyCutStart: job => ipcRenderer.invoke('rallycut:start', job),
   rallyCutCancel: () => ipcRenderer.invoke('rallycut:cancel'),
+  rallyCutSegments: id => ipcRenderer.invoke('rallycut:segments', id),
   onRallyCutEvent: cb => {
     const h = (_e: unknown, ev: RallyCutEvent) => cb(ev)
     ipcRenderer.on('rallycut:event', h)

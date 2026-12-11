@@ -313,6 +313,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .rallycut-margin input { width: 72px; }
 .modal.rallycut-dialog .filter-row .field-label { width: 10em; }
 .rallycut-estimate { font-weight: 600; margin: 0; }
+.rallycut-move { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rallycut-move p { margin: 0; }
+.rallycut-dialog { overflow-y: auto; }
 .modal-backdrop.ask-backdrop { z-index: 30; }
 .modal.ask-dialog { width: min(480px, 92vw); gap: var(--space-3); }
 .ask-dialog .ask-body { margin: 0; line-height: 1.6; white-space: pre-wrap; }

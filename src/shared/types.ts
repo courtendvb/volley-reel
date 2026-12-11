@@ -6,7 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
-import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark } from './rallyCut'
+import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
 // Types shared by main, preload and renderer.
@@ -296,6 +296,7 @@ export interface Api {
   rallyCutChoosePath(matchId: string): Promise<{ path: string; scoutPath: string; scoutExists: boolean } | null>
   rallyCutStart(job: RallyCutJob): Promise<void> // starts in the background: progress and the result arrive as onRallyCutEvent
   rallyCutCancel(): Promise<void>
+  rallyCutSegments(matchId: string): Promise<Segment[]> // a cut match's kept stretches, to move clips onto it (moveToCut.ts)
   onRallyCutEvent(cb: (e: RallyCutEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now

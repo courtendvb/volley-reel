@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../shared/i18n'
-import { hms, RALLY_CUT_DEFAULTS, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
+import { hms, RALLY_CUT_DEFAULTS, samePath, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
+import { clipsOn, type MoveProblem } from '../../../shared/moveToCut'
+import type { Reel } from '../../../shared/reel'
 import type { Match } from '../../../shared/types'
 import { AccountNote } from './AccountDialog'
 
@@ -16,9 +18,12 @@ const stageLabel = (s: Stage) => (s === 'scan' ? t('動画の切れ目を調べ�
 // Make → a video of the rallies only: one of the project's matches cut down to its rallies, each with a
 // margin before the serve and after the last play, as one MP4; its scout (with the corrections made here)
 // moved into the cut video's time beside it; and, if wanted, the pair added to the project as a match.
-export function RallyCutDialog({ matches, matchId, onMade, onClose }: {
+// When the project has a cut of the chosen match, the scenes' clips on its full video can be moved onto it.
+export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, onClose }: {
   matches: Match[]
   matchId: string | null // the match open now, chosen first
+  reels: Reel[] // the project's scenes, to count and move the clips on the full video
+  onMoveClips: (fromId: string, toId: string) => Promise<{ moved: number; problems: MoveProblem[] }>
   onMade: (matchId: string) => Promise<void> // the new match, to be added to the project
   onClose: () => void
 }) {
@@ -34,6 +39,18 @@ export function RallyCutDialog({ matches, matchId, onMade, onClose }: {
   const addRef = useRef(add)
   addRef.current = add
   const match = matches.find(m => m.id === id) ?? null
+  // The project's newest rallies-only cut of this match's video, and the clips still on the full video.
+  const cut = match && !match.rallyCut ? [...matches].reverse().find(m => m.rallyCut && samePath(m.rallyCut.sourceVideo, match.sourceVideoPath)) ?? null : null
+  const onFull = match ? clipsOn(reels, match.id) : 0
+  const [moving, setMoving] = useState(false)
+  const [movedNote, setMovedNote] = useState<{ moved: number; problems: MoveProblem[] } | null>(null)
+  const moveClips = async () => {
+    if (!match || !cut) return
+    setMoving(true); setError(null)
+    try { setMovedNote(await onMoveClips(match.id, cut.id)) } catch (e) { setError((e as Error).message) } finally { setMoving(false) }
+  }
+  useEffect(() => setMovedNote(null), [id])
+  const reelName = (p: MoveProblem) => p.reelName || t('名前のないシーン')
 
   // What it would keep, worked out again a moment after the margins stop changing.
   useEffect(() => {
@@ -100,6 +117,24 @@ export function RallyCutDialog({ matches, matchId, onMade, onClose }: {
         {est && est.offset !== 0 && <p className="hint">{t('スカウトの時刻は、この試合のずれ（{0} 秒）を足して動画に合わせます', est.offset)}</p>}
         <label className="check" title={t('できた動画とスカウトを倉庫に取り込み、このプロジェクトの試合に加えます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')}>
           <input type="checkbox" checked={add} disabled={busy} onChange={e => setAdd(e.target.checked)} /> {t('できた動画をこのプロジェクトの試合に加える')}</label>
+        {cut && !busy && (onFull > 0 || movedNote) && (
+          <div className="rallycut-move">
+            <p>{t('ラリー版「{0}」がこのプロジェクトにあります。シーンでこの試合のフル動画を使っているクリップは {1} 本です', cut.name, onFull)}</p>
+            {onFull > 0 && <button disabled={moving} onClick={() => void moveClips()}
+              title={t('クリップをラリー版に付け替え、始め・終わり、図形の表示時間、スロー、セット配分の範囲をラリー版の時刻に直します。Ctrl+Z（Mac は ⌘Z）で元に戻せます')}>{t('クリップをラリー版に移す')}</button>}
+            {movedNote && (
+              <div className="hint">
+                <p>{t('{0} 本をラリー版に移しました。Ctrl+Z（Mac は ⌘Z）で元に戻せます', movedNote.moved)}</p>
+                {movedNote.problems.slice(0, 12).map(p => (
+                  <p key={p.reelId + p.clipId}>{reelName(p)}：S{p.setNum} {p.score} {p.code} — {p.kind === 'noPlay'
+                    ? t('ラリー版のスカウトにこのプレーが見つからないため、フル動画のままにしました')
+                    : t('範囲にカットした部分が入るため、ラリー版では短くなるか、次のラリーにつながります')}</p>
+                ))}
+                {movedNote.problems.length > 12 && <p>{t('ほか {0} 本', movedNote.problems.length - 12)}</p>}
+              </div>
+            )}
+          </div>
+        )}
         {busy && (
           <div className="export-progress">
             <span>{stageLabel(run.stage)}</span>

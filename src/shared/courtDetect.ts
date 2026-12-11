@@ -14,6 +14,8 @@ const LEANS = [-0.015, -0.01, -0.005, 0, 0.005, 0.01, 0.015] // of end lines: pi
 const RATIOS = 28 // far end's width to the near end's, tried from 0.45 in steps of 0.01
 const NEAR_ROWS = 20, FAR_ROWS = 60, STRONG_ROWS = 40 // rows tried for each end line, and looked at for stray lines
 const PAIRS = 10 // pairs of end lines taken on to look for sidelines
+const MAX_PAINT = 0.15 // of the picture that can be paint before the bar for what counts as paint goes up
+const FLOOR_SPAN = 25 // rows each side of a row that tell how much paint the bare floor has there
 const CENTRED = 0.04 // of the picture's width: how far each end's middle can be from the middle
 const SIDES = 4 // sidelines kept for each side of the court
 const SAMPLES = 40 // points looked at along each line of the court
@@ -57,6 +59,18 @@ function paint(c: Uint8Array, w: number, h: number) {
     }
   }
   return { across, along, ridge, ridgeUp }
+}
+
+// How much a pixel must stand out to count as paint. On a plain floor, a third of the most there is.
+// A glossy, grained floor lights up half the picture at that, and then any shape scores well; so the
+// bar rises until paint is no more than a small part of the picture.
+function onLevel(ridge: Uint8Array, ridgeUp: Uint8Array): number {
+  const count = new Array<number>(RIDGE + 1).fill(0)
+  for (let i = 0; i < ridge.length; i++) count[Math.max(ridge[i], ridgeUp[i])]++
+  let level = RIDGE / 3 + 1, above = 0
+  for (let v = RIDGE; v >= level; v--) above += count[v]
+  while (level < RIDGE - 1 && above > ridge.length * MAX_PAINT) above -= count[level++]
+  return level
 }
 
 // Where an end line (y = m x + b) meets a sideline (x = n y + c).
@@ -109,7 +123,22 @@ function rowPaint(ridgeUp: Uint8Array, w: number, h: number, lean: number): Floa
     }
     rows[y] = n ? on / n : 0
   }
-  return rows
+  return standOut(rows)
+}
+
+// A glossy, grained floor is a little "paint" on every row, which would put a stray line on nearly
+// every row. What counts is how far a row stands out from the rows around it: the floor's own level
+// there (the middle of its neighbours) is taken off, and the rest stretched back so a full line is 1.
+function standOut(rows: Float32Array): Float32Array {
+  const out = new Float32Array(rows.length), win: number[] = []
+  for (let y = 0; y < rows.length; y++) {
+    win.length = 0
+    for (let k = Math.max(0, y - FLOOR_SPAN); k <= Math.min(rows.length - 1, y + FLOOR_SPAN); k++) win.push(rows[k])
+    win.sort((a, b) => a - b)
+    const floor = win[win.length >> 1]
+    out[y] = Math.max(0, rows[y] - floor) / (1 - floor)
+  }
+  return out
 }
 
 // A row v of the way down the court, between the ends: far lines are closer together.
@@ -202,8 +231,8 @@ function settle(l: Line, mask: Uint8Array, w: number, h: number, sideways: boole
 export function detectCourt(frames: Uint8Array[], w = DETECT_W, h = DETECT_H): { corners: CourtFit['corners']; score: number } | null {
   if (!frames.length) return null
   const { across, along, ridge, ridgeUp } = paint(median(frames, w, h), w, h)
-  const on = new Uint8Array(w * h)
-  for (let i = 0; i < on.length; i++) on[i] = ridgeUp[i] > RIDGE / 3 || ridge[i] > RIDGE / 3 ? 1 : 0
+  const on = new Uint8Array(w * h), level = onLevel(ridge, ridgeUp)
+  for (let i = 0; i < on.length; i++) on[i] = ridgeUp[i] >= level || ridge[i] >= level ? 1 : 0
   const corners = ([f, n, a, b]: Line[]): [Pt, Pt, Pt, Pt] => [meet(f, a), meet(f, b), meet(n, a), meet(n, b)]
   let best: { lines: [Line, Line, Line, Line]; score: number } | null = null
   for (const e of endLines(ridgeUp, w, h)) {

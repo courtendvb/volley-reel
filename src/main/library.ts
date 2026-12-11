@@ -583,24 +583,41 @@ export class Library {
   // written to a new file: a .dvw (from either kind, in the file's own text encoding, or UTF-8 when a name
   // needs it) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
   async exportScout(id: string, outPath: string, format: 'dvw' | 'vsm'): Promise<number> {
+    const r = await this.correctedScout(id, format)
+    await writeFile(outPath, Buffer.from(r.text, r.encoding))
+    return r.skipped
+  }
+
+  // The scout file's text with its corrections and the roster laid in, as exportScout writes it: a .vsm stays
+  // a .vsm unless a .dvw is asked for. encoding: how to write the text (latin1 keeps a code-page file's bytes).
+  async correctedScout(id: string, format?: 'dvw' | 'vsm'): Promise<{ text: string; kind: 'dvw' | 'vsm'; encoding: 'latin1' | 'utf8'; skipped: number }> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const { text, encoding } = decodeScout(await readFile(m.dvwPath))
     const edits = scoutEditsOf(m)
     const roster = rosterOut(await this.scout(m.dvwPath, edits), await this.parse(id))
-    if (format === 'vsm') {
+    const kind = format ?? (isVsm(text) ? 'vsm' : 'dvw')
+    if (kind === 'vsm') {
       if (!isVsm(text)) throw new Error(t('VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです'))
       const r = vsmWithEdits(JSON.parse(text) as Vsm, edits)
-      await writeFile(outPath, JSON.stringify(vsmWithRoster(r.vsm, roster)), 'utf8')
-      return r.skipped
+      return { text: JSON.stringify(vsmWithRoster(r.vsm, roster)), kind, encoding: 'utf8', skipped: r.skipped }
     }
     const r = applyScoutEdits(scoutDvwText(text), edits)
     const out = dvwWithRoster(r.text, roster)
     // eslint-disable-next-line no-control-regex
-    const latin1 = encoding !== 'utf8' && !/[^\u0000-\u00ff]/.test(out)
-    await writeFile(outPath, Buffer.from(out, latin1 ? 'latin1' : 'utf8'))
-    return r.stale.edits.length + r.stale.inserts.length
+    const latin1 = encoding !== 'utf8' && !/[^\u0000-ÿ]/.test(out)
+    return { text: out, kind, encoding: latin1 ? 'latin1' : 'utf8', skipped: r.stale.edits.length + r.stale.inserts.length }
+  }
+
+  // A match made from another one's video (a rally cut, rallyCutJob.ts): its name, and the other's court grid,
+  // picture correction and key time corrections, which hold for the same camera.
+  async adoptFrom(id: string, from: Match, name: string): Promise<Match> {
+    const m = this.matches.get(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}) }
+    await this.saveMatch(next)
+    return this.matches.get(id) ?? next
   }
 
   // A serve's hit or touch on a match (serveMark.ts); null clears it.

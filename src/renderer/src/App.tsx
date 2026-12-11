@@ -53,6 +53,7 @@ import { ExportPanel, type ExportTarget } from './components/ExportPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { PresetDialog } from './components/PresetDialog'
+import { RallyCutDialog } from './components/RallyCutDialog'
 import { InsightDialog } from './components/InsightDialog'
 import { useLeague } from './app/useLeague'
 import type { League } from '../../shared/insights'
@@ -228,6 +229,13 @@ export function App() {
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
     onUndoable: (text, undo) => setActionNotice({ text, undo }),
   })
+  // Make → a video of the rallies only: the dialog, and the match it made added to the project (with offset 0:
+  // its scout's times are the cut video's).
+  const [rallyCutOpen, setRallyCutOpen] = useState(false)
+  const addRallyCutMatch = useCallback(async (id: string) => {
+    const ids = project?.matchIds ?? []
+    if (!ids.includes(id)) await loadProject(await api.setProjectMatches([...ids, id]))
+  }, [project, loadProject])
   // Deleting a scene or a video asks nothing (only which, when a video has scenes of its own): the
   // notice after it undoes it, as Ctrl+Z does. Its 元に戻す acts only while the delete is still the
   // last step, so a later edit is never the one taken back.
@@ -1356,6 +1364,7 @@ export function App() {
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
+          { label: t('ラリーだけの試合動画を作る'), icon: 'cut', note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), onClick: () => setRallyCutOpen(true), disabled: !project.matches.length },
           { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },
           { label: t('データスライド作成'), icon: 'slides', note: t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る'), onClick: () => setBoardOpen(true) },
           { label: t('資料作成'), icon: 'scout', note: t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）'), onClick: () => setScoutOpen(true) },
@@ -1857,6 +1866,7 @@ export function App() {
           onExport={f => void exportScout(scoutEditsOf, f)} onClose={() => setScoutEditsOf(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
       {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}

@@ -24,6 +24,8 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
 import { Exporter } from './export'
+import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
+import type { RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { CompareStore } from './compare'
@@ -66,6 +68,7 @@ let project: Project | null = null
 let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
+const rallyCutter = new RallyCutter()
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -540,6 +543,28 @@ function registerIpc(): void {
     })
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
+
+  // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (beside the
+  // match's video by default, the scout file beside it under the same name); then the cut in the
+  // background (rallycut:event), which can be stopped.
+  ipcMain.handle('rallycut:estimate', (_e, id: string, pre: number, post: number) => estimateRallyCut(lib(), id, pre, post))
+  ipcMain.handle('rallycut:choosePath', async (_e, id: string) => {
+    mayExport()
+    const m = lib().getMatch(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    const stem = basename(m.sourceVideoPath, extname(m.sourceVideoPath))
+    const r = await dialog.showSaveDialog(win!, { title: t('ラリーだけの試合動画を保存'), defaultPath: join(dirname(m.sourceVideoPath), `${stem} ${t('ラリーのみ')}.mp4`),
+      filters: [{ name: 'MP4', extensions: ['mp4'] }] })
+    if (r.canceled || !r.filePath) return null
+    const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
+    return { path: r.filePath, scoutPath: scoutPathFor(r.filePath, kind), scoutExists: existsSync(scoutPathFor(r.filePath, kind)) }
+  })
+  ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
+    mayExport()
+    if (rallyCutter.running) throw new Error(t('作成中です。終わるか、キャンセルしてからもう一度試してください'))
+    void rallyCutter.run(job, lib(), ev => { if (!e.sender.isDestroyed()) e.sender.send('rallycut:event', ev) })
+  })
+  ipcMain.handle('rallycut:cancel', () => rallyCutter.cancel())
   ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())

@@ -232,6 +232,31 @@ node scripts/svleague-roster.mjs --out <フォルダ>/players.csv
 写真は `photos/` に `<チームコード>_<背番号>.png`（または `.jpg`）の名前で置けば、`photo` 列が空でも `make-pack.mjs` がその選手に紐づけます（例: `HTH_7.jpg`）。
 `make-pack.mjs` は、写真のない行を何も言わずに飛ばします（件数だけ表示します）。
 
+## ラリーだけ残して試合動画を短くする（rally-cut）
+
+アプリとは別の開発用スクリプトです。スカウト（DataVolley の .dvw か VolleyStation の .vsm。中身で見分けます）のラリー（サーブからポイント確定まで）に前後の余白をつけた区間だけを残し、
+セット間・タイムアウト・ラリー間を削って 1 本の動画にします。あわせて、ビデオ時刻をカット後の動画に合わせたスカウトを書き出します。
+元の動画とスカウトには書き込みません。ffmpeg は PATH か `vendor/ffmpeg/bin` のもの（`--ffmpeg-dir` で指定も可）を使います。
+
+```
+node scripts/rally-cut.mjs --scout <試合.dvw> --video <試合.mp4> --dry-run --compare 3,5,7,10
+node scripts/rally-cut.mjs --scout <試合.dvw> --video <試合.mp4> --mode copy --verify
+node scripts/rally-cut.mjs --scout <試合.dvw> --video <試合.mp4> --mode encode --crf 22 --verify
+```
+
+- 動画時刻 = スカウトの時刻 + `--offset`（既定 0 秒）。動画ごとに変えるときは `--video <パス>@<秒>`。`--video` は繰り返せます（別ファイル・別カメラ）。
+- ラリーはサーブから最後のプレーまで（ラリーエンドキー＝ポイント行の時刻は使いません。ボールが落ちてから遅れて押されることが多いため）。余白は `--pre`（サーブ前、既定 5 秒）と `--post`（最後のプレー後、既定 7 秒）。隙間が `--merge-gap`（既定 0）以下の区間はつなげます。
+- `--mode copy` は再エンコードせず、区間の端を外側のキーフレームに丸めます（丸めた後の区間で時刻を書き換えるので、対応はずれません）。
+  `--mode encode` は再エンコードしてフレーム単位で切り、固定フレームレートで書き出します（`--vcodec --crf --preset --scale --fps --acodec --abitrate`）。encode でも区間の端は整数秒に丸めます。DVW の時刻は整数秒なので、こうすると書き換え後の時刻も誤差なしの整数になります。
+- 出力は動画の隣の `rally-cut` フォルダ（`--out-dir` で変更。元ファイルと同じフォルダは不可）に、動画ごとに
+  `<動画名>.rallycut-<mode>.mp4`・`.dvw`（または `.vsm`）・`.segments.json`・`.segments.csv`。
+  **書き出したスカウトの時刻はカット後の動画の時刻なので、アプリではオフセット 0 で開きます。**
+  .dvw は `[3SCOUT]` 行の 12 列目（秒）だけを、.vsm は各プレーの `time`（0.1 秒単位）だけを書き換えます。.vsm の `originalTime`（スカウトした時刻で、動画の時刻ではない）はそのまま残し、`scout.video.path` はカット後の動画にします。
+- 削った区間の中にある時刻（セット終了の行など）は、次に残す区間の先頭へ寄せ、警告として一覧にします（JSON に全件）。
+- `--verify`（既存の出力だけを調べるなら `--verify-only`）: コンタクトを最初・中間・最後を含めて 5 つ選び（`--verify-points`）、元動画とカット後動画から同じ場面のフレームを抜き出して比べます。1 秒前後のフレームとの差も並べて出します。あわせて、固定フレームレートであることと、音声と映像の長さが合っていることを確かめます。
+- テスト: `npx vitest run src/shared/rallyCut.test.ts`
+- CLI は Node 23.6 以降が必要です（.ts を直接読み込むため）。アプリでは「作る」→「ラリーだけの試合動画を作る」から同じ処理を使えます
+
 ## インストーラーを作る
 
 ```bash

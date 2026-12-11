@@ -6,6 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { RallyCutEstimate, RallyCutEvent, RallyCutJob } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
 // Types shared by main, preload and renderer.
@@ -289,6 +290,12 @@ export interface Api {
   startExport(job: ExportJob): Promise<void>
   cancelExport(): Promise<void>
   onExportEvent(cb: (e: ExportEvent) => void): () => void
+  // Make → a video of the rallies only (shared/rallyCut.ts, main/rallyCutJob.ts)
+  rallyCutEstimate(matchId: string, pre: number, post: number): Promise<RallyCutEstimate>
+  rallyCutChoosePath(matchId: string): Promise<{ path: string; scoutPath: string; scoutExists: boolean } | null>
+  rallyCutStart(job: RallyCutJob): Promise<void> // starts in the background: progress and the result arrive as onRallyCutEvent
+  rallyCutCancel(): Promise<void>
+  onRallyCutEvent(cb: (e: RallyCutEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version

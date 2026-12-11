@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Api, ExportEvent, ImportProgress, UpdateEvent } from '../shared/types'
+import type { RallyCutEvent } from '../shared/rallyCut'
 
 const api: Api = {
   getProject: () => ipcRenderer.invoke('project:get'),
@@ -82,6 +83,15 @@ const api: Api = {
     return () => ipcRenderer.off('export:event', h)
   },
   showInFolder: p => ipcRenderer.invoke('shell:showInFolder', p),
+  rallyCutEstimate: (id, pre, post) => ipcRenderer.invoke('rallycut:estimate', id, pre, post),
+  rallyCutChoosePath: id => ipcRenderer.invoke('rallycut:choosePath', id),
+  rallyCutStart: job => ipcRenderer.invoke('rallycut:start', job),
+  rallyCutCancel: () => ipcRenderer.invoke('rallycut:cancel'),
+  onRallyCutEvent: cb => {
+    const h = (_e: unknown, ev: RallyCutEvent) => cb(ev)
+    ipcRenderer.on('rallycut:event', h)
+    return () => ipcRenderer.off('rallycut:event', h)
+  },
   takeNotices: () => ipcRenderer.invoke('project:notices'),
   pickAsset: () => ipcRenderer.invoke('asset:pick'),
   saveAsset: png => ipcRenderer.invoke('asset:save', png),

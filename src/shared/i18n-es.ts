@@ -2635,4 +2635,7 @@ export const ES: Record<string, string> = {
   "ラリー版のスカウトにこのプレーが見つからないため、フル動画のままにしました": "no se encontró en el scouting de la versión de rallies, así que sigue en el vídeo completo",
   "名前のないシーン": "Escena sin nombre",
   "範囲にカットした部分が入るため、ラリー版では短くなるか、次のラリーにつながります": "su rango incluye una parte recortada, así que en la versión de rallies es más corto o continúa en el siguiente rally",
+  "できた動画とスカウトを、試合として倉庫に取り込みます。時刻はカット後の動画に合わせてあるので、ずれは 0 です": "Importa el nuevo vídeo y el scouting a la biblioteca como partido. Sus tiempos ya coinciden con el vídeo recortado, así que el desfase es 0",
+  "できた動画を倉庫に取り込む": "Importar el nuevo vídeo a la biblioteca",
+  "「{0}」として倉庫に取り込みました": "Importado a la biblioteca como «{0}»",
 }

@@ -20,13 +20,14 @@ interface Props {
   onRelocate: (id: string, part: MissingPart, replace?: boolean) => void // replace: another scout file in place of one still there
   onDeleteMatch: (m: Match) => void
   onExportScout: (matchId: string) => void // its scout file with the corrections and the roster edits in
+  onRallyCut: (matchId: string) => void // a rallies-only video of it (RallyCutDialog)
   onDeleteProject: (r: RecentProject) => void
   onRenameProject: (r: RecentProject, name: string) => void
 }
 
 // Entry point (v3): the library on the left — every match, filterable by team code — and
 // projects on the right. A project is made by picking matches out of the library.
-export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onDeleteProject, onRenameProject }: Props) {
+export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onRallyCut, onDeleteProject, onRenameProject }: Props) {
   const [q, setQ] = useState('')
   // The rallies-only cuts in the library, by the full video they came from (its path, slashes and case aside).
   const cuts = useMemo(() => {
@@ -63,7 +64,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
             <AccountNote what="import" matches={library.matches.length} />
             <p className="count">{shown.length} / {library.matches.length} {t('試合')}</p>
             <div className="match-table" role="list">
-              {shown.map(m => <MatchRow key={m.id} m={m} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onDelete={() => onDeleteMatch(m)} />)}
+              {shown.map(m => <MatchRow key={m.id} m={m} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onRallyCut={() => onRallyCut(m.id)} onDelete={() => onDeleteMatch(m)} />)}
               {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。')}</p>}
             </div>
           </>
@@ -147,7 +148,7 @@ function RecentList({ recent, busy, onOpen, onDelete, onRename }: { recent: Rece
   )
 }
 
-function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onDelete }: { m: Match; cuts: string[]; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onDelete: () => void }) {
+function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onRallyCut, onDelete }: { m: Match; cuts: string[]; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onRallyCut: () => void; onDelete: () => void }) {
   return (
     <div className={`match-row${missing ? ' lost' : ''}`} role="listitem" title={`${m.sourceVideoPath}\n${m.dvwPath}`}>
       <MatchCells m={m} cuts={cuts} />
@@ -163,6 +164,9 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
         {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} icon />}
         {!missing?.includes('dvw') && <button className="small icon-only" disabled={busy} onClick={onExport} aria-label={t('書き出す…')}
           title={`${t('書き出す…')}\n${t('スカウトの修正と選手表の編集を入れたファイルを、元とは別に書き出します（VolleyStation の試合は .vsm か .dvw を選べます）')}`}><RowIcon name="export" /></button>}
+        {/* A full video whose files are there: a rallies-only video of it. */}
+        {!m.rallyCut && !missing && <button className="small icon-only" disabled={busy} onClick={onRallyCut} aria-label={t('ラリーだけの試合動画を作る')}
+          title={`${t('ラリーだけの試合動画を作る')}\n${t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）')}`}><RowIcon name="cut" /></button>}
         <button className="small icon-only danger-hover" disabled={busy} onClick={onDelete} aria-label={t('削除')}
           title={`${t('削除')}\n${t('この試合を倉庫から削除（動画と DVW のファイルは消えません）')}`}><RowIcon name="delete" /></button>
       </span>

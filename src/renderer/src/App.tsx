@@ -233,6 +233,9 @@ export function App() {
   // Make → a video of the rallies only: the dialog, and the match it made added to the project (with offset 0:
   // its scout's times are the cut video's).
   const [rallyCutOpen, setRallyCutOpen] = useState(false)
+  const [rallyCutLib, setRallyCutLib] = useState<string | null>(null) // opened from a library row: that match
+  const refreshLibrary = useCallback(async () => { setLibrary(await api.getLibrary()) }, [setLibrary])
+  const noClips = useCallback(() => Promise.resolve({ moved: 0, problems: [] as MoveProblem[] }), [])
   const addRallyCutMatch = useCallback(async (id: string) => {
     const ids = project?.matchIds ?? []
     if (!ids.includes(id)) await loadProject(await api.setProjectMatches([...ids, id]))
@@ -1464,7 +1467,7 @@ export function App() {
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
-          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
+          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onRallyCut={setRallyCutLib} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
@@ -1881,6 +1884,8 @@ export function App() {
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
+      {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]}
+        onMoveClips={noClips} onMade={refreshLibrary} onClose={() => setRallyCutLib(null)} />}
       {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}

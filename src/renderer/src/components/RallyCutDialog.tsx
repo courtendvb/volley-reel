@@ -19,9 +19,11 @@ const stageLabel = (s: Stage) => (s === 'scan' ? t('動画の切れ目を調べ�
 // margin before the serve and after the last play, as one MP4; its scout (with the corrections made here)
 // moved into the cut video's time beside it; and, if wanted, the pair added to the project as a match.
 // When the project has a cut of the chosen match, the scenes' clips on its full video can be moved onto it.
-export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, onClose }: {
+// where 'library': opened from a library row (no project): that one match, and the cut goes into the library.
+export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, onClose, where = 'project' }: {
   matches: Match[]
   matchId: string | null // the match open now, chosen first
+  where?: 'project' | 'library'
   reels: Reel[] // the project's scenes, to count and move the clips on the full video
   onMoveClips: (fromId: string, toId: string) => Promise<{ moved: number; problems: MoveProblem[] }>
   onMade: (matchId: string) => Promise<void> // the new match, to be added to the project
@@ -115,8 +117,9 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
               : t('見積もっています…')}
         </p>
         {est && est.offset !== 0 && <p className="hint">{t('スカウトの時刻は、この試合のずれ（{0} 秒）を足して動画に合わせます', est.offset)}</p>}
-        <label className="check" title={t('できた動画とスカウトを倉庫に取り込み、このプロジェクトの試合に加えます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')}>
-          <input type="checkbox" checked={add} disabled={busy} onChange={e => setAdd(e.target.checked)} /> {t('できた動画をこのプロジェクトの試合に加える')}</label>
+        <label className="check" title={where === 'library' ? t('できた動画とスカウトを、試合として倉庫に取り込みます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')
+          : t('できた動画とスカウトを倉庫に取り込み、このプロジェクトの試合に加えます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')}>
+          <input type="checkbox" checked={add} disabled={busy} onChange={e => setAdd(e.target.checked)} /> {where === 'library' ? t('できた動画を倉庫に取り込む') : t('できた動画をこのプロジェクトの試合に加える')}</label>
         {cut && !busy && (onFull > 0 || movedNote) && (
           <div className="rallycut-move">
             <p>{t('ラリー版「{0}」がこのプロジェクトにあります。シーンでこの試合のフル動画を使っているクリップは {1} 本です', cut.name, onFull)}</p>
@@ -146,7 +149,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
           <div className="export-result done">
             <p>{t('できました：{0} → {1}（{2} → {3}、{4} 削減）', hms(result.duration), hms(result.kept), size(result.srcBytes), size(result.outBytes), pct(result.srcBytes ? 1 - result.outBytes / result.srcBytes : 0))}
               {' '}<button className="link" onClick={() => void api.showInFolder(result.videoPath)}>{t('フォルダを開く')}</button></p>
-            {result.matchId && <p className="hint">{t('「{0}」としてプロジェクトに加えました', `${match?.name ?? ''} ${t('ラリーのみ')}`)}</p>}
+            {result.matchId && <p className="hint">{where === 'library' ? t('「{0}」として倉庫に取り込みました', `${match?.name ?? ''} ${t('ラリーのみ')}`) : t('「{0}」としてプロジェクトに加えました', `${match?.name ?? ''} ${t('ラリーのみ')}`)}</p>}
             {result.warnings.map(w => <p key={w} className="hint">{w}</p>)}
           </div>
         )}

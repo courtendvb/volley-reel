@@ -2635,4 +2635,7 @@ export const EN: Record<string, string> = {
   "ラリー版のスカウトにこのプレーが見つからないため、フル動画のままにしました": "not found in the rallies-only version's scout, so it stays on the full video",
   "名前のないシーン": "Unnamed scene",
   "範囲にカットした部分が入るため、ラリー版では短くなるか、次のラリーにつながります": "its range includes a part that was cut, so in the rallies-only version it is shorter or runs into the next rally",
+  "できた動画とスカウトを、試合として倉庫に取り込みます。時刻はカット後の動画に合わせてあるので、ずれは 0 です": "Imports the new video and scout into the library as a match. Their times already match the cut video, so the offset is 0",
+  "できた動画を倉庫に取り込む": "Import the new video into the library",
+  "「{0}」として倉庫に取り込みました": "Imported into the library as \"{0}\"",
 }

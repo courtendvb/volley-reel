@@ -43,7 +43,7 @@ import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
-import { isReception, isZoneDark, isZonePaint, type ImageLookup } from '../../shared/annotation'
+import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { FadeLayer } from './components/FadeLayer'
@@ -1131,7 +1131,13 @@ export function App() {
     marker: activeMarker && reel ? reel.markerAnnotations?.[activeMarker] ?? [] : [], clip: active.annotations,
   } : null,
     [active, reel?.annotations, video?.annotations])
-  const activeAnns = useMemo(() => (activeScoped ? mergeScoped(activeScoped) : []), [activeScoped])
+  // Zone paint shown on other clips (marker / scene / video scope) is laid again from its zones on this clip's match's court.
+  const activeMatch = active ? matches[active.matchId] : null
+  const activeAnns = useMemo(() => {
+    if (!activeScoped) return []
+    const fit = (l: Annotation[]) => fitZones(l, activeMatch?.court?.corners, activeMatch?.width || 1280, activeMatch?.height || 720)
+    return mergeScoped({ ...activeScoped, video: fit(activeScoped.video), scene: fit(activeScoped.scene), marker: fit(activeScoped.marker) })
+  }, [activeScoped, activeMatch?.court?.corners, activeMatch?.width, activeMatch?.height])
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
   const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(

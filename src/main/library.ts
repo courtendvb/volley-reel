@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
+import { rallyCutMark, rallyCutReportPath, type RallyCutMark } from '../shared/rallyCut'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
@@ -43,6 +44,13 @@ const cleanCode = (code: string) => {
   const c = code.trim().toUpperCase()
   if (!/^[A-Z0-9]{1,8}$/.test(c)) throw new Error(t('チームコードが不正です: {0}', code))
   return c
+}
+
+// The mark of a rallies-only cut (shared/rallyCut.ts), from the report beside its video; null for a full video.
+async function rallyCutOf(videoPath: string): Promise<RallyCutMark | null> {
+  const f = rallyCutReportPath(videoPath)
+  if (!existsSync(f)) return null
+  try { return rallyCutMark(JSON.parse(await readFile(f, 'utf8'))) } catch { return null }
 }
 
 export class Library {
@@ -453,6 +461,12 @@ export class Library {
     }
     // Matches saved before the result was kept get it now, once (a scout file that can't be read: next time).
     for (const m of lib.list()) if (!m.result && existsSync(m.dvwPath)) await lib.saveMatch(m).catch(() => {})
+    // A rallies-only cut taken in before the library knew them (or made by the command line): marked once.
+    for (const m of lib.list()) {
+      if (m.rallyCut) continue
+      const cut = await rallyCutOf(m.sourceVideoPath)
+      if (cut) await lib.saveMatch({ ...m, rallyCut: cut }).catch(() => {})
+    }
     return lib
   }
 
@@ -583,24 +597,41 @@ export class Library {
   // written to a new file: a .dvw (from either kind, in the file's own text encoding, or UTF-8 when a name
   // needs it) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
   async exportScout(id: string, outPath: string, format: 'dvw' | 'vsm'): Promise<number> {
+    const r = await this.correctedScout(id, format)
+    await writeFile(outPath, Buffer.from(r.text, r.encoding))
+    return r.skipped
+  }
+
+  // The scout file's text with its corrections and the roster laid in, as exportScout writes it: a .vsm stays
+  // a .vsm unless a .dvw is asked for. encoding: how to write the text (latin1 keeps a code-page file's bytes).
+  async correctedScout(id: string, format?: 'dvw' | 'vsm'): Promise<{ text: string; kind: 'dvw' | 'vsm'; encoding: 'latin1' | 'utf8'; skipped: number }> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
     const { text, encoding } = decodeScout(await readFile(m.dvwPath))
     const edits = scoutEditsOf(m)
     const roster = rosterOut(await this.scout(m.dvwPath, edits), await this.parse(id))
-    if (format === 'vsm') {
+    const kind = format ?? (isVsm(text) ? 'vsm' : 'dvw')
+    if (kind === 'vsm') {
       if (!isVsm(text)) throw new Error(t('VSM で書き出せるのは、VolleyStation のファイル（.vsm）から取り込んだ試合だけです'))
       const r = vsmWithEdits(JSON.parse(text) as Vsm, edits)
-      await writeFile(outPath, JSON.stringify(vsmWithRoster(r.vsm, roster)), 'utf8')
-      return r.skipped
+      return { text: JSON.stringify(vsmWithRoster(r.vsm, roster)), kind, encoding: 'utf8', skipped: r.skipped }
     }
     const r = applyScoutEdits(scoutDvwText(text), edits)
     const out = dvwWithRoster(r.text, roster)
     // eslint-disable-next-line no-control-regex
-    const latin1 = encoding !== 'utf8' && !/[^\u0000-\u00ff]/.test(out)
-    await writeFile(outPath, Buffer.from(out, latin1 ? 'latin1' : 'utf8'))
-    return r.stale.edits.length + r.stale.inserts.length
+    const latin1 = encoding !== 'utf8' && !/[^\u0000-ÿ]/.test(out)
+    return { text: out, kind, encoding: latin1 ? 'latin1' : 'utf8', skipped: r.stale.edits.length + r.stale.inserts.length }
+  }
+
+  // A match made from another one's video (a rally cut, rallyCutJob.ts): its name, and the other's court grid,
+  // picture correction and key time corrections, which hold for the same camera.
+  async adoptFrom(id: string, from: Match, name: string): Promise<Match> {
+    const m = this.matches.get(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}) }
+    await this.saveMatch(next)
+    return this.matches.get(id) ?? next
   }
 
   // A serve's hit or touch on a match (serveMark.ts); null clears it.
@@ -735,6 +766,7 @@ export class Library {
 
     const [home, away] = dvw.teams
     const date = matchDate(dvw.date, dvwPath)
+    const cut = await rallyCutOf(videoPath)
     const match: Match = {
       id,
       name: `${date ?? scoutStem(dvwPath)} ${home.code}-${away.code}`,
@@ -752,6 +784,7 @@ export class Library {
       allHome: dvw.allHome,
       warnings,
       importedAt: new Date().toISOString(),
+      ...(cut ? { rallyCut: cut } : {}),
     }
     progress({ stage: 'save', message: t('保存しています') })
     await this.saveMatch(match)

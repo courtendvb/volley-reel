@@ -95,6 +95,55 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
     </label>
   )
 
+  // The clips on the full video, movable onto the project's cut of this match (also once a cut is just made).
+  const moveSection = cut && !busy && (onFull > 0 || movedNote) ? (
+    <div className="rallycut-move">
+      <p>{t('ラリー版「{0}」がこのプロジェクトにあります。シーンでこの試合のフル動画を使っているクリップは {1} 本です', cut.name, onFull)}</p>
+      {onFull > 0 && <button disabled={moving} onClick={() => void moveClips()}
+        title={t('クリップをラリー版に付け替え、始め・終わり、図形の表示時間、スロー、セット配分の範囲をラリー版の時刻に直します。Ctrl+Z（Mac は ⌘Z）で元に戻せます')}>{t('クリップをラリー版に移す')}</button>}
+      {movedNote && (
+        <div className="hint">
+          <p>{t('{0} 本をラリー版に移しました。Ctrl+Z（Mac は ⌘Z）で元に戻せます', movedNote.moved)}</p>
+          {movedNote.problems.slice(0, 12).map(p => (
+            <p key={p.reelId + p.clipId}>{reelName(p)}：S{p.setNum} {p.score} {p.code} — {p.kind === 'noPlay'
+              ? t('ラリー版のスカウトにこのプレーが見つからないため、フル動画のままにしました')
+              : t('範囲にカットした部分が入るため、ラリー版では短くなるか、次のラリーにつながります')}</p>
+          ))}
+          {movedNote.problems.length > 12 && <p>{t('ほか {0} 本', movedNote.problems.length - 12)}</p>}
+        </div>
+      )}
+    </div>
+  ) : null
+
+  const fileOf = (p: string) => p.split(/[\\/]/).pop() ?? p
+  // Made: what it came to, where it is, and only Close as the next step (no Make, which would make it again).
+  if (result) {
+    const ratio = result.srcBytes ? 1 - result.outBytes / result.srcBytes : 0
+    return (
+      <div className="modal-backdrop" onClick={onClose}>
+        <div className="modal rallycut-dialog rallycut-done" role="dialog" aria-label={t('ラリーだけの試合動画ができました')} onClick={e => e.stopPropagation()}>
+          <h3><span className="rallycut-check" aria-hidden="true">✓</span> {t('ラリーだけの試合動画ができました')}</h3>
+          <dl className="rallycut-facts">
+            <dt>{t('時間')}</dt><dd>{hms(result.duration)} → {hms(result.kept)}</dd>
+            <dt>{t('容量')}</dt><dd>{size(result.srcBytes)} → {size(result.outBytes)}{t('（{0} 削減）', pct(ratio))}</dd>
+            <dt>{t('動画')}</dt><dd title={result.videoPath}>{fileOf(result.videoPath)}</dd>
+            <dt>{t('スカウト')}</dt><dd title={result.scoutPath}>{fileOf(result.scoutPath)}</dd>
+          </dl>
+          {result.matchId && <p>{where === 'library' ? t('「{0}」として倉庫に取り込みました', `${match?.name ?? ''} ${t('ラリーのみ')}`) : t('「{0}」としてプロジェクトに加えました', `${match?.name ?? ''} ${t('ラリーのみ')}`)}</p>}
+          {result.warnings.map(w => <p key={w} className="hint">{w}</p>)}
+          {moveSection}
+          {error && <p className="export-result error">{error}</p>}
+          <div className="modal-actions">
+            <button className="link" onClick={() => { setResult(null); setMovedNote(null) }}>{t('別の余白でもう一度作る')}</button>
+            <span className="spacer" />
+            <button onClick={() => void api.showInFolder(result.videoPath)}>{t('フォルダを開く')}</button>
+            <button className="primary" onClick={onClose}>{t('閉じる')}</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="modal-backdrop" onClick={() => { if (!busy) onClose() }}>
       <div className="modal rallycut-dialog" role="dialog" aria-label={t('ラリーだけの試合動画を作る')} onClick={e => e.stopPropagation()}>
@@ -114,44 +163,19 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
         {margin(t('最後のプレー後の余白'), post, setPost)}
         <p className="rallycut-estimate" aria-live="polite">
           {estError ? <span className="error">{estError}</span>
-            : est ? t('ラリー {0} 本：{1} → {2}（約 {3} 削減、約 {4}）', est.rallies, hms(est.duration), hms(est.kept), pct(est.saved), size(est.sizeBytes * (1 - est.saved)))
+            : est ? t('ラリー {0} 本：時間 {1} → {2}、容量 約 {3} → 約 {4}（約 {5} 削減）', est.rallies, hms(est.duration), hms(est.kept), size(est.sizeBytes), size(est.sizeBytes * (1 - est.saved)), pct(est.saved))
               : t('見積もっています…')}
         </p>
         {est && est.offset !== 0 && <p className="hint">{t('スカウトの時刻は、この試合のずれ（{0} 秒）を足して動画に合わせます', est.offset)}</p>}
         <label className="check" title={where === 'library' ? t('できた動画とスカウトを、試合として倉庫に取り込みます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')
           : t('できた動画とスカウトを倉庫に取り込み、このプロジェクトの試合に加えます。時刻はカット後の動画に合わせてあるので、ずれは 0 です')}>
           <input type="checkbox" checked={add} disabled={busy} onChange={e => setAdd(e.target.checked)} /> {where === 'library' ? t('できた動画を倉庫に取り込む') : t('できた動画をこのプロジェクトの試合に加える')}</label>
-        {cut && !busy && (onFull > 0 || movedNote) && (
-          <div className="rallycut-move">
-            <p>{t('ラリー版「{0}」がこのプロジェクトにあります。シーンでこの試合のフル動画を使っているクリップは {1} 本です', cut.name, onFull)}</p>
-            {onFull > 0 && <button disabled={moving} onClick={() => void moveClips()}
-              title={t('クリップをラリー版に付け替え、始め・終わり、図形の表示時間、スロー、セット配分の範囲をラリー版の時刻に直します。Ctrl+Z（Mac は ⌘Z）で元に戻せます')}>{t('クリップをラリー版に移す')}</button>}
-            {movedNote && (
-              <div className="hint">
-                <p>{t('{0} 本をラリー版に移しました。Ctrl+Z（Mac は ⌘Z）で元に戻せます', movedNote.moved)}</p>
-                {movedNote.problems.slice(0, 12).map(p => (
-                  <p key={p.reelId + p.clipId}>{reelName(p)}：S{p.setNum} {p.score} {p.code} — {p.kind === 'noPlay'
-                    ? t('ラリー版のスカウトにこのプレーが見つからないため、フル動画のままにしました')
-                    : t('範囲にカットした部分が入るため、ラリー版では短くなるか、次のラリーにつながります')}</p>
-                ))}
-                {movedNote.problems.length > 12 && <p>{t('ほか {0} 本', movedNote.problems.length - 12)}</p>}
-              </div>
-            )}
-          </div>
-        )}
+        {moveSection}
         {busy && (
           <div className="export-progress">
             <span>{stageLabel(run.stage)}</span>
             {run.ratio !== undefined && <><progress value={run.ratio} max={1} /><span>{pct(run.ratio)}</span></>}
             <button onClick={() => void api.rallyCutCancel()}>{t('キャンセル')}</button>
-          </div>
-        )}
-        {result && (
-          <div className="export-result done">
-            <p>{t('できました：{0} → {1}（{2} → {3}、{4} 削減）', hms(result.duration), hms(result.kept), size(result.srcBytes), size(result.outBytes), pct(result.srcBytes ? 1 - result.outBytes / result.srcBytes : 0))}
-              {' '}<button className="link" onClick={() => void api.showInFolder(result.videoPath)}>{t('フォルダを開く')}</button></p>
-            {result.matchId && <p className="hint">{where === 'library' ? t('「{0}」として倉庫に取り込みました', `${match?.name ?? ''} ${t('ラリーのみ')}`) : t('「{0}」としてプロジェクトに加えました', `${match?.name ?? ''} ${t('ラリーのみ')}`)}</p>}
-            {result.warnings.map(w => <p key={w} className="hint">{w}</p>)}
           </div>
         )}
         {error && <p className="export-result error">{error}</p>}

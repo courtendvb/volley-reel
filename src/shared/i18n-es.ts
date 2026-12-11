@@ -2649,4 +2649,9 @@ export const ES: Record<string, string> = {
   "試合「{0}」を削除しますか？": "¿Eliminar el partido «{0}»?",
   "この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）": "Eliminar este partido (solo de la biblioteca, o moviendo también sus archivos de vídeo y scouting a la papelera)",
   "スカウトの時刻は実際のプレーと少しずれることがあるため、余白を短くしすぎると、サーブの前やラリーの終わりが切れることがあります。": "Los tiempos del scouting pueden diferir un poco de las jugadas reales, así que con márgenes demasiado cortos puede cortarse el inicio antes del saque o el final de un rally.",
+  "ラリーだけの試合動画ができました": "El vídeo del partido solo con los rallies está listo",
+  "別の余白でもう一度作る": "Crearlo de nuevo con otros márgenes",
+  "容量": "Tamaño",
+  "時間": "Duración",
+  "（{0} 削減）": " ({0} menos)",
 }

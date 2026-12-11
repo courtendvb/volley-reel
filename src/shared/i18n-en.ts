@@ -2649,4 +2649,9 @@ export const EN: Record<string, string> = {
   "試合「{0}」を削除しますか？": "Delete match \"{0}\"?",
   "この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）": "Delete this match (from the library only, or with its video and scout files moved to the trash)",
   "スカウトの時刻は実際のプレーと少しずれることがあるため、余白を短くしすぎると、サーブの前やラリーの終わりが切れることがあります。": "Scout times can be a little off from the actual plays, so with margins that are too short, the start before the serve or the end of a rally may be cut off.",
+  "ラリーだけの試合動画ができました": "The rallies-only match video is ready",
+  "別の余白でもう一度作る": "Make it again with other margins",
+  "容量": "Size",
+  "時間": "Time",
+  "（{0} 削減）": " ({0} smaller)",
 }

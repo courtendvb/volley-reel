@@ -315,6 +315,13 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .rallycut-estimate { font-weight: 600; margin: 0; }
 .rallycut-move { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .rallycut-move p { margin: 0; }
+/* The rally cut made: a check, then what it came to as label / value rows. */
+.rallycut-done h3 { display: flex; align-items: center; gap: var(--space-3); }
+.rallycut-check { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 16px; }
+.rallycut-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
+.rallycut-facts dt { color: var(--sub); }
+.rallycut-facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rallycut-done .modal-actions { align-items: center; }
 .rallycut-dialog { overflow-y: auto; }
 .modal-backdrop.ask-backdrop { z-index: 30; }
 .modal.ask-dialog { width: min(480px, 92vw); gap: var(--space-3); }

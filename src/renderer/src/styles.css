@@ -668,6 +668,10 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .match-row.pick.on { background: var(--primary-light); }
 .match-table .match-row:nth-child(even):not(.lost):not(.on) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 .warn-dot { color: var(--amber); }
+/* Under a match's length: a rallies-only cut, or a full video that has one (MatchCells). */
+.match-row .dur { display: flex; flex-direction: column; line-height: 1.25; }
+.cut-tag { font-size: 11px; font-weight: 600; color: var(--primary); white-space: nowrap; }
+.cut-tag.full { color: var(--sub); font-weight: 400; }
 .project-name { font-size: var(--fs-title); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .scan-modal, .picker-modal { width: min(1000px, 96vw); }

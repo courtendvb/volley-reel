@@ -2622,4 +2622,7 @@ export const ES: Record<string, string> = {
   "見積もっています…": "Calculando…",
   "試合として取り込んでいます": "Importando como partido",
   "元の試合": "Partido de origen",
+  "ラリーだけの試合動画です\n元の動画: {0}（{1}）\n余白: サーブ前 {2} 秒・最後のプレー後 {3} 秒": "Vídeo del partido solo con los rallies\nVídeo completo: {0} ({1})\nMárgenes: {2} s antes del saque, {3} s después de la última jugada",
+  "この試合のラリーだけの動画が倉庫にあります: {0}": "La biblioteca tiene un vídeo solo con los rallies de este partido: {0}",
+  "ラリー版あり": "Con versión de rallies",
 }

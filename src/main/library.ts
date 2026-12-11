@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
+import { rallyCutMark, rallyCutReportPath, type RallyCutMark } from '../shared/rallyCut'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
@@ -43,6 +44,13 @@ const cleanCode = (code: string) => {
   const c = code.trim().toUpperCase()
   if (!/^[A-Z0-9]{1,8}$/.test(c)) throw new Error(t('チームコードが不正です: {0}', code))
   return c
+}
+
+// The mark of a rallies-only cut (shared/rallyCut.ts), from the report beside its video; null for a full video.
+async function rallyCutOf(videoPath: string): Promise<RallyCutMark | null> {
+  const f = rallyCutReportPath(videoPath)
+  if (!existsSync(f)) return null
+  try { return rallyCutMark(JSON.parse(await readFile(f, 'utf8'))) } catch { return null }
 }
 
 export class Library {
@@ -453,6 +461,12 @@ export class Library {
     }
     // Matches saved before the result was kept get it now, once (a scout file that can't be read: next time).
     for (const m of lib.list()) if (!m.result && existsSync(m.dvwPath)) await lib.saveMatch(m).catch(() => {})
+    // A rallies-only cut taken in before the library knew them (or made by the command line): marked once.
+    for (const m of lib.list()) {
+      if (m.rallyCut) continue
+      const cut = await rallyCutOf(m.sourceVideoPath)
+      if (cut) await lib.saveMatch({ ...m, rallyCut: cut }).catch(() => {})
+    }
     return lib
   }
 
@@ -752,6 +766,7 @@ export class Library {
 
     const [home, away] = dvw.teams
     const date = matchDate(dvw.date, dvwPath)
+    const cut = await rallyCutOf(videoPath)
     const match: Match = {
       id,
       name: `${date ?? scoutStem(dvwPath)} ${home.code}-${away.code}`,
@@ -769,6 +784,7 @@ export class Library {
       allHome: dvw.allHome,
       warnings,
       importedAt: new Date().toISOString(),
+      ...(cut ? { rallyCut: cut } : {}),
     }
     progress({ stage: 'save', message: t('保存しています') })
     await this.saveMatch(match)

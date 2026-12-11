@@ -28,6 +28,13 @@ interface Props {
 // projects on the right. A project is made by picking matches out of the library.
 export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onDeleteProject, onRenameProject }: Props) {
   const [q, setQ] = useState('')
+  // The rallies-only cuts in the library, by the full video they came from (its path, slashes and case aside).
+  const cuts = useMemo(() => {
+    const by = new Map<string, string[]>()
+    for (const c of library?.matches ?? []) if (c.rallyCut) { const k = pathKey(c.rallyCut.sourceVideo); by.set(k, [...(by.get(k) ?? []), c.name]) }
+    return by
+  }, [library])
+  const cutsOf = (m: Match) => cuts.get(pathKey(m.sourceVideoPath)) ?? []
   const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
 
   const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
@@ -56,7 +63,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
             <AccountNote what="import" matches={library.matches.length} />
             <p className="count">{shown.length} / {library.matches.length} {t('試合')}</p>
             <div className="match-table" role="list">
-              {shown.map(m => <MatchRow key={m.id} m={m} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onDelete={() => onDeleteMatch(m)} />)}
+              {shown.map(m => <MatchRow key={m.id} m={m} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onDelete={() => onDeleteMatch(m)} />)}
               {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。')}</p>}
             </div>
           </>
@@ -140,10 +147,10 @@ function RecentList({ recent, busy, onOpen, onDelete, onRename }: { recent: Rece
   )
 }
 
-function MatchRow({ m, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onDelete }: { m: Match; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onDelete: () => void }) {
+function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onDelete }: { m: Match; cuts: string[]; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onDelete: () => void }) {
   return (
     <div className={`match-row${missing ? ' lost' : ''}`} role="listitem" title={`${m.sourceVideoPath}\n${m.dvwPath}`}>
-      <MatchCells m={m} />
+      <MatchCells m={m} cuts={cuts} />
       {m.warnings.length > 0 && <span className="warn-dot" title={m.warnings.join('\n')}>⚠</span>}
       {missing && <MissingNote parts={missing} busy={busy} onRelocate={onRelocate} />}
       {/* The match alone, one team as ours: its own project (made the first time, opened again after). */}
@@ -187,12 +194,14 @@ export function MissingNote({ parts, busy, onRelocate }: { parts: MissingPart[];
   )
 }
 
+const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase()
+
 // Every word must appear in the date, a team code or a team name (case-insensitive).
 function filterMatches(ms: Match[], q: string): Match[] {
   const words = q.toUpperCase().split(/\s+/).filter(Boolean)
   if (!words.length) return ms
   return ms.filter(m => {
-    const hay = `${m.date ?? ''} ${m.teams[0].code} ${m.teams[1].code} ${m.teams[0].name} ${m.teams[1].name}`.toUpperCase()
+    const hay = `${m.date ?? ''} ${m.teams[0].code} ${m.teams[1].code} ${m.teams[0].name} ${m.teams[1].name} ${m.rallyCut ? t('ラリーのみ') : ''}`.toUpperCase()
     return words.every(w => hay.includes(w))
   })
 }

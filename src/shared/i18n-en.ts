@@ -2622,4 +2622,7 @@ export const EN: Record<string, string> = {
   "見積もっています…": "Estimating…",
   "試合として取り込んでいます": "Importing as a match",
   "元の試合": "Source match",
+  "ラリーだけの試合動画です\n元の動画: {0}（{1}）\n余白: サーブ前 {2} 秒・最後のプレー後 {3} 秒": "A rallies-only match video\nFull video: {0} ({1})\nMargins: {2} s before the serve, {3} s after the last play",
+  "この試合のラリーだけの動画が倉庫にあります: {0}": "The library has a rallies-only video of this match: {0}",
+  "ラリー版あり": "Rally cut made",
 }

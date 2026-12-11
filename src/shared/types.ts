@@ -6,7 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
-import type { RallyCutEstimate, RallyCutEvent, RallyCutJob } from './rallyCut'
+import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
 // Types shared by main, preload and renderer.
@@ -145,6 +145,7 @@ export interface Match {
   codeEdits?: CodeEdit[] // corrections to the scout file's codes, laid over it when read (codeEdit.ts); the file is not written
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
+  rallyCut?: RallyCutMark // the video is a rallies-only cut of another (its .segments.json beside it); missing: a full video
   result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 

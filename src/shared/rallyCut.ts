@@ -275,3 +275,23 @@ export type RallyCutEvent =
   | { kind: 'done'; videoPath: string; scoutPath: string; matchId: string | null; duration: number; kept: number; srcBytes: number; outBytes: number; warnings: string[] }
   | { kind: 'error'; message: string }
   | { kind: 'cancelled' }
+
+// ---- telling a cut video in the library ----
+
+// What a match's video is cut from (read from the .segments.json beside it, which the app and the command
+// line both write): the full video it came from, that one's length, and the margins.
+export interface RallyCutMark { sourceVideo: string; sourceSec: number; pre: number; post: number }
+
+// The report beside a cut video: <video without its extension>.segments.json.
+export const rallyCutReportPath = (videoPath: string) => `${videoPath.replace(/\.[^.\\/]*$/, '')}.segments.json`
+
+// The mark from that report; null when it is not one.
+export function rallyCutMark(report: unknown): RallyCutMark | null {
+  const r = report as { source?: { video?: unknown }; sourceDuration?: unknown; pre?: unknown; post?: unknown; segments?: unknown } | null
+  if (!r || typeof r !== 'object' || typeof r.source?.video !== 'string' || !Array.isArray(r.segments)) return null
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
+  return { sourceVideo: r.source.video, sourceSec: num(r.sourceDuration), pre: num(r.pre), post: num(r.post) }
+}
+
+// The same file, whatever the slashes and letter case (Windows paths).
+export const samePath = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase()

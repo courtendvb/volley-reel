@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   framesIn, isVsmText, keepIntervals, merge, parseCompare, parseVideoArg, rallies, remap, rewriteScout, rewriteVsm,
   scoutEntries, secondGrid, segments, snapOut, summary, vsmContacts, vsmRallies,
-  type Rally,
+  rallyCutMark, rallyCutReportPath, samePath, type Rally,
 } from './rallyCut'
 
 // A scout line: code, then field 12 = time; the other fields as DataVolley leaves them.
@@ -203,5 +203,22 @@ describe('the rest', () => {
     expect(framesIn(10, 20, 30)).toBe(300)
     expect(framesIn(0, 1, 30000 / 1001)).toBe(30)
     expect(framesIn(1, 2, 30000 / 1001)).toBe(30)
+  })
+})
+
+describe('rally cut mark', () => {
+  it('names the report beside the video', () => {
+    expect(rallyCutReportPath('C:\\video\\rally-cut\\a.rallycut-copy.mp4')).toBe('C:\\video\\rally-cut\\a.rallycut-copy.segments.json')
+    expect(rallyCutReportPath('/v/x y.mov')).toBe('/v/x y.segments.json')
+  })
+  it('reads the source and margins, and refuses other files', () => {
+    expect(rallyCutMark({ source: { video: 'C:\\v\\a.mp4' }, sourceDuration: 5560.7, pre: 5, post: 7, segments: [] })).toEqual({ sourceVideo: 'C:\\v\\a.mp4', sourceSec: 5560.7, pre: 5, post: 7 })
+    expect(rallyCutMark({ source: { video: 'a.mp4' } })).toBeNull()
+    expect(rallyCutMark(null)).toBeNull()
+    expect(rallyCutMark([1, 2])).toBeNull()
+  })
+  it('compares Windows paths whatever the slashes and case', () => {
+    expect(samePath('C:\\Video\\A.mp4', 'c:/video/a.MP4')).toBe(true)
+    expect(samePath('C:/video/a.mp4', 'C:/video/b.mp4')).toBe(false)
   })
 })

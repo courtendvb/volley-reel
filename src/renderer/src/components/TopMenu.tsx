@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { TopIcon, type TopIconName } from './TopIcons'
 
-export type TopMenuItem = { label: string; note: string; icon: TopIconName; onClick: () => void; disabled?: boolean }
+// apart: a different kind of item from those above it, set off by a line
+export type TopMenuItem = { label: string; note: string; icon: TopIconName; onClick: () => void; disabled?: boolean; apart?: boolean }
 
 // A top-bar button that opens a short list, so features of one kind share one place in the bar.
 // Each item shows its note under it: the hover text it had as its own button, which a menu would otherwise hide.
@@ -24,7 +25,7 @@ export function TopMenu({ label, icon, title, items }: { label?: string; icon: T
       {open && (
         <div className="top-menu-pop" role="menu">
           {items.map(it => (
-            <button key={it.label} role="menuitem" disabled={it.disabled} onClick={() => { setOpen(false); it.onClick() }}>
+            <button key={it.label} role="menuitem" className={it.apart ? 'apart' : undefined} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick() }}>
               <TopIcon name={it.icon} />
               <span className="top-menu-text">
                 <span className="top-menu-label">{it.label}</span>

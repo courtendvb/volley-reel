@@ -122,6 +122,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .top-menu-pop button { display: flex; align-items: flex-start; gap: var(--space-3); border: 0; background: transparent; text-align: left; padding: var(--space-3) var(--space-4); }
 .top-menu-pop button:hover:not(:disabled) { background: var(--primary-light); }
 .top-menu-pop button:disabled { opacity: 0.45; cursor: default; }
+.top-menu-pop button.apart { margin-top: var(--space-2); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); padding-top: calc(var(--space-3) + var(--space-2)); }
 .top-menu-pop .top-icon { margin-top: 2px; color: var(--primary); }
 .top-menu-text { display: flex; flex-direction: column; gap: 2px; }
 .top-menu-label { font-weight: 600; }

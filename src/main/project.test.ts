@@ -140,6 +140,17 @@ describe('Deleting, and undoing it', () => {
     expect(await lib.restoreMatch('m1')).toBe(false) // nothing left to put back
   })
 
+  it('sends the video to the trash with the match, but keeps its scout file', async () => {
+    const libDir = join(dir, 'lib')
+    await Library.open(libDir)
+    const video = join(dir, 'm.mp4'), scout = join(dir, 'm.dvw')
+    await writeFile(video, 'v'); await writeFile(scout, 's')
+    const m = { id: 'm1', name: 'HTH-OKB', date: '2026-09-30', teams: [{ code: 'HTH', name: 'H' }, { code: 'OKB', name: 'O' }], sourceVideoPath: video, videoPath: video, dvwPath: scout, warnings: [], result: { sets: [0, 0], points: [] } }
+    await writeFile(join(libDir, 'matches', 'm1.json'), JSON.stringify(m))
+    const lib = await Library.open(libDir)
+    expect(lib.filesOf('m1')).toEqual({ own: [video], shared: [] })
+  })
+
   it("doesn't bring a deleted video back from its backup", async () => {
     const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
     const v = (await p.listVideos())[0] ?? { id: 'v1', name: 'V', sceneIds: [] }
@@ -162,7 +173,7 @@ describe('A project whose full video was deleted after a rallies-only cut', () =
     const cut = { id: 'cut', name: 'HTH-OKB ラリーのみ', offsetSec: 0, sourceVideoPath: cutVideo, rallyCut: { sourceVideo: 'C:\\video\\FULL.mp4', sourceSec: 300, pre: 5, post: 7 } }
     const plays = [{ id: 0, code: '*13SM-', setNum: 1, score: { home: 1, away: 0 }, time: 35, fingerprint: '1|1-0|*13SM-|35' }]
     const lib = { ...library, notices: [], getMatch: (id: string) => (id === 'cut' ? cut : undefined), deletedMatch: async (id: string) => (id === 'full' ? full : undefined),
-      rallyCutFor: () => cut, parse: async () => ({ plays }) } as unknown as Library
+      rallyCutFor: () => cut, scoutOf: async () => null, parse: async () => ({ plays }) } as unknown as Library
     const pdir = join(dir, 'p')
     const p0 = await Project.create(pdir, lib, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
     const pf = JSON.parse(await readFile(join(pdir, 'project.json'), 'utf8'))

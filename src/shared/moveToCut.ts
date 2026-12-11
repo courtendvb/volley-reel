@@ -5,7 +5,7 @@
 import type { Annotation } from './annotation'
 import { parseFingerprint, type Clip, type Reel } from './reel'
 import { remap, type Segment } from './rallyCut'
-import type { ParsedDVW, Play } from './types'
+import type { ParsedDVW, Play, ServeMark } from './types'
 
 // dvw: the side's scout; for the full video it may hold no plays (its scout gone with it), and the clips' own
 // fingerprints stand in.
@@ -90,6 +90,21 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
     return n
   })
   return { reels: out, changed, moved, problems }
+}
+
+// A match's serve marks (serveMark.ts: hit and touch, video times, by the serve's fingerprint) for its cut:
+// each under the same serve in the cut's scout, its times moved into the cut video's time. lost: marks
+// whose serve was not found there.
+export function serveMarksToCut(marks: Record<string, ServeMark>, from: CutSide, to: CutSide, segs: Segment[]): { marks: Record<string, ServeMark>; lost: number } {
+  const out: Record<string, ServeMark> = {}
+  let lost = 0
+  for (const [fp, mark] of Object.entries(marks)) {
+    const p = from.dvw.plays.find(x => x.fingerprint === fp) ?? playFromFingerprint(fp, -1)
+    const q = p ? playInCut(p, from, to, segs) : null
+    if (!q) { lost++; continue }
+    out[q.fingerprint] = { ...(mark.hit !== undefined ? { hit: round(remap(mark.hit, segs).time) } : {}), ...(mark.touch !== undefined ? { touch: round(remap(mark.touch, segs).time) } : {}) }
+  }
+  return { marks: out, lost }
 }
 
 // How many clips of a project's scenes are on this match's video.

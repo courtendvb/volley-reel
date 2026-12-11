@@ -2666,4 +2666,5 @@ export const ES: Record<string, string> = {
   "ラリー版のスカウトに同じプレーが見つからなかったクリップが {0} 本あります。消したフル動画のまま（再生できません）です": "No se encontraron en la scout de la versión de rallies las jugadas de {0} clips. Siguen en el vídeo completo eliminado (no se pueden reproducir)",
   "倉庫から消したフル動画の試合 {0} 件を、ラリー版に差し替えました: {1}。シーンのクリップ {2} 本をラリー版に移しました（前の状態は backup フォルダに控えてあります）": "Se reemplazaron {0} partidos de vídeo completo quitados de la biblioteca por sus versiones solo de rallies: {1}. Se movieron {2} clips de escenas a ellas (el estado anterior se guarda en la carpeta backup)",
   "{0} 個のプロジェクトがこの試合を使っています（{1}）。倉庫にラリー版「{2}」があるので、それらのプロジェクトは次に開いたときにラリー版に切り替わり、シーンのクリップもラリー版に移ります。": "{0} proyectos usan este partido ({1}). La biblioteca tiene su versión solo de rallies «{2}», así que esos proyectos cambiarán a ella la próxima vez que se abran, y sus clips de escenas también se moverán.",
+  "スカウトファイルは小さく、あとで元のファイルが要ることもあるので、「ファイルもゴミ箱へ」でも残します。": "El archivo de scouting es pequeño y a veces se necesita el original más tarde, así que «Archivos también a la papelera» lo conserva.",
 }

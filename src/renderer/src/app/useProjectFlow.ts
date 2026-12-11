@@ -211,6 +211,7 @@ export function useProjectFlow(h: Host) {
     const body = [
       note,
       t('「倉庫からだけ削除」では、動画とスカウトのファイルは消えません。削除のあと、しばらくは「元に戻す」で戻せます。'),
+      files.own.length ? t('スカウトファイルは小さく、あとで元のファイルが要ることもあるので、「ファイルもゴミ箱へ」でも残します。') : '',
       files.own.length ? t('「ファイルもゴミ箱へ」では、次のファイルもゴミ箱に移します: {0}', files.own.map(name).join('、')) : '',
       files.shared.length ? t('ほかの試合も使っているファイルは残します: {0}', files.shared.map(name).join('、')) : '',
     ].filter(Boolean).join('\n')

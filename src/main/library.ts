@@ -8,7 +8,8 @@ import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
-import { rallyCutMark, rallyCutReportPath, samePath, type RallyCutMark } from '../shared/rallyCut'
+import { rallyCutMark, rallyCutReportPath, reportSegments, samePath, type RallyCutMark, type Segment } from '../shared/rallyCut'
+import { serveMarksToCut } from '../shared/moveToCut'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
@@ -467,6 +468,17 @@ export class Library {
       const cut = await rallyCutOf(m.sourceVideoPath)
       if (cut) await lib.saveMatch({ ...m, rallyCut: cut }).catch(() => {})
     }
+    // A cut made before serve marks came over with it: they come now, once, from its full match (in the
+    // library or taken off it).
+    let gone: Match[] | null = null // read once, when a cut first needs it
+    for (const cut of lib.list()) {
+      if (!cut.rallyCut || cut.serveMarks) continue
+      const full = lib.list().find(o => samePath(o.sourceVideoPath, cut.rallyCut!.sourceVideo)) ?? (gone ??= await lib.deletedMatches()).find(o => samePath(o.sourceVideoPath, cut.rallyCut!.sourceVideo))
+      if (!full?.serveMarks || !Object.keys(full.serveMarks).length) continue
+      const report = rallyCutReportPath(cut.sourceVideoPath)
+      const segs = existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+      if (segs) await lib.takeServeMarks(cut.id, full, segs).catch(() => {})
+    }
     return lib
   }
 
@@ -626,12 +638,31 @@ export class Library {
 
   // A match made from another one's video (a rally cut, rallyCutJob.ts): its name, and the other's court grid,
   // picture correction and key time corrections, which hold for the same camera.
-  async adoptFrom(id: string, from: Match, name: string): Promise<Match> {
+  // segs: the kept stretches, to bring the serves' hit and touch marks over too.
+  async adoptFrom(id: string, from: Match, name: string, segs?: Segment[]): Promise<Match> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}) }
     await this.saveMatch(next)
+    if (segs) await this.takeServeMarks(id, from, segs).catch(() => {})
     return this.matches.get(id) ?? next
+  }
+
+  // The serves' hit and touch marks of a full match, put on its rallies-only cut (moveToCut.ts), beside any
+  // the cut has. Its serveMarks is left set (empty if none came over), so this is tried once.
+  private async takeServeMarks(cutId: string, full: Match, segs: Segment[]): Promise<void> {
+    const cut = this.matches.get(cutId)
+    if (!cut) return
+    const marks = full.serveMarks && Object.keys(full.serveMarks).length
+      ? serveMarksToCut(full.serveMarks, { id: full.id, offsetSec: full.offsetSec, dvw: (await this.scoutOf(full)) ?? { plays: [] } }, { id: cut.id, offsetSec: cut.offsetSec, dvw: await this.parse(cut.id) }, segs).marks
+      : {}
+    await this.saveMatch({ ...this.matches.get(cutId) ?? cut, serveMarks: { ...marks, ...cut.serveMarks } })
+  }
+
+  // A match's scout as read with its corrections (also a match taken off the library), or null when its file
+  // is gone or can't be read.
+  async scoutOf(m: Match): Promise<ParsedDVW | null> {
+    return existsSync(m.dvwPath) ? this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null) : null
   }
 
   // A serve's hit or touch on a match (serveMark.ts); null clears it.
@@ -652,7 +683,8 @@ export class Library {
     const m = this.matches.get(id)
     if (!m) return { own: [], shared: [] }
     const report = rallyCutReportPath(m.sourceVideoPath)
-    const list = [m.sourceVideoPath, m.dvwPath, ...(existsSync(report) ? [report] : []), ...(samePath(m.videoPath, m.sourceVideoPath) ? [] : [m.videoPath])]
+    // The scout file is not among them: it is small, and the original is wanted again (a league, another team).
+    const list = [m.sourceVideoPath, ...(existsSync(report) ? [report] : []), ...(samePath(m.videoPath, m.sourceVideoPath) ? [] : [m.videoPath])]
       .filter((p, i, a) => existsSync(p) && a.findIndex(q => samePath(q, p)) === i)
     const others = [...this.matches.values()].filter(o => o.id !== id).flatMap(o => [o.sourceVideoPath, o.dvwPath, o.videoPath])
     const usedElsewhere = (p: string) => others.some(o => samePath(o, p))
@@ -669,6 +701,21 @@ export class Library {
       this.deleted.set(id, gone)
     }
     this.matches.delete(id)
+  }
+
+  // Every match taken off the library, as it was (each id's latest file in matches/deleted/).
+  async deletedMatches(): Promise<Match[]> {
+    const dir = join(this.dir, 'matches', 'deleted')
+    if (!existsSync(dir)) return []
+    const out = new Map<string, { m: Match; at: number }>()
+    for (const f of (await readdir(dir)).filter(f => /-\d+\.json$/.test(f))) {
+      const at = +f.slice(0, -5).split('-').pop()!
+      try {
+        const m = (await readJSON<Match>(join(dir, f))).data
+        if (m?.id && (out.get(m.id)?.at ?? -1) < at) out.set(m.id, { m, at })
+      } catch { /* left out */ }
+    }
+    return [...out.values()].map(x => x.m)
   }
 
   // A match taken off the library, as it was (its latest file in matches/deleted/), or undefined.

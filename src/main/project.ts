@@ -147,7 +147,8 @@ export class Project {
       const report = rallyCutReportPath(to.sourceVideoPath)
       const segs = existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
       if (segs && reels.some(r => Object.values(r.clips).some(c => c.matchId === from.id))) {
-        const r = moveClipsToCut(reels, { id: from.id, offsetSec: from.offsetSec, dvw: { plays: [] } }, { id: to.id, offsetSec: to.offsetSec, dvw: await this.library.parse(to.id) }, segs)
+        // The full scout, if it is still on disk, knows plays put in or corrected by hand; without it the clips' fingerprints stand in.
+        const r = moveClipsToCut(reels, { id: from.id, offsetSec: from.offsetSec, dvw: (await this.library.scoutOf(from)) ?? { plays: [] } }, { id: to.id, offsetSec: to.offsetSec, dvw: await this.library.parse(to.id) }, segs)
         for (const n of r.changed) await this.saveReel(n)
         reels = r.reels
         moved += r.moved

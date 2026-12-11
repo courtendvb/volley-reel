@@ -2662,4 +2662,8 @@ export const EN: Record<string, string> = {
   "この動画の形式は、ここでは再生できません。「フォルダを開く」から、ふだん使っているプレイヤーで確かめてください": "This video's format can't be played here. Use Open folder and check it in your usual player",
   "ラリーの切れ目": "Where each rally starts",
   "初めの 2 本を通しで流します（音は消しています）。ラリーの始まりと終わりが切れていないか確かめてください": "The first two rallies play through (muted). Check that the start and end of the rallies are not cut off",
+  "{0} は、ラリーだけの動画を作ったときの .segments.json が見つからないため、クリップを移せませんでした": "{0}: the .segments.json made with the rallies-only video wasn't found, so its clips could not be moved",
+  "ラリー版のスカウトに同じプレーが見つからなかったクリップが {0} 本あります。消したフル動画のまま（再生できません）です": "{0} clips' plays weren't found in the rallies-only scout. They stay on the deleted full video (they can't play)",
+  "倉庫から消したフル動画の試合 {0} 件を、ラリー版に差し替えました: {1}。シーンのクリップ {2} 本をラリー版に移しました（前の状態は backup フォルダに控えてあります）": "{0} full-video matches taken off the library were replaced by their rallies-only versions: {1}. {2} scene clips moved to them (the previous state is kept in the backup folder)",
+  "{0} 個のプロジェクトがこの試合を使っています（{1}）。倉庫にラリー版「{2}」があるので、それらのプロジェクトは次に開いたときにラリー版に切り替わり、シーンのクリップもラリー版に移ります。": "{0} projects use this match ({1}). The library has its rallies-only version \"{2}\", so those projects switch to it the next time they open, and their scene clips move to it too.",
 }

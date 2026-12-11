@@ -151,3 +151,37 @@ describe('Deleting, and undoing it', () => {
     expect((await p.listVideos()).map(x => x.id)).not.toContain(v.id)
   })
 })
+
+describe('A project whose full video was deleted after a rallies-only cut', () => {
+  it('switches to the cut, moves its clips, keeps a backup and says so', async () => {
+    // Full match "full" (offset 2) was taken off the library; "cut" is its rallies-only cut: two rallies kept,
+    // 100–130 s of the full video (0–30 of the cut) and 200–240 s (30–70).
+    const cutVideo = join(dir, 'm_only_Rally.mp4')
+    await writeFile(join(dir, 'm_only_Rally.segments.json'), JSON.stringify({ segments: [{ srcStart: 100, srcEnd: 130, outStart: 0, outEnd: 30 }, { srcStart: 200, srcEnd: 240, outStart: 30, outEnd: 70 }] }))
+    const full = { id: 'full', name: 'HTH-OKB', offsetSec: 2, sourceVideoPath: 'C:/video/full.mp4' }
+    const cut = { id: 'cut', name: 'HTH-OKB ラリーのみ', offsetSec: 0, sourceVideoPath: cutVideo, rallyCut: { sourceVideo: 'C:\\video\\FULL.mp4', sourceSec: 300, pre: 5, post: 7 } }
+    const plays = [{ id: 0, code: '*13SM-', setNum: 1, score: { home: 1, away: 0 }, time: 35, fingerprint: '1|1-0|*13SM-|35' }]
+    const lib = { ...library, notices: [], getMatch: (id: string) => (id === 'cut' ? cut : undefined), deletedMatch: async (id: string) => (id === 'full' ? full : undefined),
+      rallyCutFor: () => cut, parse: async () => ({ plays }) } as unknown as Library
+    const pdir = join(dir, 'p')
+    const p0 = await Project.create(pdir, lib, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
+    const pf = JSON.parse(await readFile(join(pdir, 'project.json'), 'utf8'))
+    await writeFile(join(pdir, 'project.json'), JSON.stringify({ ...pf, matchIds: ['other', 'full'] }))
+    const clip = { id: 'c1', matchId: 'full', playId: 7, fingerprint: '1|1-0|*13SM-|201', inSec: 202, outSec: 212, annotations: [] }
+    await p0.saveReel({ id: 's1', name: 'S', clips: { c1: clip }, groups: { 1: ['c1'], 2: [], 3: [], 4: [], 5: [], 6: [], none: [] } } as never)
+
+    const p = await Project.open(pdir, lib)
+    expect(p.info().matchIds).toEqual(['other', 'cut'])
+    expect((await p.listReels())[0].clips.c1).toMatchObject({ matchId: 'cut', playId: 0, fingerprint: '1|1-0|*13SM-|35', inSec: 32, outSec: 42 })
+    const notes = p.takeNotices()
+    expect(notes[0]).toContain('HTH-OKB ラリーのみ')
+    expect(notes.join()).toContain('倉庫に見つからない試合が 1 件') // "other" only: "full" is the cut now
+    const backups = await import('node:fs/promises').then(f => f.readdir(join(pdir, 'backup')))
+    expect(backups).toHaveLength(1)
+    expect(JSON.parse(await readFile(join(pdir, 'backup', backups[0], 'reels', 's1.json'), 'utf8')).clips.c1.matchId).toBe('full')
+
+    // Opened again: nothing left to switch, no second backup.
+    const again = await Project.open(pdir, lib)
+    expect(again.takeNotices().join()).not.toContain('ラリー版に差し替えました')
+  })
+})

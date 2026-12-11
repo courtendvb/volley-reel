@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { EMPTY_FILTER, type PlayFilter } from '../../../shared/filter'
 import { relink, relinkCount, type Reel } from '../../../shared/reel'
+import { samePath } from '../../../shared/rallyCut'
 import { settingsChange } from '../../../shared/settingsUndo'
 import type { ImportProgress, LibraryInfo, Match, MissingPart, ParsedDVW, ProjectInfo, ProjectSettings, RecentProject, ScanResult } from '../../../shared/types'
 import { openingScene, type Video } from '../../../shared/video'
@@ -199,7 +200,11 @@ export function useProjectFlow(h: Host) {
   })
   const deleteMatch = (m: Match) => guard(async () => {
     const users = await api.matchUsers(m.id)
-    const note = users.length ? t('{0} 個のプロジェクトがこの試合を使っています（{1}）。そこでは検索の対象から外れ、シーンのクリップは再生できなくなります。', users.length, users.join('、')) : ''
+    // A full video with its rallies-only cut in the library: projects using it move to the cut when next opened (project.ts).
+    const cut = library?.matches.find(o => o.id !== m.id && o.rallyCut && samePath(o.rallyCut.sourceVideo, m.sourceVideoPath))
+    const note = !users.length ? ''
+      : cut ? t('{0} 個のプロジェクトがこの試合を使っています（{1}）。倉庫にラリー版「{2}」があるので、それらのプロジェクトは次に開いたときにラリー版に切り替わり、シーンのクリップもラリー版に移ります。', users.length, users.join('、'), cut.name)
+        : t('{0} 個のプロジェクトがこの試合を使っています（{1}）。そこでは検索の対象から外れ、シーンのクリップは再生できなくなります。', users.length, users.join('、'))
     // Off the library only, or with its own files too (to the trash: they can be put back from there).
     const files = await api.matchFiles(m.id)
     const name = (f: string) => f.split(/[\\/]/).pop() ?? f

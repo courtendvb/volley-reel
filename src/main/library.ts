@@ -671,6 +671,22 @@ export class Library {
     this.matches.delete(id)
   }
 
+  // A match taken off the library, as it was (its latest file in matches/deleted/), or undefined.
+  async deletedMatch(id: string): Promise<Match | undefined> {
+    const dir = join(this.dir, 'matches', 'deleted')
+    if (!existsSync(dir)) return undefined
+    const own = (await readdir(dir)).filter(f => f.startsWith(`${safeId(id)}-`) && /-\d+\.json$/.test(f)).sort((a, b) => +b.slice(0, -5).split('-').pop()! - +a.slice(0, -5).split('-').pop()!)
+    for (const f of own) {
+      try { return (await readJSON<Match>(join(dir, f))).data } catch { /* the next older one */ }
+    }
+    return undefined
+  }
+
+  // The library's rallies-only cut of a match's video (rallyCut.ts), if there is one.
+  rallyCutFor(full: Match): Match | undefined {
+    return [...this.matches.values()].find(m => m.id !== full.id && m.rallyCut && samePath(m.rallyCut.sourceVideo, full.sourceVideoPath))
+  }
+
   // A match deleted since the app started, back in the library (its file moved back from deleted/).
   // False when it can't be: not deleted here, its file gone from deleted/, or a match of that id is back.
   async restoreMatch(id: string): Promise<boolean> {

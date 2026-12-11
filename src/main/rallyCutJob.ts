@@ -89,7 +89,7 @@ export class RallyCutter {
         matchId = (await lib.adoptFrom(made.id, m, `${m.name} ${t('ラリーのみ')}`)).id
       }
       const [srcBytes, outBytes] = await Promise.all([src, job.outPath].map(p => stat(p).then(s => s.size, () => 0)))
-      emit({ kind: 'done', videoPath: job.outPath, scoutPath, matchId, duration: sum.duration, kept: expect, srcBytes, outBytes, warnings })
+      emit({ kind: 'done', videoPath: job.outPath, scoutPath, matchId, duration: sum.duration, kept: expect, srcBytes, outBytes, warnings, spans: segs.map(g => ({ start: g.outStart, end: g.outEnd })) })
     } catch (e) {
       // A half-written video is no use: it goes (the scout file is written only after the video is whole).
       if (writing) await rm(job.outPath, { force: true }).catch(() => {})

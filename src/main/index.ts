@@ -570,7 +570,12 @@ function registerIpc(): void {
   ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
     mayExport()
     if (rallyCutter.running) throw new Error(t('作成中です。終わるか、キャンセルしてからもう一度試してください'))
-    void rallyCutter.run(job, lib(), ev => { if (!e.sender.isDestroyed()) e.sender.send('rallycut:event', ev) })
+    void rallyCutter.run(job, lib(), ev => {
+      // The preview plays the cut through media://: as its match when it was taken in (a playable copy, if one was
+      // made), else as the file itself.
+      if (ev.kind === 'done') ev = { ...ev, previewId: ev.matchId ?? previewToken(ev.videoPath) }
+      if (!e.sender.isDestroyed()) e.sender.send('rallycut:event', ev)
+    })
   })
   ipcMain.handle('rallycut:cancel', () => rallyCutter.cancel())
   // A cut match's kept stretches (from the .segments.json beside its video), to move clips onto it.
@@ -885,9 +890,13 @@ async function compareFile(src: CompareSource, progress: (p: ImportProgress) => 
 // CORS open: the app's own page reads the video's pixels in a canvas (the strobe: frameGrab.ts and the
 // player on screen, StrobeLayer), which a cross-origin video would leave unreadable.
 const MEDIA_CORS = { 'Access-Control-Allow-Origin': '*' }
+// Files shown once in a preview and not in the library (a rally cut not taken in), by a token of their own.
+const previews = new Map<string, string>()
+const previewToken = (file: string) => { const id = `p${randomUUID().replace(/-/g, '')}`; previews.set(id, file); return id }
+
 async function serveMedia(req: Request): Promise<Response> {
   const id = new URL(req.url).hostname
-  const file = compares?.fileOf(id) ?? library?.getMatch(id)?.videoPath
+  const file = compares?.fileOf(id) ?? previews.get(id) ?? library?.getMatch(id)?.videoPath
   if (!file || !existsSync(file)) return new Response('not found', { status: 404 })
   const size = (await stat(file)).size
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '')

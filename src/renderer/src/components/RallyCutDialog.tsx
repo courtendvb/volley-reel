@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { formatTime } from '../format'
 import { t } from '../../../shared/i18n'
 import { hms, RALLY_CUT_DEFAULTS, samePath, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
 import { clipsOn, type MoveProblem } from '../../../shared/moveToCut'
@@ -123,6 +124,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
       <div className="modal-backdrop" onClick={onClose}>
         <div className="modal rallycut-dialog rallycut-done" role="dialog" aria-label={t('ラリーだけの試合動画ができました')} onClick={e => e.stopPropagation()}>
           <h3><span className="rallycut-check" aria-hidden="true">✓</span> {t('ラリーだけの試合動画ができました')}</h3>
+          {result.previewId && <CutPreview id={result.previewId} spans={result.spans} />}
           <dl className="rallycut-facts">
             <dt>{t('時間')}</dt><dd>{hms(result.duration)} → {hms(result.kept)}</dd>
             <dt>{t('容量')}</dt><dd>{size(result.srcBytes)} → {size(result.outBytes)}{t('（{0} 削減）', pct(ratio))}</dd>
@@ -185,6 +187,69 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
           <button className="primary" onClick={() => void start()} disabled={busy || !id || !est || est.rallies === 0}>{t('作る')}</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// The made cut, large: its first two rallies play through (muted) and stop; ‹ › play another rally from
+// its start to its end; the strip under it marks where each kept stretch begins (click to go there).
+// After a stop, the player's own controls play on freely.
+function CutPreview({ id, spans }: { id: string; spans: { start: number; end: number }[] }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const stopAt = useRef<number | null>(spans.length ? spans[Math.min(1, spans.length - 1)].end : null)
+  const target = useRef(0) // where the last jump went: a seek anywhere else is the user's, and plays on freely
+  const held = useRef<number | null>(null) // stopped at the end of this stretch: it stays the one shown until play goes on
+  const [at, setAt] = useState(0) // the stretch playing
+  const [failed, setFailed] = useState(false)
+  const total = spans.length ? spans[spans.length - 1].end : 0
+  const go = (i: number) => {
+    const v = ref.current
+    if (!v || !spans[i]) return
+    stopAt.current = spans[i].end
+    held.current = null
+    target.current = spans[i].start + 0.01
+    v.currentTime = target.current
+    setAt(i)
+    void v.play().catch(() => {})
+  }
+  const onTime = () => {
+    const v = ref.current
+    if (!v) return
+    if (held.current !== null) { if (v.paused) return; held.current = null }
+    if (stopAt.current !== null && v.currentTime >= stopAt.current - 0.05) {
+      // Stopped on the stretch's last frame (not the next one's first), and that stretch stays the one shown.
+      const end = stopAt.current
+      stopAt.current = null
+      v.pause()
+      held.current = Math.max(0, spans.findIndex(g => Math.abs(g.end - end) < 0.01))
+      target.current = end - 0.04
+      v.currentTime = target.current
+      setAt(held.current)
+      return
+    }
+    const i = spans.findIndex(g => v.currentTime < g.end - 0.01)
+    if (i >= 0 && i !== at) setAt(i)
+  }
+  if (failed) return <p className="rallycut-preview-failed">{t('この動画の形式は、ここでは再生できません。「フォルダを開く」から、ふだん使っているプレイヤーで確かめてください')}</p>
+  return (
+    <div className="rallycut-preview">
+      <video ref={ref} src={`media://${id}/video.mp4`} controls muted autoPlay playsInline preload="auto"
+        onTimeUpdate={onTime} onSeeking={() => { if (ref.current && Math.abs(ref.current.currentTime - target.current) > 0.5) stopAt.current = null }}
+        onError={() => setFailed(true)} />
+      {spans.length > 1 && (
+        <div className="rallycut-preview-nav">
+          <button className="small" disabled={at <= 0} onClick={() => go(at - 1)}>{t('‹ 前のラリー')}</button>
+          <span className="muted">{t('{0} / {1} 本目', at + 1, spans.length)}</span>
+          <button className="small" disabled={at >= spans.length - 1} onClick={() => go(at + 1)}>{t('次のラリー ›')}</button>
+          <div className="rallycut-strip" role="list" aria-label={t('ラリーの切れ目')}>
+            {spans.map((g, i) => (
+              <button key={i} role="listitem" className={`rallycut-tick${i === at ? ' on' : ''}`} style={{ left: `${(g.start / total) * 100}%`, width: `${Math.max(0.15, ((g.end - g.start) / total) * 100)}%` }}
+                title={t('{0} 本目（{1}〜）', i + 1, formatTime(g.start))} aria-label={t('{0} 本目', i + 1)} onClick={() => go(i)} />
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="hint">{t('初めの 2 本を通しで流します（音は消しています）。ラリーの始まりと終わりが切れていないか確かめてください')}</p>
     </div>
   )
 }

@@ -318,9 +318,20 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 /* The rally cut made: a check, then what it came to as label / value rows. */
 .rallycut-done h3 { display: flex; align-items: center; gap: var(--space-3); }
 .rallycut-check { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 16px; }
-.rallycut-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
+/* Under the preview: one row of label / value pairs, so the video keeps the height. */
+.rallycut-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); margin: 0; }
 .rallycut-facts dt { color: var(--sub); }
-.rallycut-facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rallycut-facts dd { margin: 0 var(--space-4) 0 0; font-variant-numeric: tabular-nums; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The completion screen is wide: the preview is meant to be watched, not glanced at. */
+.modal.rallycut-dialog.rallycut-done { width: min(1100px, 94vw); max-height: 94vh; gap: var(--space-4); }
+.rallycut-preview { display: flex; flex-direction: column; gap: var(--space-2); }
+.rallycut-preview video { width: 100%; max-height: 60vh; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius-md); }
+.rallycut-preview .hint { margin: 0; }
+.rallycut-preview-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.rallycut-strip { position: relative; flex-basis: 100%; height: 12px; border-radius: 3px; background: var(--line); }
+.rallycut-tick { position: absolute; top: 0; bottom: 0; min-width: 2px; padding: 0; border: 0; border-left: 1px solid var(--surface); border-radius: 0; background: color-mix(in srgb, var(--primary) 45%, transparent); cursor: pointer; }
+.rallycut-tick.on, .rallycut-tick:hover { background: var(--primary); }
+.rallycut-preview-failed { padding: var(--space-5); border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--sub); margin: 0; }
 .rallycut-done .modal-actions { align-items: center; }
 .rallycut-dialog { overflow-y: auto; }
 .modal-backdrop.ask-backdrop { z-index: 30; }

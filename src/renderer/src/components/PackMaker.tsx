@@ -3,7 +3,6 @@ import { findPhoto } from '../../../shared/pack'
 import { PHOTO_H, PHOTO_W, cropHeight, firstCrop, keepCrop, logoEntry, packManifest, photoFile, playerForFile, type Crop, type RosterPlayer } from '../../../shared/packMaker'
 import type { Player } from '../../../shared/types'
 import { savePack, usePacks } from '../packs'
-import { composing } from '../keys'
 import { t } from '../../../shared/i18n'
 import { askYes } from './AskDialog'
 import { errorText } from '../format'
@@ -231,8 +230,7 @@ function CropDialog({ player, picture, onChange, onRemove, onClose }: {
   }
   return (
     <div className="modal-backdrop" onClick={e => { e.stopPropagation(); onClose() }}>
-      <div className="modal pack-crop" role="dialog" aria-label={t('写真の切り抜き')} onClick={e => e.stopPropagation()}
-        onKeyDown={e => { if (e.key === 'Escape' && !composing(e)) onClose() }}>
+      <div className="modal pack-crop" role="dialog" aria-label={t('写真の切り抜き')} onClick={e => e.stopPropagation()}>
         <h2>{`${player.team} ${player.jersey} ${player.lastName}`}</h2>
         <canvas ref={ref} width={W} height={H} className="pack-crop-view"
           onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, crop } }}

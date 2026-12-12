@@ -2489,7 +2489,7 @@ export const ES: Record<string, string> = {
   "全試合（{0}）": "Todos los partidos ({0})",
   "{0} 試合を選択中": "{0} partidos seleccionados",
   "試合にチェックを入れて、いくつでも選べます": "Marca los partidos que quieras incluir",
-  "選んだチームのサーブを DVW から集計し、選手ごとにコースの図、Eff.・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です": "Cuenta los saques del equipo elegido desde el DVW y muestra, por jugador, adónde sacó, Eff., S= (errores) y Ace, y los tipos de saque y adónde apuntan. Las líneas vacías de abajo son para notas",
+  "選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です": "Cuenta los saques del equipo elegido desde el DVW y muestra, por jugador, adónde sacó, BP%, S= (errores) y Ace, y los tipos de saque y adónde apuntan. Las líneas vacías de abajo son para notas",
   "Excel に書き出す…": "Guardar como Excel…",
   "コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）": "Un archivo de Excel con las canchas y fotos como imágenes y los números en celdas editables (la segunda hoja es una tabla)",
   "コートの線": "Líneas de la cancha",

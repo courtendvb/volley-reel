@@ -42,9 +42,9 @@ describe('setPanels', () => {
     expect(rows[1].map(p => [p.title, p.sets.length])).toEqual([['K1 Quick', 2], ['K7', 1], ['—', 0]])
     expect(labels).toEqual(['Reception', 'Setter call (# +)'])
   })
-  it('by rotation: S1 S6 S5 over S4 S3 S2, after a # + or ! reception only', () => {
+  it('by rotation: P1 P6 P5 over P4 P3 P2, after a # + or ! reception only', () => {
     const { rows, labels } = setPanels(list, 'rotation')
-    expect(rows.map(r => r.map(p => p.title))).toEqual([['S1', 'S6', 'S5'], ['S4', 'S3', 'S2']])
+    expect(rows.map(r => r.map(p => p.title))).toEqual([['P1', 'P6', 'P5'], ['P4', 'P3', 'P2']])
     expect(rows.map(r => r.map(p => p.sets.length))).toEqual([[4, 1, 0], [1, 0, 0]])
     expect(labels).toBeNull()
   })

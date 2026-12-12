@@ -22,7 +22,7 @@ export type SetResult = 'kill' | 'play' | 'lost'
 export interface SetDot { at: { x: number; y: number } | null; click: ClickPoint | null; target: SetTarget; result: SetResult; jersey?: number } // jersey: the attacker's, on slides made when the discs showed it (no longer drawn)
 export interface SetChart {
   title: string; rotation: number | null; dots: SetDot[]
-  rotLabel: string // the rotations in the title: S2, S1/S4, or All
+  rotLabel: string // the rotations in the title: P2, P1/P4, or All
   filtered: string // what else it is kept to (setter calls, the other team's rotations), for the title; '' for nothing
   kept?: SetFilter // what it is kept to besides the rotations, as asked (missing: nothing; charts on older slides lack it)
   // Zone2/1's sets all from one row: the front (Zone2) or the back (Zone1), as in one rotation, where
@@ -247,9 +247,9 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
     dots.push({ at, click: at ? click : null, target, result })
   })
   const total = dots.length
-  const rotLabel = !rots ? 'All' : rots.map(r => `S${r}`).join('/')
+  const rotLabel = !rots ? 'All' : rots.map(r => `P${r}`).join('/')
   const filtered = [
-    calls ? calls.join(' ') : '', opp ? `Opp ${opp.map(r => `R${r}`).join('/')}` : '',
+    calls ? calls.join(' ') : '', opp ? `Opp ${opp.map(r => `P${r}`).join('/')}` : '',
     phases ? phases.map(x => (x === 'r' ? 'Rec' : 'Trans')).join('/') : '', recs ? `R ${recs.join('')}` : '',
     scores ? `Pts ${scores.map(b => SCORE_BANDS.find(x => x.band === b)!.label).join(', ')}` : '',
   ].filter(Boolean).join(' · ')

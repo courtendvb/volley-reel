@@ -557,7 +557,7 @@ function setterHeading(v: RotationSlideData, fill: string): Annotation[] {
   }
   out.push(words(x, y + 0.014, `#${v.setter.jersey}`, 22, light(fill) ? ink : '#FFFFFF', { groupId: g, font: NUMBER_FONT, box: { fill, fillOpacity: 1, stroke: null, strokeWidth: 0, padding: 4, radius: 5 } }))
   out.push(words(x + 0.045, y + 0.008, v.setter.lastName.toUpperCase(), 28, ink, { groupId: g }))
-  out.push(words(x, y + 0.062, `S${v.rotation} · ${v.team} · Set distribution after ${recsLabel(v.recs)} reception`, 13, '#475569', { bold: false, groupId: g }))
+  out.push(words(x, y + 0.062, `P${v.rotation} · ${v.team} · Set distribution after ${recsLabel(v.recs)} reception`, 13, '#475569', { bold: false, groupId: g }))
   return out
 }
 

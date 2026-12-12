@@ -68,7 +68,7 @@ export interface SmokeOpts {
   sceneTitle?: boolean // a scene card with a long name: its title's top-left stays, and dragging it saves a top-left
   cardInsert?: string // "<pack.vrpack>|<logo image>": a player's photo and a team's logo put on a marker card from its bar
   setter?: string // 'reception' | 'rotation': a setter's data slide made from the dialog's buttons
-  sheets?: boolean // the 資料作成 window: each sheet it offers, shot, and whether its page has the serve index
+  sheets?: boolean // the 資料を作る window: each sheet it offers, shot, and whether its page has the serve index
   analysis?: boolean // the 分析 button: the point % and error % tables, each table's rows read back
   matchReport?: boolean // the match report: its numbers clicked, the play list's count checked against each
   clipMenu?: boolean // a clip's right-click menu: copied and moved to another scene, exported alone (with exportTo)
@@ -2184,11 +2184,11 @@ export function installSmoke(h: SmokeHost): void {
   // The player picker in the left column, through its real buttons: its list inside the window,
   // a player ticked (which adds the saved-filter row above and moves the column: the list must
   // follow and leave the field uncovered), then closed by 閉じる, by Esc and by a click outside it.
-  // 資料作成: the sheets the window offers (serve and attack for everyone; setter and rotation only for
+  // 資料を作る: the sheets the window offers (serve and attack for everyone; setter and rotation only for
   // an account allowed the team's own), each picked in turn, shot (sheet-serve.png, …) and read back.
   const smokeSheets = async () => {
-    const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('資料作成'))
-    if (!button) throw new Error('no 資料作成 button')
+    const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('資料を作る'))
+    if (!button) throw new Error('no 資料を作る button')
     button.click()
     const select = await waitFor(() => document.querySelector<HTMLSelectElement>(`select[aria-label="${t('資料')}"]`), 10000, 'sheet select')
     const kinds = [...select.options].map(o => o.value), out: Record<string, unknown> = {}
@@ -2315,11 +2315,11 @@ export function installSmoke(h: SmokeHost): void {
   // its preview (scenes, names, title cards, markers, clips, on disk); made again from its 作り直す;
   // a position set by hand (saved, moving a player's attacks) and undone; the video deleted
   // with its scenes, then the deletion undone (back on disk) and redone.
-  // A setter's slide: データスライド作成, セット, the layout, 作成; the slide's court titles and how many
+  // A setter's slide: データスライドを作る, セット, the layout, 作成; the slide's court titles and how many
   // sets each holds, read back from the made slide (the screenshot shows it in the editor).
   const smokeSetter = async (layout: string) => {
     const button = (root: ParentNode, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)
-    button(document, t('データスライド作成'))!.click()
+    button(document, t('データスライドを作る'))!.click()
     const dialog = await waitFor(() => document.querySelector<HTMLElement>('.board-dialog'), 5000, 'board dialog')
     if (layout === 'serve') {
       // サーブ, points and the heatmap without lines, 始点 on (the default): the preview shot with and
@@ -2441,7 +2441,7 @@ export function installSmoke(h: SmokeHost): void {
     const slide = await waitFor(() => latest.current.reel?.slides?.find(x => x.board?.config.setLayout === layout) ?? null, 10000, 'setter slide')
     await sleep(600)
     const texts = slide.annotations.flatMap(a => (a.kind === 'text' ? [a.text] : []))
-    const titles = layout === 'rotation' ? ['S1', 'S6', 'S5', 'S4', 'S3', 'S2'] : texts.filter(x => /Reception$/.test(x))
+    const titles = layout === 'rotation' ? ['P1', 'P6', 'P5', 'P4', 'P3', 'P2'] : texts.filter(x => /Reception$/.test(x))
     if (layout === 'rotation' && !titles.every(x => texts.includes(x))) throw new Error(`rotation titles: ${texts.join(' | ')}`)
     return { setter, slotLabel, layout: slide.board!.config.setLayout, titles, counts: texts.filter(x => /^n \d+ · K/.test(x)), zone21: texts.filter(x => x === 'Zone2/1').length }
   }

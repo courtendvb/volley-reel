@@ -34,6 +34,28 @@ describe('detectCourt', () => {
     const c = detectCourt([picture(true, corners, true)])!.corners
     expect(Math.abs(c[0].y - corners[0].y) * h).toBeLessThan(5)
   })
+  it('finds the court on a glossy, grained floor, with the net across it', () => {
+    // Floorboards: every few rows is a seam, a lighter or darker board, at random, and a little noise on top.
+    const grained = (): Uint8Array => {
+      const data = picture(true, corners, true)
+      let seed = 7, board = 0
+      for (let y = 0; y < h; y++) {
+        if (y % 3 === 0) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; board = ((seed >> 16) % 33) - 16 }
+        const band = board
+        for (let x = 0; x < w; x++) {
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff
+          const at = (y * w + x) * 3, d = band + ((seed >> 16) % 13) - 6
+          for (let k = 0; k < 3; k++) data[at + k] = Math.max(0, Math.min(255, data[at + k] + (data[at + k] > 200 ? 0 : d)))
+        }
+      }
+      return data
+    }
+    const c = detectCourt([grained(), grained(), grained()])!.corners
+    c.forEach((p, i) => {
+      expect(Math.abs(p.x - corners[i].x) * w).toBeLessThan(35)
+      expect(Math.abs(p.y - corners[i].y) * h).toBeLessThan(35)
+    })
+  })
   it('wants the court in the middle of the picture', () => {
     expect(detectCourt([picture(true, corners.map(c => ({ ...c, x: c.x - 0.08 })) as CourtFit['corners'])])).toBeNull()
   })

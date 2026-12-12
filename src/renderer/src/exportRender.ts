@@ -1,7 +1,7 @@
 // Turns a video plan (scenes → marker groups → clips, with title cards) into an ExportJob, with
 // every overlay drawn to PNG by the preview's functions (design §3.8). Main does the ffmpeg work.
 import { clearHeadline } from '../../shared/headline'
-import { BLINK_ON, drawAnnotation, emphasisOf, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
+import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { drawCard, drawParts, clipParts, type Box } from '../../shared/overlayDraw'
@@ -209,7 +209,9 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const whole = (a: Annotation) => { const w = window(a); return !fades(a) && !isAnimated(a) && w.from <= 0.001 && w.to >= played - 0.001 }
 
   // The video's objects at the bottom, then the scene's, the marker group's, the clip's (as in the editor).
-  const saved = part !== 'all' ? [] : [...d.videoAnnotations, ...d.sceneAnnotations(sceneId), ...d.markerAnnotations(sceneId, group), ...c.annotations]
+  // Zone paint on them is laid again from its zones on this clip's match's court.
+  const mm = d.matches[c.matchId], fitZ = (l: Annotation[]) => fitZones(l, mm?.court?.corners, mm?.width || 1280, mm?.height || 720)
+  const saved = part !== 'all' ? [] : [...fitZ(d.videoAnnotations), ...fitZ(d.sceneAnnotations(sceneId)), ...fitZ(d.markerAnnotations(sceneId, group)), ...c.annotations]
   // A headline keeps clear of the parts on screen (the serve speed too, from the start, so nothing jumps).
   const measure = new OffscreenCanvas(W, H).getContext('2d')!, boxes: Box[] = []
   const sizes = clipParts(overlay, data, o, count, data?.speed && data.speed.touchSec < r.out ? data.speed : null, cap => packPhotoImage(cap.photo))

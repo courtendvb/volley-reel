@@ -19,14 +19,14 @@ export function StageTabs({ panel, onPanel, clip, fitting, children }: { panel: 
   return (
     <div className="stage-tabs" role="tablist" aria-label={t('動画の下の欄')}>
       {STAGE_PANELS.map(p => {
-        const needsClip = p !== 'view', on = panel === p || (p === 'view' && fitting)
+        const needsClip = p !== 'view', on = fitting ? p === 'view' : panel === p // fitting the court shows 表示
         return (
           <button key={p} role="tab" aria-selected={on} className={on ? 'on' : ''} disabled={needsClip && !clip}
             title={needsClip && !clip ? t('シーンのクリップを選ぶと使えます') : on ? t('閉じて動画を大きく') : TIPS[p]}
             onClick={() => onPanel(panel === p ? null : p)}>{LABELS[p]}</button>
         )
       })}
-      {panel !== 'view' && panel && !clip && <span className="muted small">{t('シーンのクリップを選ぶと使えます')}</span>}
+      {panel !== 'view' && panel && !clip && !fitting && <span className="muted small">{t('シーンのクリップを選ぶと使えます')}</span>}
       {children}
     </div>
   )

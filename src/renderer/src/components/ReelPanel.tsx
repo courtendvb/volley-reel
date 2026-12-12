@@ -232,7 +232,7 @@ export function ReelPanel(p: Props) {
         </span>}
       {s.hidden && <span className="excluded-note" title={t('再生・書き出しに入りません（目のボタンで表示に戻る）')}>{t('非表示')}</span>}
       {s.annotations.length > 0 && <span className="muted" title={t('置いた図形・文字の数')}>✎{s.annotations.length}</span>}
-      <span className="clip-dur">{s.durationSec.toFixed(1)}s</span>
+      <span className="clip-dur">{t('{0}秒', s.durationSec.toFixed(1))}</span>
       <span className="clip-actions" onClick={e => e.stopPropagation()}>
         <button aria-pressed={!s.hidden} aria-label={s.hidden ? t('スライドを表示する') : t('スライドを非表示にする')}
           title={s.hidden ? t('非表示: 再生・書き出しに入らない（クリックで表示）') : t('表示: 再生・書き出しに入る（クリックで非表示。消えはしない）')}
@@ -281,7 +281,7 @@ export function ReelPanel(p: Props) {
         {p.overlaps.has(c.id) && <span className="overlap" title={t('同じ試合の別のクリップと範囲が重なっています')}>⚠</span>}
         <EditMarks c={c} />
         <TagChip tag={c.tag} onChange={t => change(setTag(reel, c.id, t))} />
-        <span className={`clip-dur${trimmed ? ' trimmed' : ''}`} title={trimmed ? t('長さを個別に調整済み') : t('初期値の長さ')}>{dur.toFixed(1)}s</span>
+        <span className={`clip-dur${trimmed ? ' trimmed' : ''}`} title={trimmed ? t('長さを個別に調整済み') : t('初期値の長さ')}>{t('{0}秒', dur.toFixed(1))}</span>
         <span className="clip-actions" onClick={e => e.stopPropagation()}>
           <button title={t('シーンから外す')} onClick={() => change(removeClip(reel, c.id))}>×</button>
         </span>

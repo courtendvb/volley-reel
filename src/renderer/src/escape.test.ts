@@ -2,15 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { installEscape } from './escape'
 
 // Two dialogs, one over the other, and the two handlers as the window would call them.
-function setup() {
+function setup(full: object | null = null) {
   const under = { isConnected: true, click: vi.fn() }, over = { isConnected: true, click: vi.fn() }
   const on: ((e: unknown) => void)[] = []
-  installEscape({ addEventListener: (_: string, f: (e: unknown) => void) => { on.push(f) } } as never, { querySelectorAll: () => [under, over] } as never)
+  const exit = vi.fn(() => Promise.resolve())
+  installEscape({ addEventListener: (_: string, f: (e: unknown) => void) => { on.push(f) } } as never, { querySelectorAll: () => [under, over], fullscreenElement: full, exitFullscreen: exit } as never)
   const press = (o: object = {}, between = () => {}) => {
     const e = { key: 'Escape', target: { tagName: 'BODY' }, defaultPrevented: false, repeat: false, isComposing: false, keyCode: 27, preventDefault: vi.fn(), ...o }
     on[0](e); between(); on[1](e)
   }
-  return { under, over, press }
+  return { under, over, press, exit }
 }
 
 describe('Esc on a dialog', () => {
@@ -32,6 +33,13 @@ describe('Esc on a dialog', () => {
     const { over, press } = setup(), blur = vi.fn()
     press({ target: { tagName: 'INPUT', type: 'text', blur } })
     expect(blur).toHaveBeenCalledOnce()
+    expect(over.click).not.toHaveBeenCalled()
+  })
+
+  it('only leaves full screen, when the dialog is shown that way', () => {
+    const { over, press, exit } = setup({})
+    press()
+    expect(exit).toHaveBeenCalledOnce()
     expect(over.click).not.toHaveBeenCalled()
   })
 

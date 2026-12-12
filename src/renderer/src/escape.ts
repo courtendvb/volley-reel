@@ -9,7 +9,7 @@ export function typingIn(x: unknown): x is HTMLElement {
   return el?.tagName === 'TEXTAREA' || !!el?.isContentEditable || (el?.tagName === 'INPUT' && !UNTYPED.includes(el.type ?? ''))
 }
 
-export function installEscape(win: Pick<Window, 'addEventListener'>, doc: Pick<Document, 'querySelectorAll'>) {
+export function installEscape(win: Pick<Window, 'addEventListener'>, doc: Pick<Document, 'querySelectorAll' | 'fullscreenElement' | 'exitFullscreen'>) {
   // The dialog on top is noted on the way down: a dialog's own handler may have closed it by the time
   // the key has bubbled up, and the one under it must then stay.
   let top: HTMLElement | undefined
@@ -20,7 +20,9 @@ export function installEscape(win: Pick<Window, 'addEventListener'>, doc: Pick<D
   win.addEventListener('keydown', e => {
     if (!top || e.defaultPrevented || e.repeat || composing(e)) return
     e.preventDefault()
-    if (typingIn(e.target)) e.target.blur()
+    // A window shown full screen (the report, the sheets): Esc brings it back, and the next one closes it.
+    if (doc.fullscreenElement) void doc.exitFullscreen().catch(() => {})
+    else if (typingIn(e.target)) e.target.blur()
     else if (top.isConnected) top.click()
   })
 }

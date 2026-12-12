@@ -131,7 +131,7 @@ export function VideoPanel(p: Props) {
               {s ? <InlineTitle className="scene-name" value={s.name} shown={presetPrefix && s.name.startsWith(presetPrefix) ? s.name.slice(presetPrefix.length) : undefined} placeholder={t('（名前なし）')} label={t('シーンの名前')} onChange={name => p.onRenameScene(id, name)} />
                 : <span className="scene-name">{t('（削除されたシーン）')}</span>}
               {s && usedIn(id) > 1 && <span className="shared" title={t('{0} 本の動画で使っています。直すとすべてに反映されます', usedIn(id))}>{t('共有')} {usedIn(id)}</span>}
-              <span className="muted">{st.clips} {t('本・')}{formatLength(st.sec)}</span>
+              <span className="muted">{t('{0} 本のクリップ・', st.clips)}{formatLength(st.sec)}</span>
               <span className="clip-actions" onClick={e => e.stopPropagation()}>
                 {s && (
                   <button className={`card-toggle${p.sceneCardOn(s) ? ' on' : ''}`} aria-pressed={p.sceneCardOn(s)}
@@ -147,7 +147,7 @@ export function VideoPanel(p: Props) {
         })}
         {!v.sceneIds.length && <li className="muted pad-x">{t('まだシーンがありません')}</li>}
       </ol>
-      <p className="count">{v.sceneIds.length} {t('シーン・')}{total.clips} {t('クリップ・')}{formatLength(total.sec)}{t('（タイトルカードを除く）')}</p>
+      <p className="count">{t('{0} シーン・', v.sceneIds.length)}{t('{0} クリップ・', total.clips)}{formatLength(total.sec)}{t('（タイトルカードを除く）')}</p>
     </section>
   )
 }

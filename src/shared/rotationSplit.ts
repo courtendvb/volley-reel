@@ -4,7 +4,6 @@
 import { EMPTY_FILTER, type PlayFilter, type PlayRef } from './filter'
 import { MARKERS, type Marker } from './reel'
 import type { Side } from './types'
-import { t } from './i18n'
 
 // A team's side-out attacks: its attacks in the reception phase (from its reception until the
 // ball goes over).
@@ -68,6 +67,6 @@ export function byRotation(refs: PlayRef[]): Marked & { order: Marker[]; skipped
   const known = refs.filter(r => { const rot = rotationOf(r); return rot !== null && rot >= 1 && rot <= 6 })
   const m = marked(known, r => rotationOf(r) as Marker)
   const names: Partial<Record<Marker, string>> = {}
-  for (const rot of ROTATION_ORDER) if (m.counts[rot as Marker]) names[rot as Marker] = t('ローテ {0}', rot)
+  for (const rot of ROTATION_ORDER) if (m.counts[rot as Marker]) names[rot as Marker] = `P${rot}`
   return { ...m, names, order: ROTATION_ORDER as Marker[], skipped: refs.length - known.length }
 }

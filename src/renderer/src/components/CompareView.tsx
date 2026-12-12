@@ -16,11 +16,12 @@ interface Props {
   library: LibraryInfo | null
   onExit: (s: CompareSession) => void
   onError: (message: string) => void
+  onOpened: () => void // a video was made playable (or failed to): its progress bar goes
 }
 
 // Two videos side by side (design: apart from projects). Each side has its own timeline and zoom;
 // "sync" ties the timelines together through an offset (the same moment marked on both).
-export function CompareView({ initial, library, onExit, onError }: Props) {
+export function CompareView({ initial, library, onExit, onError, onOpened }: Props) {
   const [s, setS] = useState(initial)
   const sRef = useRef(s)
   sRef.current = s
@@ -49,7 +50,7 @@ export function CompareView({ initial, library, onExit, onError }: Props) {
       const src = s[side].source
       if (src?.kind !== 'file' || files[src.path] || tried.current.has(src.path)) continue
       tried.current.add(src.path)
-      api.openCompareVideo(src.path).then(f => setFiles(p => ({ ...p, [f.path]: f })), e => onError(errorText(e)))
+      api.openCompareVideo(src.path).then(f => setFiles(p => ({ ...p, [f.path]: f })), e => onError(errorText(e))).finally(onOpened)
     }
   }, [s.left.source, s.right.source, files, onError])
 
@@ -199,7 +200,7 @@ export function CompareView({ initial, library, onExit, onError }: Props) {
       tried.current.add(f.path)
       setFiles(p => ({ ...p, [f.path]: f }))
       setSource(side, { kind: 'file', path: f.path, name: f.name })
-    } catch (e) { onError(errorText(e)) }
+    } catch (e) { onError(errorText(e)) } finally { onOpened() }
   }
 
   // Space plays both; Shift+←/→ steps both a frame.

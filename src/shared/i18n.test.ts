@@ -52,6 +52,12 @@ describe('Spanish interface', () => {
   it('keeps no string the English no longer has', () => {
     expect(Object.keys(ES).filter(k => !(k in EN))).toEqual([])
   })
+  it('takes the word that goes with the number', () => {
+    try {
+      setLang('en')
+      expect([1, 2, 0].map(n => t('{0} クリップ', n))).toEqual(['1 clip', '2 clips', '0 clips'])
+    } finally { setLang('ja') }
+  })
   it('looks strings up in Spanish, falling back to English', () => {
     try {
       setLang('es')

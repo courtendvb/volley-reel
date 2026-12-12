@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatTime } from '../format'
+import { errorText, formatTime } from '../format'
 import { t } from '../../../shared/i18n'
 import { hms, RALLY_CUT_DEFAULTS, samePath, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
 import { clipsOn, type MoveProblem } from '../../../shared/moveToCut'
@@ -50,7 +50,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
   const moveClips = async () => {
     if (!match || !cut) return
     setMoving(true); setError(null)
-    try { setMovedNote(await onMoveClips(match.id, cut.id)) } catch (e) { setError((e as Error).message) } finally { setMoving(false) }
+    try { setMovedNote(await onMoveClips(match.id, cut.id)) } catch (e) { setError(errorText(e)) } finally { setMoving(false) }
   }
   useEffect(() => setMovedNote(null), [id])
   const reelName = (p: MoveProblem) => p.reelName || t('名前のないシーン')
@@ -61,7 +61,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
     let live = true
     setEstError(null)
     const timer = setTimeout(() => {
-      api.rallyCutEstimate(id, pre, post).then(e => { if (live) setEst(e) }, e => { if (live) { setEst(null); setEstError((e as Error).message) } })
+      api.rallyCutEstimate(id, pre, post).then(e => { if (live) setEst(e) }, e => { if (live) { setEst(null); setEstError(errorText(e)) } })
     }, 250)
     return () => { live = false; clearTimeout(timer) }
   }, [id, pre, post])
@@ -71,7 +71,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
     setRun(null)
     if (ev.kind === 'done') {
       setResult(ev)
-      if (ev.matchId && addRef.current) void onMade(ev.matchId).catch(e => setError((e as Error).message))
+      if (ev.matchId && addRef.current) void onMade(ev.matchId).catch(e => setError(errorText(e)))
     } else if (ev.kind === 'error') setError(ev.message)
     else setError(t('キャンセルしました'))
   }), [onMade])
@@ -83,7 +83,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
       if (!out) return
       setRun({ stage: 'scan' })
       await api.rallyCutStart({ matchId: id, pre, post, outPath: out.path, addToProject: add })
-    } catch (e) { setRun(null); setError((e as Error).message) }
+    } catch (e) { setRun(null); setError(errorText(e)) }
   }
 
   const busy = run !== null

@@ -25,7 +25,7 @@ export function ScanDialog({ result, onImport, onClose }: Props) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal scan-modal" role="dialog" aria-label={t('一括取り込み')} onClick={e => e.stopPropagation()}>
         <h2>{t('一括取り込み')}</h2>
-        <p className="hint">DVW {result.pairs.length} {t('件・動画')} {result.videos.length} {t('件が見つかりました。日付とチームコードで組にしています。違っていれば動画を選び直してください。')}</p>
+        <p className="hint">{t('DVW {0} 件・動画 {1} 件が見つかりました。日付とチームコードで組にしています。違っていれば動画を選び直してください。', result.pairs.length, result.videos.length)}</p>
         <div className="scan-table" role="table">
           <div className="scan-row head" role="row"><span /><span>{t('日付')}</span><span>{t('チーム')}</span><span>DVW</span><span>{t('動画')}</span><span>{t('判定')}</span></div>
           {rows.map((r, i) => {
@@ -59,7 +59,7 @@ export function ScanDialog({ result, onImport, onClose }: Props) {
           <button className="scan-clear" disabled={!chosen.length} onClick={() => setRows(rs => rs.map(r => ({ ...r, checked: false })))}>{t('選択をすべて解除')}</button>
           <button onClick={onClose}>{t('キャンセル')}</button>
           <button className="primary" disabled={!chosen.length} onClick={() => onImport(chosen.map(r => ({ dvwPath: r.dvwPath, video: r.video! })))}>
-            {chosen.length} {t('試合を取り込む')}
+            {t('{0} 試合を取り込む', chosen.length)}
           </button>
         </div>
       </div>

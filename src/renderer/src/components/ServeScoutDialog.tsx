@@ -325,7 +325,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート角度: {0}', x.label)}</option>)}
           </select>
           </>}
-          <span className="spacer" />
+          <span className="report-actions">
           <span className="report-zoom">
             <button onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label={t('縮小')} title={t('縮小')}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
@@ -337,6 +337,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
           <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>
           <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
           <button onClick={onClose}>{t('閉じる')}</button>
+          </span>
         </div>
         {kind === 'rotation' && <details className="preset-roles">
           <summary title={t('右の枠を 1 つずつ差し替えます（6 ローテーション共通）')}>{t('表の枠')}</summary>

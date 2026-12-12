@@ -212,6 +212,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .stage-work { flex: 1 1 0; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); }
 .stage-work:empty { display: none; }
 .trim-timing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.trim-timing > .field-label { width: auto; white-space: nowrap; }
 .trim-timing-item { display: inline-flex; align-items: center; gap: var(--space-2); padding: 1px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .trim-timing input[type=number] { width: 56px; }
 .sec-field { display: inline-flex; align-items: center; gap: 1px; }
@@ -1077,6 +1078,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .report-zoom button { min-width: 30px; font-size: 15px; padding: var(--space-1) var(--space-4); }
 .report-bar { display: flex; align-items: center; gap: var(--space-4); }
 .report-bar h2 { margin: 0; }
+.report-actions { display: flex; align-items: center; gap: var(--space-4); margin-left: auto; min-width: 0; }
 .match-pick { position: relative; }
 .match-pick summary { cursor: pointer; list-style: none; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .match-pick summary::after { content: ' ▾'; }
@@ -1094,7 +1096,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .analysis-table caption { text-align: center; font-weight: 600; padding: var(--space-2); border: 1px solid var(--border-strong); border-bottom: 0; }
 .analysis-table th, .analysis-table td { border: 1px solid var(--border); padding: var(--space-1) var(--space-4); text-align: right; white-space: nowrap; }
 .analysis-table thead th { color: var(--sub); font-weight: 500; text-align: center; }
-.analysis-table tbody th { text-align: left; font-weight: 500; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.analysis-table tbody th { text-align: left; font-weight: 500; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
 .analysis-table tr.total th, .analysis-table tr.total td { border-top: 2px solid var(--border-strong); font-weight: 600; }
 .analysis-table .pct { color: var(--skill-r); }
 .analysis-table .sum { background: color-mix(in srgb, var(--faint) 22%, transparent); }

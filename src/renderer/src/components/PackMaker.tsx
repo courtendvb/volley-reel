@@ -195,7 +195,7 @@ export function PackMaker({ onClose }: { onClose: () => void }) {
         {done && <p className="hint">{done}</p>}
         <label className="check"><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} /> {t('これらの写真とロゴを使う権利があることを確認しました（撮影者・選手・所属先などの許可）')}</label>
         <div className="modal-actions">
-          <button onClick={close}>{t('閉じる')}</button>
+          <button data-esc onClick={close}>{t('閉じる')}</button>
           <button disabled={!ready} onClick={() => void save(false)} title={t('.vrpack ファイルに保存します。ほかのパソコンでも読み込めます')}>{t('ファイルに書き出す…')}</button>
           <button className="primary" disabled={!ready} onClick={() => void save(true)} title={t('このパソコンの倉庫に読み込みます。同じ名前のパックは置き換えます')}>{t('この倉庫に読み込む')}</button>
         </div>

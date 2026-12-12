@@ -1044,7 +1044,7 @@ export const EN: Record<string, string> = {
   "動画で出す秒数": "Seconds in a video",
   "データスライド": "Data slide",
   "サーブを打った位置も、点（四角）とヒートマップで出します": "Where each serve was hit from too, as points (squares) and on the heatmap",
-  "データスライド作成": "Make a data slide",
+  "データスライドを作る": "Make a data slide",
   "複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る": "Makes a slide of several players' serves or attacks, with charts and data",
   "このスライドを画像に書き出します": "Saves this slide as a picture",
   "スライドを書き出す": "Save the slide",
@@ -1530,7 +1530,7 @@ export const EN: Record<string, string> = {
   "相手セッター後衛": "Opp. setter back row",
   "相手セッター前衛": "Opp. setter front row",
   "ミドルブロッカーごとに、そのミドルが前衛にいたときの相手のアタックをシーンに入れ、本数の多い順に並べます。": "A scene per middle blocker with the other team's attacks while that middle was in the front row, the most first. ",
-  "相手セッター位置別では、良いレセプション（# + !）からの相手のアタックだけを入れ、マーカー 1 に相手セッター後衛（S1・S6・S5）、2 に相手セッター前衛（S4・S3・S2）のときのものを入れます。": "By opposing setter takes only the other team's attacks after a good reception (# + !): marker 1 with their setter in the back row (S1 S6 S5), 2 in the front row (S4 S3 S2). ",
+  "相手セッター位置別では、良いレセプション（# + !）からの相手のアタックだけを入れ、マーカー 1 に相手セッター後衛（P1・P6・P5）、2 に相手セッター前衛（P4・P3・P2）のときのものを入れます。": "By opposing setter takes only the other team's attacks after a good reception (# + !): marker 1 with their setter in the back row (P1 P6 P5), 2 in the front row (P4 P3 P2). ",
   "各シーンの中は、新しい試合のプレーから並べます（試合の中はプレーの順）。": "Inside each scene, plays of the newest matches come first (in play order within a match). ",
   "ローテ別": "By rotation",
   "ポジション別": "By position",
@@ -2487,7 +2487,7 @@ export const EN: Record<string, string> = {
   "名前を付ける": "Name them",
   "この背番号の選手はもういます": "A player already has this jersey",
   "倉庫のすべての試合でのプレー数": "Plays in all the library's matches",
-  // 資料作成: the serve and attack sheets
+  // 資料を作る: the serve and attack sheets
   "全試合（{0}）": "All matches ({0})",
   "{0} 試合を選択中": "{0} matches selected",
   "試合にチェックを入れて、いくつでも選べます": "Tick the matches to include, as many as you like",
@@ -2500,7 +2500,7 @@ export const EN: Record<string, string> = {
   "コーン: 多角形": "Cone: polygon",
   "コーン: 三角形": "Cone: triangle",
   "コーン: なし": "Cone: none",
-  "資料作成": "Reports",
+  "資料を作る": "Reports",
   "資料を作成しています…": "Making the report…",
   "資料": "Report",
   "打球の線": "Attack lines",
@@ -2517,7 +2517,7 @@ export const EN: Record<string, string> = {
   "OH・OP: 相手ブロッカー別": "OH/OP: by blocker",
   "OH・OP: パス別": "OH/OP: by pass",
   "相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）": "A4 portrait sheets of the other team's serves, attacks or rotations, in charts and numbers (can be saved as a PDF or Excel file)",
-  // 資料作成: the rotation sheet
+  // 資料を作る: the rotation sheet
   "表のセット": "Table set",
   "表: 総合": "Tables: overall",
   "表: 配分": "Tables: set distribution",

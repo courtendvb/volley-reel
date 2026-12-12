@@ -950,7 +950,7 @@ function writeSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt): void {
     `${t('ローテ')} ${c.rotLabel === 'All' ? t('すべて') : c.rotLabel}`,
     phase,
     ...(k.calls?.length ? [`${t('セッターコール')} ${k.calls.join(' ')}`] : []),
-    ...(k.oppRots?.length ? [`${t('相手ローテ')} ${k.oppRots.map(r => `R${r}`).join('/')}`] : []),
+    ...(k.oppRots?.length ? [`${t('相手ローテ')} ${k.oppRots.map(r => `P${r}`).join('/')}`] : []),
     ...(k.scores?.length ? [`${t('得点域')} ${k.scores.map(b => SCORE_BANDS.find(x => x.band === b)?.label ?? b).join(', ')}`] : []),
   ]
   const lines: [string, number, string][] = [

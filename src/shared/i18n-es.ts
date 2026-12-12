@@ -1039,7 +1039,7 @@ export const ES: Record<string, string> = {
   "動画で出す秒数": "Segundos en un video",
   "データスライド": "Diapositiva de datos",
   "サーブを打った位置も、点（四角）とヒートマップで出します": "También desde dónde se golpeó cada saque, como puntos (cuadrados) y en el mapa de calor",
-  "データスライド作成": "Crear una diapositiva de datos",
+  "データスライドを作る": "Crear una diapositiva de datos",
   "複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る": "Crea una diapositiva con los saques o ataques de varios jugadores, con gráficos y datos",
   "このスライドを画像に書き出します": "Guarda esta diapositiva como imagen",
   "スライドを書き出す": "Guardar la diapositiva",
@@ -1524,7 +1524,7 @@ export const ES: Record<string, string> = {
   "相手セッター後衛": "Armador rival atrás",
   "相手セッター前衛": "Armador rival adelante",
   "ミドルブロッカーごとに、そのミドルが前衛にいたときの相手のアタックをシーンに入れ、本数の多い順に並べます。": "Una escena por central con los ataques del otro equipo mientras ese central estaba en la zona de ataque, los de más cantidad primero. ",
-  "相手セッター位置別では、良いレセプション（# + !）からの相手のアタックだけを入れ、マーカー 1 に相手セッター後衛（S1・S6・S5）、2 に相手セッター前衛（S4・S3・S2）のときのものを入れます。": "Por armador rival toma solo los ataques del otro equipo tras una buena recepción (# + !): marcador 1 con su armador atrás (S1 S6 S5), 2 adelante (S4 S3 S2). ",
+  "相手セッター位置別では、良いレセプション（# + !）からの相手のアタックだけを入れ、マーカー 1 に相手セッター後衛（P1・P6・P5）、2 に相手セッター前衛（P4・P3・P2）のときのものを入れます。": "Por armador rival toma solo los ataques del otro equipo tras una buena recepción (# + !): marcador 1 con su armador atrás (P1 P6 P5), 2 adelante (P4 P3 P2). ",
   "各シーンの中は、新しい試合のプレーから並べます（試合の中はプレーの順）。": "Dentro de cada escena, primero van las jugadas de los partidos más recientes (en orden de jugada dentro de un partido). ",
   "ローテ別": "Por rotación",
   "ポジション別": "Por posición",
@@ -2487,7 +2487,7 @@ export const ES: Record<string, string> = {
   "名前を付ける": "Ponerle nombre",
   "この背番号の選手はもういます": "Ya hay un jugador con este dorsal",
   "倉庫のすべての試合でのプレー数": "Jugadas en todos los partidos de la biblioteca",
-  // 資料作成: the serve and attack sheets
+  // 資料を作る: the serve and attack sheets
   "全試合（{0}）": "Todos los partidos ({0})",
   "{0} 試合を選択中": "{0} partidos seleccionados",
   "試合にチェックを入れて、いくつでも選べます": "Marca los partidos que quieras incluir",
@@ -2500,7 +2500,7 @@ export const ES: Record<string, string> = {
   "コーン: 多角形": "Cono: polígono",
   "コーン: 三角形": "Cono: triángulo",
   "コーン: なし": "Cono: ninguno",
-  "資料作成": "Informes",
+  "資料を作る": "Informes",
   "資料を作成しています…": "Preparando el informe…",
   "資料": "Informe",
   "打球の線": "Líneas de ataque",
@@ -2517,7 +2517,7 @@ export const ES: Record<string, string> = {
   "OH・OP: 相手ブロッカー別": "OH/OP: por bloqueador",
   "OH・OP: パス別": "OH/OP: por recepción",
   "相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）": "Hojas A4 verticales de los saques, ataques o rotaciones del otro equipo, con gráficos y números (se pueden guardar como PDF o Excel)",
-  // 資料作成: the rotation sheet
+  // 資料を作る: the rotation sheet
   "表のセット": "Conjunto de tablas",
   "表: 総合": "Tablas: general",
   "表: 配分": "Tablas: distribución",

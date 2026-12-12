@@ -18,9 +18,9 @@
 | ポッシビリティー（Poss）のすべて: マッチレポートのサーブ欄「Poss」（画面と PDF）、プレー一覧の **P**、チーム比較の「POSS%」「POSSIBILITY/SET」 | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx`、`PlayList.tsx`、`shared/compare.ts` の `internal`（`rowsFor`） |
 | マッチレポートのサーブ欄「Idx」（サーブインデックス。Poss の右、BP% の左。画面と PDF） | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx` |
 | 分析「サーブの効果」の「Idx」（サーブインデックス） | `AnalysisDialog.tsx` の `Serves` |
-| 「資料作成」のサーブの資料の「Idx」（サーブインデックス。画面・PDF・Excel） | `shared/serveScoutHtml.ts`・`serveScoutXlsx.ts` の `withIdx` |
+| 「資料を作る」のサーブの資料の「Idx」（サーブインデックス。画面・PDF・Excel） | `shared/serveScoutHtml.ts`・`serveScoutXlsx.ts` の `withIdx` |
 | データスライド「ローテーション」の左下の **CALL A**（KA と KC）と **CALL B**（KB と KQ）: # + ! レセプションのあとの配分。セッターがこれらのコールを使っているときだけ | `shared/rotationBoard.ts` の `CALL_GROUPS`・`callGroupTable` |
-| 「資料作成」の**セッター**の資料（「サーブ」「アタック」「ローテーション」の資料はみんなが使える。本体の README.md）: セッターは、レシーブ後のセット配分（パイプ・Zone2/1・クイック・Zone4）を、レシーブの評価（#・+・!）、ミドルのコール（A・B）、トスを上げた位置（OPTION AREA: ゾーン3、SHORT はゾーン2・9、LONG はゾーン4・7。+ レシーブからのクイックが 28% 以下なら OPTION ZONE の高さ（ネットからの奥行き）を半分にし、ゾーン3のネットから遠い半分〔サブゾーン A・D〕からのトスはどのエリアにも数えない。SHORT・LONG の枠は前後 2 つでコートの奥行きの半分〔1 つ 2.25m〕。左右の枠〔ゾーン2・9、4・7〕は、そこから自分の側のアタッカーへ上げたトスが反対側より多ければ SHORT〔赤〕、少なければ LONG〔青〕〔クイックとパイプは数えない。差が大きいほど濃い〕。OPTION ZONE はいつも灰色）ごとに（2 人で 1 ページ）。PDF と Excel に書き出せる | `setterSheet.ts`（画面からの入口）、`setterScout.ts`・`setterScoutHtml.ts`・`setterScoutXlsx.ts` |
+| 「資料を作る」の**セッター**の資料（「サーブ」「アタック」「ローテーション」の資料はみんなが使える。本体の README.md）: セッターは、レシーブ後のセット配分（パイプ・Zone2/1・クイック・Zone4）を、レシーブの評価（#・+・!）、ミドルのコール（A・B）、トスを上げた位置（OPTION AREA: ゾーン3、SHORT はゾーン2・9、LONG はゾーン4・7。+ レシーブからのクイックが 28% 以下なら OPTION ZONE の高さ（ネットからの奥行き）を半分にし、ゾーン3のネットから遠い半分〔サブゾーン A・D〕からのトスはどのエリアにも数えない。SHORT・LONG の枠は前後 2 つでコートの奥行きの半分〔1 つ 2.25m〕。左右の枠〔ゾーン2・9、4・7〕は、そこから自分の側のアタッカーへ上げたトスが反対側より多ければ SHORT〔赤〕、少なければ LONG〔青〕〔クイックとパイプは数えない。差が大きいほど濃い〕。OPTION ZONE はいつも灰色）ごとに（2 人で 1 ページ）。PDF と Excel に書き出せる | `setterSheet.ts`（画面からの入口）、`setterScout.ts`・`setterScoutHtml.ts`・`setterScoutXlsx.ts` |
 | 新しいプロジェクトで対象チームに `HTH` が最初から入る | `App.tsx` |
 
 許可されていないアカウントでも、プロジェクトにある T・D のスライドは表示・書き出しできる。

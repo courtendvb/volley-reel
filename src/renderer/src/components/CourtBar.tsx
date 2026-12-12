@@ -409,10 +409,10 @@ function SetFilterButton({ value: f, calls, onChange }: { value: SetFilter; call
                   <button role="radio" aria-checked={!f.rot} className={!f.rot ? 'on' : ''} onClick={() => set({ rot: undefined })}>{t('選んだプレーと同じ')}</button>
                   <button role="radio" aria-checked={f.rot === 'all'} className={f.rot === 'all' ? 'on' : ''} onClick={() => set({ rot: 'all' })}>{t('すべて')}</button>
                 </div>
-                {ROTS.map(r => chip(`s${r}`, rots.includes(r), `S${r}`, () => set({ rot: flip(rots, r).sort() })))}
+                {ROTS.map(r => chip(`s${r}`, rots.includes(r), `P${r}`, () => set({ rot: flip(rots, r).sort() })))}
               </div>
               <span className="field-label">{t('相手ローテ')}</span>
-              <div className="set-filter-chips">{ROTS.map(r => chip(`r${r}`, !!f.oppRots?.includes(r), `R${r}`, () => set({ oppRots: flip(f.oppRots, r).sort() })))}</div>
+              <div className="set-filter-chips">{ROTS.map(r => chip(`r${r}`, !!f.oppRots?.includes(r), `P${r}`, () => set({ oppRots: flip(f.oppRots, r).sort() })))}</div>
               <span className="field-label">{t('フェイズ')}</span>
               <div className="set-filter-chips">
                 <div className="segmented" role="radiogroup" aria-label={t('フェイズ')}>

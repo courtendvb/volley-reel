@@ -229,7 +229,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* A narrow window: the bar goes on to a second line rather than squeeze its buttons or push them out. */
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .transport button { white-space: nowrap; }
-.transport input[type=range] { flex: 1 1 120px; min-width: 0; accent-color: var(--primary); }
+.transport-end { display: flex; align-items: center; gap: var(--space-4); }
+.transport input[type=range] { flex: 1 1 80px; min-width: 0; accent-color: var(--primary); }
 .transport .time { font-variant-numeric: tabular-nums; color: var(--sub); min-width: 150px; text-align: right; }
 /* What ▶ plays: a quiet switch, so the blue stays for the next thing to do. */
 .transport .play-range { flex: none; }
@@ -1317,7 +1318,7 @@ button.warn { border-color: var(--amber); color: var(--danger-text); }
 
 /* The switch above the list: off / normal / analysis, as a pill. */
 .sub-court-row { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); background: var(--surface); }
-.sub-court-row .field-label { letter-spacing: .06em; text-transform: uppercase; font-size: var(--fs-caption); color: var(--faint); }
+.sub-court-row .field-label { letter-spacing: .06em; text-transform: uppercase; font-size: var(--fs-caption); color: var(--faint); width: auto; white-space: nowrap; }
 .sub-court-row .segmented, .ac-tabs {
   display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-full);
   background: var(--soft); box-shadow: inset 0 1px 2px rgba(15,23,42,.06);

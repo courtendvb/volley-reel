@@ -150,7 +150,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
     <div className="modal-backdrop" onClick={() => { if (!busy) onClose() }}>
       <div className="modal rallycut-dialog" role="dialog" aria-label={t('ラリーだけの試合動画を作る')} onClick={e => e.stopPropagation()}>
         <h3>{t('ラリーだけの試合動画を作る')}</h3>
-        <p className="hint">{t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします。画質はそのままで、スカウトの時刻もカット後の動画に合わせて書き換えます')}</p>
+        <p className="hint">{t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします。画質はそのままで、スカウトの時刻もカット後の動画に合わせて書き換えます。')}</p>
         <p className="hint">{t('スカウトの時刻は実際のプレーと少しずれることがあるため、余白を短くしすぎると、サーブの前やラリーの終わりが切れることがあります。')}</p>
         <AccountNote what="export" />
         {matches.length > 1 && (

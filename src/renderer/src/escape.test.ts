@@ -3,7 +3,8 @@ import { installEscape } from './escape'
 
 // Two dialogs, one over the other, and the two handlers as the window would call them.
 function setup(full: object | null = null) {
-  const under = { isConnected: true, click: vi.fn() }, over = { isConnected: true, click: vi.fn() }
+  const dialog = () => ({ isConnected: true, click: vi.fn(), querySelector: vi.fn((): { click: () => void } | null => null) })
+  const under = dialog(), over = dialog()
   const on: ((e: unknown) => void)[] = []
   const exit = vi.fn(() => Promise.resolve())
   installEscape({ addEventListener: (_: string, f: (e: unknown) => void) => { on.push(f) } } as never, { querySelectorAll: () => [under, over], fullscreenElement: full, exitFullscreen: exit } as never)
@@ -20,6 +21,14 @@ describe('Esc on a dialog', () => {
     press()
     expect(over.click).toHaveBeenCalledOnce()
     expect(under.click).not.toHaveBeenCalled()
+  })
+
+  it('presses the close button of one that a click beside it leaves open', () => {
+    const { over, press } = setup(), button = { click: vi.fn() }
+    over.querySelector.mockReturnValue(button)
+    press()
+    expect(button.click).toHaveBeenCalledOnce()
+    expect(over.click).not.toHaveBeenCalled()
   })
 
   it('leaves the one under it when the top one has closed itself', () => {

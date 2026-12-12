@@ -1,5 +1,6 @@
 // Esc closes the dialog on top, the same as a click beside it (every dialog is a .modal-backdrop
 // whose click closes it, and does nothing while the dialog is busy or is one that stays open).
+// One that stays open on a stray click but asks before closing marks its close button data-esc.
 import { composing } from './keys'
 
 // Where Esc first leaves the field, so that it can't throw away a dialog that is being typed in.
@@ -23,6 +24,6 @@ export function installEscape(win: Pick<Window, 'addEventListener'>, doc: Pick<D
     // A window shown full screen (the report, the sheets): Esc brings it back, and the next one closes it.
     if (doc.fullscreenElement) void doc.exitFullscreen().catch(() => {})
     else if (typingIn(e.target)) e.target.blur()
-    else if (top.isConnected) top.click()
+    else if (top.isConnected) (top.querySelector<HTMLElement>('[data-esc]') ?? top).click()
   })
 }

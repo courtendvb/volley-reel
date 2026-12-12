@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipsOn, moveClipsToCut, playInCut, type CutSide } from './moveToCut'
+import { clipsOn, moveClipsToCut, playInCut, serveMarksToCut, type CutSide } from './moveToCut'
 import { newReel, type Clip, type Reel } from './reel'
 import type { Segment } from './rallyCut'
 import type { ParsedDVW, Play } from './types'
@@ -71,5 +71,35 @@ describe('moveClipsToCut', () => {
     expect(r.changed.map(x => x.name)).toEqual(['S'])
     expect(clipsOn(r.reels, 'full')).toBe(0)
     expect(clipsOn(r.reels, 'cut')).toBe(1)
+  })
+})
+
+describe('moving clips when the full video is gone', () => {
+  // The full match was deleted with its files: no scout to read, only the clips' fingerprints.
+  const GONE: CutSide = { ...FULL, dvw: dvw([]) }
+  it('finds each play by its fingerprint and moves its times', () => {
+    const r = moveClipsToCut([scene([clip('a', FULL.dvw.plays[3], { inSec: 205, outSec: 215 }), clip('b', FULL.dvw.plays[0])])], GONE, CUT, SEGS)
+    expect(r.moved).toBe(2)
+    expect(r.problems).toEqual([])
+    expect(r.reels[0].clips.a).toMatchObject({ matchId: 'cut', playId: 3, fingerprint: CUT.dvw.plays[3].fingerprint, inSec: 35, outSec: 45 })
+    expect(r.reels[0].clips.b).toMatchObject({ matchId: 'cut', playId: 0 })
+  })
+  it('leaves a clip whose fingerprint finds nothing on the full video', () => {
+    const r = moveClipsToCut([scene([clip('a', play(9, 'a09AH#', 400, 9, 9))])], GONE, CUT, SEGS)
+    expect(r.moved).toBe(0)
+    expect(r.problems).toMatchObject([{ kind: 'noPlay', code: 'a09AH#', score: '9-9', setNum: 1 }])
+    expect(r.reels[0].clips.a.matchId).toBe('full')
+  })
+})
+
+describe('serveMarksToCut', () => {
+  it("puts each serve's hit and touch on the same serve in the cut, in the cut's time", () => {
+    // Serve 2 (scout 203, video 205) hit at 205.4 and touched at 206.6: in the cut, serve 2 is at 35.
+    const r = serveMarksToCut({ [FULL.dvw.plays[2].fingerprint]: { hit: 205.4, touch: 206.6 } }, FULL, CUT, SEGS)
+    expect(r).toEqual({ marks: { [CUT.dvw.plays[2].fingerprint]: { hit: 35.4, touch: 36.6 } }, lost: 0 })
+  })
+  it('finds the serve by its fingerprint when the full scout is gone, and counts the ones it cannot place', () => {
+    const r = serveMarksToCut({ [FULL.dvw.plays[0].fingerprint]: { hit: 105.2 }, '1|9-9|*13SM-|500': { hit: 502 } }, { ...FULL, dvw: dvw([]) }, CUT, SEGS)
+    expect(r).toEqual({ marks: { [CUT.dvw.plays[0].fingerprint]: { hit: 5.2 } }, lost: 1 })
   })
 })

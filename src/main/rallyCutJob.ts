@@ -86,7 +86,7 @@ export class RallyCutter {
       if (job.addToProject) {
         emit({ kind: 'progress', stage: 'import' })
         const made = await lib.importMatch(job.outPath, scoutPath, p => emit({ kind: 'progress', stage: 'import', ratio: p.ratio }))
-        matchId = (await lib.adoptFrom(made.id, m, `${m.name} ${t('ラリーのみ')}`)).id
+        matchId = (await lib.adoptFrom(made.id, m, `${m.name} ${t('ラリーのみ')}`, segs)).id
       }
       const [srcBytes, outBytes] = await Promise.all([src, job.outPath].map(p => stat(p).then(s => s.size, () => 0)))
       emit({ kind: 'done', videoPath: job.outPath, scoutPath, matchId, duration: sum.duration, kept: expect, srcBytes, outBytes, warnings, spans: segs.map(g => ({ start: g.outStart, end: g.outEnd })) })

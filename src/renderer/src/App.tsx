@@ -1387,10 +1387,10 @@ export function App() {
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
-          { label: t('ラリーだけの試合動画を作る'), icon: 'cut', note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), onClick: () => setRallyCutOpen(true), disabled: !project.matches.length },
           { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },
           { label: t('データスライド作成'), icon: 'slides', note: t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る'), onClick: () => setBoardOpen(true) },
           { label: t('資料作成'), icon: 'scout', note: t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）'), onClick: () => setScoutOpen(true) },
+          { label: t('ラリーだけの試合動画を作る'), icon: 'cut', apart: true, note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), onClick: () => setRallyCutOpen(true), disabled: !project.matches.length },
         ]} />}
         {project && <button className="top-btn" onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}><TopIcon name="report" />{t('マッチレポート')}</button>}
         {project && <button className="top-btn" onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}><TopIcon name="rotation" />{t('ローテーション')}</button>}

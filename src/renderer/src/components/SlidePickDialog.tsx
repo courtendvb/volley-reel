@@ -25,11 +25,6 @@ export function SlidePickDialog({ slides: sceneSlides, current, video, thumbs, o
     void thumbs(slides).then(jpegs => { if (!gone) setUrls(jpegs.map(dataUrl)) }).catch(() => {})
     return () => { gone = true }
   }, [slides])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [busy, onClose])
 
   const toggle = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const chosen = slides.filter(s => picked.has(s.id))

@@ -122,10 +122,12 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
   const pickBox = useRef<HTMLDetailsElement>(null)
-  useEffect(() => { // the list closes on a click anywhere else
+  useEffect(() => { // the list closes on a click anywhere else, and on Esc (before Esc closes the window)
     const away = (e: MouseEvent) => { const d = pickBox.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
+    const esc = (e: KeyboardEvent) => { const d = pickBox.current; if (e.key === 'Escape' && d?.open) { e.stopPropagation(); d.open = false } }
     document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    window.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc, true) }
   }, [])
   const [zoom, setZoom] = useState(1.15)
   const [withPhotos, setWithPhotos] = useState(true)
@@ -370,7 +372,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
           : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}
         <p className="hint">{kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
-          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、Eff.・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
+          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
       </div>
     </div>
   )

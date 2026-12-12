@@ -66,6 +66,7 @@ import { TopMenu } from './components/TopMenu'
 import { TopIcon } from './components/TopIcons'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
+import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
 import { VideoPane, type PlayRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
@@ -203,7 +204,8 @@ export function App() {
   // The teams' colors (library, by team code): the rotation lineup's discs.
   const [teamColors, setTeamColors] = useState<Record<string, string>>({})
   const [progress, setProgress] = useState<ImportProgress | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setShownError] = useState<string | null>(null)
+  const setError = useCallback((message: string | null) => setShownError(message && cleanError(message)), [])
   const [notice, setNotice] = useState<string | null>(null)
   // A notice says what just happened; it goes by itself after 10 seconds (a click closes it sooner).
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), NOTICE_SEC * 1000); return () => clearTimeout(id) }, [notice])
@@ -1469,7 +1471,7 @@ export function App() {
         </div>
       )}
       {!project && cmp.open ? (
-        <CompareView key={cmp.open.id} initial={cmp.open} library={library} onExit={cmp.closeCompare} onError={setError} />
+        <CompareView key={cmp.open.id} initial={cmp.open} library={library} onExit={cmp.closeCompare} onError={setError} onOpened={() => setProgress(null)} />
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}

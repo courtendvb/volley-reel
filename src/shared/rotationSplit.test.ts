@@ -24,7 +24,7 @@ describe('rotation split', () => {
     expect(r.items.map(i => i.marker)).toEqual([2, 6, 2, 1])
     expect(r.counts).toEqual({ 1: 1, 2: 2, 6: 1 })
     expect(Object.keys(r.names)).toEqual(['1', '2', '6'])
-    expect(r.names[6]).toBe('ローテ 6')
+    expect(r.names[6]).toBe('P6')
     expect(r.order).toEqual([1, 6, 5, 4, 3, 2])
     expect(r.rest).toBe(0)
   })

@@ -16,4 +16,6 @@ export function formatLength(sec: number): string {
 }
 
 // An error from the main process, without Electron's wrapping.
-export const errorText = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+// Also out of the middle of a longer message ("match name: …", String(error)).
+export const cleanError = (message: string) => message.replace(/(Error: )?Error invoking remote method '[^']+': (Error: )?/g, '')
+export const errorText = (e: unknown) => cleanError(String((e as Error)?.message ?? e))

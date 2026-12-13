@@ -220,7 +220,7 @@ function buildPresetScenes(kind: PresetKind, how: PresetHow, plays: PlayRef[], l
   if (kind === 'sideout' && how.sideout === 'rotation') {
     const known = refs.filter(r => { const rot = rotationOf(r); return rot !== null && rot >= 1 && rot <= 6 })
     const scenes = ROTATION_ORDER.map(rot => ({ rot, refs: known.filter(r => rotationOf(r) === rot) })).filter(g => g.refs.length)
-      .map(g => ({ title: t('ローテ {0}', g.rot), ...sideoutMarks(g.refs, how.sideoutMarks, look) }))
+      .map(g => ({ title: `P${g.rot}`, ...sideoutMarks(g.refs, how.sideoutMarks, look) }))
     return { scenes, skipped: refs.length - known.length }
   }
   if (kind === 'sideout' || (kind === 'block' && how.block === 'rotation')) {

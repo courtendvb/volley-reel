@@ -18,6 +18,7 @@ import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
+import { errorText } from '../format'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' // which sheet
@@ -258,7 +259,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
         for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
         setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal)))
       }
-    } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(null) }
+    } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
   }
   return (
     <div className="modal-backdrop" onClick={onClose}>

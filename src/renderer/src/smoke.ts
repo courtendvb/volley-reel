@@ -2649,7 +2649,7 @@ export function installSmoke(h: SmokeHost): void {
         for (const [k, label] of [['reception', t('レセプション別')], ['target', t('ターゲットアタッカー別')], ['match', t('試合別')], ['call', t('セッターコール別')]]) {
           await pick(t('マーカーの分け方'), label)
           const rows = preview()
-          if (rows.map(r => r.title).join() !== [1, 6, 5, 4, 3, 2].map(n => t('ローテ {0}', n)).join()) throw new Error(`rotation scenes: ${rows.map(r => r.title).join()}`)
+          if (rows.map(r => r.title).join() !== [1, 6, 5, 4, 3, 2].map(n => `P${n}`).join()) throw new Error(`rotation scenes: ${rows.map(r => r.title).join()}`)
           if (rows.reduce((n, r) => n + r.total, 0) !== one[0].total) throw new Error(`${k}: ${rows.reduce((n, r) => n + r.total, 0)} vs ${one[0].total}`)
           if (!rows.some(r => r.markers.length)) throw new Error(`${k}: no markers`)
           out[k] = rows.slice(0, 2)

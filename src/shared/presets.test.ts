@@ -106,7 +106,7 @@ describe('presets', () => {
     const blocks = [ref({ skill: 'B', jersey: 3, rot: 2 }), ref({ skill: 'B', jersey: 5, rot: 6 }), ref({ skill: 'B', jersey: 3, rot: 6 })]
     const s = buildPreset('block', { ...DEFAULT_HOW, block: 'rotation' }, blocks, look).scenes
     expect(titles(s)).toEqual(['By rotation'])
-    expect(s[0].names).toEqual({ 2: 'Rotation 2', 6: 'Rotation 6' })
+    expect(s[0].names).toEqual({ 2: 'P2', 6: 'P6' })
     expect(s[0].counts).toEqual({ 2: 1, 6: 2 })
     const [r] = presetReels(s, '', 'keyplay')
     expect(r.groupOrder).toEqual([1, 6, 5, 4, 3, 2])
@@ -237,7 +237,7 @@ describe('preset dialog', () => {
     const lk: PresetLookups = { ...look, setOf: r => sets.get(r.play) ?? null, matchLabel: r => `vs ${r.matchId}`, callName: (_r, c) => (c === 'K1' ? 'QUICK' : '') }
     const how = (sideoutMarks: typeof DEFAULT_HOW.sideoutMarks) => ({ ...DEFAULT_HOW, sideout: 'rotation' as const, sideoutMarks })
     const rec = buildPreset('sideout', how('reception'), refs, lk)
-    expect(titles(rec.scenes)).toEqual(['Rotation 1', 'Rotation 6'])
+    expect(titles(rec.scenes)).toEqual(['P1', 'P6'])
     expect(rec.skipped).toBe(1)
     expect(rec.scenes[0].counts).toEqual({ 1: 2, 2: 1 })
     expect(buildPreset('sideout', how('target'), refs, lk).scenes[0].counts).toEqual({ 1: 1, 3: 1 })

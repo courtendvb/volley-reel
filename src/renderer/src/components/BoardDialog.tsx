@@ -12,6 +12,7 @@ import type { ParsedDVW, Play, ProjectSummary } from '../../../shared/types'
 import { compareRows as rowsOf, compareSide, DEFAULT_COMPARE_ROWS, idsFor, rowsFor, type CompareSide } from '../../../shared/compare'
 import { MOST_ROWS, STAT_COLUMNS, STAT_KINDS, STAT_LOOK, STAT_ROWS, STAT_STRIPE, type StatKind, type StatLook } from '../../../shared/statsBoard'
 import { cap, t } from '../../../shared/i18n'
+import { errorText } from '../format'
 
 // What a chart shows: points, lines and a heatmap, any of them together, and how strong the lines are;
 // on a serve's, whether the points and heatmap take in where it was served from as well.
@@ -69,12 +70,12 @@ function useOwnTeam(on: boolean, initial: string | undefined) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [own, setOwn] = useState<{ path: string; side: CompareSide; failed: string[] } | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { if (on && !projects) void window.api.otherProjects().then(setProjects, e => setError((e as Error).message)) }, [on, projects])
+  useEffect(() => { if (on && !projects) void window.api.otherProjects().then(setProjects, e => setError(errorText(e))) }, [on, projects])
   useEffect(() => {
     if (!on || !path || !projects?.some(p => p.path === path)) return
     let live = true
     setError('')
-    window.api.projectDvws(path).then(r => { if (live) setOwn({ path, side: compareSide(r.dvws, r.code), failed: r.failed }) }, e => { if (live) setError((e as Error).message) })
+    window.api.projectDvws(path).then(r => { if (live) setOwn({ path, side: compareSide(r.dvws, r.code), failed: r.failed }) }, e => { if (live) setError(errorText(e)) })
     return () => { live = false }
   }, [on, path, projects])
   const setPath = (p: string) => { setPath0(p); saveOwnProject(p) }

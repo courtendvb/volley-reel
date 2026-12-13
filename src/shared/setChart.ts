@@ -56,14 +56,15 @@ export type SetCourtLayer = 'spots' | 'shares'
 // number alone lying on the floor, the number alone standing upright on the floor, or a curtain
 // of light rising from each place, as tall as its share against the most set to.
 export type SetShareLook = 'poles' | 'floor' | 'stand' | 'curtain'
-const SHARE_LOOKS: readonly SetShareLook[] = ['floor', 'stand', 'curtain']
-export const isShareLook = (x: unknown): x is SetShareLook => x === 'poles' || SHARE_LOOKS.includes(x as SetShareLook)
+const SHARE_LOOKS: readonly SetShareLook[] = ['poles', 'floor', 'stand', 'curtain']
+export const isShareLook = (x: unknown): x is SetShareLook => SHARE_LOOKS.includes(x as SetShareLook)
 // opacity: how strong the whole of it is (colours, names and shares; not the note), against the usual 1.
 // size: how large the shares are written (with the names, where the look has them), against the usual 1.
 export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook; opacity?: number; size?: number }
 export const SET_COURT_OPACITY_MIN = 0.1
 export const SET_COURT_SIZE_MIN = 0.5, SET_COURT_SIZE_MAX = 2.5
-export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares' }
+// Turned on now, the shares stand on the floor; one saved with no look (before) keeps the poles.
+export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares', look: 'stand' }
 export const cleanSetCourt = (x: unknown): SetCourtStyle => {
   const o = x as Partial<SetCourtStyle> | null
   const a = o?.opacity, z = o?.size

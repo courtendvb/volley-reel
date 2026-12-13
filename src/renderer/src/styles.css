@@ -206,6 +206,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .stage-tabs > button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 .stage-tabs > button:disabled { opacity: 0.45; }
 .stage-panel[hidden] { display: none; }
+/* A heading inside a panel under the video: where the rows below it go (this play, the whole video...). */
+.stage-sec-head { margin: var(--space-2) 0 calc(-1 * var(--space-3)); font-size: var(--fs-label); font-weight: 700; color: var(--text); }
+.stage-sec-head:first-child { margin-top: 0; }
+.view-top { align-items: center; }
+.trim-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); margin-top: var(--space-2); }
 .stage-panel { display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; flex: 1 0 auto; padding: var(--space-2) var(--space-1); } /* fills the work area; the work area scrolls when it is taller */
 /* The panels under the tabs: only the room the video leaves (at least 160px), scrolling when their content is taller,
    so a tall panel never makes the video smaller. Only a window too short for both shrinks the video. */
@@ -845,8 +850,8 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .headline-bar input { flex: 1; min-width: 0; }
 .headline-bar.disabled { opacity: 0.55; }
 .stage-tabs .headline-bar { flex: 1; min-width: 0; margin: 0 0 var(--space-1) var(--space-5); padding: var(--space-1) var(--space-4); }
-.stage-tabs .grid-quick { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; padding: 0 var(--space-2) var(--space-1); white-space: nowrap; }
-.stage-tabs .grid-quick input[type=range] { width: 96px; }
+.grid-quick { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.grid-quick input[type=range] { width: 96px; }
 .grid-quick-pct { min-width: 3.5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
 /* A serve picked in the list: its hit and touch at the playhead, and the speed (ServeMarkBar), under the tabs. */
 .serve-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--line); }
@@ -1496,3 +1501,4 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .rotation-dialog .analysis-table td.jump { text-decoration: none; font-weight: 600; }
 .rotation-dialog .analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 38%, transparent); }
 .rotation-dialog * { transition: none !important; animation: none !important; }
+.court-hidden-on { margin: var(--space-1) 0 0; }

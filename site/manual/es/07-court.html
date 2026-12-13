@@ -55,21 +55,22 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <main class="m-body">
 <h1>7. Vistas sobre la cancha</h1>
 <p class="m-lead">Con la cuadrícula ajustada, las posiciones del archivo de scouting se dibujan sobre la cancha. La configuración está en la pestaña <span class="ui">Mostrar</span>, debajo del video.</p>
-<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="La pestaña Mostrar: la jugada seleccionada, después de la caída y los golpes del jugador." loading="lazy"><figcaption>La pestaña Mostrar: la jugada seleccionada, después de la caída y los golpes del jugador.</figcaption></figure>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="La pestaña Mostrar: esta jugada, después de la caída y las tendencias del jugador." loading="lazy"><figcaption>La pestaña Mostrar: esta jugada, después de la caída y las tendencias del jugador.</figcaption></figure>
 <h2 id="prepare">Preparación de la cancha</h2>
 <p>Está plegada al final de la pestaña. Una vez ajustada en un partido, casi no se necesita.</p>
-<p>Ajusta las esquinas y el <b>Equipo cercano (set 1)</b> (<a href="03-project.html#court">capítulo 3</a>). <b>Mostrar cuadrícula</b> la dibuja: cancha entera, mitad superior o inferior. ⚙ cambia color, intensidad y grosor.</p>
+<p>Ajusta las esquinas y el <b>Equipo cercano (set 1)</b> (<a href="03-project.html#court">capítulo 3</a>). Si se ve la cuadrícula, su intensidad y su alcance (cancha entera, mitad superior o inferior) están al principio de la pestaña <span class="ui">Mostrar</span>. ⚙ cambia color y grosor.</p>
 
-<h2 id="one">Jugada seleccionada</h2>
+<h2 id="one">Esta jugada</h2>
 <p>Lo que se dibuja para la jugada elegida en la lista o la escena.</p>
 <ul class="dots">
   <li><b>Zona</b>: zona inicial en verde y final en rojo, unidas por una flecha. También subzonas o los puntos marcados por el scout.</li>
   <li><b>Efecto de caída</b>: un efecto, como una onda, donde cae el saque o el ataque. Ajusta su momento al balón del video.</li>
+  <li><b>Evaluación</b>: con una recepción o defensa elegida, su símbolo de evaluación (# + ! − / =) aparece en color sobre donde se tocó, durante unos 3 segundos desde el toque.</li>
   <li><b>Después de la caída</b>: <b>Insignia de resultado</b> muestra un icono (estrella para punto, cruz para error, escudo para bloqueado). <b>Color según resultado</b> colorea la trayectoria.</li>
 </ul>
 <figure class="m-shot"><img src="../../img/court-zone.jpg" alt="Zona inicial (verde) y final (rojo) de un ataque, unidas por una flecha." loading="lazy"><figcaption>Zona inicial (verde) y final (rojo) de un ataque, unidas por una flecha.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="La trayectoria de un ataque desde la altura de golpeo hasta la caída." loading="lazy"><figcaption>La trayectoria de un ataque desde la altura de golpeo hasta la caída.</figcaption></figure>
-<h2 id="all">Golpes del jugador</h2>
-<p>Con un saque, ataque o colocación elegidos, se dibujan juntas las jugadas de ese jugador en todos los partidos. Saque, ataque y colocación guardan su propia configuración. <b>Jugadas</b> elige todos los partidos, o solo este partido, escena, marcador o rally.</p>
+<h2 id="all">Tendencias del jugador</h2>
+<p>Con un saque, ataque, colocación, recepción o defensa elegidos, se dibujan juntas las jugadas de ese jugador en todos los partidos. Saque, ataque, colocación, y recepción y defensa guardan su propia configuración. <b>Jugadas</b> elige todos los partidos, o solo este partido, escena, marcador o rally.</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Vista</th><th>Qué muestra</th></tr></thead>
   <tbody>
@@ -78,6 +79,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <tr><td>Caídas</td><td>Puntos de caída. Pulsa uno para ir a esa jugada.</td></tr>
     <tr><td>Conos</td><td>Cinco direcciones desde el punto de golpeo, con el porcentaje de cada una.</td></tr>
     <tr><td>Gráfico</td><td>Su gráfico de direcciones, coloreado por resultado, en una esquina.</td></tr>
+    <tr><td>Evaluación en el toque</td><td>Con una recepción o defensa elegida, las recepciones (defensas) del jugador de todos los partidos con su símbolo de evaluación donde se tocaron.</td></tr>
+    <tr><td>Evaluación por zona</td><td>Por zona, el porcentaje de # y + y el número de cada símbolo, en el suelo: más verde, mayor porcentaje; más rojo, menor. Se divide por <b>Donde se jugó</b> (la zona del toque: zonas fuertes y débiles) o <b>De dónde vino</b> (la zona desde donde se sacó, en el lado del rival). Las defensas van siempre por donde se jugaron.</td></tr>
+    <tr><td>Filtros</td><td>Para las dos anteriores. Recepciones por tipo de <b>saque</b> (en salto, salto flotante, flotante); defensas por <b>toque de bloqueo</b> (excluidas normalmente; o incluidas, o solo con toque) y por el <b>golpe del ataque</b> (fuertes, o suaves y fintas). Un toque de bloqueo es el bloqueo propio registrado justo antes de la defensa.</td></tr>
     <tr><td>Distribución de colocaciones</td><td>Con una colocación o el ataque siguiente elegidos, adónde colocó ese colocador en esa rotación, sobre la cancha o en gráfico.</td></tr>
   </tbody>
 </table></div>
@@ -87,8 +91,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <ul class="dots">
   <li><b>Marcador de puntos</b>: puntos y sets antes del rally. Nuestro equipo a la izquierda.</li>
   <li><b>Rótulo</b>: número, nombre, fundamento y evaluación. El nombre se puede reescribir para todos los videos, este video o este clip.</li>
-  <li><b>Superposiciones de análisis</b>: si las vistas de la jugada y del jugador salen en ese clip.</li>
-  <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Editar</span> para ver la velocidad media.</li>
+  <li><b>Superposiciones de análisis</b>: si las vistas de Esta jugada y Tendencias del jugador salen en ese clip.</li>
+  <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Corregir datos</span> para ver la velocidad media.</li>
   <li><b>Rotación</b>: los seis jugadores de cada equipo en una cancha pequeña, el cercano abajo.</li>
 </ul>
 <p>La pestaña decide si se muestran. Posición, tamaño, diseño y colores se cambian en <span class="ui">Configuración del video</span> (<a href="10-export.html">capítulo 10</a>).</p>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CHART } from './chart'
-import { withoutPlayerMarks, attackCones, playClicks, ATTACK_Z, DEFAULT_CORNERS, DEFAULT_GRID_STYLE, FLOAT_SERVE_Z, JUMP_SERVE_Z, SET_Z, courtCamera, drawFlight, handleAt, floorAt, floorRect, zoneCellQuad, zoneOfCell, cleanGridStyle, markStyle, marksBySkill, flightTiming, nearestShots, zoneAt, flightsProgress, heatAt, heatColor, heatGrid, flightZ, playerMarks, serveSpeed, measuredSpeed, hasFlight, homography, nearSide, playDirection, playMarks, playPoints, playZones, project, setSpotOf, servePath, serveSpot, zoneCell, cleanStrikeHeights, setStrikeHeights, clickHeights, floorUnder, shownAbove, TOUCH_Z, type CourtFit } from './court'
+import { afterOn, gradeKept, gradeResult, withoutPlayerMarks, attackCones, playClicks, ATTACK_Z, DEFAULT_CORNERS, DEFAULT_GRID_STYLE, FLOAT_SERVE_Z, JUMP_SERVE_Z, SET_Z, courtCamera, drawFlight, handleAt, floorAt, floorRect, zoneCellQuad, zoneOfCell, cleanGridStyle, markStyle, marksBySkill, flightTiming, nearestShots, zoneAt, flightsProgress, heatAt, heatColor, heatGrid, flightZ, playerMarks, serveSpeed, measuredSpeed, hasFlight, homography, nearSide, playDirection, playMarks, playPoints, playZones, project, setSpotOf, servePath, serveSpot, zoneCell, cleanStrikeHeights, setStrikeHeights, clickHeights, floorUnder, shownAbove, TOUCH_Z, type CourtFit } from './court'
 import { parseDVW } from './dvw'
 
 const fit: CourtFit = { corners: DEFAULT_CORNERS, nearSet1: '*' }
@@ -691,5 +691,58 @@ describe('cleanGridStyle gridSide', () => {
     expect(cleanGridStyle({ gridSide: 'bottom' }).gridSide).toBe('bottom')
     expect(cleanGridStyle({ gridSide: 'left' }).gridSide).toBeUndefined()
     expect(cleanGridStyle({}).gridSide).toBeUndefined()
+  })
+})
+
+describe('grades (receptions and digs by evaluation)', () => {
+  // The reception (#05 R-) is home's: its touch on the near half in set 1.
+  it("puts the player's receptions as their symbols where they were touched", () => {
+    const style = { ...DEFAULT_GRID_STYLE, grades: { dots: true } }
+    const marks = playMarks(reception, fit, null, style, () => d.plays)
+    expect(marks.player?.grades?.dots).toHaveLength(1)
+    expect(marks.player!.grades!.dots![0].symbol).toBe('-')
+    expect(marks.player!.grades!.dots![0].at.y).toBeGreaterThan(0.5)
+  })
+  it('counts them zone by zone: where they were played, or where the ball came from', () => {
+    const end = playMarks(reception, fit, null, { ...DEFAULT_GRID_STYLE, grades: { zones: 'end' } }, () => d.plays).player!.grades!.zones!
+    expect(end).toHaveLength(1)
+    expect(end[0]).toMatchObject({ n: 1, counts: { '-': 1 } })
+    expect(end[0].corners[0].y).toBeGreaterThanOrEqual(0.5) // on the receiving (near) half
+    const start = playMarks(reception, fit, null, { ...DEFAULT_GRID_STYLE, grades: { zones: 'start' } }, () => d.plays).player!.grades!.zones!
+    expect(start[0].corners[0].y).toBeLessThan(0.5) // the serve's end, far away
+  })
+  it('is for receptions and digs only, and is kept when saved', () => {
+    expect(playMarks(attack, fit, null, { ...DEFAULT_GRID_STYLE, grades: { dots: true } }, () => d.plays).player?.grades).toBeUndefined()
+    expect(cleanGridStyle({ grades: { dots: true, zones: 'start' }, touchGrade: true })).toMatchObject({ grades: { dots: true, zones: 'start' }, touchGrade: true })
+    expect(cleanGridStyle({ grades: { zones: 'x' } }).grades).toBeUndefined()
+    expect(withoutPlayerMarks({ ...DEFAULT_GRID_STYLE, grades: { dots: true } }).grades).toBeUndefined()
+  })
+  it("shows the selected reception's symbol at its touch only with 評価 on", () => {
+    const zones = playMarks(reception, fit, null, DEFAULT_GRID_STYLE, () => [])
+    expect(afterOn(DEFAULT_GRID_STYLE, zones)).toBe(false)
+    expect(afterOn({ ...DEFAULT_GRID_STYLE, touchGrade: true }, zones)).toBe(true)
+    expect(gradeResult('R', '-')).toMatchObject({ symbol: '-', kind: 'play' })
+  })
+})
+
+describe('gradeKept (which receptions and digs are counted)', () => {
+  const dug = { ...dig, before: ['*07AH#P1~41BH3', '*21EH+K8F~8C'], shotCode: '*07AH#P1~41BH3' }
+  const blocked = { ...dug, before: ['a04BH!~~~', '*07AH#P1~41BH3'] }
+  it('leaves out digs after their own block touch unless asked', () => {
+    expect(gradeKept(dug, {})).toBe(true)
+    expect(gradeKept(blocked, {})).toBe(false)
+    expect(gradeKept(blocked, { block: 'with' })).toBe(true)
+    expect(gradeKept(blocked, { block: 'only' })).toBe(true)
+    expect(gradeKept(dug, { block: 'only' })).toBe(false)
+    expect(gradeKept({ ...dug, before: ['*04BH!~~~'] }, {})).toBe(true) // the other team's block is not a touch of theirs
+  })
+  it("keeps digs of the attack's hit type, and receptions of the serve's kind", () => {
+    expect(gradeKept(dug, { shot: 'hard' })).toBe(true)
+    expect(gradeKept(dug, { shot: 'soft' })).toBe(false)
+    expect(gradeKept({ ...dug, shotCode: '*07AH#P1~41BT3' }, { shot: 'soft' })).toBe(true)
+    const rec = { ...reception, shotCode: 'a04SQ-~~~58A' }
+    expect(gradeKept(rec, { serve: 'Q' })).toBe(true)
+    expect(gradeKept(rec, { serve: 'H' })).toBe(false)
+    expect(gradeKept(rec, { shot: 'soft', block: 'only' })).toBe(true) // the dig's filters are not a reception's
   })
 })

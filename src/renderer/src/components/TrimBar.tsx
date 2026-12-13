@@ -137,7 +137,6 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
         <span className="muted">{(range.out - range.in).toFixed(1)}{t('秒')}{timing?.slows?.length || timing?.holds?.length ? t('（再生 {0} 秒）', clipPlayedSec(range, timing).toFixed(1)) : ''}</span>
         <label className="check muted" title={t('外すと OUT を過ぎても再生を続け、範囲の外も見られます')}>
           <input type="checkbox" checked={loop} onChange={e => onLoop(e.target.checked)} /> {t('ループ再生')}{loop && <Playing />}</label>
-        <button onClick={onFrameSlide} title={t('動画の今のコマを、このクリップのすぐ後ろのスライドにします。矢印などを描けます')}>{t('＋ 今の画面をスライドに')}</button>
         {overlapLabels.length > 0 && <span className="overlap" title={overlapLabels.join('\n')}>⚠ {overlapLabels.length} {t('本と範囲が重なっています')}</span>}
       </div>
 
@@ -192,6 +191,25 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
         </div>
       )}
 
+      <div className="trim-fields">
+        <Edge name="IN" keyName="[" value={rel(range.in)} overridden={overrides.in}
+          onSet={() => onTrim('in', playback.current.time)} onType={v => onTrim('in', keyTime + v)} onReset={() => onTrim('in', null)} />
+        <Edge name="OUT" keyName="]" value={rel(range.out)} overridden={overrides.out}
+          onSet={() => onTrim('out', playback.current.time)} onType={v => onTrim('out', keyTime + v)} onReset={() => onTrim('out', null)} />
+        <Edge name={t('起点')} keyName="◎" value={rel(skillAt)} overridden={skillTime !== null}
+          onSet={() => onSkillTime(Math.round(playback.current.time * 100) / 100)} onType={v => onSkillTime(v ? Math.round((keyTime + v) * 100) / 100 : null)} onReset={() => onSkillTime(null)} />
+        {speed && (
+          <Edge name={t('タッチ')} keyName="◎" value={touchTime === null ? '' : (touchTime - keyTime).toFixed(3)} overridden={touchTime !== null}
+            title={t('レセプションでボールに触れたコマで押します（Shift+← → で 1 コマずつ）')} unsetLabel={t('未設定')}
+            onSet={() => onTouchTime(Math.round(playback.current.time * 1000) / 1000)}
+            onType={v => onTouchTime(Math.round((keyTime + v) * 1000) / 1000)} onReset={() => onTouchTime(null)} resetLabel={t('外す')} />
+        )}
+        {speed?.measured ? <Measured kmh={speed.measured} sec={touchTime! - skillAt} hitByHand={skillTime !== null} />
+          : speed?.usual && <Speed value={speed.value} usual={speed.usual} onChange={onSpeed} />}
+      </div>
+
+      <SlowHold timing={timing} onTiming={onTiming} range={range} rel={rel} keyTime={keyTime} />
+
       <div className="trim-lanes-head">
         <button className="link" aria-expanded={lanesOpen} onClick={() => setLanesOpen(o => !o)} disabled={!objects.length}>
           {lanesOpen ? '▾' : '▸'} {t('図形の表示時間（{0}）', objects.length)}</button>
@@ -212,23 +230,8 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
         </div>
       )}
 
-      <SlowHold timing={timing} onTiming={onTiming} range={range} rel={rel} keyTime={keyTime} />
-
-      <div className="trim-fields">
-        <Edge name="IN" keyName="[" value={rel(range.in)} overridden={overrides.in}
-          onSet={() => onTrim('in', playback.current.time)} onType={v => onTrim('in', keyTime + v)} onReset={() => onTrim('in', null)} />
-        <Edge name="OUT" keyName="]" value={rel(range.out)} overridden={overrides.out}
-          onSet={() => onTrim('out', playback.current.time)} onType={v => onTrim('out', keyTime + v)} onReset={() => onTrim('out', null)} />
-        <Edge name={t('起点')} keyName="◎" value={rel(skillAt)} overridden={skillTime !== null}
-          onSet={() => onSkillTime(Math.round(playback.current.time * 100) / 100)} onType={v => onSkillTime(v ? Math.round((keyTime + v) * 100) / 100 : null)} onReset={() => onSkillTime(null)} />
-        {speed && (
-          <Edge name={t('タッチ')} keyName="◎" value={touchTime === null ? '' : (touchTime - keyTime).toFixed(3)} overridden={touchTime !== null}
-            title={t('レセプションでボールに触れたコマで押します（Shift+← → で 1 コマずつ）')} unsetLabel={t('未設定')}
-            onSet={() => onTouchTime(Math.round(playback.current.time * 1000) / 1000)}
-            onType={v => onTouchTime(Math.round((keyTime + v) * 1000) / 1000)} onReset={() => onTouchTime(null)} resetLabel={t('外す')} />
-        )}
-        {speed?.measured ? <Measured kmh={speed.measured} sec={touchTime! - skillAt} hitByHand={skillTime !== null} />
-          : speed?.usual && <Speed value={speed.value} usual={speed.usual} onChange={onSpeed} />}
+      <div className="trim-foot">
+        <button className="small" onClick={onFrameSlide} title={t('動画の今のコマを、このクリップのすぐ後ろのスライドにします。矢印などを描けます')}>{t('＋ 今の画面をスライドに')}</button>
         <span className="hint">{t('秒はキープレーからの相対値。Space でループ再生、← → {0} 秒、Shift+← → 1 フレーム', arrowSec())}</span>
       </div>
     </div>

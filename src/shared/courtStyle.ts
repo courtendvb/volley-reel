@@ -27,6 +27,8 @@ export interface GridStyle {
   zoomScale?: number // how far in, unless the usual 1.8x
   zoomBefore?: number // how many seconds before the touch it starts, unless the usual 0.8 (below 0: after it)
   zoomSec?: number // how long it lasts, unless the usual 1.6
+  touchGrade?: boolean // 評価 (courtGrade.ts): on the selected reception or dig, its evaluation over where it was touched, as it is played
+  grades?: GradeStyle // on a reception or dig: the player's others by their evaluation (courtGrade.ts); none: off
   setBall?: boolean // セットの軌道 (strobe.ts): on the selected set, or the set before the selected attack, the real ball cut out along its path
   heatOpacity?: number // 0..1, the heatmap at its thickest; on slides too
   setNoteLang?: 'ja' | 'en' // the language of the note saying what the set distribution on the court is; none: the interface's
@@ -47,6 +49,21 @@ export interface GridStyle {
 }
 
 export type MarkSkill = 'S' | 'A' | 'E'
+// The player's receptions or digs by evaluation: each as its symbol where it was touched (dots), and the
+// zones' share of # and +, by the zone it was played in ('end') or the one the ball came from ('start').
+// Which of them: digs after the team's own block touch left out (none, the usual: their point is off where the
+// block turned the ball), kept, or alone; digs of hard hits or of soft ones and tips; receptions of one kind of serve.
+export interface GradeStyle { dots?: boolean; zones?: 'end' | 'start'; block?: 'with' | 'only'; shot?: 'hard' | 'soft'; serve?: 'Q' | 'M' | 'H' }
+const cleanGrades = (x: unknown): GradeStyle | undefined => {
+  if (!x || typeof x !== 'object') return undefined
+  const o = x as Record<string, unknown>, out: GradeStyle = {}
+  if (o.dots) out.dots = true
+  if (o.zones === 'end' || o.zones === 'start') out.zones = o.zones
+  if (o.block === 'with' || o.block === 'only') out.block = o.block
+  if (o.shot === 'hard' || o.shot === 'soft') out.shot = o.shot
+  if (o.serve === 'Q' || o.serve === 'M' || o.serve === 'H') out.serve = o.serve
+  return out.dots || out.zones ? out : undefined
+}
 const MARK_KEYS = ['heat', 'serveFlights', 'landings', 'cones', 'chart', 'setChart', 'setCourt', 'setFilter', 'range'] as const
 export type PlayerMarkStyle = Pick<GridStyle, typeof MARK_KEYS[number]>
 // A reception takes the set's marks: the distribution of the set it was played for (setChart.ts setForReception).
@@ -194,6 +211,9 @@ export function cleanGridStyle(x: unknown): GridStyle {
   if (typeof o.rippleLead === 'number' && Number.isFinite(o.rippleLead) && o.rippleLead !== 0) base.rippleLead = Math.max(-RIPPLE_LEAD_MAX, Math.min(RIPPLE_LEAD_MAX, o.rippleLead))
   if (o.zoom) base.zoom = true
   if (o.setBall) base.setBall = true
+  if (o.touchGrade) base.touchGrade = true
+  const grades = cleanGrades(o.grades)
+  if (grades) base.grades = grades
   if (o.setNoteLang === 'ja' || o.setNoteLang === 'en') base.setNoteLang = o.setNoteLang
   const zoomScale = cleanZoomScale(o.zoomScale)
   if (zoomScale !== undefined) base.zoomScale = zoomScale

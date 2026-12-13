@@ -40,7 +40,7 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck } from './components/ClipOverlayRow'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
 import { isReception, isZoneDark, isZonePaint, type ImageLookup } from '../../shared/annotation'
@@ -1007,6 +1007,11 @@ export function App() {
   const pinMarkerCourt = markerCourt(reel, pinGroup)
   const sharedCourt = markerCourtStyle(gridStyle, pinMarkerCourt) // how the clip looks before its own pin
   const activeInfo = active ? clipInfo(active) : null
+  // The tab shown under the video: クリップ with no clip of the scene open but a play picked in the list
+  // shows データ修正 instead (the play's time, its points), so going down the list needs no tab switch.
+  // The tab chosen is kept: open a clip and クリップ is back.
+  const clipOpen = !!(active && activeInfo?.range && active.matchId === matchId)
+  const shownPanel: StagePanel | null = stagePanel === 'edit' && !clipOpen && selectedPlay ? 'data' : stagePanel
   // A serve's hit and touch (on the match, by play) and the speed they give: for the open clip, and for
   // the play picked in the list when no clip of it is open.
   const serveInfo = (m: Match | undefined, play: Play | null | undefined, clip: Clip | null) => {
@@ -1018,6 +1023,7 @@ export function App() {
   // The play picked in the list with no clip of it open: its bar is the only way to fix its time.
   const listPlayOpen = !!(match && selectedPlay && !(active && activeInfo?.range && active.matchId === match.id && active.playId === selectedPlay.id))
   const listServe = listPlayOpen ? serveInfo(match, selectedPlay, null) : null
+  const dataServe = serveInfo(match ?? undefined, selectedPlay, null) // データ修正: the selected play's serve marks, whether a clip of it is open or not
   // The clip's own objects on the timelines under 編集 and 図形.
   // A zone paint is one lane, however many cells it has.
   const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !((isZonePaint(a) || isReception(a)) && a.groupId && all.findIndex(x => (isZonePaint(x) || isReception(x)) && x.groupId === a.groupId) < i)).map(a => ({
@@ -1250,10 +1256,10 @@ export function App() {
 
   // The small court is really on (it needs the edit panel and a play); only then the filter folds into a button.
   // Analysis needs only the search; correcting needs the edit panel and a play from the file.
-  const courtFixOn = courtFix && !cardEdit && (subMode === 'analysis' || (!!match && stagePanel === 'edit' && !!selectedPlay && selectedPlay.line !== undefined))
+  const courtFixOn = courtFix && !cardEdit && (subMode === 'analysis' || (!!match && shownPanel === 'data' && !!selectedPlay && selectedPlay.line !== undefined))
   // The small court: in the left column under the list, or under the video when the edit mode puts the list away.
   const courtFixNormal = () => {
-    if (!courtFix || cardEdit || !match || !selectedPlay || stagePanel !== 'edit' || selectedPlay.line === undefined) return null
+    if (!courtFix || cardEdit || !match || !selectedPlay || shownPanel !== 'data' || selectedPlay.line === undefined) return null
         const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id)
         if (!r) return null
         const d = dvws[match.id], other = d && !d.allHome ? (selectedPlay.side === '*' ? d.teams[1] : d.teams[0]).code : ''
@@ -1272,7 +1278,7 @@ export function App() {
     const pick = (v: 'off' | 'normal' | 'analysis') => {
       if (v === 'off') { setCourtFix(false); return }
       setSubMode(v); setCourtFix(true); setClickFixing(false)
-      if (v === 'normal' && stagePanel !== 'edit') setStagePanel('edit') // correcting works in the edit panel
+      if (v === 'normal' && shownPanel !== 'data') setStagePanel('data') // correcting works in the データ修正 panel
     }
     return (
       <div className="sub-court-row">
@@ -1336,6 +1342,33 @@ export function App() {
     drawParts(ctx, size.w, size.h, parts, overlay, lookTheme(overlay), 'none', boxes)
     return clearHeadline(ctx, activeAnns, boxes, size.w, size.h)
   }
+  // 表示 > このクリップ: the open clip's own exceptions (its caption's name, what it hides).
+  const clipOverlayRow = () => (!cardEdit && active && activeInfo?.ref && activeInfo.range && active.matchId === matchId ? (
+    <>
+      <p className="stage-sec-head">{t('このクリップ')}</p>
+      <ClipOverlayRow
+        override={active.overlayOverride} overlay={overlay}
+        autoName={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showName: true }).name ?? '' : ''}
+        videoName={video?.captionNames?.[activeInfo.ref.play.playerKey]} canVideo={!!video}
+        onVideoName={name => {
+          const v = latest.current.video, key = activeInfo.ref!.play.playerKey
+          if (!v) return
+          const { [key]: _old, ...rest } = v.captionNames ?? {}
+          const names = name ? { ...rest, [key]: name } : rest
+          updateVideo({ ...v, captionNames: Object.keys(names).length ? names : undefined, updatedAt: new Date().toISOString() })
+        }}
+        playerName={dvws[active.matchId] ? packCaption(packs, dvws[active.matchId], activeInfo.ref.play) ?? undefined : undefined}
+        canPlayer={!!(dvws[active.matchId] && playTarget(dvws[active.matchId], activeInfo.ref.play))}
+        onPlayerName={name => {
+          const d = dvws[active.matchId], tg = d && playTarget(d, activeInfo.ref!.play)
+          if (tg) void setPlayerCaption(tg, name ?? null).catch(e => setError(String(e)))
+        }}
+        nameChoices={dvws[active.matchId] ? nameChoices(dvws[active.matchId], activeInfo.ref.play) : []}
+        autoLine={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showSkill: true, showEvaluation: true }).line ?? '' : ''}
+        onChange={o => { const r = latest.current.reel; if (r) updateReel(setOverlayOverride(r, active.id, o)) }}
+      />
+    </>
+  ) : null)
   const videoCanPlay = !!video && video.sceneIds.some(id => { const r = reels.find(x => x.id === id); return !!r && (orderOf(r).length > 0 || !!r.slides?.length) })
   const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
 
@@ -1630,43 +1663,45 @@ export function App() {
             )}
             </div>
             {!cardEdit && match && (
-              <StageTabs panel={stagePanel} onPanel={setStagePanel} clip={!!(active && activeInfo?.range && active.matchId === matchId)} fitting={courtFitting}>
+              <StageTabs panel={shownPanel} onPanel={setStagePanel} clip={clipOpen} play={!!selectedPlay} fitting={courtFitting}>
                 {active && activeInfo?.range && active.matchId === matchId && (stagePanel === 'edit' || stagePanel === 'objects') && (
                   <HeadlineBar annotations={activeAnns} onChange={setAnns} style={annStyle} headline={settings?.headline} disabled={seqPlaying} clipIn={activeInfo.range.in} compact
                     onFormat={id => { setAnnTool('select'); setSelectedAnn(id); showObjects() }} />
                 )}
-                {match.court && <GridQuick style={gridStyle} onStyle={setGridStyle} />}
               </StageTabs>
             )}
             <div className="stage-work">
-            {!cardEdit && match && selectedPlay && stagePanel === 'edit' && (
-              <OffsetBar play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
-            )}
-            {!cardEdit && match && selectedPlay && stagePanel !== 'edit' && listPlayOpen && (
-              <OffsetBar keyOnly play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
-            )}
-            {!cardEdit && match && selectedPlay && stagePanel === 'edit' && selectedPlay.line !== undefined && (
-              <div className="serve-mark click-fix-bar">
-                <span className="field-label">{t('座標')}</span>
-                {match.court
-                  ? <button className={clickFixing ? 'on' : ''} onClick={() => { if (!clickFixing) { setListRun(false); setFollowPlay(null); playback.pause() } setClickFixing(!clickFixing) }}
-                      title={t('動画のコートの上で、このプレーの始まりから終わりへドラッグして座標を直します')}>{clickFixing ? t('やめる') : `◎ ${t('コートで座標を直す')}`}</button>
-                  : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
-                <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
-                  title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
-                <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
+            {/* データ修正: the selected play's own data first (its time, its coordinates), then the match's time offset. */}
+            {!cardEdit && match && selectedPlay && shownPanel === 'data' && (
+              <div className="stage-panel data-panel">
+                <p className="stage-sec-head">{t('このプレー')}</p>
+                <ServeMarkBar serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
+                  onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
+                {selectedPlay.line !== undefined && (
+                  <div className="serve-mark click-fix-bar">
+                    <span className="field-label">{t('座標')}</span>
+                    {match.court
+                      ? <button className={clickFixing ? 'on' : ''} onClick={() => { if (!clickFixing) { setListRun(false); setFollowPlay(null); playback.pause() } setClickFixing(!clickFixing) }}
+                          title={t('動画のコートの上で、このプレーの始まりから終わりへドラッグして座標を直します')}>{clickFixing ? t('やめる') : `◎ ${t('コートで座標を直す')}`}</button>
+                      : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
+                    <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
+                      title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
+                    <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
+                  </div>
+                )}
+                <p className="stage-sec-head">{t('この試合のすべてのプレー')}</p>
+                <OffsetBar play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
               </div>
             )}
             {focusEdit && courtFixPanel()}
-            {!cardEdit && match && selectedPlay && stagePanel !== 'view' && (listServe || listPlayOpen) && (
-              <ServeMarkBar serve={!!listServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={listServe ? listServe.mark : serveMarkOf(match, selectedPlay)} measured={listServe?.measured ?? null}
-                onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
-            )}
             {!cardEdit && match && (
-              <div className="stage-panel" hidden={stagePanel !== 'view' && !courtFitting}>
-              {!(active && activeInfo?.ref && activeInfo.range && active.matchId === matchId) && (
-                <div className="ann-row clip-overlay"><span className="field-label" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>{t('自動表示')}</span><ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} /></div>
-              )}
+              <div className="stage-panel view-panel" hidden={stagePanel !== 'view' && !courtFitting}>
+              {/* 表示: the grid first, the court's marks (CourtBar), then the whole video's and this clip's overlays, set less often. */}
+              <div className="ann-row view-top">
+                {match.court && <GridQuick style={gridStyle} onStyle={setGridStyle} />}
+                <span className="spacer" />
+                <span className="muted small">{t('ここの表示は書き出しにも出ます')}</span>
+              </div>
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }
                   if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
@@ -1696,6 +1731,14 @@ export function App() {
                   if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
                 } } : undefined}
                 onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
+              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
+                {video ? t('動画全体') : t('動画を開いていないとき')}</p>
+              <div className="ann-row clip-overlay">
+                <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                <span className="spacer" />
+                {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
+              </div>
+              {clipOverlayRow()}
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && activeInfo.def && activeInfo.ref && active.matchId === matchId && (
@@ -1749,31 +1792,6 @@ export function App() {
               />
               <ObjectTimeline range={activeInfo.range} objects={timelineObjects} selectedId={selectedAnn} disabled={seqPlaying}
                 onSelect={id => { setAnnTool('select'); setSelectedAnn(id) }} onSpan={setObjectSpan} />
-              </div>
-            )}
-            {!cardEdit && active && activeInfo?.ref && activeInfo.range && active.matchId === matchId && (
-              <div className="stage-panel" hidden={stagePanel !== 'view'}>
-              <ClipOverlayRow
-                override={active.overlayOverride} overlay={overlay} onOverlay={setOverlay}
-                autoName={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showName: true }).name ?? '' : ''}
-                videoName={video?.captionNames?.[activeInfo.ref.play.playerKey]} canVideo={!!video}
-                onVideoName={name => {
-                  const v = latest.current.video, key = activeInfo.ref!.play.playerKey
-                  if (!v) return
-                  const { [key]: _old, ...rest } = v.captionNames ?? {}
-                  const names = name ? { ...rest, [key]: name } : rest
-                  updateVideo({ ...v, captionNames: Object.keys(names).length ? names : undefined, updatedAt: new Date().toISOString() })
-                }}
-                playerName={dvws[active.matchId] ? packCaption(packs, dvws[active.matchId], activeInfo.ref.play) ?? undefined : undefined}
-                canPlayer={!!(dvws[active.matchId] && playTarget(dvws[active.matchId], activeInfo.ref.play))}
-                onPlayerName={name => {
-                  const d = dvws[active.matchId], tg = d && playTarget(d, activeInfo.ref!.play)
-                  if (tg) void setPlayerCaption(tg, name ?? null).catch(e => setError(String(e)))
-                }}
-                nameChoices={dvws[active.matchId] ? nameChoices(dvws[active.matchId], activeInfo.ref.play) : []}
-                autoLine={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showSkill: true, showEvaluation: true }).line ?? '' : ''}
-                onChange={o => { const r = latest.current.reel; if (r) updateReel(setOverlayOverride(r, active.id, o)) }}
-              />
               </div>
             )}
             </div>

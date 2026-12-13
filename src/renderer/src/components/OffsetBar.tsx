@@ -8,14 +8,13 @@ import { SKILL_SHIFT_MAX, type SkillShift } from '../../../shared/skillShift'
 // The match's time offset (Match.offsetSec: DVW time + offset = video time), for a scout file whose times
 // are off for this video. Put the video on the moment of the selected play (a serve's hit is the easiest to
 // see) and press: the offset becomes the gap, and every play of the match moves by it.
-export function OffsetBar({ play, offsetSec, onOffset, skillShift, baseShift, onSkillShift, keyOnly }: {
+export function OffsetBar({ play, offsetSec, onOffset, skillShift, baseShift, onSkillShift }: {
   play: Pick<Play, 'time' | 'skill'>
   offsetSec: number
   onOffset: (sec: number) => void
   skillShift?: SkillShift // this match's own key time corrections (Match.skillShift)
   baseShift: SkillShift // the settings' (this computer's), which this match's own sit over
   onSkillShift: (own: SkillShift | null) => void
-  keyOnly?: boolean // just the key time correction: for a play picked in the list, where the edit panel is not open
 }) {
   const [open, setOpen] = useState(false)
   const [resets, setResets] = useState(0) // the boxes are uncontrolled: a new key empties them after 標準に戻す
@@ -50,7 +49,6 @@ export function OffsetBar({ play, offsetSec, onOffset, skillShift, baseShift, on
       {count > 0 && <button className="link" onClick={() => { setResets(resets + 1); onSkillShift(null) }}>{t('標準に戻す')}</button>}
     </span>
   )
-  if (keyOnly) return <div className="serve-mark offset-bar">{shiftUi}</div>
   return (
     <div className="serve-mark offset-bar" title={t('スカウトの時刻が動画とずれているとき、このプレーの瞬間に動画を合わせて押すと、試合全体がそろいます')}>
       <span className="field-label">{t('時刻合わせ')}</span>

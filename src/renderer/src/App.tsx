@@ -472,6 +472,7 @@ export function App() {
   const [subArea, setSubArea] = useState<Area | null>(null)
   const [subFlip, setSubFlip] = useState(false) // the analysis court turned half a turn
   const [subLines, setSubLines] = useState(0) // how strong the lines from start to end are (0: none)
+  const [subSetLines, setSubSetLines] = useState(0.6) // the same in an attack's set view, where a box brings up the directions
   const [subOff, setSubOff] = useState<ToggleOff>({}) // values switched off beside the analysis court, by group
   // How large the analysis court is drawn inside its frame (the frame keeps its size; past 1 it scrolls).
   const [subZoom, setSubZoom] = useState(() => { try { const v = Number(localStorage.getItem('vr.subZoom')); return v >= SUB_ZOOM_MIN && v <= SUB_ZOOM_MAX ? v : 1 } catch { return 1 } })
@@ -587,11 +588,12 @@ export function App() {
   const subKindNow = subKinds.includes(subKind) ? subKind : subKinds[0] ?? 'path'
   const subPoints = useMemo(() => {
     if (!subSkill) return []
-    const out: { ref: PlayRef; points: AreaPoint[] }[] = []
+    const out: { ref: PlayRef; points: AreaPoint[]; path: AreaPoint[] }[] = []
     for (const r of results) {
       if (r.play.skill !== subSkill) continue
-      const points = pointsOf(r.play, subKindNow, () => dvws[r.matchId]?.plays ?? [])
-      if (points.length) out.push({ ref: r, points })
+      const plays = () => dvws[r.matchId]?.plays ?? []
+      const points = pointsOf(r.play, subKindNow, plays)
+      if (points.length) out.push({ ref: r, points, path: subKindNow === 'set' ? pointsOf(r.play, 'path', plays) : [] })
     }
     return out
   }, [subSkill, subKindNow, results, dvws])
@@ -1333,9 +1335,9 @@ export function App() {
         {focusEdit && subCourtSwitch()}
         {subMode === 'normal' ? courtFixNormal()
           : subSkill ? (
-            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)} picked={selected ? subShown.findIndex(x => x.ref.matchId === selected.matchId && x.ref.play.id === selected.playId) : -1}
+            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)} paths={subKindNow === 'set' ? subShown.map(x => x.path) : undefined} picked={selected ? subShown.findIndex(x => x.ref.matchId === selected.matchId && x.ref.play.id === selected.playId) : -1}
               area={areaOn} onArea={setSubArea} flip={subFlip} onFlip={() => setSubFlip(f => !f)} shown={areaOn ? subShown.filter(x => playInArea(x.points, areaOn)).length : subShown.length} total={subPoints.length}
-              lines={subLines} onLines={setSubLines} groups={subGroups}
+              lines={subKindNow === 'set' ? subSetLines : subLines} onLines={subKindNow === 'set' ? setSubSetLines : setSubLines} groups={subGroups}
               onToggle={(key, code, more) => setSubOff(off => ({ ...off, [key]: pressed(subGroups.find(g => g.key === key)?.items.map(i => i.code) ?? [], off[key] ?? [], code, more) }))} />
           ) : <p className="muted small">{t('検索で見つかったプレーがありません')}</p>}
       </div>

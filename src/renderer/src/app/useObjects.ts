@@ -2,7 +2,7 @@
 // (表示範囲), merged for the editor and split back to where each lives; when they show; pictures put
 // in or pasted; the palette; and Ctrl+C / Ctrl+V of objects.
 import { useCallback, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { asOneObject, freshIds, pasteCopies, shiftTimes, withGroups, type Annotation } from '../../../shared/annotation'
+import { asOneObject, freshIds, pasteCopies, shiftTimes, storedZone, withGroups, type Annotation } from '../../../shared/annotation'
 import { changed, mergeScoped, moveToScope, splitScoped, type AnnScope, type ScopedAnnotations } from '../../../shared/annotationScope'
 import { keyName } from '../../../shared/keys'
 import { setAnnotations, type Reel } from '../../../shared/reel'
@@ -46,7 +46,10 @@ export function useObjects({ latest, updateReel, updateVideo, cardEditRef, cardA
     const m = c ? markerFor(r!, c.id, latest.current.activeGroup) : null
     return c ? { video: v?.annotations ?? [], scene: r!.annotations ?? [], marker: m ? r!.markerAnnotations?.[m] ?? [] : [], clip: c.annotations } : null
   }
-  const applyScoped = useCallback((next: ScopedAnnotations) => {
+  const applyScoped = useCallback((fittedNext: ScopedAnnotations) => {
+    // Zone paint on this clip's court goes back as the zone stored, not as laid on this clip's picture.
+    const unfit = (l: Annotation[]) => l.map(storedZone)
+    const next: ScopedAnnotations = { video: unfit(fittedNext.video), scene: unfit(fittedNext.scene), marker: unfit(fittedNext.marker), clip: fittedNext.clip }
     const { reel: r, activeClipId: id, video: v } = latest.current
     const prev = scopedNow()
     if (!r || !id || !prev) return

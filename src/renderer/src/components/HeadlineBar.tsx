@@ -36,7 +36,8 @@ export function HeadlineBar({ annotations, onChange, onFormat, style, headline: 
   return (
     <div className={`headline-bar${disabled ? ' disabled' : ''}`}>
       <label className="field-label" htmlFor="headline">{t('見出し')}</label>
-      <input id="headline" aria-label={t('見出し')} value={quick?.text ?? ''} placeholder={h.position === 'bottom' ? t('ここに入力すると、動画の中央下部に表示します') : t('ここに入力すると、動画の中央上部に表示します')} disabled={disabled}
+      <input id="headline" aria-label={t('見出し')} value={quick?.text ?? ''} placeholder={h.position === 'bottom' ? t('動画の下に出す文字') : t('動画の上に出す文字')}
+        title={h.position === 'bottom' ? t('ここに入力すると、動画の中央下部に表示します') : t('ここに入力すると、動画の中央上部に表示します')} disabled={disabled}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.key === 'Enter' || e.key === 'Escape') && !composing(e)) e.currentTarget.blur() }} />
       {quick && !compact && (
         <span className="headline-times">

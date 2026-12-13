@@ -6,6 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
 // Types shared by main, preload and renderer.
@@ -144,6 +145,7 @@ export interface Match {
   codeEdits?: CodeEdit[] // corrections to the scout file's codes, laid over it when read (codeEdit.ts); the file is not written
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
+  rallyCut?: RallyCutMark // the video is a rallies-only cut of another (its .segments.json beside it); missing: a full video
   result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 
@@ -241,7 +243,8 @@ export interface Api {
   chooseLibrary(): Promise<LibraryInfo | null>
   importMatch(): Promise<Match | null> // into the library, choosing a video and a DVW
   matchUsers(id: string): Promise<string[]> // names of the projects that list this match
-  deleteMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null }> // off the library (its file moves to matches/deleted/; the video and DVW stay)
+  deleteMatch(id: string, withFiles?: boolean): Promise<{ library: LibraryInfo; project: ProjectInfo | null; trashed: string[]; failed: string[] }> // off the library (its file moves to matches/deleted/); withFiles: its own video, scout and the like go to the trash too
+  matchFiles(id: string): Promise<{ own: string[]; shared: string[] }> // what deleting it with its files would trash, and what another match keeps
   restoreMatch(id: string): Promise<{ library: LibraryInfo; project: ProjectInfo | null } | null> // a match deleted since the app started, back (null: it can't be)
   deleteProject(path: string): Promise<RecentProject[]> // the folder to the trash; the recent list as it is now
   scoutTimes(ids: string[]): Promise<Record<string, number | null>> // when each match's scout file was last written (null: not there)
@@ -289,6 +292,13 @@ export interface Api {
   startExport(job: ExportJob): Promise<void>
   cancelExport(): Promise<void>
   onExportEvent(cb: (e: ExportEvent) => void): () => void
+  // Make → a video of the rallies only (shared/rallyCut.ts, main/rallyCutJob.ts)
+  rallyCutEstimate(matchId: string, pre: number, post: number): Promise<RallyCutEstimate>
+  rallyCutChoosePath(matchId: string): Promise<{ path: string; scoutPath: string; scoutExists: boolean } | null>
+  rallyCutStart(job: RallyCutJob): Promise<void> // starts in the background: progress and the result arrive as onRallyCutEvent
+  rallyCutCancel(): Promise<void>
+  rallyCutSegments(matchId: string): Promise<Segment[]> // a cut match's kept stretches, to move clips onto it (moveToCut.ts)
+  onRallyCutEvent(cb: (e: RallyCutEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version

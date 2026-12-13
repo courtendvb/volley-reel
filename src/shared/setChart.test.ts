@@ -161,8 +161,8 @@ describe('the set chart', () => {
     const ka = setChart(coded[0], coded, () => '', { rot: 'all', calls: ['KA'] })!
     expect([ka.total, ka.by.dump.n, ka.filtered]).toEqual([2, 0, 'KA'])
     const opp = setChart(coded[0], coded, () => '', { oppRots: [5] })!
-    expect([opp.total, opp.by.middle.n, opp.filtered]).toEqual([1, 1, 'Opp R5'])
-    expect(setChart(coded[0], coded, () => '', { rot: [1, 4] })!.rotLabel).toBe('S1/S4')
+    expect([opp.total, opp.by.middle.n, opp.filtered]).toEqual([1, 1, 'Opp P5'])
+    expect(setChart(coded[0], coded, () => '', { rot: [1, 4] })!.rotLabel).toBe('P1/P4')
   })
   it('reads the filter back safely', () => {
     expect(cleanSetFilter({ rot: [9, 2, 2, 'x'], calls: ['KA', 'bad', 3], oppRots: [] })).toEqual({ rot: [2], calls: ['KA'] })

@@ -36,6 +36,13 @@ describe('the match report', () => {
   const d = parseDVW(DVW)
   const r = matchReport(d)
   const [home, away] = r.teams
+  it('marks the sets each team served first, and circles them in the head', () => {
+    expect(home.servedFirst).toEqual([1])
+    expect(away.servedFirst).toEqual([])
+    const html = reportHtml(r)
+    expect(html).toContain('<em class="first">1</em>')
+    expect(html.match(/<em class="first">/g)).toHaveLength(1)
+  })
   it('reads the match from the DVW: time, sets played, staff, what [3MORE] holds, who started where', () => {
     expect(r.time).toBe('11:00')
     expect(r.info?.sets).toEqual([{ partials: ['8-6', '16-12', '21-18'], score: '25-20', minutes: 24 }])

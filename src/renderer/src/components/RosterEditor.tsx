@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rosterSlot, type RosterEdits, type RosterName, type RosterSheet, type SheetPlayer } from '../../../shared/rosterEdits'
 import { t } from '../../../shared/i18n'
+import { errorText } from '../format'
 
 const api = window.api
 
@@ -21,12 +22,12 @@ export function RosterEditor({ firstTeam, onChanged }: { firstTeam: string; onCh
     void api.rosterSheet().then(s => {
       setSheet(s); setEdits(s.edits)
       setTeam(s.teams.some(x => x.code === firstTeam) ? firstTeam : s.teams[0]?.code ?? '')
-    }).catch(e => setError(String(e)))
+    }).catch(e => setError(errorText(e)))
   }, [firstTeam])
 
   const save = async (next: RosterEdits) => {
     setBusy(true); setError(null)
-    try { const s = await api.setRosterEdits(next); setSheet(s); setEdits(s.edits); onChanged() } catch (e) { setError(String(e)) } finally { setBusy(false) }
+    try { const s = await api.setRosterEdits(next); setSheet(s); setEdits(s.edits); onChanged() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
   const players = useMemo(() => (sheet?.players ?? []).filter(p => p.team === team), [sheet, team])

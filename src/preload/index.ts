@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Api, ExportEvent, ImportProgress, UpdateEvent } from '../shared/types'
+import type { RallyCutEvent } from '../shared/rallyCut'
 
 const api: Api = {
   getProject: () => ipcRenderer.invoke('project:get'),
@@ -17,7 +18,8 @@ const api: Api = {
   setProjectMatches: ids => ipcRenderer.invoke('project:setMatches', ids),
   importMatch: () => ipcRenderer.invoke('match:import'),
   matchUsers: id => ipcRenderer.invoke('match:users', id),
-  deleteMatch: id => ipcRenderer.invoke('match:delete', id),
+  deleteMatch: (id, withFiles) => ipcRenderer.invoke('match:delete', id, withFiles),
+  matchFiles: id => ipcRenderer.invoke('match:files', id),
   restoreMatch: id => ipcRenderer.invoke('match:restore', id),
   deleteProject: path => ipcRenderer.invoke('project:delete', path),
   scoutTimes: ids => ipcRenderer.invoke('match:scoutTimes', ids),
@@ -82,6 +84,16 @@ const api: Api = {
     return () => ipcRenderer.off('export:event', h)
   },
   showInFolder: p => ipcRenderer.invoke('shell:showInFolder', p),
+  rallyCutEstimate: (id, pre, post) => ipcRenderer.invoke('rallycut:estimate', id, pre, post),
+  rallyCutChoosePath: id => ipcRenderer.invoke('rallycut:choosePath', id),
+  rallyCutStart: job => ipcRenderer.invoke('rallycut:start', job),
+  rallyCutCancel: () => ipcRenderer.invoke('rallycut:cancel'),
+  rallyCutSegments: id => ipcRenderer.invoke('rallycut:segments', id),
+  onRallyCutEvent: cb => {
+    const h = (_e: unknown, ev: RallyCutEvent) => cb(ev)
+    ipcRenderer.on('rallycut:event', h)
+    return () => ipcRenderer.off('rallycut:event', h)
+  },
   takeNotices: () => ipcRenderer.invoke('project:notices'),
   pickAsset: () => ipcRenderer.invoke('asset:pick'),
   saveAsset: png => ipcRenderer.invoke('asset:save', png),

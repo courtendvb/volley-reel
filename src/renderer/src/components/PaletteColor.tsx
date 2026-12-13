@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { t } from '../../../shared/i18n'
 import { useAnchoredPop } from './anchoredPop'
 
@@ -12,6 +12,13 @@ export const PAINT_COLORS = [
 export function PaletteColor({ value, label, onChange }: { value: string; label: string; onChange: (c: string) => void }) {
   const [open, setOpen] = useState(false)
   const { anchor, style } = useAnchoredPop<HTMLSpanElement>(open, 'below-left', 4)
+  // Esc closes the palette only, not the window it is in.
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [open])
   return (
     <span className="palette-color" ref={anchor}>
       <button className="palette-swatch" style={{ background: value }} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(o => !o)} />

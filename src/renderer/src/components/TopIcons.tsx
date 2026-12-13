@@ -28,6 +28,8 @@ const paths = {
   insight: 'M6 12h4M6.5 14h3M5.6 9.7A4 4 0 1 1 10.4 9.7c-.6.5-.9 1.1-.9 1.8h-3c0-.7-.3-1.3-.9-1.8z',
   // A board with a rising line: a data slide.
   slides: 'M2 3h12M3 3v7h10V3M8 10v3M6 14l2-1 2 1M5 8l2-2 1.5 1.5L11 5',
+  // Scissors: a video of the rallies only.
+  cut: 'M5 5.5a1.75 1.75 0 1 0 0-3.5a1.75 1.75 0 1 0 0 3.5zM5 14a1.75 1.75 0 1 0 0-3.5a1.75 1.75 0 1 0 0 3.5zM6.4 4.9L13.5 11.5M6.4 11.1L13.5 4.5',
   // A clipboard: the scouting document.
   scout: 'M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5M6 2h4v2H6zM5.5 8h5M5.5 10.5h3',
 } as const

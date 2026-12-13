@@ -43,7 +43,7 @@ import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, packAssetId } from './assets'
-import { isReception, isZoneDark, isZonePaint, type ImageLookup } from '../../shared/annotation'
+import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { FadeLayer } from './components/FadeLayer'
@@ -53,6 +53,8 @@ import { ExportPanel, type ExportTarget } from './components/ExportPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { PresetDialog } from './components/PresetDialog'
+import { RallyCutDialog } from './components/RallyCutDialog'
+import { moveClipsToCut, type MoveProblem } from '../../shared/moveToCut'
 import { InsightDialog } from './components/InsightDialog'
 import { useLeague } from './app/useLeague'
 import type { League } from '../../shared/insights'
@@ -64,6 +66,7 @@ import { TopMenu } from './components/TopMenu'
 import { TopIcon } from './components/TopIcons'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
+import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
 import { VideoPane, type PlayRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
@@ -201,7 +204,8 @@ export function App() {
   // The teams' colors (library, by team code): the rotation lineup's discs.
   const [teamColors, setTeamColors] = useState<Record<string, string>>({})
   const [progress, setProgress] = useState<ImportProgress | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setShownError] = useState<string | null>(null)
+  const setError = useCallback((message: string | null) => setShownError(message && cleanError(message)), [])
   const [notice, setNotice] = useState<string | null>(null)
   // A notice says what just happened; it goes by itself after 10 seconds (a click closes it sooner).
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), NOTICE_SEC * 1000); return () => clearTimeout(id) }, [notice])
@@ -228,6 +232,29 @@ export function App() {
     setError, setNotice, setProgress, markSaved, clearHistory, flushAll, record, checkSlideFiles,
     onUndoable: (text, undo) => setActionNotice({ text, undo }),
   })
+  // Make → a video of the rallies only: the dialog, and the match it made added to the project (with offset 0:
+  // its scout's times are the cut video's).
+  const [rallyCutOpen, setRallyCutOpen] = useState(false)
+  const [rallyCutLib, setRallyCutLib] = useState<string | null>(null) // opened from a library row: that match
+  const refreshLibrary = useCallback(async () => { setLibrary(await api.getLibrary()) }, [setLibrary])
+  const noClips = useCallback(() => Promise.resolve({ moved: 0, problems: [] as MoveProblem[] }), [])
+  const addRallyCutMatch = useCallback(async (id: string) => {
+    const ids = project?.matchIds ?? []
+    if (!ids.includes(id)) await loadProject(await api.setProjectMatches([...ids, id]))
+  }, [project, loadProject])
+  // The project's clips on a match's full video, moved onto its rallies-only cut (moveToCut.ts): one undo step.
+  const moveClipsToRallyCut = useCallback(async (fromId: string, toId: string): Promise<{ moved: number; problems: MoveProblem[] }> => {
+    const from = project?.matches.find(m => m.id === fromId), to = project?.matches.find(m => m.id === toId)
+    if (!from || !to) throw new Error(t('試合が見つかりません: {0}', from ? toId : fromId))
+    const [segs, fromDvw, toDvw] = await Promise.all([api.rallyCutSegments(toId), api.parseMatch(fromId), api.parseMatch(toId)])
+    const before = latest.current.reels
+    const r = moveClipsToCut(before, { id: fromId, offsetSec: from.offsetSec, dvw: fromDvw }, { id: toId, offsetSec: to.offsetSec, dvw: toDvw }, segs)
+    if (r.changed.length) {
+      record(r.changed.map(n => ({ kind: 'scene' as const, id: n.id, value: before.find(x => x.id === n.id)! })))
+      for (const n of r.changed) putScene(n)
+    }
+    return { moved: r.moved, problems: r.problems }
+  }, [project, record, putScene])
   // Deleting a scene or a video asks nothing (only which, when a video has scenes of its own): the
   // notice after it undoes it, as Ctrl+Z does. Its 元に戻す acts only while the delete is still the
   // last step, so a later edit is never the one taken back.
@@ -447,6 +474,7 @@ export function App() {
   const [subArea, setSubArea] = useState<Area | null>(null)
   const [subFlip, setSubFlip] = useState(false) // the analysis court turned half a turn
   const [subLines, setSubLines] = useState(0) // how strong the lines from start to end are (0: none)
+  const [subSetLines, setSubSetLines] = useState(0.6) // the same in an attack's set view, where a box brings up the directions
   const [subOff, setSubOff] = useState<ToggleOff>({}) // values switched off beside the analysis court, by group
   // How large the analysis court is drawn inside its frame (the frame keeps its size; past 1 it scrolls).
   const [subZoom, setSubZoom] = useState(() => { try { const v = Number(localStorage.getItem('vr.subZoom')); return v >= SUB_ZOOM_MIN && v <= SUB_ZOOM_MAX ? v : 1 } catch { return 1 } })
@@ -562,11 +590,12 @@ export function App() {
   const subKindNow = subKinds.includes(subKind) ? subKind : subKinds[0] ?? 'path'
   const subPoints = useMemo(() => {
     if (!subSkill) return []
-    const out: { ref: PlayRef; points: AreaPoint[] }[] = []
+    const out: { ref: PlayRef; points: AreaPoint[]; path: AreaPoint[] }[] = []
     for (const r of results) {
       if (r.play.skill !== subSkill) continue
-      const points = pointsOf(r.play, subKindNow, () => dvws[r.matchId]?.plays ?? [])
-      if (points.length) out.push({ ref: r, points })
+      const plays = () => dvws[r.matchId]?.plays ?? []
+      const points = pointsOf(r.play, subKindNow, plays)
+      if (points.length) out.push({ ref: r, points, path: subKindNow === 'set' ? pointsOf(r.play, 'path', plays) : [] })
     }
     return out
   }, [subSkill, subKindNow, results, dvws])
@@ -1112,7 +1141,13 @@ export function App() {
     marker: activeMarker && reel ? reel.markerAnnotations?.[activeMarker] ?? [] : [], clip: active.annotations,
   } : null,
     [active, reel?.annotations, video?.annotations])
-  const activeAnns = useMemo(() => (activeScoped ? mergeScoped(activeScoped) : []), [activeScoped])
+  // Zone paint shown on other clips (marker / scene / video scope) is laid again from its zones on this clip's match's court.
+  const activeMatch = active ? matches[active.matchId] : null
+  const activeAnns = useMemo(() => {
+    if (!activeScoped) return []
+    const fit = (l: Annotation[]) => fitZones(l, activeMatch?.court?.corners, activeMatch?.width || 1280, activeMatch?.height || 720)
+    return mergeScoped({ ...activeScoped, video: fit(activeScoped.video), scene: fit(activeScoped.scene), marker: fit(activeScoped.marker) })
+  }, [activeScoped, activeMatch?.court?.corners, activeMatch?.width, activeMatch?.height])
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
   const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
@@ -1163,7 +1198,7 @@ export function App() {
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
   const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
-  const [scoutOpen, setScoutOpen] = useState(false) // 資料作成 (serve, attack and rotation sheets; the setter sheet is the team's own)
+  const [scoutOpen, setScoutOpen] = useState(false) // 資料を作る (serve, attack and rotation sheets; the setter sheet is the team's own)
 
   // A title card's pictures to put on it: the photos of its clips' players (then the rest of those
   // matches'), and the logos the library has for the teams (those matches' first). Its clips: a
@@ -1308,9 +1343,9 @@ export function App() {
         {focusEdit && subCourtSwitch()}
         {subMode === 'normal' ? courtFixNormal()
           : subSkill ? (
-            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)} picked={selected ? subShown.findIndex(x => x.ref.matchId === selected.matchId && x.ref.play.id === selected.playId) : -1}
+            <AnalysisCourt zoomControl={zoomControl} zoom={subZoom} skill={subSkill} kinds={subKinds} kind={subKindNow} onKind={setSubKind} plays={subShown.map(x => x.points)} paths={subKindNow === 'set' ? subShown.map(x => x.path) : undefined} picked={selected ? subShown.findIndex(x => x.ref.matchId === selected.matchId && x.ref.play.id === selected.playId) : -1}
               area={areaOn} onArea={setSubArea} flip={subFlip} onFlip={() => setSubFlip(f => !f)} shown={areaOn ? subShown.filter(x => playInArea(x.points, areaOn)).length : subShown.length} total={subPoints.length}
-              lines={subLines} onLines={setSubLines} groups={subGroups}
+              lines={subKindNow === 'set' ? subSetLines : subLines} onLines={subKindNow === 'set' ? setSubSetLines : setSubLines} groups={subGroups}
               onToggle={(key, code, more) => setSubOff(off => ({ ...off, [key]: pressed(subGroups.find(g => g.key === key)?.items.map(i => i.code) ?? [], off[key] ?? [], code, more) }))} />
           ) : <p className="muted small">{t('検索で見つかったプレーがありません')}</p>}
       </div>
@@ -1390,8 +1425,9 @@ export function App() {
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
           { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },
-          { label: t('データスライド作成'), icon: 'slides', note: t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る'), onClick: () => setBoardOpen(true) },
-          { label: t('資料作成'), icon: 'scout', note: t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）'), onClick: () => setScoutOpen(true) },
+          { label: t('データスライドを作る'), icon: 'slides', note: t('複数の選手のサーブやアタックを、チャートとデータで並べたスライドを作る'), onClick: () => setBoardOpen(true) },
+          { label: t('資料を作る'), icon: 'scout', note: t('相手チームのサーブ・アタック・ローテーションを、図と数字で A4 縦の資料にまとめる（PDF・Excel にも書き出せる）'), onClick: () => setScoutOpen(true) },
+          { label: t('ラリーだけの試合動画を作る'), icon: 'cut', apart: true, note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), onClick: () => setRallyCutOpen(true), disabled: !project.matches.length },
         ]} />}
         {project && <button className="top-btn" onClick={() => setReportOpen(true)} title={t('試合ごとの選手とチームの数字を、A4 1 枚のレポートにする（PDF にも書き出せる）')}><TopIcon name="report" />{t('マッチレポート')}</button>}
         {project && <button className="top-btn" onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}><TopIcon name="rotation" />{t('ローテーション')}</button>}
@@ -1470,11 +1506,11 @@ export function App() {
         </div>
       )}
       {!project && cmp.open ? (
-        <CompareView key={cmp.open.id} initial={cmp.open} library={library} onExit={cmp.closeCompare} onError={setError} />
+        <CompareView key={cmp.open.id} initial={cmp.open} library={library} onExit={cmp.closeCompare} onError={setError} onOpened={() => setProgress(null)} />
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
-          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
+          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onRallyCut={setRallyCutLib} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
@@ -1875,6 +1911,9 @@ export function App() {
           onExport={f => void exportScout(scoutEditsOf, f)} onClose={() => setScoutEditsOf(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
+      {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]}
+        onMoveClips={noClips} onMade={refreshLibrary} onClose={() => setRallyCutLib(null)} />}
       {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}

@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { writeJSON } from './store'
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join, normalize } from 'node:path'
 import { tmpdir } from 'node:os'
 import { folderName, uniqueName } from '../shared/folderName'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
@@ -24,6 +24,8 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
 import { Exporter } from './export'
+import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
+import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { CompareStore } from './compare'
@@ -66,6 +68,7 @@ let project: Project | null = null
 let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
+const rallyCutter = new RallyCutter()
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -391,11 +394,19 @@ function registerIpc(): void {
     }
     return out
   })
-  ipcMain.handle('match:delete', async (_e, id: string) => {
+  // What deleting a match with its files would move to the trash (and what it keeps, used by another match).
+  ipcMain.handle('match:files', (_e, id: string) => lib().filesOf(id))
+  // withFiles: its own files go to the trash too (they can be put back from there); a file that can't
+  // go is reported, and the match is off the library all the same.
+  ipcMain.handle('match:delete', async (_e, id: string, withFiles?: boolean) => {
     const l = lib()
+    const files = withFiles ? l.filesOf(id).own : []
     await l.deleteMatch(id)
     if (project) await project.setMatches(project.info().matchIds.filter(x => x !== id))
-    return { library: l.info(), project: project?.info() ?? null }
+    const trashed: string[] = [], failed: string[] = []
+    // normalize: the trash takes Windows paths only with backslashes ("Failed to parse path" otherwise)
+    for (const f of files) await shell.trashItem(normalize(f)).then(() => trashed.push(f), (e: Error) => failed.push(`${f}（${e.message}）`))
+    return { library: l.info(), project: project?.info() ?? null, trashed, failed }
   })
   // A project from the home list renamed in its project.json (its folder keeps its name).
   ipcMain.handle('project:renameAt', async (_e, path: string, name: string) => {
@@ -540,6 +551,42 @@ function registerIpc(): void {
     })
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
+
+  // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (the library's
+  // folder by default, the scout file beside it under the same name); then the cut in the
+  // background (rallycut:event), which can be stopped.
+  ipcMain.handle('rallycut:estimate', (_e, id: string, pre: number, post: number) => estimateRallyCut(lib(), id, pre, post))
+  ipcMain.handle('rallycut:choosePath', async (_e, id: string) => {
+    mayExport()
+    const m = lib().getMatch(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    // In the library's folder by default, named after the match: <match name>_only_Rally.mp4.
+    const r = await dialog.showSaveDialog(win!, { title: t('ラリーだけの試合動画を保存'), defaultPath: join(lib().dir, `${folderName(m.name, 'match')}_only_Rally.mp4`),
+      filters: [{ name: 'MP4', extensions: ['mp4'] }] })
+    if (r.canceled || !r.filePath) return null
+    const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
+    return { path: r.filePath, scoutPath: scoutPathFor(r.filePath, kind), scoutExists: existsSync(scoutPathFor(r.filePath, kind)) }
+  })
+  ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
+    mayExport()
+    if (rallyCutter.running) throw new Error(t('作成中です。終わるか、キャンセルしてからもう一度試してください'))
+    void rallyCutter.run(job, lib(), ev => {
+      // The preview plays the cut through media://: as its match when it was taken in (a playable copy, if one was
+      // made), else as the file itself.
+      if (ev.kind === 'done') ev = { ...ev, previewId: ev.matchId ?? previewToken(ev.videoPath) }
+      if (!e.sender.isDestroyed()) e.sender.send('rallycut:event', ev)
+    })
+  })
+  ipcMain.handle('rallycut:cancel', () => rallyCutter.cancel())
+  // A cut match's kept stretches (from the .segments.json beside its video), to move clips onto it.
+  ipcMain.handle('rallycut:segments', async (_e, id: string) => {
+    const m = lib().getMatch(id)
+    if (!m?.rallyCut) throw new Error(t('ラリーだけの試合動画ではありません'))
+    const f = rallyCutReportPath(m.sourceVideoPath)
+    const segs = existsSync(f) ? reportSegments(JSON.parse(await readFile(f, 'utf8'))) : null
+    if (!segs) throw new Error(t('{0} が見つからないか読めません。ラリーだけの動画を作ったときに隣にできたファイルです', basename(f)))
+    return segs
+  })
   ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())
@@ -843,9 +890,13 @@ async function compareFile(src: CompareSource, progress: (p: ImportProgress) => 
 // CORS open: the app's own page reads the video's pixels in a canvas (the strobe: frameGrab.ts and the
 // player on screen, StrobeLayer), which a cross-origin video would leave unreadable.
 const MEDIA_CORS = { 'Access-Control-Allow-Origin': '*' }
+// Files shown once in a preview and not in the library (a rally cut not taken in), by a token of their own.
+const previews = new Map<string, string>()
+const previewToken = (file: string) => { const id = `p${randomUUID().replace(/-/g, '')}`; previews.set(id, file); return id }
+
 async function serveMedia(req: Request): Promise<Response> {
   const id = new URL(req.url).hostname
-  const file = compares?.fileOf(id) ?? library?.getMatch(id)?.videoPath
+  const file = compares?.fileOf(id) ?? previews.get(id) ?? library?.getMatch(id)?.videoPath
   if (!file || !existsSync(file)) return new Response('not found', { status: 404 })
   const size = (await stat(file)).size
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '')

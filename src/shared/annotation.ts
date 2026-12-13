@@ -23,7 +23,7 @@ export type Emphasis = 'pulse' | 'blink' | 'ripple'
 // offsets), so it moves with the shape.
 // inner: the sides (from corner i to the next: far, right, near, left) another darkened zone is beside;
 // no wall stands there, so zones side by side make one block.
-export interface Curtain { rise: [number, number][]; inner?: boolean[] }
+export interface Curtain { rise: [number, number][]; inner?: boolean[]; heightM?: number }
 
 const BESIDE: [number, number][] = [[-1, 0], [0, 1], [1, 0], [0, -1]] // row, col past each side
 
@@ -212,7 +212,26 @@ export function zoneCurtain(corners: CourtFit['corners'], cell: ZoneCell, W: num
     const p = cam(u / cell.div, v / rows, heightM)
     return [p.x / W - points[i][0], p.y / H - points[i][1]]
   })
-  return { points, curtain: { rise } }
+  return { points, curtain: { rise, heightM } }
+}
+
+// Zone paint is kept as the zone (its cell), not as where it fell on the picture it was painted on. On
+// objects that show on other clips (marker / scene / video scope), whose matches have their own court
+// fit, the picture's points are laid again from the cell on each clip's court. `fitted` remembers which
+// stored object each laid-again one came from, so edits can be saved back without the picture's points.
+const FITTED_FROM = new WeakMap<Annotation, Annotation>()
+export const storedZone = (a: Annotation): Annotation => FITTED_FROM.get(a) ?? a
+export function fitZones(list: Annotation[], corners: CourtFit['corners'] | null | undefined, W: number, H: number): Annotation[] {
+  if (!corners || !list.some(isZonePaint)) return list
+  return list.map(a => {
+    if (a.kind !== 'polygon' || !a.cell) return a
+    const next = a.curtain ? zoneCurtain(corners, a.cell, W, H, a.curtain.heightM ?? 2.5) : { points: zoneCellQuad(corners, a.cell), curtain: undefined }
+    if (next.points.every((p, i) => Math.abs(p[0] - a.points[i][0]) < 1e-9 && Math.abs(p[1] - a.points[i][1]) < 1e-9)
+      && (!a.curtain || a.curtain.rise.every((r, i) => Math.abs(r[0] - next.curtain!.rise[i][0]) < 1e-9 && Math.abs(r[1] - next.curtain!.rise[i][1]) < 1e-9))) return a
+    const out: Annotation = { ...a, points: next.points, ...(a.curtain ? { curtain: { ...a.curtain, rise: next.curtain!.rise, heightM: next.curtain!.heightM } } : {}) }
+    FITTED_FROM.set(out, storedZone(a))
+    return out
+  })
 }
 
 const WALL_STEPS = 32

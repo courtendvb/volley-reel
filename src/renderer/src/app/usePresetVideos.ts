@@ -63,7 +63,7 @@ export function usePresetVideos(h: Host) {
   // Made in the language chosen for its headlines: in another than the interface's, the habits are
   // found again in it (the same habits, worded in it).
   const makeInsightVideo = ({ team, focus, insights, name, league, ...options }: InsightChoice) => {
-    const lang = options.lang ?? getLang(), here = lang === getLang()
+    const lang = 'en', here = lang === getLang()
     const scenes = inLang(lang, () => {
       const list = here ? insights : refindInsights(h.scopeRefs, videoInsight(team, insights, options, focus, league), { ...presetLook, league: league ? h.leagueRef.current : null }).insights
       return insightReels(list, options, presetLook.matchIndex, Math.random, h.dress)
@@ -84,7 +84,7 @@ export function usePresetVideos(h: Host) {
     let scenes: Reel[], gone = 0
     if (preset) scenes = presetReels(makePreset(preset, h.scopeRefs, h.results, presetLook).scenes, presetLabels(preset, h.team).prefix, preset.mode)
     else if (insight) {
-      const made = inLang(insight.lang ?? getLang(), () => {
+      const made = inLang('en', () => {
         const found = refindInsights(h.scopeRefs, insight, { ...presetLook, league: insight.league ? h.leagueRef.current : null })
         return { found, reels: insightReels(found.insights, insight, presetLook.matchIndex, Math.random, h.dress) }
       })

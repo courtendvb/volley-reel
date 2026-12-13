@@ -2,8 +2,8 @@
 // where it was hit from), in two rows of three. Two layouts:
 //  reception  the top row after a #, + and ! reception; the bottom row after a # or + reception, one
 //             court per setter call, the most called first
-//  rotation   the side-out after a #, + or ! reception in each of the setter's rotations: S1, S6, S5
-//             on top, S4, S3, S2 below
+//  rotation   the side-out after a #, + or ! reception in each of the setter's rotations: P1, P6, P5
+//             on top, P4, P3, P2 below
 // Zone2 and Zone1 are one place here (Zone2/1). Made of objects the slide editor moves and restyles,
 // like the rest of the data slides. Pure: no files, no DOM.
 import type { Annotation } from './annotation'
@@ -59,7 +59,7 @@ export interface SetPanel { title: string; sets: SetterSet[] }
 export function setPanels(list: SetterSet[], layout: SetLayout, names: Record<string, string> = {}): { rows: [SetPanel[], SetPanel[]]; labels: [string, string] | null } {
   if (layout === 'rotation') {
     const side = list.filter(s => afterRec(s, '#+!'))
-    const court = (r: number): SetPanel => ({ title: `S${r}`, sets: side.filter(s => rotationOf(s.set) === r) })
+    const court = (r: number): SetPanel => ({ title: `P${r}`, sets: side.filter(s => rotationOf(s.set) === r) })
     return { rows: [[1, 6, 5].map(court), [4, 3, 2].map(court)], labels: null }
   }
   const recs = ['#', '+', '!'].map(e => ({ title: `${e} Reception`, sets: list.filter(s => afterRec(s, e)) }))

@@ -5,12 +5,14 @@ import { readTeamRuns } from '../shared/rotationRuns'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanSavedFilters, splitSavedFilters, type SavedFilter } from '../shared/filter'
 import { cleanHeadline, type HeadlineStyle } from '../shared/annotation'
 import { overlaySettings, type OverlayPatch, type OverlayTheme } from '../shared/overlay'
 import { cleanRange, withAllMarkers, type RangeDefaults, type Reel } from '../shared/reel'
+import { moveClipsToCut } from '../shared/moveToCut'
+import { rallyCutReportPath, reportSegments } from '../shared/rallyCut'
 import { newVideo, type Video } from '../shared/video'
 import type { Match, ParsedDVW, PlayerRole, ProjectInfo, ProjectSettings } from '../shared/types'
 import { cleanRoles } from '../shared/roles'
@@ -115,9 +117,49 @@ export class Project {
       p.file.roles = undefined
       await p.save()
     }
+    await p.followRallyCuts()
     const missing = p.file.matchIds.filter(id => !library.getMatch(id))
     if (missing.length) p.notices.push(t('倉庫に見つからない試合が {0} 件あります（倉庫を変えた可能性があります）', missing.length))
     return p
+  }
+
+  // A match this project lists that was taken off the library after a rallies-only cut of it was made (the
+  // full video deleted to save room): the project uses the cut instead, and its scenes' clips move onto it
+  // (moveToCut.ts; the full scout may be gone too, so the clips' fingerprints find the plays). Before
+  // anything is written, project.json and the scenes are copied to backup/<time>/.
+  private async followRallyCuts(): Promise<void> {
+    const swaps: { from: Match; to: Match }[] = []
+    for (const id of this.file.matchIds) {
+      if (this.library.getMatch(id)) continue
+      const from = await this.library.deletedMatch(id)
+      const to = from && this.library.rallyCutFor(from)
+      if (from && to) swaps.push({ from, to })
+    }
+    if (!swaps.length) return
+    const backup = join(this.dir, 'backup', new Date().toISOString().replace(/[:.]/g, '-'))
+    await mkdir(join(backup, 'reels'), { recursive: true })
+    if (existsSync(join(this.dir, 'project.json'))) await copyFile(join(this.dir, 'project.json'), join(backup, 'project.json'))
+    for (const f of (await readdir(join(this.dir, 'reels'))).filter(f => f.endsWith('.json'))) await copyFile(join(this.dir, 'reels', f), join(backup, 'reels', f))
+
+    let reels = await this.listReels(), moved = 0, left = 0
+    const unmoved: string[] = []
+    for (const { from, to } of swaps) {
+      const report = rallyCutReportPath(to.sourceVideoPath)
+      const segs = existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+      if (segs && reels.some(r => Object.values(r.clips).some(c => c.matchId === from.id))) {
+        // The full scout, if it is still on disk, knows plays put in or corrected by hand; without it the clips' fingerprints stand in.
+        const r = moveClipsToCut(reels, { id: from.id, offsetSec: from.offsetSec, dvw: (await this.library.scoutOf(from)) ?? { plays: [] } }, { id: to.id, offsetSec: to.offsetSec, dvw: await this.library.parse(to.id) }, segs)
+        for (const n of r.changed) await this.saveReel(n)
+        reels = r.reels
+        moved += r.moved
+        left += r.problems.filter(x => x.kind === 'noPlay').length
+      } else if (!segs) unmoved.push(to.name)
+      this.file.matchIds = this.file.matchIds.flatMap(id => id !== from.id ? [id] : this.file.matchIds.includes(to.id) ? [] : [to.id])
+    }
+    await this.save()
+    this.notices.push(t('倉庫から消したフル動画の試合 {0} 件を、ラリー版に差し替えました: {1}。シーンのクリップ {2} 本をラリー版に移しました（前の状態は backup フォルダに控えてあります）', swaps.length, swaps.map(s => s.to.name).join('、'), moved))
+    if (left) this.notices.push(t('ラリー版のスカウトに同じプレーが見つからなかったクリップが {0} 本あります。消したフル動画のまま（再生できません）です', left))
+    if (unmoved.length) this.notices.push(t('{0} は、ラリーだけの動画を作ったときの .segments.json が見つからないため、クリップを移せませんでした', unmoved.join('、')))
   }
 
   // v1 projects kept matches/<id>.json themselves. Hand them to the library, keep the old folder

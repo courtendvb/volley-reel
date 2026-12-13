@@ -546,6 +546,18 @@ describe('flightZ', () => {
   })
 })
 
+describe('flightZ over the net', () => {
+  it('lifts a straight hit from far back to clear the net, and leaves a path that already clears it', () => {
+    const back = { start: { x: 0.5, y: 0.8 }, end: { x: 0.5, y: 0.2 }, startZ: 3.15, endZ: 0, arc: 0 }
+    expect(flightZ(back, 0.5)).toBeGreaterThanOrEqual(2.43 + 0.11 - 1e-9)
+    expect(flightZ(back, 0)).toBeCloseTo(3.15)
+    expect(flightZ(back, 1)).toBeCloseTo(0)
+    const high = { ...back, start: { x: 0.5, y: 0.55 } }
+    expect(flightZ(high, 0.5)).toBeCloseTo(1.575) // already clears the net: unchanged
+    expect(flightZ({ ...back, start: { x: 0.5, y: 0.3 }, end: { x: 0.5, y: 0.1 } }, 0.5)).toBeCloseTo(1.575) // never crosses the net
+  })
+})
+
 describe('a serve with its speed', () => {
   const serve = { time: 100, code: '*05SQ-', skill: 'S', startClick: { u: 0.5, v: 0 }, endClick: { u: 0.5, v: 1 } } as never
   it('takes its distance at that speed', () => {

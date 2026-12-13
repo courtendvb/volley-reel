@@ -26,6 +26,7 @@ export interface TeamReport {
   so: { receptions: number; points: number }; bp: { serves: number; points: number }
   rotations: { rot: number; diff: number }[] // points won minus lost in each of the team's rotations
   kill: { pos: AttackLine; neg: AttackLine; dig: AttackLine } // the first attack after a #/+ or -/! reception, and after a dig
+  servedFirst?: number[] // one match: the sets (from 1) the team served the first rally of
 }
 // matches: in a report of several matches (one team over a season), each match, its rows standing in for sets
 export interface MatchReport { date: string | null; time: string | null; info: MatchInfo | null; teams: [TeamReport, TeamReport]; matches?: { label: string; date: string | null; score: string; won: boolean }[] }
@@ -120,8 +121,16 @@ export function matchReport(d: ParsedDVW): MatchReport {
       else if (last.skill === 'A') s.won.atk++
       else s.won.blo++
     }
+    // The sets the team served first: who served each set's first rally.
+    const servedFirst: number[] = [], opened = new Set<number>()
+    for (const r of [...d.rallies].sort((a, b) => a.id - b.id)) {
+      const by = server.get(r.id)
+      if (opened.has(r.setNum) || !by) continue
+      opened.add(r.setNum)
+      if (by === side) servedFirst.push(r.setNum)
+    }
     return {
-      side, code: d.teams[i].code, name: d.teams[i].name, setsWon: d.info?.setsWon[i] ?? 0, rallies,
+      side, code: d.teams[i].code, name: d.teams[i].name, setsWon: d.info?.setsWon[i] ?? 0, rallies, servedFirst,
       coach: d.info?.staff[i].coach ?? '', assistant: d.info?.staff[i].assistant ?? '',
       players: [...lines.values()], total, sets: [...bySet.values()].sort((a, b) => a.set - b.set),
       so, bp, rotations: [1, 2, 3, 4, 5, 6].map(r => ({ rot: r, diff: rot.get(r) ?? 0 })), kill,

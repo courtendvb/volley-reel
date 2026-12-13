@@ -24,14 +24,14 @@ export function StageTabs({ panel, onPanel, clip, play, fitting, children }: { p
   return (
     <div className="stage-tabs" role="tablist" aria-label={t('動画の下の欄')}>
       {STAGE_PANELS.map(p => {
-        const on = panel === p || (p === 'view' && fitting)
+        const on = fitting ? p === 'view' : panel === p // fitting the court shows 表示
         return (
           <button key={p} role="tab" aria-selected={on} className={on ? 'on' : ''} disabled={!can(p)}
             title={!can(p) ? need(p) : on ? t('閉じて動画を大きく') : TIPS[p]}
             onClick={() => onPanel(panel === p ? null : p)}>{LABELS[p]}</button>
         )
       })}
-      {panel && !can(panel) && <span className="muted small">{need(panel)}</span>}
+      {panel && !can(panel) && !fitting && <span className="muted small">{need(panel)}</span>}
       {children}
     </div>
   )

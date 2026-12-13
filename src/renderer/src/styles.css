@@ -122,6 +122,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .top-menu-pop button { display: flex; align-items: flex-start; gap: var(--space-3); border: 0; background: transparent; text-align: left; padding: var(--space-3) var(--space-4); }
 .top-menu-pop button:hover:not(:disabled) { background: var(--primary-light); }
 .top-menu-pop button:disabled { opacity: 0.45; cursor: default; }
+.top-menu-pop button.apart { margin-top: var(--space-2); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); padding-top: calc(var(--space-3) + var(--space-2)); }
 .top-menu-pop .top-icon { margin-top: 2px; color: var(--primary); }
 .top-menu-text { display: flex; flex-direction: column; gap: 2px; }
 .top-menu-label { font-weight: 600; }
@@ -200,8 +201,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .trim-slow { position: absolute; top: 2px; height: 12px; background: rgba(59, 130, 246, 0.35); border-radius: var(--radius-sm); font-size: var(--fs-caption); line-height: 12px; color: #1D4ED8; text-align: center; overflow: hidden; pointer-events: none; }
 .trim-hold { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #F59E0B; pointer-events: none; }
 /* The tabs under the video (StageTabs) and their panels; a closed panel is kept, only hidden. */
-.stage-tabs { display: flex; align-items: center; gap: var(--space-1); border-bottom: 1px solid var(--line); }
-.stage-tabs > button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: var(--space-3) var(--space-6); color: var(--sub); }
+.stage-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); border-bottom: 1px solid var(--line); }
+.stage-tabs > button { white-space: nowrap; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: var(--space-3) var(--space-6); color: var(--sub); }
 .stage-tabs > button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 .stage-tabs > button:disabled { opacity: 0.45; }
 .stage-panel[hidden] { display: none; }
@@ -216,6 +217,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .stage-work { flex: 1 1 0; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); }
 .stage-work:empty { display: none; }
 .trim-timing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.trim-timing > .field-label { width: auto; white-space: nowrap; }
 .trim-timing-item { display: inline-flex; align-items: center; gap: var(--space-2); padding: 1px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .trim-timing input[type=number] { width: 56px; }
 .sec-field { display: inline-flex; align-items: center; gap: 1px; }
@@ -229,8 +231,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* As tall as the picture at its width (VideoPane sets the aspect ratio), shrinking when the window is short. */
 .video-frame { flex: 0 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; border-radius: var(--radius-lg); overflow: hidden; }
 .video-frame video { max-width: 100%; max-height: 100%; }
-.transport { display: flex; align-items: center; gap: var(--space-4); }
-.transport input[type=range] { flex: 1; accent-color: var(--primary); }
+/* A narrow window: the bar goes on to a second line rather than squeeze its buttons or push them out. */
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.transport button { white-space: nowrap; }
+.transport-end { display: flex; align-items: center; gap: var(--space-4); }
+.transport input[type=range] { flex: 1 1 80px; min-width: 0; accent-color: var(--primary); }
 .transport .time { font-variant-numeric: tabular-nums; color: var(--sub); min-width: 150px; text-align: right; }
 /* What ▶ plays: a quiet switch, so the blue stays for the next thing to do. */
 .transport .play-range { flex: none; }
@@ -314,6 +319,31 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .accent-swatch.on { box-shadow: 0 0 0 2px var(--text); }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); color: var(--sub); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
+.rallycut-dialog { width: min(560px, 92vw); }
+.rallycut-margin input { width: 72px; }
+.modal.rallycut-dialog .filter-row .field-label { width: 10em; }
+.rallycut-estimate { font-weight: 600; margin: 0; }
+.rallycut-move { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rallycut-move p { margin: 0; }
+/* The rally cut made: a check, then what it came to as label / value rows. */
+.rallycut-done h3 { display: flex; align-items: center; gap: var(--space-3); }
+.rallycut-check { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 16px; }
+/* Under the preview: one row of label / value pairs, so the video keeps the height. */
+.rallycut-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); margin: 0; }
+.rallycut-facts dt { color: var(--sub); }
+.rallycut-facts dd { margin: 0 var(--space-4) 0 0; font-variant-numeric: tabular-nums; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The completion screen is wide: the preview is meant to be watched, not glanced at. */
+.modal.rallycut-dialog.rallycut-done { width: min(1100px, 94vw); max-height: 94vh; gap: var(--space-4); }
+.rallycut-preview { display: flex; flex-direction: column; gap: var(--space-2); }
+.rallycut-preview video { width: 100%; max-height: 60vh; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius-md); }
+.rallycut-preview .hint { margin: 0; }
+.rallycut-preview-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.rallycut-strip { position: relative; flex-basis: 100%; height: 12px; border-radius: 3px; background: var(--line); }
+.rallycut-tick { position: absolute; top: 0; bottom: 0; min-width: 2px; padding: 0; border: 0; border-left: 1px solid var(--surface); border-radius: 0; background: color-mix(in srgb, var(--primary) 45%, transparent); cursor: pointer; }
+.rallycut-tick.on, .rallycut-tick:hover { background: var(--primary); }
+.rallycut-preview-failed { padding: var(--space-5); border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--sub); margin: 0; }
+.rallycut-done .modal-actions { align-items: center; }
+.rallycut-dialog { overflow-y: auto; }
 .modal-backdrop.ask-backdrop { z-index: 30; }
 .modal.ask-dialog { width: min(480px, 92vw); gap: var(--space-3); }
 .ask-dialog .ask-body { margin: 0; line-height: 1.6; white-space: pre-wrap; }
@@ -669,6 +699,10 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .match-row.pick.on { background: var(--primary-light); }
 .match-table .match-row:nth-child(even):not(.lost):not(.on) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 .warn-dot { color: var(--amber); }
+/* Under a match's length: a rallies-only cut, or a full video that has one (MatchCells). */
+.match-row .dur { display: flex; flex-direction: column; line-height: 1.25; }
+.cut-tag { font-size: 11px; font-weight: 600; color: var(--primary); white-space: nowrap; }
+.cut-tag.full { color: var(--sub); font-weight: 400; }
 .project-name { font-size: var(--fs-title); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .scan-modal, .picker-modal { width: min(1000px, 96vw); }
@@ -1050,6 +1084,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .report-zoom button { min-width: 30px; font-size: 15px; padding: var(--space-1) var(--space-4); }
 .report-bar { display: flex; align-items: center; gap: var(--space-4); }
 .report-bar h2 { margin: 0; }
+.report-actions { display: flex; align-items: center; gap: var(--space-4); margin-left: auto; min-width: 0; }
 .match-pick { position: relative; }
 .match-pick summary { cursor: pointer; list-style: none; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .match-pick summary::after { content: ' ▾'; }
@@ -1067,7 +1102,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .analysis-table caption { text-align: center; font-weight: 600; padding: var(--space-2); border: 1px solid var(--border-strong); border-bottom: 0; }
 .analysis-table th, .analysis-table td { border: 1px solid var(--border); padding: var(--space-1) var(--space-4); text-align: right; white-space: nowrap; }
 .analysis-table thead th { color: var(--sub); font-weight: 500; text-align: center; }
-.analysis-table tbody th { text-align: left; font-weight: 500; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.analysis-table tbody th { text-align: left; font-weight: 500; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
 .analysis-table tr.total th, .analysis-table tr.total td { border-top: 2px solid var(--border-strong); font-weight: 600; }
 .analysis-table .pct { color: var(--skill-r); }
 .analysis-table .sum { background: color-mix(in srgb, var(--faint) 22%, transparent); }
@@ -1288,7 +1323,7 @@ button.warn { border-color: var(--amber); color: var(--danger-text); }
 
 /* The switch above the list: off / normal / analysis, as a pill. */
 .sub-court-row { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); background: var(--surface); }
-.sub-court-row .field-label { letter-spacing: .06em; text-transform: uppercase; font-size: var(--fs-caption); color: var(--faint); }
+.sub-court-row .field-label { letter-spacing: .06em; text-transform: uppercase; font-size: var(--fs-caption); color: var(--faint); width: auto; white-space: nowrap; }
 .sub-court-row .segmented, .ac-tabs {
   display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-full);
   background: var(--soft); box-shadow: inset 0 1px 2px rgba(15,23,42,.06);

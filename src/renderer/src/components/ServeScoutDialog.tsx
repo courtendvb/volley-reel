@@ -18,6 +18,7 @@ import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
+import { errorText } from '../format'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' // which sheet
@@ -99,7 +100,7 @@ async function courtPng(svg: string): Promise<Pic> {
   return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
 }
 
-// 「資料作成」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
+// 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
 export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, onClose }: {
@@ -122,10 +123,12 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
   const pickBox = useRef<HTMLDetailsElement>(null)
-  useEffect(() => { // the list closes on a click anywhere else
+  useEffect(() => { // the list closes on a click anywhere else, and on Esc (before Esc closes the window)
     const away = (e: MouseEvent) => { const d = pickBox.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
+    const esc = (e: KeyboardEvent) => { const d = pickBox.current; if (e.key === 'Escape' && d?.open) { e.stopPropagation(); d.open = false } }
     document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    window.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc, true) }
   }, [])
   const [zoom, setZoom] = useState(1.15)
   const [withPhotos, setWithPhotos] = useState(true)
@@ -256,13 +259,13 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
         for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
         setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal)))
       }
-    } catch (e) { setError(String((e as Error)?.message ?? e)) } finally { setBusy(null) }
+    } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
   }
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('資料作成')} onClick={e => e.stopPropagation()}>
+      <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('資料を作る')} onClick={e => e.stopPropagation()}>
         <div className="report-bar" style={{ flexWrap: 'wrap', rowGap: 6, whiteSpace: 'nowrap' }}>
-          <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料作成')}</h2>
+          <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料を作る')}</h2>
           <select value={kind} aria-label={t('資料')} onChange={e => { setKind(e.target.value as Kind); setSaved(null) }}>
             <option value="serve">{t('サーブ')}</option>
             <option value="attack">{t('アタック')}</option>
@@ -323,7 +326,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート角度: {0}', x.label)}</option>)}
           </select>
           </>}
-          <span className="spacer" />
+          <span className="report-actions">
           <span className="report-zoom">
             <button onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label={t('縮小')} title={t('縮小')}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
@@ -335,6 +338,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
           <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>
           <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
           <button onClick={onClose}>{t('閉じる')}</button>
+          </span>
         </div>
         {kind === 'rotation' && <details className="preset-roles">
           <summary title={t('右の枠を 1 つずつ差し替えます（6 ローテーション共通）')}>{t('表の枠')}</summary>
@@ -366,11 +370,11 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
         </details>
         {kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
-          : html ? <iframe className="report-page" title={t('資料作成')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
+          : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}
         <p className="hint">{kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
-          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、Eff.・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
+          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
       </div>
     </div>
   )

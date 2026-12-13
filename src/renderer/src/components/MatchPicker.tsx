@@ -110,14 +110,19 @@ function MatchNames({ m }: { m: Match }) {
   )
 }
 
-// A match's date, teams and length: the columns of the match lists.
-export function MatchCells({ m }: { m: Match }) {
+// A match's date, teams and length: the columns of the match lists. Under the length, "rallies only" when
+// the video is a cut of another (its full video in the tooltip), or "rally cut made" on a full video that
+// has one in the library (cuts: their names; given by the library's list only).
+export function MatchCells({ m, cuts }: { m: Match; cuts?: string[] }) {
   return (
     <>
       <span className="date">{m.date ?? '—'}</span>
       <span className="teams"><b>{m.teams[0].code}</b> – <b>{m.teams[1].code}</b></span>
       <MatchNames m={m} />
-      <span className="muted dur">{formatTime(m.durationSec)}</span>
+      <span className="muted dur">{formatTime(m.durationSec)}
+        {m.rallyCut ? <span className="cut-tag" title={t('ラリーだけの試合動画です\n元の動画: {0}（{1}）\n余白: サーブ前 {2} 秒・最後のプレー後 {3} 秒', m.rallyCut.sourceVideo, formatTime(m.rallyCut.sourceSec), m.rallyCut.pre, m.rallyCut.post)}>{t('ラリーのみ')}</span>
+          : cuts?.length ? <span className="cut-tag full" title={t('この試合のラリーだけの動画が倉庫にあります: {0}', cuts.join('、'))}>{t('ラリー版あり')}</span> : null}
+      </span>
     </>
   )
 }

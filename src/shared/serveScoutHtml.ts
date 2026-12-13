@@ -1,7 +1,7 @@
 // The serve scouting sheet (serveScout.ts) as A4 portrait pages of HTML, for the screen and the PDF
 // alike: the team and its totals at the top, then four players across and three down (sheetPages),
 // each with their serves drawn on the receiving court in perspective (the server at the top, beyond
-// the net) and a faint cone over where most of each kind went, their Eff. / S= / Ace, the kinds of
+// the net) and a faint cone over where most of each kind went, their BP% / S= / Ace, the kinds of
 // serve and where they aimed. The lines under each card are left for notes by hand.
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, serveIdx, sheetPages, TYPE_NAMES, type Server, type ServeScout, type ServeLine, type ServeType } from './serveScout'
 import type { PlayerRole } from './types'

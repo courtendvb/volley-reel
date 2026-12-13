@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>SNS: video, scene, marker</title>
+<!-- SNS pictures (1080 x 1350) from the product guide "how a video is built" (guide.html / guide-ja.html):
+     one standalone picture (#one-*) and a five-slide carousel (#c1-* .. #c5-*), Japanese and English.
+     make_layers.py opens each page (layers.html#<id>) in Edge and saves a screenshot. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,700;1,800&family=Barlow:wght@500;600;700&family=Noto+Sans+JP:wght@500;700;800&display=swap">
+<style>
+:root {
+  --slate: #0F172A; --slate-2: #1E293B; --slate-3: #273449; --line: #334155;
+  --on: #F8FAFC; --sub: #B6C2D2; --dim: #7C8BA1; --accent: #6E82F0; --red: #E0103A; --green: #22C55E;
+  --m1: #3B82F6; --m2: #EF4444;
+  --jp: "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  --en: "Barlow", "Segoe UI", sans-serif;
+  --head: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--slate); color: var(--on); font-family: var(--jp); }
+.en { font-family: var(--en); }
+.page { display: none; position: relative; width: 1080px; height: 1350px; padding: 88px 80px 0; }
+.page:target { display: block; }
+.step { font: italic 800 34px/1 var(--head); letter-spacing: .08em; color: var(--accent); }
+.step b { color: var(--on); }
+h1 { margin-top: 26px; font-weight: 800; font-size: 68px; line-height: 1.28; letter-spacing: .01em; }
+.en h1 { font-weight: 700; font-size: 72px; line-height: 1.12; letter-spacing: 0; }
+h1 em { font-style: normal; color: var(--accent); }
+.lead { margin-top: 26px; font-weight: 500; font-size: 32px; line-height: 1.6; color: var(--sub); }
+.en .lead { font-size: 33px; line-height: 1.45; }
+.foot { position: absolute; left: 80px; right: 80px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; }
+.telop { display: inline-flex; transform: skewX(-12deg); font: italic 700 30px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; }
+.telop i { width: 14px; background: var(--red); }
+.telop span { padding: 12px 20px 12px 16px; background: var(--slate-2); color: var(--on); }
+.dots { display: flex; gap: 12px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--accent); }
+.q { display: inline-block; margin-top: 30px; padding: 14px 26px; border-radius: 12px; background: var(--slate-2); border-left: 8px solid var(--accent); font-weight: 700; font-size: 36px; line-height: 1.35; }
+.q small { display: block; font-size: 22px; font-weight: 700; letter-spacing: .06em; color: var(--dim); margin-bottom: 4px; }
+.en .q small { font: italic 700 24px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+
+/* layer name chips */
+.kind { display: inline-block; padding: 5px 12px 6px; border-radius: 6px; font-weight: 700; font-size: 22px; line-height: 1; background: var(--line); color: var(--on); }
+.kind.v { background: var(--accent); }
+.kind.s { background: #475569; }
+.chip { display: inline-flex; transform: skewX(-12deg); font-weight: 700; font-size: 18px; line-height: 1; }
+.chip::before { content: ""; width: 7px; background: var(--red); }
+.chip span { padding: 6px 10px 7px 8px; background: #0B1220; color: var(--sub); }
+.en .chip { font: italic 700 20px/1 var(--head); letter-spacing: .06em; text-transform: uppercase; }
+
+/* the tree */
+.tree { position: absolute; left: 80px; right: 80px; }
+.t-video { padding: 24px; border: 3px solid var(--accent); border-radius: 18px; background: var(--slate-2); }
+.t-label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-weight: 700; font-size: 30px; line-height: 1.25; }
+.en .t-label { font-size: 31px; }
+.t-scenes { margin-top: 20px; display: grid; grid-template-columns: 1fr; gap: 12px; }
+.t-scene { padding: 20px; border: 2px solid var(--line); border-radius: 14px; background: var(--slate); }
+.t-scene.open { border-color: #94A3B8; }
+.t-scene.more { border-style: dashed; background: transparent; color: var(--dim); padding: 14px 20px; }
+.t-scene.more .t-label { font-size: 26px; color: var(--dim); }
+.t-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.t-row .t-scene { padding: 14px 18px; }
+.t-row .t-label { font-size: 26px; }
+.t-marker { margin-top: 14px; padding: 14px 18px; border-left: 8px solid var(--mk, var(--line)); border-radius: 8px; background: var(--slate-2); }
+.t-marker.m1 { --mk: var(--m1); }
+.t-marker.m2 { --mk: var(--m2); }
+.t-marker.none { opacity: .55; }
+.num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--mk, var(--line)); font: 700 28px/1 var(--head); }
+.t-marker .t-label { font-size: 28px; }
+.muted { font-weight: 500; font-size: 22px; color: var(--sub); }
+.clips { margin-top: 12px; display: flex; gap: 10px; }
+.clips i { width: 78px; height: 46px; border-radius: 6px; background: linear-gradient(160deg, #64748B, #475569); position: relative; }
+.clips i::after { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-35%, -50%); border-left: 13px solid rgba(248,250,252,.85); border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+.clips i.slide { background: repeating-linear-gradient(135deg, #CBD5E1 0 6px, #94A3B8 6px 12px); }
+.clips i.slide::after { display: none; }
+.key { margin-top: 18px; display: flex; gap: 34px; font-weight: 500; font-size: 22px; color: var(--sub); }
+.key span { display: inline-flex; align-items: center; gap: 10px; }
+.key .clips { margin: 0; }
+.key .clips i { width: 44px; height: 26px; border-radius: 4px; }
+.key .clips i::after { border-left-width: 8px; border-top-width: 5px; border-bottom-width: 5px; }
+
+/* questions list on the standalone picture */
+.qs { position: absolute; left: 80px; right: 80px; display: grid; gap: 14px; }
+.qs li { list-style: none; display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 18px; font-weight: 700; font-size: 30px; }
+.en .qs li { grid-template-columns: 140px 1fr; font-size: 31px; }
+.qs .kind { font-size: 26px; padding: 8px 0 9px; text-align: center; }
+
+/* cover: nested boxes */
+.nest { position: absolute; left: 80px; right: 80px; top: 640px; height: 470px; }
+.nest div { position: absolute; border-radius: 22px; padding: 22px 28px; font-weight: 800; font-size: 44px; line-height: 1; }
+.en .nest div { font-weight: 700; }
+.nest .n1 { inset: 0; border: 4px solid var(--accent); background: var(--slate-2); }
+.nest .n2 { inset: 96px 60px 40px 60px; border: 3px solid #94A3B8; background: var(--slate); }
+.nest .n3 { inset: 96px 40px 40px 40px; border-left: 12px solid var(--m1); border-radius: 12px; background: var(--slate-2); font-size: 40px; }
+.nest .n3 .clips { margin-top: 26px; }
+.nest .n3 .clips i { width: 96px; height: 58px; }
+.nest small { font-weight: 500; font-size: 24px; color: var(--sub); margin-left: 16px; }
+
+/* timelines (video slide) */
+.tl { position: absolute; left: 80px; right: 80px; }
+.tl-name { display: flex; align-items: center; gap: 16px; font-weight: 700; font-size: 30px; margin-bottom: 14px; }
+.tl-bar { display: flex; gap: 8px; height: 104px; }
+.tl-bar > * { border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 24px; line-height: 1.2; text-align: center; }
+.tl-bar .card { width: 46px; background: var(--red); }
+.tl-bar .sc { flex: 1; background: var(--slate-3); border: 2px solid var(--line); color: var(--on); }
+.tl-bar .sc.wide { flex: 1.7; }
+.tl-note { margin-top: 14px; font-weight: 500; font-size: 24px; color: var(--sub); }
+.tl-key { display: flex; align-items: center; gap: 12px; font-weight: 500; font-size: 24px; color: var(--sub); }
+.tl-key i { width: 22px; height: 34px; border-radius: 5px; background: var(--red); }
+
+/* shared scene (scene slide) */
+.share { position: absolute; left: 80px; right: 80px; top: 640px; height: 460px; }
+.share svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.share .box { position: absolute; padding: 20px 24px; border-radius: 16px; font-weight: 700; font-size: 30px; line-height: 1.3; }
+.share .vid { width: 400px; border: 3px solid var(--accent); background: var(--slate-2); }
+.share .vid .muted { display: block; margin-top: 6px; }
+.share .scn { left: 50%; transform: translateX(-50%); top: 290px; width: 440px; border: 3px solid #94A3B8; background: var(--slate); text-align: center; }
+.share .scn .clips { justify-content: center; }
+.themes { position: absolute; left: 80px; right: 80px; display: flex; gap: 14px; flex-wrap: wrap; }
+.themes span { padding: 12px 22px; border-radius: 999px; border: 2px solid var(--line); font-weight: 700; font-size: 28px; color: var(--sub); }
+.themes span b { color: var(--on); }
+
+/* playback strip (export slide) */
+.play { position: absolute; left: 80px; right: 80px; display: flex; align-items: flex-end; gap: 6px; }
+.play > * { flex: none; border-radius: 8px; }
+.play .c { width: 62px; height: 92px; background: var(--red); display: grid; place-items: center; font: 700 20px/1.1 var(--head); text-align: center; }
+.play .c.s { background: #475569; }
+.play .c.m1 { background: var(--m1); }
+.play .c.m2 { background: var(--m2); }
+.play .k { width: 46px; height: 92px; background: linear-gradient(160deg, #64748B, #475569); }
+.play-key { position: absolute; left: 80px; right: 80px; display: flex; gap: 22px; flex-wrap: wrap; font-weight: 500; font-size: 22px; color: var(--sub); }
+.play-key span { display: inline-flex; align-items: center; gap: 8px; }
+.play-key i { width: 16px; height: 22px; border-radius: 4px; }
+.shot { position: absolute; left: 80px; right: 80px; border-radius: 16px; overflow: hidden; border: 2px solid var(--line); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* a title card drawn here (no team names or dates) */
+.tc { background: #0A0A0A; display: grid; align-items: center; padding: 0 56px; }
+.tc-bar { display: flex; align-items: stretch; height: 108px; }
+.tc-bar b { width: 92px; display: grid; place-items: center; background: var(--red); clip-path: polygon(0 0, 100% 0, 80% 100%, 0 100%); font: 700 60px/1 var(--head); }
+.tc-bar span { margin-left: -10px; padding: 0 64px 0 52px; display: flex; align-items: center; background: #202020; clip-path: polygon(14% 0, 100% 0, 96% 100%, 0 100%); clip-path: polygon(40px 0, 100% 0, calc(100% - 40px) 100%, 0 100%); font-weight: 700; font-size: 56px; }
+.tc-bar.en-card span { font: 700 56px/1 var(--head); letter-spacing: .06em; }
+.cap { position: absolute; left: 80px; right: 80px; font-weight: 700; font-size: 30px; line-height: 1.5; }
+.cap em { font-style: normal; color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- ============ standalone picture ============ -->
+<section class="page" id="one-ja" style="padding-top: 72px;">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1 style="font-size: 62px;">動画は 3 層でできている。<br><em>動画・シーン・マーカー</em></h1>
+  <ul class="qs" style="top: 330px;">
+    <li><span class="kind v">動画</span>今日は何を見せるか</li>
+    <li><span class="kind s">シーン</span>どのテーマか</li>
+    <li><span class="kind" style="background: var(--m1);">マーカー</span>そのテーマの中の、どんなプレーか</li>
+  </ul>
+  <div class="tree" style="top: 560px;">
+    <div class="t-video">
+      <div class="t-label"><span class="kind v">動画</span>サイドアウト<span class="chip"><span>タイトルカード</span></span></div>
+      <div class="t-scenes">
+        <div class="t-scene open">
+          <div class="t-label"><span class="kind s">シーン</span>ローテ 1<span class="chip"><span>タイトルカード</span></span></div>
+          <div class="t-marker m1"><div class="t-label"><span class="num">1</span>良いレセプションから<span class="chip"><span>タイトルカード</span></span></div><div class="clips"><i></i><i></i><i class="slide"></i><i></i><i></i></div></div>
+          <div class="t-marker m2"><div class="t-label"><span class="num">2</span>悪いレセプションから<span class="chip"><span>タイトルカード</span></span></div><div class="clips"><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="t-row">
+          <div class="t-scene"><div class="t-label"><span class="kind s">シーン</span>ローテ 2</div></div>
+          <div class="t-scene"><div class="t-label"><span class="kind s">シーン</span>ローテ 3</div></div>
+          <div class="t-scene more"><div class="t-label">… ローテ 6</div></div>
+        </div>
+      </div>
+    </div>
+    <p class="key"><span><span class="clips"><i></i></span>クリップ = 1 つのプレー</span><span><span class="clips"><i class="slide"></i></span>スライド = 間に入る 1 枚</span></p>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span></div>
+</section>
+<section class="page en" id="one-en" style="padding-top: 72px;">
+  <div class="step">SYNCSCOUT <b>VIDEO EDITOR</b></div>
+  <h1 style="font-size: 66px;">A video has three layers.<br><em>Video, scene, marker.</em></h1>
+  <ul class="qs" style="top: 330px;">
+    <li><span class="kind v">Video</span>What do we show today?</li>
+    <li><span class="kind s">Scene</span>Which topic?</li>
+    <li><span class="kind" style="background: var(--m1);">Marker</span>Which kind of play in that topic?</li>
+  </ul>
+  <div class="tree" style="top: 560px;">
+    <div class="t-video">
+      <div class="t-label"><span class="kind v">Video</span>Side-out<span class="chip"><span>Title card</span></span></div>
+      <div class="t-scenes">
+        <div class="t-scene open">
+          <div class="t-label"><span class="kind s">Scene</span>Rotation 1<span class="chip"><span>Title card</span></span></div>
+          <div class="t-marker m1"><div class="t-label"><span class="num">1</span>After a good reception<span class="chip"><span>Title card</span></span></div><div class="clips"><i></i><i></i><i class="slide"></i><i></i><i></i></div></div>
+          <div class="t-marker m2"><div class="t-label"><span class="num">2</span>After a poor reception<span class="chip"><span>Title card</span></span></div><div class="clips"><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="t-row">
+          <div class="t-scene"><div class="t-label"><span class="kind s">Scene</span>Rotation 2</div></div>
+          <div class="t-scene"><div class="t-label"><span class="kind s">Scene</span>Rotation 3</div></div>
+          <div class="t-scene more"><div class="t-label">… Rotation 6</div></div>
+        </div>
+      </div>
+    </div>
+    <p class="key"><span><span class="clips"><i></i></span>Clip = one play</span><span><span class="clips"><i class="slide"></i></span>Slide = a still page between clips</span></p>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span></div>
+</section>
+
+<!-- ============ carousel 1: cover ============ -->
+<section class="page" id="c1-ja">
+  <div class="step">GUIDE <b>動画のしくみ</b></div>
+  <h1>動画は<br>3 層でできている</h1>
+  <p class="lead">動画はシーンを並べたもの。<br>シーンはクリップを最大 5 つのマーカーに分けたもの。</p>
+  <div class="nest">
+    <div class="n1">動画<small>今日は何を見せるか</small>
+      <div class="n2">シーン<small>どのテーマか</small>
+        <div class="n3">マーカー<small>どんなプレーか</small><div class="clips"><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></span></div>
+</section>
+<section class="page en" id="c1-en">
+  <div class="step">GUIDE <b>HOW A VIDEO IS BUILT</b></div>
+  <h1>Every video has<br>three layers</h1>
+  <p class="lead">A video is a list of scenes. A scene is a set of<br>clips sorted under up to five markers.</p>
+  <div class="nest">
+    <div class="n1">Video<small>What do we show today?</small>
+      <div class="n2">Scene<small>Which topic?</small>
+        <div class="n3">Marker<small>Which kind of play?</small><div class="clips"><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></span></div>
+</section>
+
+<!-- ============ carousel 2: video ============ -->
+<section class="page" id="c2-ja">
+  <div class="step">1 <b>動画</b></div>
+  <div class="q"><small>答える問い</small>今日は何を見せるか</div>
+  <p class="lead">書き出して、ミーティングで流すもの。<br>シーンを決めた順に並べます。<br>動画はいくつでも作れるので、選手向けと<br>スタッフ向けの短いものを分けることも。</p>
+  <div class="tl" style="top: 650px;">
+    <div class="tl-name"><span class="kind v">動画</span>サイドアウト（選手向け）</div>
+    <div class="tl-bar"><i class="card"></i><div class="sc">ローテ<br>1</div><div class="sc">ローテ<br>2</div><div class="sc">ローテ<br>3</div><div class="sc">ローテ<br>4</div><div class="sc">ローテ<br>5</div><div class="sc">ローテ<br>6</div></div>
+  </div>
+  <div class="tl" style="top: 860px;">
+    <div class="tl-name"><span class="kind v">動画</span>スタッフ用（短く）</div>
+    <div class="tl-bar"><i class="card"></i><div class="sc wide">ローテ 1</div><div class="sc wide">ローテ 4</div><div class="sc wide">相手セッター</div></div>
+  </div>
+  <div class="tl" style="top: 1070px;"><div class="tl-key"><i></i>タイトルカード。配色・スコアボード・テロップも動画ごとに設定</div></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></span></div>
+</section>
+<section class="page en" id="c2-en">
+  <div class="step">1 <b>VIDEO</b></div>
+  <div class="q"><small>The question it answers</small>What do we show today?</div>
+  <p class="lead">What you export and play in the meeting.<br>Scenes, in the order you choose. Make as many<br>as you like: one for the players, a short one<br>for the staff.</p>
+  <div class="tl" style="top: 650px;">
+    <div class="tl-name"><span class="kind v">Video</span>Side-out (players)</div>
+    <div class="tl-bar"><i class="card"></i><div class="sc">Rot<br>1</div><div class="sc">Rot<br>2</div><div class="sc">Rot<br>3</div><div class="sc">Rot<br>4</div><div class="sc">Rot<br>5</div><div class="sc">Rot<br>6</div></div>
+  </div>
+  <div class="tl" style="top: 860px;">
+    <div class="tl-name"><span class="kind v">Video</span>Staff (short)</div>
+    <div class="tl-bar"><i class="card"></i><div class="sc wide">Rotation 1</div><div class="sc wide">Rotation 4</div><div class="sc wide">Their setter</div></div>
+  </div>
+  <div class="tl" style="top: 1070px;"><div class="tl-key"><i></i>Title card. Colours, scoreboard and captions are set per video</div></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></span></div>
+</section>
+
+<!-- ============ carousel 3: scene ============ -->
+<section class="page" id="c3-ja">
+  <div class="step">2 <b>シーン</b></div>
+  <div class="q"><small>答える問い</small>どのテーマか</div>
+  <p class="lead">同じシーンを複数の動画に入れられます。<br>クリップを 1 回直せば、そのシーンを使う<br>すべての動画に反映。</p>
+  <div class="themes" style="top: 560px;"><span>例：<b>ローテ</b></span><span><b>選手</b></span><span><b>相手セッター</b></span><span><b>ミドル</b></span></div>
+  <div class="share">
+    <svg viewBox="0 0 920 460" preserveAspectRatio="none"><g fill="none" stroke="#94A3B8" stroke-width="4" stroke-dasharray="3 12" stroke-linecap="round">
+      <path d="M200 150 C200 230 380 220 420 290"/><path d="M720 150 C720 230 540 220 500 290"/></g></svg>
+    <div class="box vid" style="left: 0; top: 40px;"><span class="kind v">動画</span> 選手向け<span class="muted">ローテ 1 〜 6</span></div>
+    <div class="box vid" style="right: 0; top: 40px;"><span class="kind v">動画</span> スタッフ用<span class="muted">ローテ 1・4・相手セッター</span></div>
+    <div class="box scn"><span class="kind s">シーン</span> ローテ 1<div class="clips"><i></i><i></i><i></i><i></i></div></div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i class="on"></i><i></i><i></i></span></div>
+</section>
+<section class="page en" id="c3-en">
+  <div class="step">2 <b>SCENE</b></div>
+  <div class="q"><small>The question it answers</small>Which topic?</div>
+  <p class="lead">One scene can sit in several videos.<br>Fix a clip once and every video that uses<br>the scene picks it up.</p>
+  <div class="themes" style="top: 560px;"><span>e.g. <b>Rotation</b></span><span><b>Player</b></span><span><b>Their setter</b></span><span><b>Middle</b></span></div>
+  <div class="share">
+    <svg viewBox="0 0 920 460" preserveAspectRatio="none"><g fill="none" stroke="#94A3B8" stroke-width="4" stroke-dasharray="3 12" stroke-linecap="round">
+      <path d="M200 150 C200 230 380 220 420 290"/><path d="M720 150 C720 230 540 220 500 290"/></g></svg>
+    <div class="box vid" style="left: 0; top: 40px;"><span class="kind v">Video</span> Players<span class="muted">Rotations 1 – 6</span></div>
+    <div class="box vid" style="right: 0; top: 40px;"><span class="kind v">Video</span> Staff<span class="muted">Rot 1, Rot 4, their setter</span></div>
+    <div class="box scn"><span class="kind s">Scene</span> Rotation 1<div class="clips"><i></i><i></i><i></i><i></i></div></div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i class="on"></i><i></i><i></i></span></div>
+</section>
+
+<!-- ============ carousel 4: marker ============ -->
+<section class="page" id="c4-ja">
+  <div class="step">3 <b>マーカー</b></div>
+  <div class="q"><small>答える問い</small>そのテーマの中の、どんなプレーか</div>
+  <p class="lead">シーンの中の、色分けされた最大 5 つのグループ。<br>プレーの行で 1〜5 を押すと、そのマーカーに入る。</p>
+  <div class="tree" style="top: 640px;">
+    <div class="t-scene open" style="padding: 24px;">
+      <div class="t-label"><span class="kind s">シーン</span>ローテ 1</div>
+      <div class="t-marker m1"><div class="t-label"><span class="num">1</span>良いレセプションから<span class="chip"><span>タイトルカード</span></span></div><div class="clips"><i></i><i></i><i class="slide"></i><i></i><i></i></div></div>
+      <div class="t-marker m2"><div class="t-label"><span class="num">2</span>悪いレセプションから<span class="chip"><span>タイトルカード</span></span></div><div class="clips"><i></i><i></i><i></i></div></div>
+      <div class="t-marker none"><div class="t-label"><span class="num">–</span>マーカーなし<span class="muted">入れると決めない限り書き出さない</span></div><div class="clips"><i></i><i></i></div></div>
+    </div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i></i><i class="on"></i><i></i></span></div>
+</section>
+<section class="page en" id="c4-en">
+  <div class="step">3 <b>MARKER</b></div>
+  <div class="q"><small>The question it answers</small>Which kind of play in that topic?</div>
+  <p class="lead">Up to five colour-coded groups inside a scene.<br>Press 1–5 on a play's row and it goes in.</p>
+  <div class="tree" style="top: 640px;">
+    <div class="t-scene open" style="padding: 24px;">
+      <div class="t-label"><span class="kind s">Scene</span>Rotation 1</div>
+      <div class="t-marker m1"><div class="t-label"><span class="num">1</span>After a good reception<span class="chip"><span>Title card</span></span></div><div class="clips"><i></i><i></i><i class="slide"></i><i></i><i></i></div></div>
+      <div class="t-marker m2"><div class="t-label"><span class="num">2</span>After a poor reception<span class="chip"><span>Title card</span></span></div><div class="clips"><i></i><i></i><i></i></div></div>
+      <div class="t-marker none"><div class="t-label"><span class="num">–</span>Unmarked<span class="muted">left out unless you include them</span></div><div class="clips"><i></i><i></i></div></div>
+    </div>
+  </div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i></i><i class="on"></i><i></i></span></div>
+</section>
+
+<!-- ============ carousel 5: what plays ============ -->
+<section class="page" id="c5-ja">
+  <div class="step">4 <b>書き出すと</b></div>
+  <h1>タイトルカードで<br>区切られた 1 本に</h1>
+  <p class="lead">動画・シーン・マーカーの頭にカード。<br>選手はいつも、今どこを見ているかが分かる。</p>
+  <div class="play" style="top: 590px;"><i class="c">動画</i><i class="c s">シーン</i><i class="c m1">1</i><i class="k"></i><i class="k"></i><i class="k"></i><i class="k"></i><i class="c m2">2</i><i class="k"></i><i class="k"></i><i class="k"></i><i class="c s">シーン</i><i class="c m1">1</i><i class="k"></i></div>
+  <div class="play-key" style="top: 702px;"><span><i style="background: var(--red);"></i>動画のカード</span><span><i style="background: #475569;"></i>シーンのカード</span><span><i style="background: var(--m1);"></i><i style="background: var(--m2);"></i>マーカーのカード</span><span><i style="background: #64748B;"></i>クリップ</span></div>
+  <div class="shot tc" style="top: 770px; height: 434px;"><div class="tc-bar"><b>1</b><span>良いレセプションから</span></div></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i></i><i></i><i class="on"></i></span></div>
+</section>
+<section class="page en" id="c5-en">
+  <div class="step">4 <b>WHAT PLAYS</b></div>
+  <h1>One MP4, with<br>title cards in between</h1>
+  <p class="lead">A card opens each video, scene and marker,<br>so players always know which part they're on.</p>
+  <div class="play" style="top: 590px;"><i class="c">VID</i><i class="c s">SCN</i><i class="c m1">1</i><i class="k"></i><i class="k"></i><i class="k"></i><i class="k"></i><i class="c m2">2</i><i class="k"></i><i class="k"></i><i class="k"></i><i class="c s">SCN</i><i class="c m1">1</i><i class="k"></i></div>
+  <div class="play-key" style="top: 702px;"><span><i style="background: var(--red);"></i>Video card</span><span><i style="background: #475569;"></i>Scene card</span><span><i style="background: var(--m1);"></i><i style="background: var(--m2);"></i>Marker cards</span><span><i style="background: #64748B;"></i>Clip</span></div>
+  <div class="shot tc" style="top: 770px; height: 434px;"><div class="tc-bar en-card"><b>1</b><span>AFTER A GOOD RECEPTION</span></div></div>
+  <div class="foot"><span class="telop"><i></i><span>SyncScout Video Editor</span></span><span class="dots"><i></i><i></i><i></i><i></i><i class="on"></i></span></div>
+</section>
+</body>
+</html>

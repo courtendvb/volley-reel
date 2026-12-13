@@ -2814,9 +2814,10 @@ export function installSmoke(h: SmokeHost): void {
     const setZones = setRef ? playZones(setRef.play, swapped, dvwPlays[setRef.play.id + 1]) : null
     await api.smokeShot!('court-sub.png')
     const detail = JSON.parse(localStorage.getItem('vr.courtGrid') ?? '{}').detail
-    // The grid's on/off and 濃さ at the right of the tabs: a click on the slider with the real mouse
+    // The grid's on/off and 濃さ, first on the 表示 tab: a click on the slider with the real mouse
     // (the 濃さ goes to the project), then the checkbox off and on again (the tab's style, here this computer's).
-    const quick = await waitFor(() => document.querySelector<HTMLElement>('.stage-tabs .grid-quick'), 10000, 'grid quick')
+    await openPanel('display')
+    const quick = await waitFor(() => document.querySelector<HTMLElement>('.view-panel .grid-quick'), 10000, 'grid quick')
     const qr = quick.querySelector<HTMLInputElement>('input[type=range]')!.getBoundingClientRect()
     await api.smokeDrag!([[qr.left + qr.width * 0.8, qr.top + qr.height / 2]])
     const quickOpacity = await until(async () => latest.current.settings?.gridOpacity ?? null, 10000, 'grid opacity saved')

@@ -3,9 +3,9 @@
 // People are found with YOLOX (Apache-2.0) on ONNX Runtime, and each is put on the court at the bottom of
 // its box. The libero is taken to be the odd shirt out. The model and the runtime are not part of the app
 // yet: they are read from a folder (receptionJob.ts), and where it is missing the report is not offered.
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
+import { openModel } from './modelThread.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
 import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
@@ -14,8 +14,6 @@ const SURE = 0.2, SAME = 0.65 // a person's lowest score; boxes overlapping more
 const FRAME_W = 1280, FRAME_H = 720 // frames are read at this size
 
 interface Found { x0: number; y0: number; x1: number; y1: number; score: number }
-interface Session { inputNames: string[]; outputNames: string[]; run(feeds: Record<string, unknown>): Promise<Record<string, { data: Float32Array }>> }
-interface Ort { InferenceSession: { create(path: string): Promise<Session> }; Tensor: new (type: 'float32', data: Float32Array, dims: number[]) => unknown }
 
 export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
@@ -23,8 +21,7 @@ export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules',
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
 
 export async function openDetector(dir: string) {
-  const ort = createRequire(join(dir, 'runtime', 'package.json'))('onnxruntime-node') as Ort
-  const session = await ort.InferenceSession.create(modelPath(dir))
+  const model = await openModel(join(dir, 'runtime', 'package.json'), modelPath(dir))
 
   // The people on the receiving half in `count` frames from `from`, on the court from that team's own side,
   // with the box (0..1 of the picture) and the shirt's colour of each.
@@ -46,7 +43,7 @@ export async function openDetector(dir: string) {
     const people = async (px: Buffer) => {
       const input = new Float32Array(3 * SIZE * SIZE) // YOLOX: BGR, 0..255, channel by channel
       for (let i = 0; i < SIZE * SIZE; i++) for (let c = 0; c < 3; c++) input[c * SIZE * SIZE + i] = px[i * 3 + c]
-      const d = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) }))[session.outputNames[0]].data
+      const d = await model.run(input, [1, 3, SIZE, SIZE])
       const found: Found[] = []
       let at = 0
       for (const stride of [8, 16, 32]) {

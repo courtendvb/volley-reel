@@ -64,6 +64,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "映像から読み取る": "Read from the video",
   "中止": "Stop",
   "大きい丸は中央値、小さい点は1本ごと。どの選手がアウトサイドかは、映像の背番号ではなくスカウトと立ち位置から当てはめています。": "Large circles are the median, small dots single serves. Which players are the outsides is fitted from the scout and where they stand, not read from the shirt numbers.",
+  "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Dashed circles with a ? on the video are spots not detected, estimated from the rotation's other serves.",
   "{0}本": "{0} serves",
   "間隔": "Spacing",
   "ネットから{0}m": "{0} m from net",

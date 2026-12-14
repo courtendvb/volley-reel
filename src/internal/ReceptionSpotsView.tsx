@@ -19,12 +19,13 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
     const match = matches.find(m => m.id === o.id)
     const targets = match?.court ? receptionTargets(o.d, match.court, match.offsetSec, roles, match.serveMarks) : []
     const mine = targets.filter(k => k.side === o.side)
-    return { o, match, targets: mine, three: settle(mine, rows[o.id ?? ''] ?? []) }
+    // Both teams are settled: telling the shirts apart takes both, though only one team is drawn.
+    return { o, match, targets: mine, three: settle(targets, rows[o.id ?? ''] ?? []) }
   }), [list, matches, roles, rows])
 
   const all: { k: ServeTarget; three: Three }[] = read.flatMap(m => m.targets.flatMap(k => {
     const three = m.three.get(k.fp)
-    return three && (!view.nearOnly || k.near) ? [{ k, three }] : []
+    return three && SLOTS.some(s => !three[s].guess) && (!view.nearOnly || k.near) ? [{ k, three }] : [] // all guessed adds nothing here
   }))
   const start = (id: string) => void window.api.receptionStart(id)
 
@@ -57,7 +58,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
           <div className="reception-spots-grid">
             {ROTATIONS.map(z => <Rotation key={z} title={`S${z}`} list={all.filter(o => o.k.rotation === z)} />)}
           </div>
-          <p className="hint">{t('大きい丸は中央値、小さい点は1本ごと。どの選手がアウトサイドかは、映像の背番号ではなくスカウトと立ち位置から当てはめています。')}</p>
+          <p className="hint">{t('大きい丸は中央値、小さい点は1本ごと。どの選手がアウトサイドかは、映像の背番号ではなくスカウトと立ち位置から当てはめています。')} {t('映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。')}</p>
         </>
       )}
     </div>

@@ -64,6 +64,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "映像から読み取る": "Leer del video",
   "中止": "Detener",
   "大きい丸は中央値、小さい点は1本ごと。どの選手がアウトサイドかは、映像の背番号ではなくスカウトと立ち位置から当てはめています。": "Los círculos grandes son la mediana y los puntos pequeños, cada saque. Cuáles son los atacantes exteriores se deduce del scout y de dónde se colocan, no de los números de camiseta.",
+  "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Los círculos discontinuos con ? del vídeo son posiciones no detectadas, estimadas a partir de los demás saques de la rotación.",
   "{0}本": "{0} saques",
   "間隔": "Separación",
   "ネットから{0}m": "a {0} m de la red",

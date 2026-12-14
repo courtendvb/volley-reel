@@ -81,11 +81,22 @@ describe('レセプション位置', () => {
     expect([three.get('s1')!.L.x, three.get('s1')!.B.x]).toEqual([4.5, 7.6])
   })
 
-  it('drops a serve with a passer far from where the rotation keeps standing', () => {
+  it('takes a passer far from where the rotation keeps standing for a misreading, and guesses the spot', () => {
     const usual = [dot(1.5, 7), dot(4.5, 7, true), dot(7, 7)]
     const list = [1, 2, 3, 4, 5].map(i => serve(i))
     const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.fp === 's5' ? [usual[0], usual[1], dot(7, 4.8)] : usual }))
-    expect([...settle(list, rows).keys()].sort()).toEqual(['s1', 's2', 's3', 's4'])
+    // The other two are still seen about their spots; the one that strayed is put where it usually stands.
+    const three = settle(list, rows).get('s5')!
+    expect([three.F.guess, three.L.guess, three.B.guess]).toEqual([undefined, undefined, true])
+    expect([three.B.x, three.B.d]).toEqual([7, 7])
+  })
+
+  it('keeps a passer who steps well forward for a float serve', () => {
+    const usual = [dot(1.5, 7), dot(4.5, 7, true), dot(7, 7)]
+    const list = [1, 2, 3, 4, 5].map(i => serve(i, { float: i === 5 }))
+    const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.float ? [usual[0], usual[1], dot(7, 4.8)] : usual }))
+    const three = settle(list, rows).get('s5')!
+    expect([three.B.d, three.B.guess]).toEqual([4.8, undefined])
   })
 
   it('takes a pick with neighbours over 3.5 m apart, or the libero leftmost, for a misreading', () => {

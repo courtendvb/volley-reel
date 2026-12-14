@@ -10,7 +10,7 @@ import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 // two after (分析「レセプション位置」), moving with the players once that movement has been read. It is
 // read as a serve comes up. On screen only: an export does not have them.
 
-const AHEAD = 8 // seconds before a serve its movement is asked for
+const AHEAD = 20 // seconds before a serve its movement is asked for: reading it takes over ten
 const RADIUS = 0.55 // metres
 
 export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw: ParsedDVW; roles?: Record<string, PlayerRole>; size: { w: number; h: number } }) {
@@ -40,7 +40,7 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const track = k ? moving(k.fp) : undefined
   const paths = useMemo(() => (track && stood ? follow(track, stood, k?.opBack) : null), [track, stood, k?.opBack])
   if (!k || !stood || !match.court) return null
-  const at = Object.fromEntries(SLOTS.map(s => [s, paths && track ? spotAt(paths[s], track, time) : stood[s]])) as Record<(typeof SLOTS)[number], Spot>
+  const at = Object.fromEntries(SLOTS.map(s => [s, paths && track && !stood[s].guess ? spotAt(paths[s], track, time) : stood[s]])) as Record<(typeof SLOTS)[number], Spot>
 
   const h = homography(match.court.corners)
   // The receiving team's own metres back onto the picture.
@@ -58,9 +58,11 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
         const number = s === 'L' ? 'L' : String(k.outsides.find(o => o.front === (s === 'F'))?.jersey ?? '')
         return (
           <g key={s}>
-            <polygon points={ring.map(p => p.join(',')).join(' ')} fill={SLOT_COLORS[s]} fillOpacity="0.3" stroke={SLOT_COLORS[s]} strokeWidth="3" />
+            {/* A guess: a broken ring, white under it so it shows on any floor, and a ? by the number. */}
+            {stood[s].guess && <polygon points={ring.map(p => p.join(',')).join(' ')} fill="none" stroke="#FFF" strokeWidth="5" />}
+            <polygon points={ring.map(p => p.join(',')).join(' ')} fill={SLOT_COLORS[s]} fillOpacity={stood[s].guess ? 0.15 : 0.3} stroke={SLOT_COLORS[s]} strokeWidth={stood[s].guess ? 5 : 3} strokeDasharray={stood[s].guess ? '9 7' : undefined} />
             <circle cx={x} cy={y} r="3" fill="#FFF" />
-            <text x={x} y={low + 16}>{number}</text>
+            <text x={x} y={low + 16}>{number}{stood[s].guess ? '?' : ''}</text>
           </g>
         )
       })}

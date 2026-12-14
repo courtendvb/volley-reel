@@ -30,6 +30,7 @@ export interface ServeTarget {
   outsides: { jersey: number; front: boolean }[]
   receiver: Slot | null; ball: Spot | null
   opBack: boolean // the opposite is in the back row, so may be about the zone 1 corner
+  float?: boolean // a float serve: received further forward, some stepping well up
 }
 
 export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles?: Record<string, PlayerRole>, marks?: Record<string, ServeMark>): ServeTarget[] {
@@ -51,6 +52,7 @@ export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: num
       opBack: players.some(p => p.side === side && s.back?.includes(p.key) && roleOf(p) === 'OP'),
       at: Math.round((marks?.[s.fingerprint]?.hit ?? s.time + offsetSec + DELAY_SEC) * 1000) / 1000, // a hit marked by hand is the moment itself
       near: nearSide(court, s) === side,
+      float: s.code[4] === 'M' || s.code[4] === 'H', // the scout's serve type: jump float or float
       rotation: side === '*' ? s.homeRot : s.awayRot,
       // A reception's clicks are the serve's, seen from the receiving side: its end is where the ball came.
       ball: r?.endClick ? { x: r.endClick.u * COURT_W, d: (0.5 - r.endClick.v) * 2 * HALF_L } : null,
@@ -217,14 +219,47 @@ function pickThree(six: Dot[], template: Template, opBack: boolean, shirt = true
 }
 
 // A rotation stands much the same serve after serve: a three with one far from where that passer keeps
-// standing in it is a misreading.
+// standing in it is a misreading. Float serves have their own usual spots, and a passer well in front of
+// theirs is where they chose to stand, not a misreading.
 export const STRAY = 2 // metres
 const ENOUGH = 4 // threes before a rotation's usual spots are gone by
-function dropStray(fps: string[], out: Map<string, Three>) {
-  const list = fps.flatMap(fp => { const t = out.get(fp); return t ? [{ fp, t }] : [] })
+function dropStray(group: ServeTarget[], out: Map<string, Three>) {
+  const list = group.flatMap(k => { const t = out.get(k.fp); return t ? [{ k, t }] : [] })
   if (list.length < ENOUGH) return
-  const usual = templateOf(s => list.map(o => o.t[s]))
-  for (const { fp, t } of list) if (SLOTS.some(s => { const u = usual[s]; return u && !t[s].guess && far(t[s], u) > STRAY })) out.delete(fp)
+  const all = templateOf(s => list.map(o => o.t[s]))
+  const typed = [false, true].map(float => { const own = list.filter(o => !!o.k.float === float); return own.length >= ENOUGH ? templateOf(s => own.map(o => o.t[s])) : all })
+  for (const { k, t } of list) {
+    const usual = typed[k.float ? 1 : 0]
+    if (SLOTS.some(s => { const u = usual[s]; return u && !t[s].guess && far(k.float ? { x: t[s].x, d: Math.max(t[s].d, u.d) } : t[s], u) > STRAY })) out.delete(k.fp)
+  }
+}
+
+// A serve with nothing seen, or nothing that made sense: the passers are about where they are in the
+// rotation's other serves, at either end (those near the camera are gone by when there are enough, being
+// seen best). Whoever is seen near a spot is taken; else the spot itself, marked as a guess.
+const NEARBY = 1.2 // metres
+function fillIn(group: { k: ServeTarget; row: ReceptionRow }[], out: Map<string, Three>) {
+  const read = group.flatMap(o => { const t = out.get(o.k.fp); return t ? [{ near: o.k.near, t }] : [] })
+  if (read.length < ENOUGH) return
+  for (const { k, row } of group) {
+    if (out.has(k.fp)) continue
+    // The same kind of serve's, when there are enough of them.
+    const same = group.flatMap(o => { const t = out.get(o.k.fp); return t && !!o.k.float === !!k.float && SLOTS.every(s => !t[s].guess) ? [{ near: o.k.near, t }] : [] })
+    const from = same.length >= ENOUGH ? same : read
+    const close = from.filter(o => o.near)
+    const usual = templateOf(s => (close.length >= ENOUGH ? close : from).map(o => o.t[s]))
+    if (!usual.F || !usual.L || !usual.B) continue
+    const at = usual as Record<Slot, Spot>
+    const guess = (s: Slot): Dot => ({ x: at[s].x, d: at[s].d, box: [0, 0, 0, 0], guess: true })
+    const taken = new Set<Dot>()
+    const spot = (s: Slot) => {
+      const p = row.six.filter(p => !taken.has(p) && !(k.opBack && inCorner(p)) && far(p, at[s]) <= NEARBY).sort((p, q) => far(p, at[s]) - far(q, at[s]))[0]
+      if (p) taken.add(p)
+      return p ?? guess(s)
+    }
+    const three = { F: spot('F'), L: spot('L'), B: spot('B') }
+    out.set(k.fp, possible(three) ? three : { F: guess('F'), L: guess('L'), B: guess('B') })
+  }
 }
 
 // The three of every serve read, by the serve's fingerprint. A rotation (a team with its setter at a
@@ -249,7 +284,8 @@ export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string
       const template = templateOf(s => group.flatMap(o => { const t = out.get(o.k.fp); return t ? [t[s]] : [] }))
       for (const { k, row } of group) put(k.fp, pickThree(row.six, template, k.opBack))
     }
-    dropStray(group.map(o => o.k.fp), out)
+    dropStray(group.map(o => o.k), out)
+    fillIn(group, out)
   }
   return out
 }

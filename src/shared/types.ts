@@ -6,7 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
-import type { ReceptionEvent, ReceptionState } from '../internal/receptionSpots'
+import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
@@ -304,6 +304,7 @@ export interface Api {
   receptionAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
   receptionState(matchId: string): Promise<ReceptionState>
   receptionStart(matchId: string): Promise<void> // in the background: onReceptionEvent
+  receptionTrack(matchId: string, fp: string): Promise<ReceptionTrack> // the movement round one serve
   receptionCancel(): Promise<void>
   onReceptionEvent(cb: (e: ReceptionEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void

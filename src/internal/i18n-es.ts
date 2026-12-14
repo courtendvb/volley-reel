@@ -70,4 +70,6 @@ export const INTERNAL_ES: Record<string, string> = {
   "解析中です。終わるか、中止してからもう一度試してください": "Hay una lectura en curso. Inténtalo cuando termine o después de detenerla",
   "解析に使うモデルが、このPCにありません": "El modelo para la lectura no está en este equipo",
   "先にコートの四隅を合わせてください": "Ajusta primero las cuatro esquinas de la cancha",
+  "円を選手の動きに合わせて動かす（サーブから数秒）": "Mover los círculos con los jugadores (unos segundos desde el saque)",
+  "サーブが見つかりません": "No se encuentra el saque",
 }

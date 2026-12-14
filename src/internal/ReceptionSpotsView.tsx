@@ -32,6 +32,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
     <div className="reception-spots">
       <div className="reception-spots-options">
         <label><input type="checkbox" checked={view.marks} onChange={e => setView({ marks: e.target.checked })} /> {t('サーブの瞬間、映像のコートに3人の円を出す')}</label>
+        <label><input type="checkbox" checked={view.follow} disabled={!view.marks} onChange={e => setView({ follow: e.target.checked })} /> {t('円を選手の動きに合わせて動かす（サーブから数秒）')}</label>
         <label><input type="checkbox" checked={view.nearOnly} onChange={e => setView({ nearOnly: e.target.checked })} /> {t('カメラの手前側だけを使う（低いカメラの映像向け）')}</label>
       </div>
       <table className="analysis-table">
@@ -73,7 +74,7 @@ function Rotation({ title, list }: { title: string; list: { k: ServeTarget; thre
         <rect width="9" height="9" fill="#D9A066" stroke="#FFF" strokeWidth="0.06" />
         <path d="M0 3H9M3 0V9M6 0V9" stroke="#FFF" strokeWidth="0.03" opacity="0.7" />
         <path d="M0 0H9" stroke="#FFF" strokeWidth="0.18" />
-        {list.map(o => SLOTS.map(s => <circle key={`${o.k.fp} ${s}`} cx={o.three[s].x} cy={o.three[s].d} r="0.1" fill={SLOT_COLORS[s]} opacity="0.5" />))}
+        {list.map(o => SLOTS.map(s => !o.three[s].guess && <circle key={`${o.k.fp} ${s}`} cx={o.three[s].x} cy={o.three[s].d} r="0.1" fill={SLOT_COLORS[s]} opacity="0.5" />))}
         {f && <path d={`M${f.order.map(s => `${f.at[s].x} ${f.at[s].d}`).join('L')}`} fill="none" stroke="#111" strokeWidth="0.05" strokeDasharray="0.15 0.1" />}
         {f && SLOTS.map(s => (
           <g key={s}>

@@ -8,7 +8,7 @@ import { ffmpegBin } from '../main/ffmpegPath'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
-import { receptionTargets, type ReceptionEvent, type ReceptionRow, type ReceptionState } from './receptionSpots.ts'
+import { receptionTargets, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
@@ -30,6 +30,34 @@ export class ReceptionJob {
 
   cancel(): void { this.ctl?.abort() }
 
+  private open(): ReturnType<typeof openDetector> {
+    const d = this.dir()
+    if (!d || !this.available()) throw new Error(t('解析に使うモデルが、このPCにありません'))
+    return (this.detector ??= openDetector(d).catch(e => { this.detector = null; throw e }))
+  }
+
+  private tracking: Promise<unknown> = Promise.resolve() // one serve's movement after another
+
+  // The movement round one serve, for the circles that follow: read when asked for, and kept.
+  track(m: Match, dvw: ParsedDVW, fp: string): Promise<ReceptionTrack> {
+    const next = this.tracking.catch(() => {}).then(async () => {
+      const court = m.court
+      if (!court || !existsSync(m.videoPath)) throw new Error(t('動画が見つかりません'))
+      const k = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).find(o => o.fp === fp)
+      if (!k) throw new Error(t('サーブが見つかりません'))
+      const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
+      const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null)
+      const tracks = saved?.stamp === stamp ? saved.tracks : {}
+      if (tracks[fp]?.at === k.at) return tracks[fp]
+      const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal)
+      await mkdir(join(this.store(), 'reception'), { recursive: true })
+      await writeFile(file, JSON.stringify({ stamp, tracks: { ...tracks, [fp]: made } }))
+      return made
+    })
+    this.tracking = next
+    return next
+  }
+
   private file(matchId: string) { return join(this.store(), 'reception', `${matchId.replace(/[^\w-]/g, '_')}.json`) }
 
   private async load(m: Match): Promise<Stored> {
@@ -45,8 +73,8 @@ export class ReceptionJob {
   // The match's serves that are not read yet.
   async run(m: Match, dvw: ParsedDVW, emit: (e: ReceptionEvent) => void): Promise<void> {
     if (this.ctl) throw new Error(t('解析中です。終わるか、中止してからもう一度試してください'))
-    const d = this.dir(), court = m.court
-    if (!d || !this.available()) throw new Error(t('解析に使うモデルが、このPCにありません'))
+    const court = m.court
+    if (!this.available()) throw new Error(t('解析に使うモデルが、このPCにありません'))
     if (!court) throw new Error(t('先にコートの四隅を合わせてください'))
     if (!existsSync(m.videoPath)) throw new Error(t('動画が見つかりません'))
     const ctl = new AbortController()
@@ -58,11 +86,11 @@ export class ReceptionJob {
       const done = new Set(stored.rows.map(r => `${r.fp}@${r.at}`))
       const todo = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).filter(k => !done.has(`${k.fp}@${k.at}`))
       this.now = { matchId: m.id, done: 0, total: todo.length }
-      const detect = await (this.detector ??= openDetector(d).catch(e => { this.detector = null; throw e }))
+      const detector = await this.open()
       await mkdir(join(this.store(), 'reception'), { recursive: true })
       for (const [i, k] of todo.entries()) {
         ctl.signal.throwIfAborted()
-        const row = await detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
+        const row = await detector.detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
         stored.rows = [...stored.rows.filter(r => r.fp !== row.fp), row]
         await writeFile(this.file(m.id), JSON.stringify(stored))
         this.now = { matchId: m.id, done: i + 1, total: todo.length }

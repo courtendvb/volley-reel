@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { playback } from '../renderer/src/playback'
 import { homography, project } from '../shared/courtGeometry.ts'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
-import { COURT_W, HALF_L, receptionTargets, settle, SLOTS, type Spot } from './receptionSpots.ts'
+import { COURT_W, follow, HALF_L, receptionTargets, settle, SLOTS, spotAt, TRACK_AFTER, TRACK_BEFORE, type ReceptionTrack, type Spot } from './receptionSpots.ts'
 import { SLOT_COLORS } from './ReceptionSpotsView.tsx'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
 // The three passers as circles on the court in the picture, around the moment of each serve read
-// (分析「レセプション位置」). On screen only: an export does not have them.
+// (分析「レセプション位置」), moving with the players for a few seconds when that movement has been read. It is
+// read as a serve comes up. On screen only: an export does not have them.
 
-const BEFORE = 0.4, AFTER = 0.8 // seconds round the moment read: after the hit they move off their circles
+const STILL_AFTER = 0.8 // seconds the circles stay when they don't move: after the hit the players leave them
+const AHEAD = 8 // seconds before a serve its movement is asked for
 const RADIUS = 0.55 // metres
 
 export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw: ParsedDVW; roles?: Record<string, PlayerRole>; size: { w: number; h: number } }) {
@@ -22,9 +24,24 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const targets = useMemo(() => (match.court ? receptionTargets(dvw, match.court, match.offsetSec, roles, match.serveMarks) : []), [dvw, match, roles])
   const three = useMemo(() => settle(targets, rows[match.id] ?? []), [targets, rows, match.id])
 
-  const k = view.marks ? targets.find(o => time > o.at - BEFORE && time < o.at + AFTER) : undefined
-  const at = k && (!view.nearOnly || k.near) ? three.get(k.fp) : undefined
-  if (!k || !at || !match.court) return null
+  // The movement of the serve coming up, or on screen.
+  const [tracks, setTracks] = useState<Record<string, ReceptionTrack>>({})
+  const asked = useRef(new Set<string>())
+  const coming = view.marks && view.follow ? targets.find(o => time > o.at - AHEAD && time < o.at + TRACK_AFTER && (!view.nearOnly || o.near) && three.has(o.fp)) : undefined
+  useEffect(() => {
+    const fp = coming?.fp
+    if (!fp || asked.current.has(fp)) return
+    asked.current.add(fp)
+    void window.api.receptionTrack(match.id, fp).then(made => setTracks(all => ({ ...all, [fp]: made })), e => console.error(e))
+  }, [match.id, coming?.fp])
+
+  const moving = (fp: string) => (view.follow ? tracks[fp] : undefined)
+  const k = view.marks ? targets.find(o => time > o.at - TRACK_BEFORE && time < o.at + (moving(o.fp) ? TRACK_AFTER : STILL_AFTER)) : undefined
+  const stood = k && (!view.nearOnly || k.near) ? three.get(k.fp) : undefined
+  const track = k ? moving(k.fp) : undefined
+  const paths = useMemo(() => (track && stood ? follow(track, stood, k?.opBack) : null), [track, stood, k?.opBack])
+  if (!k || !stood || !match.court) return null
+  const at = Object.fromEntries(SLOTS.map(s => [s, paths && track ? spotAt(paths[s], track, time) : stood[s]])) as Record<(typeof SLOTS)[number], Spot>
 
   const h = homography(match.court.corners)
   // The receiving team's own metres back onto the picture.

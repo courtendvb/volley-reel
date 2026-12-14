@@ -98,6 +98,7 @@ const api: Api = {
   receptionAvailable: () => ipcRenderer.invoke('reception:available'),
   receptionState: id => ipcRenderer.invoke('reception:state', id),
   receptionStart: id => ipcRenderer.invoke('reception:start', id),
+  receptionTrack: (id, fp) => ipcRenderer.invoke('reception:track', id, fp),
   receptionCancel: () => ipcRenderer.invoke('reception:cancel'),
   onReceptionEvent: cb => {
     const h = (_e: unknown, ev: ReceptionEvent) => cb(ev)

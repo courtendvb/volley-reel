@@ -2,13 +2,13 @@
 import { useEffect, useState } from 'react'
 import type { ReceptionRow, ReceptionState } from './receptionSpots.ts'
 
-// Both kept on this computer: whether the marks show on the video, and whether only the camera's near side
+// All kept on this computer: whether the marks show on the video, and whether only the camera's near side
 // is used (a low camera sees the far side badly).
-export interface ReceptionView { marks: boolean; nearOnly: boolean }
+export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: boolean } // follow: the circles move with the players
 const KEY = 'vr.receptionSpots'
 const listeners = new Set<(v: ReceptionView) => void>()
 const read = (): ReceptionView => {
-  try { return { marks: true, nearOnly: false, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) } } catch { return { marks: true, nearOnly: false } }
+  try { return { marks: true, nearOnly: false, follow: true, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) } } catch { return { marks: true, nearOnly: false, follow: true } }
 }
 
 export function useReceptionView(): [ReceptionView, (v: Partial<ReceptionView>) => void] {

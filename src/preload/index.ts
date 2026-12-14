@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Api, ExportEvent, ImportProgress, UpdateEvent } from '../shared/types'
 import type { RallyCutEvent } from '../shared/rallyCut'
+import type { ReceptionEvent } from '../internal/receptionSpots'
 
 const api: Api = {
   getProject: () => ipcRenderer.invoke('project:get'),
@@ -93,6 +94,16 @@ const api: Api = {
     const h = (_e: unknown, ev: RallyCutEvent) => cb(ev)
     ipcRenderer.on('rallycut:event', h)
     return () => ipcRenderer.off('rallycut:event', h)
+  },
+  receptionAvailable: () => ipcRenderer.invoke('reception:available'),
+  receptionState: id => ipcRenderer.invoke('reception:state', id),
+  receptionStart: id => ipcRenderer.invoke('reception:start', id),
+  receptionTrack: (id, fp) => ipcRenderer.invoke('reception:track', id, fp),
+  receptionCancel: () => ipcRenderer.invoke('reception:cancel'),
+  onReceptionEvent: cb => {
+    const h = (_e: unknown, ev: ReceptionEvent) => cb(ev)
+    ipcRenderer.on('reception:event', h)
+    return () => ipcRenderer.off('reception:event', h)
   },
   takeNotices: () => ipcRenderer.invoke('project:notices'),
   pickAsset: () => ipcRenderer.invoke('asset:pick'),

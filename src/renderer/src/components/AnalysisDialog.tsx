@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AttackCount, type AttackRef, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
@@ -7,6 +7,7 @@ import { ROLES, roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
+import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
@@ -14,7 +15,7 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', recSpots: 'レセプション位置' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -23,7 +24,9 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
   ourCodes: string[] // the target team's codes
 }) {
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
-  const reports = ANALYSIS_REPORTS.filter(id => internal || !INTERNAL_REPORTS.includes(id))
+  const [detector, setDetector] = useState(false) // レセプション位置 needs its model on this computer
+  useEffect(() => { if (internal) void window.api.receptionAvailable().then(setDetector, () => {}) }, [internal])
+  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)) && (detector || id !== 'recSpots'))
   const [report, setReport] = useState<AnalysisReportId>(reports[0])
   // The target team's side in each match it played, the opponent's name for the row.
   const ours = useMemo(() => {
@@ -51,6 +54,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
+            : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
@@ -58,7 +62,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
+          {team && ours.length > 0 && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
         </div>
       </div>
     </div>

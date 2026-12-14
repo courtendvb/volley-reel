@@ -505,8 +505,10 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 /* レセプション位置 (チーム専用): the passers' circles on the video, and the analysis tab's courts */
 .reception-marks { position: absolute; inset: 0; pointer-events: none; }
 .reception-marks text { fill: #FFF; stroke: #000; stroke-width: 3px; paint-order: stroke; font-size: 15px; font-weight: 700; text-anchor: middle; }
+.reception-marks text.gap { font-size: 14px; }
 .reception-spots { display: flex; flex-direction: column; gap: var(--space-4); }
 .reception-spots-options { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.reception-mark-settings select { margin-left: var(--space-2); }
 .reception-spots-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .reception-spots-grid figure { margin: 0; }
 .reception-spots-grid svg { display: block; width: 100%; }

@@ -4,11 +4,18 @@ import type { ReceptionRow, ReceptionState } from './receptionSpots.ts'
 
 // All kept on this computer: whether the marks show on the video, and whether only the camera's near side
 // is used (a low camera sees the far side badly).
-export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: boolean } // follow: the circles move with the players
+export const SHAPES = ['disc', 'ring', 'glow', 'link', 'none'] as const // on the floor; link: rings joined by lines, with the distances
+export const LABELS = ['number', 'name', 'none'] as const
+export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: boolean; shape: (typeof SHAPES)[number]; label: (typeof LABELS)[number]; head: boolean } // head: a mark over each one's head // follow: the circles move with the players
 const KEY = 'vr.receptionSpots'
 const listeners = new Set<(v: ReceptionView) => void>()
+const FIRST: ReceptionView = { marks: true, nearOnly: false, follow: true, shape: 'disc', label: 'number', head: false }
 const read = (): ReceptionView => {
-  try { return { marks: true, nearOnly: false, follow: true, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) } } catch { return { marks: true, nearOnly: false, follow: true } }
+  try {
+    const v: ReceptionView = { ...FIRST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) }
+    // A choice an earlier build offered and this one does not is the first one again.
+    return { ...v, shape: SHAPES.includes(v.shape) ? v.shape : FIRST.shape, label: LABELS.includes(v.label) ? v.label : FIRST.label }
+  } catch { return FIRST }
 }
 
 export function useReceptionView(): [ReceptionView, (v: Partial<ReceptionView>) => void] {

@@ -83,6 +83,7 @@ import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
+import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -1742,6 +1743,7 @@ export function App() {
                 <span className="spacer" />
                 <span className="muted small">{t('ここの表示は書き出しにも出ます')}</span>
               </div>
+              {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }
                   if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })

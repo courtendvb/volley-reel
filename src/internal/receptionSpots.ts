@@ -18,7 +18,7 @@ export type Slot = (typeof SLOTS)[number]
 export interface Spot { x: number; d: number }
 export interface Dot extends Spot { box: [number, number, number, number]; libero?: true; guess?: true; color?: number[] } // guess: not seen, the rotation's usual spot; color: the shirt's // box: 0..1 of the picture
 export interface ReceptionRow { fp: string; at: number; near: boolean; six: Dot[]; v?: number }
-export const ROW_VERSION = 2 // rows read an older way are shown, and read again when asked
+export const ROW_VERSION = 3 // rows read an older way are shown, and read again when asked
 export interface ReceptionState { rows: ReceptionRow[]; running: { matchId: string; done: number; total: number } | null }
 export type ReceptionEvent =
   | { kind: 'row'; matchId: string; done: number; total: number; row: ReceptionRow }
@@ -85,7 +85,7 @@ const median3 = (colors: number[][]) => [0, 1, 2].map(c => median(colors.map(v =
 export interface Sighting extends Spot { box: Dot['box']; score: number; color: number[] }
 export interface Seen extends Sighting { now: boolean; times: number } // now: seen in the last frame
 
-export const LOOK_FPS = 5, LOOK_BACK = 1 // the frames a serve is read from: so many a second, over so many seconds up to it
+export const LOOK_FPS = 5, LOOK_BACK = 2 // the frames a serve is read from: so many a second, over so many seconds up to it
 const STEP = 0.9 // metres one moves between two of them at most
 const CUT = 0.75, WHOLE = 0.85 // of one's tallest box: under the first, feet hidden; over the second, not
 

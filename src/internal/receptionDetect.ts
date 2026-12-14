@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
-import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
+import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
 const SIZE = 640 // the model's input
 const SURE = 0.2, SAME = 0.65 // a person's lowest score; boxes overlapping more than this are one
@@ -113,7 +113,7 @@ export async function openDetector(dir: string) {
 
     // Everyone on and round the half through the seconds round the serve, for following the three.
     async track(ffmpeg: string, video: string, court: CourtFit, k: ServeTarget, signal: AbortSignal): Promise<ReceptionTrack> {
-      const from = Math.max(0, Math.round((k.at - TRACK_BEFORE) * 1000) / 1000)
+      const from = trackFrom(k.at)
       const frames = await look(ffmpeg, video, court, k.near, from, Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1, signal)
       return { fp: k.fp, at: k.at, from, step: 1 / TRACK_FPS, frames: frames.map(f => f.filter(p => outside(p) < 1.5 && p.d > -0.5).map(p => ({ x: p.x, d: p.d, color: p.color }))) }
     },

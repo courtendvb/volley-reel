@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, settle, spotAt, type Dot, type Person, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { follow, formation, settle, spotAt, wideRight, type Dot, type Person, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -48,6 +48,17 @@ describe('レセプション位置', () => {
     const track = { fp: 's', at: 10, from: 10, step: 0.1, frames }
     const stood = { F: dot(1.5, 7.5), L: dot(4.5, 7.8, true), B: dot(7, 7.5) }
     expect(follow(track, stood, true).B.every(q => q.x === 7 && q.d === 7.5)).toBe(true)
+  })
+
+  it('leaves out an opposite waiting level with the passers, the fourth across', () => {
+    const six = [dot(1.8, 7), dot(4, 7.2), dot(6.3, 7.3, true), dot(8.2, 7.2), dot(3, 1), dot(6, 1)]
+    const list = [serve(1, { opBack: true, ball: { x: 8.5, d: 7 }, receiver: 'B' }), serve(2, { opBack: true })]
+    const three = settle(list, list.map(k => ({ fp: k.fp, at: k.at, near: true, six })))
+    expect([three.get('s2')!.F.x, three.get('s2')!.L.x, three.get('s2')!.B.x]).toEqual([1.8, 6.3, 4])
+    // With three across, the right one is a passer.
+    const three3 = six.filter(p => p.x !== 4)
+    expect(settle([serve(3, { opBack: true })], [{ fp: 's3', at: 3, near: true, six: three3 }]).size).toBeLessThanOrEqual(1)
+    expect(wideRight(three3)).toBeUndefined()
   })
 
   it('takes a passer hidden behind the opposite to be at their usual spot', () => {

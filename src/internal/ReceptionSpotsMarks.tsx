@@ -6,11 +6,10 @@ import { COURT_W, follow, HALF_L, receptionTargets, settle, SLOTS, spotAt, TRACK
 import { SLOT_COLORS } from './ReceptionSpotsView.tsx'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
-// The three passers as circles on the court in the picture, around the moment of each serve read
-// (分析「レセプション位置」), moving with the players for a few seconds when that movement has been read. It is
+// The three passers as circles on the court in the picture, from two seconds before each serve read to
+// two after (分析「レセプション位置」), moving with the players once that movement has been read. It is
 // read as a serve comes up. On screen only: an export does not have them.
 
-const STILL_AFTER = 0.8 // seconds the circles stay when they don't move: after the hit the players leave them
 const AHEAD = 8 // seconds before a serve its movement is asked for
 const RADIUS = 0.55 // metres
 
@@ -36,7 +35,7 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   }, [match.id, coming?.fp])
 
   const moving = (fp: string) => (view.follow ? tracks[fp] : undefined)
-  const k = view.marks ? targets.find(o => time > o.at - TRACK_BEFORE && time < o.at + (moving(o.fp) ? TRACK_AFTER : STILL_AFTER)) : undefined
+  const k = view.marks ? targets.find(o => time > o.at - TRACK_BEFORE && time < o.at + TRACK_AFTER) : undefined
   const stood = k && (!view.nearOnly || k.near) ? three.get(k.fp) : undefined
   const track = k ? moving(k.fp) : undefined
   const paths = useMemo(() => (track && stood ? follow(track, stood, k?.opBack) : null), [track, stood, k?.opBack])

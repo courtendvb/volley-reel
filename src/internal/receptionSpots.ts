@@ -62,6 +62,18 @@ export type Three = Record<Slot, Dot>
 // The back-row opposite hangs about the zone 1 corner (the team's own right, by the end line) on the way
 // to attack from the back, and passes for the outside on that side: whoever is there is not a passer.
 export const inCorner = (p: Spot) => (p.x >= 7.3 && p.d >= 8.2) || (p.x >= 6.5 && p.d >= 8.7)
+
+// Not every venue's opposite goes as far as the corner: one who waits level with the passers is the
+// fourth across, on the right. So of four or more standing apart at receiving depth, the rightmost.
+const RIGHT_WING = 7.5 // metres from the left sideline: further right than a passer is when a fourth is there
+export function wideRight<T extends Spot>(people: T[]): T | undefined {
+  const deep = people.filter(p => p.d >= LIBERO_DEPTH && p.x <= COURT_W + 0.5).sort((p, q) => q.x - p.x)
+  const [right, ...others] = deep
+  if (!right || right.x < RIGHT_WING) return undefined
+  let across = 0, last = right.x
+  for (const p of others) if (last - p.x >= 0.8) { across++; last = p.x }
+  return across >= 3 ? right : undefined
+}
 const UNSEEN = 4 // what taking a passer to be hidden costs: someone 2 m from where one would be is less likely
 
 const median = (v: number[]) => { const s = [...v].sort((i, j) => i - j); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
@@ -77,11 +89,13 @@ const LIBERO_DEPTH = 4 // nearer the net than this is not a passer: an opponent'
 const shirtLibero = (p: Dot) => p.libero && p.d >= LIBERO_DEPTH
 
 function pickThree(six: Dot[], template: Template, opBack: boolean): Three | null {
-  const free = six.filter(p => !(opBack && inCorner(p)))
+  const wide = opBack ? wideRight(six) : undefined
+  const opposite = (p: Dot) => opBack && (inCorner(p) || p === wide)
+  const free = six.filter(p => !opposite(p))
   const odd = six.find(shirtLibero), usual = template.L
   const liberos = odd ? [odd] : usual ? free.filter(p => p.d >= LIBERO_DEPTH && Math.abs(p.x - usual.x) <= LIBERO_REACH) : []
   // With the opposite about the corner, the passer there may be behind them and not seen at all.
-  const hidden = opBack && six.some(p => p !== odd && inCorner(p))
+  const hidden = six.some(p => p !== odd && opposite(p))
   let best: Three | null = null, cost = Infinity
   for (const L of liberos) {
     const rest = free.filter(p => p !== L)
@@ -150,7 +164,9 @@ export function formation(list: { k: ServeTarget; three: Three }[]): Formation |
 
 // ---- the movement after the serve ---------------------------------------------------------------
 
-export const TRACK_FPS = 10, TRACK_BEFORE = 0.4, TRACK_AFTER = 2.6 // seconds round the moment read
+export const TRACK_FPS = 10, TRACK_BEFORE = 2, TRACK_AFTER = 2 // seconds round the serve that the circles show and follow
+// Where a serve's movement is read from: the video has nothing before its start.
+export const trackFrom = (at: number) => Math.max(0, Math.round((at - TRACK_BEFORE) * 1000) / 1000)
 export interface Person extends Spot { color: number[] } // color: the shirt's
 export interface ReceptionTrack { fp: string; at: number; from: number; step: number; frames: Person[][] }
 export type Paths = Record<Slot, Spot[]> // a spot a frame
@@ -163,7 +179,7 @@ const NOBODY = 2 // the cost of following nobody for a frame: further than this,
 const unlike = (p: number[], q: number[]) => p.reduce((s, v, c) => s + Math.abs(v - q[c]), 0)
 const far = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, p.d - q.d)
 
-// The detections that are the opposite: everyone seen in the zone 1 corner, and the same person back and
+// The detections that are the opposite: everyone seen in the zone 1 corner or fourth across on the right, and the same person back and
 // forth from there, so one still on the way is known too. It ends at a passer's own detection.
 function opposite(frames: Person[][], start: number, three: Three): Set<Person> {
   const passers = new Set(SLOTS.flatMap(s => {
@@ -172,7 +188,8 @@ function opposite(frames: Person[][], start: number, three: Three): Set<Person> 
   }))
   const out = new Set<Person>()
   frames.forEach((people, i) => {
-    for (const seed of people.filter(p => inCorner(p) && !passers.has(p))) {
+    const wide = wideRight(people)
+    for (const seed of people.filter(p => (inCorner(p) || p === wide) && !passers.has(p))) {
       out.add(seed)
       for (const way of [1, -1]) {
         let last = seed, missed = 0

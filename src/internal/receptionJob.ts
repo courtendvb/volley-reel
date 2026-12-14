@@ -8,7 +8,7 @@ import { ffmpegBin } from '../main/ffmpegPath'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
-import { receptionTargets, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import { receptionTargets, trackFrom, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
@@ -48,7 +48,8 @@ export class ReceptionJob {
       const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
       const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null)
       const tracks = saved?.stamp === stamp ? saved.tracks : {}
-      if (tracks[fp]?.at === k.at) return tracks[fp]
+      // One kept over another stretch of time is read again.
+      if (tracks[fp]?.at === k.at && tracks[fp].from === trackFrom(k.at)) return tracks[fp]
       const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal)
       await mkdir(join(this.store(), 'reception'), { recursive: true })
       await writeFile(file, JSON.stringify({ stamp, tracks: { ...tracks, [fp]: made } }))

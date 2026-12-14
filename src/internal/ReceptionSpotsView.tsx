@@ -32,7 +32,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
     <div className="reception-spots">
       <div className="reception-spots-options">
         <label><input type="checkbox" checked={view.marks} onChange={e => setView({ marks: e.target.checked })} /> {t('サーブの瞬間、映像のコートに3人の円を出す')}</label>
-        <label><input type="checkbox" checked={view.follow} disabled={!view.marks} onChange={e => setView({ follow: e.target.checked })} /> {t('円を選手の動きに合わせて動かす（サーブから数秒）')}</label>
+        <label><input type="checkbox" checked={view.follow} disabled={!view.marks} onChange={e => setView({ follow: e.target.checked })} /> {t('円を選手の動きに合わせて動かす（サーブの前後2秒）')}</label>
         <label><input type="checkbox" checked={view.nearOnly} onChange={e => setView({ nearOnly: e.target.checked })} /> {t('カメラの手前側だけを使う（低いカメラの映像向け）')}</label>
       </div>
       <table className="analysis-table">

@@ -70,6 +70,6 @@ export const INTERNAL_EN: Record<string, string> = {
   "解析中です。終わるか、中止してからもう一度試してください": "A read is running. Try again when it ends or after stopping it",
   "解析に使うモデルが、このPCにありません": "The model used for reading is not on this computer",
   "先にコートの四隅を合わせてください": "Set the four corners of the court first",
-  "円を選手の動きに合わせて動かす（サーブから数秒）": "Move the circles with the players (a few seconds from the serve)",
+  "円を選手の動きに合わせて動かす（サーブの前後2秒）": "Move the circles with the players (two seconds either side of the serve)",
   "サーブが見つかりません": "The serve was not found",
 }

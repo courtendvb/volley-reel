@@ -502,6 +502,14 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .overlay-layer { position: absolute; inset: 0; pointer-events: none; }
 .ball-layer { position: absolute; inset: 0; display: block; pointer-events: none; }
 .court-layer { position: absolute; inset: 0; display: block; touch-action: none; }
+/* レセプション位置 (チーム専用): the passers' circles on the video, and the analysis tab's courts */
+.reception-marks { position: absolute; inset: 0; pointer-events: none; }
+.reception-marks text { fill: #FFF; stroke: #000; stroke-width: 3px; paint-order: stroke; font-size: 15px; font-weight: 700; text-anchor: middle; }
+.reception-spots { display: flex; flex-direction: column; gap: var(--space-4); }
+.reception-spots-options { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.reception-spots-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.reception-spots-grid figure { margin: 0; }
+.reception-spots-grid svg { display: block; width: 100%; }
 .shot-pick { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); font-size: var(--fs-label); }
 .shot-pick-head { display: flex; justify-content: space-between; align-items: center; }
 .shot-pick button:not(.link) { border: 0; background: transparent; text-align: left; padding: var(--space-1) var(--space-2); }

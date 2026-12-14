@@ -4,9 +4,9 @@ import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'block']
-export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block']
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block' | 'recSpots'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'block', 'recSpots']
+export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'recSpots']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
 export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of) * 100).toFixed(places)}${places ? '' : '%'}` : '')

@@ -25,6 +25,8 @@ import { runLength, type CompareExportJob, type CompareExportSide, type CompareR
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
 import { Exporter } from './export'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
+import { ReceptionJob } from '../internal/receptionJob'
+import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
@@ -69,6 +71,8 @@ let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
+// レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
+const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -811,6 +815,20 @@ function registerIpc(): void {
   ipcMain.handle('reel:delete', (_e, id: string) => project?.deleteReel(id))
 
   ipcMain.handle('match:parse', (_e, id: string) => proj().parse(id))
+
+  const receptionMatch = (id: string) => {
+    const m = lib().getMatch(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    return m
+  }
+  ipcMain.handle('reception:available', () => receptionJob.available())
+  ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
+  ipcMain.handle('reception:start', async (e, id: string) => {
+    const m = receptionMatch(id), dvw = await proj().parse(id)
+    const send = (ev: ReceptionEvent) => { if (!e.sender.isDestroyed()) e.sender.send('reception:event', ev) }
+    void receptionJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
+  })
+  ipcMain.handle('reception:cancel', () => receptionJob.cancel())
 }
 
 // The project folders this computer knows: those in <library>/projects and the recent ones.

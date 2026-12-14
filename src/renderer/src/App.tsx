@@ -82,6 +82,7 @@ import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
+import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -1628,6 +1629,9 @@ export function App() {
                     {ballNow && match.court && <StrobeLayer key="ball" size={size} matchId={match.id} corners={match.court.corners} shot={ballNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {reception.length > 0 && <ReceptionLayer key="reception" size={size} shapes={reception} />}
                     {!courtFitting && court}
+                    {internal && !courtFitting && !clickFixing && match.court && dvws[match.id] && (
+                      <ReceptionSpotsMarks key={`spots-${match.id}`} size={size} match={match} dvw={dvws[match.id]} roles={settings?.roles} />
+                    )}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}

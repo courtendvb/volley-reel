@@ -22,11 +22,9 @@ describe('ブロック位置の対象', () => {
   it('reads the defending front row from its own left: P4, P3, P2', () => {
     const [k] = blockTargets(dvw([attack('3')]), court, 0)
     expect(k.front?.map(x => x.jersey)).toEqual([3, 2, 1])
-    expect(k.front?.map(x => x.unsure)).toEqual([false, false, false])
     expect(k.near).toBe(true)
   })
-  it('marks the ends unsure with the setter at P1, and gives no order without one of each position', () => {
-    expect(blockTargets(dvw([attack('3', { homeRot: 1 })]), court, 0)[0].front?.map(x => x.unsure)).toEqual([true, false, true])
+  it('gives no order without one of each position', () => {
     expect(blockTargets(dvw([attack('3')]), court, 0, { '*1k': 'OH' })[0].front).toBeNull()
   })
   it("turns the camera's metres into the defending side's", () => {
@@ -62,6 +60,14 @@ describe('ブロッカーを追う', () => {
     expect(stepAt(three[2].path, track, 98.5).across).toBeCloseTo(7)
     expect(stepAt(three[2].path, track, 101).across).toBeCloseTo(5.2)
     expect(three.map(x => x.jersey)).toEqual([3, 2, 1])
+  })
+  it("holds the jumpers to the scout's count: neighbours, towards where the attack came from", () => {
+    const still: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, () => [at(2), at(4.5), at(7), at(4.8, THEIRS, -1)]) }
+    const jumped = (zone: number, blockers: 2 | 3 = 2) => follow({ ...k, zone, blockers }, still, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)
+    // Nobody is seen to rise. From zone 4 the attack meets the block at the defenders' right.
+    expect(jumped(4)).toEqual([false, true, true])
+    expect(jumped(2)).toEqual([true, true, false])
+    expect(jumped(3, 3)).toEqual([true, true, true])
   })
   it('finds one again who moved along the net while merged into a team-mate', () => {
     // The middle goes unseen as it runs from 4.5 to 2.8 to block beside the left one.

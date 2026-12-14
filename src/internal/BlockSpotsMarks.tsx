@@ -62,7 +62,7 @@ export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw
   const name = (x: (typeof shown)[number]) => {
     if (view.label === 'none' || x.jersey === undefined) return ''
     const who = view.label === 'name' ? Object.values(dvw.players).find(p => p.side !== k.side && p.jersey === x.jersey) : undefined
-    return `${x.jersey}${who ? ` ${who.lastName}` : ''}${x.unsure ? '?' : ''}`
+    return `${x.jersey}${who ? ` ${who.lastName}` : ''}`
   }
   const link = view.shape === 'link'
   const radius = link ? 0.3 : RADIUS

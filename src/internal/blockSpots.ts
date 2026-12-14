@@ -8,7 +8,7 @@ import type { ParsedDVW, PlayerRole, Side } from '../shared/types'
 export const NET = 9 // metres
 export type BlockRole = Exclude<PlayerRole, 'L'>
 
-export interface Blocker { jersey: number; role: BlockRole; unsure: boolean }
+export interface Blocker { jersey: number; role: BlockRole }
 
 export interface BlockTarget {
   fp: string // the attack's Play.fingerprint
@@ -18,6 +18,7 @@ export interface BlockTarget {
   time: number // the scout's time of the attack in the video, seconds
   hit: string // DataVolley's kind of attack: H, M, Q, T, U, O
   blockers: 2 | 3
+  zone?: number | null // the zone the attack was made from
   side: Side // the attacking side
   attacker: number // jersey
   combo: string
@@ -30,7 +31,6 @@ export interface BlockPlayer {
   across: number // metres along the net from the camera's left sideline
   jersey?: number // a guess from the positions, only with all three
   role?: BlockRole
-  unsure?: boolean
 }
 
 export interface BlockRow extends BlockTarget {
@@ -66,15 +66,15 @@ export function blockTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number,
     const defend: Side = p.side === '*' ? 'a' : '*'
     // Play.front: home P2, P3, P4, then away's. From the defending side's left that is P4, P3, P2.
     const keys = p.front?.length === 6 ? p.front.slice(defend === '*' ? 0 : 3, defend === '*' ? 3 : 6).reverse() : []
-    const unsure = (defend === '*' ? p.homeRot : p.awayRot) === 1 // with the setter at P1 the ends don't always change places
     const row = keys.flatMap((k): Blocker[] => {
       const x = byKey.get(`${defend}|${k}`), role = x ? roles[k] ?? x.role : undefined
-      return x && role && role !== 'L' ? [{ jersey: x.jersey, role, unsure: false }] : []
+      return x && role && role !== 'L' ? [{ jersey: x.jersey, role }] : []
     }).sort((i, j) => SLOT[i.role] - SLOT[j.role])
-    const front = row.length === 3 && row.every((r, n) => SLOT[r.role] === n) ? row.map((r, n) => ({ ...r, unsure: unsure && n !== 1 })) : null
+    // Taken to have changed places by the block, in every rotation (at P1 too).
+    const front = row.length === 3 && row.every((r, n) => SLOT[r.role] === n) ? row : null
     return [{
       fp: p.fingerprint, playId: p.id, setNum: p.setNum, score: p.score, time: p.time + offsetSec, hit: p.code[4] ?? 'O',
-      blockers, side: p.side, attacker: p.jersey, combo: /^[^~]{2}$/.test(p.code.slice(6, 8)) ? p.code.slice(6, 8) : '',
+      blockers, zone: p.startZone, side: p.side, attacker: p.jersey, combo: /^[^~]{2}$/.test(p.code.slice(6, 8)) ? p.code.slice(6, 8) : '',
       near: nearSide(court, p) === defend, front,
     }]
   })
@@ -149,12 +149,14 @@ const frontAt = (k: BlockTarget, n: number) => k.front?.[k.near ? n : 2 - n]
 
 // x: the box's middle, of the picture's width; top, height: the box's, of the picture's height.
 export interface Step { across: number; x: number; depth: number; top: number; height: number; seen: boolean }
-export interface Followed { path: Step[]; jumped: boolean; jersey?: number; unsure?: boolean } // a step a frame
+export interface Followed { path: Step[]; jumped: boolean; jersey?: number } // a step a frame
 
 const REACH = 0.5, SPEED = 4 // metres a blocker may be off where expected, and more a second for each one unseen
 const AT_NET = 0.5, DROPPED = [1, 2] // metres off the net the circles stay at; how far back one is before the circle goes to the feet
 const BACK = 8, STEP_BACK = 1.5 // metres from the net one is followed to; how much deeper than before in one go
 const IN_AIR = 0.6 // seconds round the block a jumper's box says nothing of how far back they are
+// Where along the net an attack from a zone meets the block, metres from the defending side's left.
+const MEETS: Record<number, number> = { 4: 8, 7: 7.5, 5: 7.5, 3: 4.5, 8: 4.5, 6: 4.5, 2: 1, 9: 1.5, 1: 1.5 }
 const MISS = 1 // the cost of nobody for a blocker in a frame: further off than this (more, the longer unseen), better to wait
 
 interface Mover { across: number; depth: number; v: number; missed: number }
@@ -218,13 +220,26 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     const stood = tops(start - 3, start + 2), high = tops(block - 3, block + 3)
     return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
   })
-  const up = new Set(rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers).map(x => x.m))
+  const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers).map(x => x.m)
+  const up = new Set(paths.length === 3 ? counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across)) : risen)
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
   return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
 }
 
-const number = (who: Blocker | undefined) => (who ? { jersey: who.jersey, unsure: who.unsure } : undefined)
+// Those who jumped, held to the scout's count: a block is neighbours, so where the rise finds too few, or
+// the two ends, it is the neighbours with the most of those found, then the nearer to where the attack came
+// from. across: the three at the block, from the camera's left.
+function counted(k: BlockTarget, risen: number[], across: number[]): number[] {
+  if (k.blockers === 3) return [0, 1, 2]
+  if (risen.length === 2 && Math.abs(risen[0] - risen[1]) === 1) return risen
+  const x = MEETS[k.zone ?? 3] ?? NET / 2, meets = k.near ? x : NET - x
+  const found = (pair: number[]) => pair.filter(m => risen.includes(m)).length
+  const off = (pair: number[]) => Math.abs(across[pair[0]] - meets) + Math.abs(across[pair[1]] - meets)
+  return [[0, 1], [1, 2]].sort((p, q) => found(q) - found(p) || off(p) - off(q))[0]
+}
+
+const number = (who: Blocker | undefined) => (who ? { jersey: who.jersey } : undefined)
 
 // Every frame's place from the frames one was seen in; then a box that jumps for a single frame is
 // smoothed out.

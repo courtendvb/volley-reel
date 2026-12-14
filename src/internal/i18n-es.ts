@@ -73,7 +73,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "選手の動きを追う": "Seguir a los jugadores",
   "床の印": "Marca en el suelo",
   "頭の上の印": "Marca sobre la cabeza",
-  "分析の「レセプション位置」で映像を読み取ると出ます": "Aparece cuando se lee el vídeo en Análisis, Posiciones de recepción",
+  "映像の読み取りが進むと出ます（コートを合わせると自動で始まります）": "Aparece a medida que se lee el vídeo (empieza solo al ajustar la cancha)",
   "映像の印の出し方は「表示」タブで選びます": "El aspecto de las marcas en el vídeo se elige en la pestaña Ver",
   "（書き出しには入りません）": "(no sale en las exportaciones)",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Los círculos discontinuos con ? del vídeo son posiciones no detectadas, estimadas a partir de los demás saques de la rotación.",

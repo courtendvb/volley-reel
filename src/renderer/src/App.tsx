@@ -84,6 +84,7 @@ import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
+import { useAutoReception } from '../../internal/useAutoReception'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -434,6 +435,8 @@ export function App() {
   }
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
+  // レセプション位置 (チーム専用): the open match is read by itself once its court is confirmed.
+  useAutoReception(match, internal && !!match && !courtGuide && !courtFitting && !courtPending.includes(match.id) && !project?.missing[match.id]?.includes('video'))
   const openMatch1 = (id: string) => { const p = latest.current.dvwsRef?.[id]?.plays[0]; if (p) jumpRef.current({ matchId: id, play: p }) }
 
   // A serve's hit or touch (serveMark.ts): shown at once, saved with the match a moment after the last

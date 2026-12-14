@@ -25,7 +25,7 @@ export function ReceptionMarkSettings({ matchId }: { matchId: string }) {
         <label>{t('床の印')}<select value={view.shape} disabled={!view.marks} onChange={e => setView({ shape: e.target.value as ReceptionView['shape'] })}>{SHAPES.map(v => <option key={v} value={v}>{t(SHAPE_NAMES[v])}</option>)}</select></label>
         <label className="check"><input type="checkbox" checked={view.head} disabled={!view.marks} onChange={e => setView({ head: e.target.checked })} /> {t('頭の上の印')}</label>
         <label>{t('ラベル')}<select value={view.label} disabled={!view.marks} onChange={e => setView({ label: e.target.value as ReceptionView['label'] })}>{LABELS.map(v => <option key={v} value={v}>{t(LABEL_NAMES[v])}</option>)}</select></label>
-        {!read && <span className="muted small">{t('分析の「レセプション位置」で映像を読み取ると出ます')}</span>}
+        {!read && <span className="muted small">{t('映像の読み取りが進むと出ます（コートを合わせると自動で始まります）')}</span>}
       </div>
     </>
   )

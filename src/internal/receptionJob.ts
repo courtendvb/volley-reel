@@ -2,9 +2,10 @@
 // match at a time, and keeps what the pictures showed in the library (reception/<match id>.json), so a
 // serve is looked at once. Stopping keeps what is done; running again goes on from there.
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ffmpegBin } from '../main/ffmpegPath'
+import { writeJSON } from '../main/store' // whole or not at all: the screen reads these while they are written
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
@@ -52,7 +53,7 @@ export class ReceptionJob {
       if (tracks[fp]?.at === k.at && tracks[fp].from === trackFrom(k.at)) return tracks[fp]
       const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal)
       await mkdir(join(this.store(), 'reception'), { recursive: true })
-      await writeFile(file, JSON.stringify({ stamp, tracks: { ...tracks, [fp]: made } }))
+      await writeJSON(file, { stamp, tracks: { ...tracks, [fp]: made } })
       return made
     })
     this.tracking = next
@@ -93,7 +94,7 @@ export class ReceptionJob {
         ctl.signal.throwIfAborted()
         const row = await detector.detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
         stored.rows = [...stored.rows.filter(r => r.fp !== row.fp), row]
-        await writeFile(this.file(m.id), JSON.stringify(stored))
+        await writeJSON(this.file(m.id), stored)
         this.now = { matchId: m.id, done: i + 1, total: todo.length }
         emit({ kind: 'row', matchId: m.id, done: i + 1, total: todo.length, row })
       }

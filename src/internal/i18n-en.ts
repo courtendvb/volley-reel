@@ -73,7 +73,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "選手の動きを追う": "Follow the players",
   "床の印": "Floor mark",
   "頭の上の印": "Mark over the head",
-  "分析の「レセプション位置」で映像を読み取ると出ます": "Appears once the video is read in Analysis, Reception positions",
+  "映像の読み取りが進むと出ます（コートを合わせると自動で始まります）": "Appears as the video is read (starts by itself once the court is fitted)",
   "映像の印の出し方は「表示」タブで選びます": "How the marks look on the video is chosen in the Show tab",
   "（書き出しには入りません）": "(not in exports)",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Dashed circles with a ? on the video are spots not detected, estimated from the rotation's other serves.",

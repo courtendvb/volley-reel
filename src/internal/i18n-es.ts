@@ -76,6 +76,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "映像の読み取りが進むと出ます（コートを合わせると自動で始まります）": "Aparece a medida que se lee el vídeo (empieza solo al ajustar la cancha)",
   "映像の印の出し方は「表示」タブで選びます": "El aspecto de las marcas en el vídeo se elige en la pestaña Ver",
   "（書き出しには入りません）": "(no sale en las exportaciones)",
+  "倉庫の別の試合を読み取り中… {0}/{1}": "Leyendo otro partido de la biblioteca… {0}/{1}",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Los círculos discontinuos con ? del vídeo son posiciones no detectadas, estimadas a partir de los demás saques de la rotación.",
   "{0}本": "{0} saques",
   "間隔": "Separación",

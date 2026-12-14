@@ -4,6 +4,7 @@ import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
 import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three, ROW_VERSION } from './receptionSpots.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
+import { stopAutoReception } from './useAutoReception.ts'
 
 // 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
@@ -28,6 +29,8 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
     return three && SLOTS.some(s => !three[s].guess) && (!view.nearOnly || k.near) ? [{ k, three }] : [] // all guessed adds nothing here
   }))
   const start = (id: string) => void window.api.receptionStart(id)
+  // Stopped by hand, the going through the library stops too.
+  const stop = () => { stopAutoReception(); void window.api.receptionCancel() }
 
   return (
     <div className="reception-spots">
@@ -35,6 +38,9 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
         <label><input type="checkbox" checked={view.nearOnly} onChange={e => setView({ nearOnly: e.target.checked })} /> {t('カメラの手前側だけを使う（低いカメラの映像向け）')}</label>
         <span className="muted">{t('映像の印の出し方は「表示」タブで選びます')}</span>
       </div>
+      {running && !list.some(o => o.id === running.matchId) && (
+        <p>{t('倉庫の別の試合を読み取り中… {0}/{1}', running.done, running.total)} <button onClick={stop}>{t('中止')}</button></p>
+      )}
       <table className="analysis-table">
         <tbody>
           {read.map(({ o, match, targets }) => {
@@ -44,7 +50,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
               <tr key={o.id}>
                 <th>{o.label}</th>
                 <td>{!match?.court ? t('コートが未設定です') : now ? t('読み取り中… {0}/{1}', now.done, now.total) : t('{0}/{1} 本を読み取り済み', done, targets.length)}</td>
-                <td>{match?.court && (now ? <button onClick={() => void window.api.receptionCancel()}>{t('中止')}</button>
+                <td>{match?.court && (now ? <button onClick={stop}>{t('中止')}</button>
                   : <button disabled={!!running || done === targets.length} onClick={() => start(match.id)}>{t('映像から読み取る')}</button>)}</td>
               </tr>
             )

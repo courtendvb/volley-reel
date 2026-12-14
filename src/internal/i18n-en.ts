@@ -76,6 +76,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "映像の読み取りが進むと出ます（コートを合わせると自動で始まります）": "Appears as the video is read (starts by itself once the court is fitted)",
   "映像の印の出し方は「表示」タブで選びます": "How the marks look on the video is chosen in the Show tab",
   "（書き出しには入りません）": "(not in exports)",
+  "倉庫の別の試合を読み取り中… {0}/{1}": "Reading another match in the library… {0}/{1}",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Dashed circles with a ? on the video are spots not detected, estimated from the rotation's other serves.",
   "{0}本": "{0} serves",
   "間隔": "Spacing",

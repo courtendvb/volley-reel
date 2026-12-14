@@ -824,7 +824,7 @@ function registerIpc(): void {
   ipcMain.handle('reception:available', () => receptionJob.available())
   ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
   ipcMain.handle('reception:start', async (e, id: string) => {
-    const m = receptionMatch(id), dvw = await proj().parse(id)
+    const m = receptionMatch(id), dvw = await lib().parse(id) // any match of the library, a project open or not
     const send = (ev: ReceptionEvent) => { if (!e.sender.isDestroyed()) e.sender.send('reception:event', ev) }
     void receptionJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
   })

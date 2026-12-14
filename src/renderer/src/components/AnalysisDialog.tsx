@@ -8,6 +8,7 @@ import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { BlockSpots } from '../../../internal/BlockSpotsView'
+import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
@@ -15,7 +16,7 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -26,7 +27,9 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
   const [spots, setSpots] = useState(false) // ブロック位置 needs its model on this computer
   useEffect(() => { if (internal) void window.api.blockSpotsAvailable().then(setSpots, () => {}) }, [internal])
-  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)) && (spots || id !== 'blockPos'))
+  const [detector, setDetector] = useState(false) // レセプション位置 needs its model on this computer
+  useEffect(() => { if (internal) void window.api.receptionAvailable().then(setDetector, () => {}) }, [internal])
+  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)) && (spots || id !== 'blockPos') && (detector || id !== 'recSpots'))
   const [report, setReport] = useState<AnalysisReportId>(reports[0])
   // The target team's side in each match it played, the opponent's name for the row.
   const ours = useMemo(() => {
@@ -55,6 +58,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
+            : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
@@ -62,7 +66,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && report !== 'blockPos' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
+          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
         </div>
       </div>
     </div>

@@ -26,6 +26,8 @@ import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectI
 import { Exporter } from './export'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
+import { ReceptionJob } from '../internal/receptionJob'
+import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
@@ -72,6 +74,8 @@ const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
 // ブロック位置 (チーム専用): not shipped yet, so only a development build looks for the model and runtime.
 const blockJob = new BlockJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
+// レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
+const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -831,6 +835,21 @@ function registerIpc(): void {
   ipcMain.handle('blockspots:cancel', () => blockJob.cancel())
   ipcMain.handle('blockspots:exclude', (_e, id: string, fp: string, on: boolean) => blockJob.exclude(blockMatch(id), fp, on))
   ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))
+
+  const receptionMatch = (id: string) => {
+    const m = lib().getMatch(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    return m
+  }
+  ipcMain.handle('reception:available', () => receptionJob.available())
+  ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
+  ipcMain.handle('reception:start', async (e, id: string) => {
+    const m = receptionMatch(id), dvw = await lib().parse(id) // any match of the library, a project open or not
+    const send = (ev: ReceptionEvent) => { if (!e.sender.isDestroyed()) e.sender.send('reception:event', ev) }
+    void receptionJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
+  })
+  ipcMain.handle('reception:track', async (_e, id: string, fp: string) => receptionJob.track(receptionMatch(id), await proj().parse(id), fp))
+  ipcMain.handle('reception:cancel', () => receptionJob.cancel())
 }
 
 // The project folders this computer knows: those in <library>/projects and the recent ones.

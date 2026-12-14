@@ -23,7 +23,7 @@ import { NarrationBar } from './components/NarrationBar'
 import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, setSoundEnabled, soundEnabled } from './narration'
 import { hasNarration } from '../../shared/narration'
 import { setNarration, setSound } from '../../shared/reel'
-import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift } from './keys'
+import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift, typeRules } from './keys'
 import { mergeSkillShift, shiftPlays, type SkillShift } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
 import { RIGHT_TABS, RightStrip, RightTabs, type RightTab } from './components/RightTabs'
@@ -32,7 +32,7 @@ import { AnnotationTools, KIND_LABEL } from './components/AnnotationTools'
 import { HeadlineBar } from './components/HeadlineBar'
 import { ObjectTimeline } from './components/ObjectTimeline'
 import { mergeScoped, scopeOf, type ScopedAnnotations } from '../../shared/annotationScope'
-import { captionData, followAt, followWindows, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { captionData, captionWant, followAt, followWindows, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { FORECAST_AHEAD_SEC, courtWindows, setFreezes, type CourtWindow } from '../../shared/courtFollow'
 import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
@@ -83,6 +83,10 @@ import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockCard } from '../../internal/BlockCard'
+import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
+import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
+import { useAutoReception } from '../../internal/useAutoReception'
+import { ReceptionProgress } from '../../internal/ReceptionProgress'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -433,6 +437,8 @@ export function App() {
   }
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
+  // レセプション位置 (チーム専用): read by itself, the open match first, then the library's others.
+  useAutoReception(internal, match && dvws[match.id] && !courtGuide && !courtFitting && !courtPending.includes(match.id) && !project?.missing[match.id]?.includes('video') ? { match, dvw: dvws[match.id] } : null)
   const openMatch1 = (id: string) => { const p = latest.current.dvwsRef?.[id]?.plays[0]; if (p) jumpRef.current({ matchId: id, play: p }) }
 
   // A serve's hit or touch (serveMark.ts): shown at once, saved with the match a moment after the last
@@ -1083,10 +1089,10 @@ export function App() {
     const tm = playTimes(serveMarkOf(matches[c.matchId], play), c)
     const kmh = measuredSpeed(play, tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0), tm.touchSec)
     const color = playTeamColor(d, play, telopColors)
-    const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs), ...(color ? { color } : {}) }
+    const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs, captionWant(overlay, typeRules())), ...(color ? { color } : {}) }
     const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
     return { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed }
-  }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors])
+  }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen]) // settingsOpen: the type rows are read again once the settings close
   const activeOverlay = overlayData(active)
   // No clip on screen: the scoreboard and caption follow the playhead over the left list's plays in
   // this match (as the video's settings have them), each from its contact until the next listed play's,
@@ -1115,7 +1121,7 @@ export function App() {
         let v = cache.get(playId)
         if (!v) {
           const color = playTeamColor(d, play, telopColors)
-          const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs), ...(color ? { color } : {}) }
+          const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs, captionWant(overlay, typeRules())), ...(color ? { color } : {}) }
           v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption }
           cache.set(playId, v)
         }
@@ -1422,6 +1428,7 @@ export function App() {
           : <strong className="project-name" title={`${project.path}\n${t('クリックで名前を変更')}`} style={{ cursor: 'text' }} onClick={() => setRenamingProject(true)}>{project.name}</strong>)}
         {project && <button className="top-btn" onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}><TopIcon name="matches" />{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
+        {internal && <ReceptionProgress />}
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
@@ -1629,6 +1636,9 @@ export function App() {
                     {ballNow && match.court && <StrobeLayer key="ball" size={size} matchId={match.id} corners={match.court.corners} shot={ballNow} aspect={{ W: match.width || 1280, H: match.height || 720 }} />}
                     {reception.length > 0 && <ReceptionLayer key="reception" size={size} shapes={reception} />}
                     {!courtFitting && court}
+                    {internal && !courtFitting && !clickFixing && match.court && dvws[match.id] && (
+                      <ReceptionSpotsMarks key={`spots-${match.id}`} size={size} match={match} dvw={dvws[match.id]} roles={settings?.roles} />
+                    )}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}
@@ -1742,6 +1752,7 @@ export function App() {
                 <span className="spacer" />
                 <span className="muted small">{t('ここの表示は書き出しにも出ます')}</span>
               </div>
+              {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }
                   if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })

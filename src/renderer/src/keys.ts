@@ -6,6 +6,7 @@ import { cleanSkillShift, type SkillShift } from '../../shared/skillShift'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
 import type { GridStyle } from '../../shared/court'
+import { cleanTypeRules, type TypeRules } from '../../shared/typeShare'
 
 // True while an input method (Japanese IME) is composing: its Enter / Escape confirm or cancel the
 // conversion and must not also finish the field. keyCode 229 covers the keydown some browsers send
@@ -74,3 +75,8 @@ export const skillShift = (): SkillShift => {
   try { return cleanSkillShift(JSON.parse(localStorage.getItem('vr.skillShift') ?? '{}'), SKILL_CODES) } catch { return {} }
 }
 export const setSkillShift = (s: SkillShift) => { try { localStorage.setItem('vr.skillShift', JSON.stringify(s)) } catch { /* not kept */ } }
+// Which codes the attack / serve kind shares show under which label (typeShare.ts). Kept on this computer.
+export const typeRules = (): TypeRules => {
+  try { return cleanTypeRules(JSON.parse(localStorage.getItem('vr.typeRules') ?? 'null')) } catch { return cleanTypeRules(null) }
+}
+export const setTypeRules = (r: TypeRules) => { try { localStorage.setItem('vr.typeRules', JSON.stringify(r)) } catch { /* not kept */ } }

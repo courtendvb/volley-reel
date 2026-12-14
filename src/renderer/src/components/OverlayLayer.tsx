@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followAt, lookTheme, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
-import { drawCard, drawParts } from '../../../shared/overlayDraw'
+import { drawCard, drawParts, figuresPart } from '../../../shared/overlayDraw'
 import { drawAnnotation } from '../../../shared/annotation'
 import { drawFlights, drawSlideMarks, flightsProgress } from '../../../shared/court'
 import { assetImage, packPhotoImage, subscribeAssets } from '../assets'
@@ -92,7 +92,7 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
     drawParts(ctx, size.w, size.h, {
       scoreboard: settings.scoreboard.enabled ? board : null, lineup: settings.lineup.enabled ? board?.lineup : null,
       caption: said, photo: said ? packPhotoImage(said.photo) : null,
-      count: settings.clipCount.enabled ? counted : null, marker: settings.markerName.enabled ? counted : null, speed: speedNow,
+      count: settings.clipCount.enabled ? counted : null, marker: settings.markerName.enabled ? counted : null, speed: speedNow, figures: inClip ? figuresPart(settings, caption, override) : null,
     }, settings, lookTheme(settings))
   }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, count?.n, count?.total, count?.marker, count?.name])
 

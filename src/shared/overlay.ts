@@ -11,8 +11,10 @@ import type { CourtFit } from './court'
 import { nearSide } from './courtGeometry'
 import { matchReport, type MatchReport } from './report'
 import { t } from './i18n'
+import { typeShares, type TypeRules, type TypeShare } from './typeShare'
 
-export type Anchor = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br'
+// ml / mr: halfway up a side (9 and 3 o'clock), offered for the type shares only.
+export type Anchor = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br'
 
 export interface OverlayTheme {
   base: string // plate color
@@ -35,7 +37,9 @@ export interface OverlaySettings {
   palette?: 'video'
   scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean }
   // photo: the player's photo from the player packs, above a caption at the bottom (below one at the top).
-  playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean }
+  playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
+  // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
+  figures: { enabled: boolean; anchor: Anchor; scale: number; stats: boolean; types: boolean }
   // A serve's measured speed (hit to the reception's touch, serveMark.ts) on its own plate, from the touch on.
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
@@ -123,6 +127,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   theme: THEME_PRESETS[0].theme,
   scoreboard: { enabled: true, anchor: 'tl', scale: 1, showSets: true }, // top left: the headline sits at the top middle
   playerCaption: { enabled: true, anchor: 'bl', scale: 1, showNumber: true, showName: true, showSkill: true, showEvaluation: true, photo: false },
+  figures: { enabled: false, anchor: 'ml', scale: 1, stats: true, types: true },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
   reception: { enabled: false },
@@ -147,6 +152,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     ...(s.palette === 'video' ? { palette: 'video' as const } : {}),
     scoreboard: { ...DEFAULT_OVERLAY.scoreboard, ...(s.scoreboard ?? {}) },
     playerCaption: { ...DEFAULT_OVERLAY.playerCaption, ...(s.playerCaption ?? {}) },
+    figures: { ...DEFAULT_OVERLAY.figures, ...(s.figures ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
@@ -206,7 +212,7 @@ export interface SpeedData { kmh: number; touchSec: number; color?: string } // 
 
 // photo: the player's photo in a pack (shared/pack.ts captionPhoto), when the caption shows one.
 // color: the player's team's (the library's), as the caption's accent.
-export interface CaptionData { number: number | null; name: string | null; line: string | null; photo?: { pack: string; photo: string } | null; stats?: CaptionStat[] | null; color?: string }
+export interface CaptionData { number: number | null; name: string | null; line: string | null; photo?: { pack: string; photo: string } | null; stats?: CaptionStat[] | null; types?: TypeShare[] | null; color?: string }
 
 // A figure shown beside the caption: what it is, the percentage, and the count it comes from.
 export interface CaptionStat { label: string; value: string; count: string } // count '': none shown
@@ -249,9 +255,17 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
   }
 }
 
+// The figures the video's settings need beyond the caption's own: its standalone statistics, and the
+// type shares (by these rules) wherever they are shown.
+export interface CaptionWant { stats: boolean; types: TypeRules | null }
+export const captionWant = (o: OverlaySettings, rules: TypeRules): CaptionWant => ({
+  stats: o.figures.enabled && o.figures.stats,
+  types: o.playerCaption.showTypes || (o.figures.enabled && o.figures.types) ? rules : null,
+})
+
 // The name: the clip's own, else the video's name for the player (Video.captionNames), else the one
 // set for the player in a pack (every video: shared/pack.ts findCaption), else the DVW's.
-export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['playerCaption'], o?: ClipOverlayOverride['playerCaption'], names?: Record<string, string>, packs?: PackInfo[]): CaptionData {
+export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['playerCaption'], o?: ClipOverlayOverride['playerCaption'], names?: Record<string, string>, packs?: PackInfo[], want?: CaptionWant): CaptionData {
   const parts = [s.showSkill ? skillName(play.skill) : null, s.showEvaluation ? effectName(play.skill, play.effect) : null].filter(Boolean) as string[]
   const autoLine = parts.length ? parts.join(' · ').toUpperCase() : null
   const name = o?.name?.trim() || names?.[play.playerKey]?.trim() || (packs && packCaption(packs, dvw, play)) || displayName(dvw.players, play.side, play.jersey)
@@ -259,7 +273,8 @@ export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['play
     number: s.showNumber ? play.jersey : null,
     name: s.showName ? name : null,
     line: o?.line !== undefined && o.line.trim() !== '' ? o.line.trim().toUpperCase() : autoLine,
-    ...(s.showStats ? { stats: captionStats(dvw, play) } : {}),
+    ...(s.showStats || want?.stats ? { stats: captionStats(dvw, play) } : {}),
+    ...(want?.types ? { types: typeShares(dvw, play, want.types) } : {}),
   }
 }
 

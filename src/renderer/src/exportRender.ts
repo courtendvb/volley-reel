@@ -4,7 +4,7 @@ import { clearHeadline } from '../../shared/headline'
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCard, drawParts, clipParts, type Box } from '../../shared/overlayDraw'
+import { drawCard, drawParts, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
 import { narrationEnabled, soundEnabled } from './narration'
@@ -190,6 +190,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // part: a 通し's pieces are drawn apart (the court by its windows, the scoreboard and captions by theirs).
   const showSb = !!data && overlay.scoreboard.enabled && !o?.scoreboard?.hidden && part !== 'court'
   const showCap = !!data && overlay.playerCaption.enabled && !o?.playerCaption?.hidden && part !== 'court'
+  const figures = data && part !== 'court' ? figuresPart(overlay, data.caption, o) : null
   const lineup = data && overlay.lineup.enabled && !o?.scoreboard?.hidden && part !== 'court' ? data.scoreboard.lineup ?? null : null
   // The court as the player shows it (grid, zones, the player's marks and charts, as set on the 表示
   // tab), on every clip of a match whose court is fitted.
@@ -235,10 +236,10 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const parts = {
     scoreboard: showSb ? data!.scoreboard : null, lineup,
     caption: showCap ? data!.caption : null, photo: showCap ? packPhotoImage(data!.caption.photo) : null,
-    count: showCount ? count : null, marker: showMarker ? count : null,
+    count: showCount ? count : null, marker: showMarker ? count : null, figures,
   }
   const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => drawParts(ctx, W, H, parts, overlay, lookTheme(overlay))
-  const onScreen = showSb || showCap || !!lineup || showCount || showMarker
+  const onScreen = showSb || showCap || !!figures || !!lineup || showCount || showMarker
   // An attack's set distribution can be timed (Clip.setSpan): the layer with the court is then cut
   // into the stretches before, during and after, with it only in the middle one.
   type Cut = { from?: number; to?: number; zones: PlayZones | null }

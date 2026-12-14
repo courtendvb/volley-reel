@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type TelopLook } from './overlay'
-import { drawParts, drawTitleCard, maxTitleScale, type ScreenParts } from './overlayDraw'
+import { drawParts, figuresPart, drawTitleCard, maxTitleScale, type ScreenParts } from './overlayDraw'
 
 // A 2D context that does nothing but measure text (0.5 × font px per character) and note where
 // pictures go.
@@ -175,6 +175,28 @@ describe('drawParts', () => {
     expect(Math.abs(with_['98'][1] - with_.A[1])).toBeLessThan(20)
     expect(run({ caption, speed }, over, 'speed')).toMatchObject({ '98': with_['98'] })
     expect(run({ caption, speed }, over, 'speed').A).toBeUndefined()
+  })
+  it('puts the standalone figures halfway up a side in a column, along the top in a row', () => {
+    const figures = { split: 0, list: [{ label: 'HH', value: '70%', count: '7/10', on: true }, { label: 'PP', value: '30%', count: '3/10', on: false }] }
+    const at = (anchor: 'ml' | 'mr' | 'tl') => run({ figures }, { figures: { enabled: true, anchor, scale: 1, stats: true, types: true } })
+    const ml = at('ml'), mr = at('mr'), tl = at('tl')
+    expect(ml['70%'][0]).toBeLessThan(100)
+    expect(mr['70%'][0]).toBeGreaterThan(1100)
+    expect((ml['70%'][1] + ml['30%'][1]) / 2).toBeGreaterThan(330)
+    expect((ml['70%'][1] + ml['30%'][1]) / 2).toBeLessThan(420)
+    expect(ml['30%'][1]).toBeGreaterThan(ml['70%'][1] + 30)
+    expect(tl['30%'][1]).toBe(tl['70%'][1])
+  })
+  it('shows each figure in the caption, on its own, or both', () => {
+    const data = { number: 7, name: 'ARAI', line: 'ATTACK', stats: [{ label: 'KILL', value: '52%', count: '' }], types: [{ label: 'HH', value: '70%', count: '7/10', on: true }] }
+    const on = (inside: boolean) => overlaySettings({ playerCaption: { showStats: inside, showTypes: inside }, figures: { enabled: !inside } })
+    const inCaption = on(true), apart = on(false)
+    expect(figuresPart(inCaption, data)).toBeNull()
+    expect(run({ caption: data }, inCaption)['70%'][1]).toBeGreaterThan(600)
+    expect(run({ caption: data }, apart)['70%']).toBeUndefined()
+    expect(figuresPart(apart, data)).toMatchObject({ split: 1, list: [{ label: 'KILL' }, { label: 'HH' }] })
+    expect(figuresPart(overlaySettings({ figures: { enabled: true, types: false } }), data)!.list).toHaveLength(1)
+    expect(figuresPart(apart, data, { playerCaption: { hidden: true } })).toBeNull()
   })
 })
 

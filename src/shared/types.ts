@@ -305,6 +305,7 @@ export interface Api {
   receptionState(matchId: string): Promise<ReceptionState>
   receptionStart(matchId: string): Promise<void> // in the background: onReceptionEvent
   receptionTrack(matchId: string, fp: string): Promise<ReceptionTrack> // the movement round one serve
+  receptionTracked(matchId: string): Promise<string[]> // the serves whose movement is kept
   receptionCancel(): Promise<void>
   onReceptionEvent(cb: (e: ReceptionEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void

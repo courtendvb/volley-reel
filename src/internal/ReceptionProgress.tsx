@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../shared/i18n'
 import { ROW_VERSION, type ReceptionState } from './receptionSpots.ts'
-import { stopAutoReception } from './useAutoReception.ts'
+import { stopAutoReception, useTracking } from './useAutoReception.ts'
 
 // The reading of serves under way, in the top bar: the match being read, how many of the library's are
 // done, and 中止.
@@ -15,6 +15,7 @@ export function ReceptionProgress() {
     void window.api.getLibrary().then(async l => { if (l?.matches[0]) setRunning((await window.api.receptionState(l.matches[0].id)).running) }).catch(() => {})
     return off
   }, [])
+  const ahead = useTracking() // the open match's movement, read after its passers
   const id = running?.matchId
   // Counted once a match: those with a court, and of them those with serves read.
   useEffect(() => {
@@ -30,7 +31,16 @@ export function ReceptionProgress() {
     })().catch(e => console.error(e))
     return () => { gone = true }
   }, [id])
-  if (!running?.total) return null
+  if (!running?.total) {
+    return ahead && (
+      <span className="reception-progress">
+        <span>{t('追尾を読み取り中')}</span>
+        <progress value={ahead.done} max={ahead.total} />
+        <span>{ahead.done}/{ahead.total}</span>
+        <button className="small" onClick={stopAutoReception}>{t('中止')}</button>
+      </span>
+    )
+  }
   return (
     <span className="reception-progress" title={library ? t('レセプション位置を読み取り中: {0}', library.name) : undefined}>
       <span>{t('読み取り中')}</span>

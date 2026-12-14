@@ -60,6 +60,15 @@ export class ReceptionJob {
     return next
   }
 
+  // The serves whose movement is already kept.
+  async tracked(m: Match, dvw: ParsedDVW): Promise<string[]> {
+    if (!m.court) return []
+    const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
+    const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null).catch(() => null)
+    if (saved?.stamp !== stamp) return []
+    return receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks).filter(k => saved.tracks[k.fp]?.at === k.at && saved.tracks[k.fp].from === trackFrom(k.at)).map(k => k.fp)
+  }
+
   private file(matchId: string) { return join(this.store(), 'reception', `${matchId.replace(/[^\w-]/g, '_')}.json`) }
 
   private async load(m: Match): Promise<Stored> {

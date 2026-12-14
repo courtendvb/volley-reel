@@ -356,44 +356,69 @@ function opposite(frames: Person[][], start: number, three: Three): Set<Person> 
 }
 
 // Follows the three from where they stood at `at` through the frames, both ways in time. Who is who is
-// kept by where each is expected (moving as just before) and the shirt's colour; the three are matched
-// together, so two never take the same person. One not seen waits where they were.
+// kept by where each is expected (moving as just before) and the shirt's colour. Everyone else is followed
+// too, so one running past a passer stays themselves instead of carrying the passer's circle off. A passer
+// is never taken MAX_MOVE from where they stood. One not seen waits where they were.
+const MAX_MOVE = 5 // metres a receiving passer never goes
+const HELD = 0.35, GONE = 0.6, LATELY = 6 // metres and frames: see the step back below
+const RUNNING = 1.5 // metres a second: only someone moving this fast may take a detection ahead of a passer
+const ASIDE = 0.8 // two passers are never closer than this: whoever is that near one of them is not the other
+
 export function follow(track: ReceptionTrack, three: Three, opBack = false): Paths {
   const n = track.frames.length
   const start = Math.max(0, Math.min(n - 1, Math.round((track.at - track.from) / track.step)))
   const paths = Object.fromEntries(SLOTS.map(s => [s, Array.from({ length: n }, () => ({ x: three[s].x, d: three[s].d }))])) as Paths
   if (!n) return paths
   const not = opBack ? opposite(track.frames, start, three) : new Set<Person>()
-  const shirts = SLOTS.map(s => [...(track.frames[start] ?? [])].filter(p => !not.has(p)).sort((p, q) => far(p, three[s]) - far(q, three[s])).find(p => far(p, three[s]) < 1)?.color)
+  const at = track.frames[start] ?? []
+  const stoodAt = SLOTS.map(s => at.filter(p => !not.has(p)).sort((p, q) => far(p, three[s]) - far(q, three[s])).find(p => far(p, three[s]) < 1))
   for (const way of [1, -1]) {
-    const now = SLOTS.map(s => ({ x: three[s].x, d: three[s].d, vx: 0, vd: 0, missed: 0 }))
+    interface Mover { x: number; d: number; vx: number; vd: number; missed: number; color?: number[]; slot?: number; home: number }
+    const mover = (p: Spot, color?: number[], slot?: number): Mover => ({ x: p.x, d: p.d, vx: 0, vd: 0, missed: 0, color, slot, home: start })
+    let movers = [...SLOTS.map((s, i) => mover(three[s], stoodAt[i]?.color, i)), ...at.filter(p => !stoodAt.includes(p)).map(p => mover(p, p.color))]
     for (let i = way > 0 ? start : start - 1; i >= 0 && i < n; i += way) {
-      const people = track.frames[i].filter(p => !not.has(p))
-      // For each of the three, who it could be, and what that costs.
-      const options = now.map((q, k) => {
-        const expected = { x: q.x + q.vx, d: q.d + q.vd }
+      const people = track.frames[i]
+      // Who each could be and what that costs, the cheapest pairs taken first.
+      const pairs = movers.flatMap((q, m) => {
+        // A passer mostly holds their ground, so is looked for where they are; anyone else, where they are heading.
+        const expected = q.slot === undefined ? { x: q.x + q.vx, d: q.d + q.vd } : q
         const reach = REACH + SPEED * track.step * (q.missed + 1)
-        const shirt = shirts[k]
-        return [{ who: -1, cost: NOBODY }, ...people.flatMap((p, who) => {
-          const off = far(p, expected), other = shirt ? unlike(p.color, shirt) : 0
-          return off <= reach && other <= OTHER_SHIRT ? [{ who, cost: off + other / 100 }] : []
-        })]
-      })
-      let best = [-1, -1, -1], cost = Infinity
-      for (const a of options[0]) for (const b of options[1]) for (const c of options[2]) {
-        const sum = a.cost + b.cost + c.cost
-        if (sum >= cost || (a.who >= 0 && (a.who === b.who || a.who === c.who)) || (b.who >= 0 && b.who === c.who)) continue
-        best = [a.who, b.who, c.who]; cost = sum
-      }
-      SLOTS.forEach((s, k) => {
-        const q = now[k], p = people[best[k]]
+        return people.flatMap((p, who) => {
+          if (q.slot !== undefined && (not.has(p) || far(p, three[SLOTS[q.slot]]) >= MAX_MOVE
+            || movers.some(o => o !== q && o.slot !== undefined && far(p, o) < Math.min(ASIDE, far(p, q))))) return []
+          const off = far(p, expected), other = q.color ? unlike(p.color, q.color) : 0
+          const cost = off + other / 100
+          // A passer comes before anyone standing about: without this, a box the passer missed once becomes
+          // a second person there, who then keeps it, and the circle is left behind on the floor.
+          const after = q.slot === undefined && Math.hypot(q.vx, q.vd) < RUNNING * track.step ? 1 : 0
+          return off <= reach && other <= OTHER_SHIRT && cost < NOBODY ? [{ m, who, cost, after }] : []
+        })
+      }).sort((p, q) => p.after - q.after || p.cost - q.cost)
+      const found = new Map<number, Person>(), taken = new Set<number>()
+      for (const { m, who } of pairs) if (!found.has(m) && !taken.has(who)) { found.set(m, people[who]); taken.add(who) }
+      movers.forEach((q, m) => {
+        const p = found.get(m)
         if (p) {
           const since = q.missed + 1
           q.vx = (q.vx + (p.x - q.x) / since) / 2; q.vd = (q.vd + (p.d - q.d) / since) / 2
           q.x = p.x; q.d = p.d; q.missed = 0
-        } else { q.vx = 0; q.vd = 0; q.missed++ }
-        paths[s][i] = { x: q.x, d: q.d }
+        } else {
+          // A passer waits; anyone else carries on a little, being most likely hidden on the way past.
+          if (q.slot === undefined && q.missed < 3) { q.x += q.vx; q.d += q.vd } else { q.vx = 0; q.vd = 0 }
+          q.missed++
+        }
+        if (q.slot === undefined) return
+        // Where two overlap, one box stands for both and may carry the circle off with the one passing. Someone
+        // still standing where it left from, just after, is the passer: back to them.
+        const stood = three[SLOTS[q.slot]]
+        if (far(q, stood) <= HELD) q.home = i
+        else if (far(q, stood) > GONE && Math.abs(i - q.home) <= LATELY) {
+          const back = people.findIndex(o => far(o, stood) <= HELD && !not.has(o))
+          if (back >= 0) { q.x = people[back].x; q.d = people[back].d; q.vx = q.vd = 0; q.missed = 0; q.home = i; taken.add(back) }
+        }
+        paths[SLOTS[q.slot]][i] = { x: q.x, d: q.d }
       })
+      movers = [...movers.filter(q => q.slot !== undefined || q.missed < 8), ...people.filter((_, who) => !taken.has(who)).map(p => mover(p, p.color))]
     }
   }
   // A box that jumps for a single frame (a dive, another player over the feet) is smoothed out.

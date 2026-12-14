@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { follow, formation, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -105,6 +105,19 @@ describe('レセプション位置', () => {
     const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: [dot(1.5, 7), dot(4.5, 7), dot(7, 7, true)] }))
     const three = settle(list, rows).get('s1')!
     expect([three.F.x, three.B.x, three.L.x]).toEqual([1.5, 4.5, 7])
+  })
+
+  it('keeps the circle on a passer someone runs past, and never takes it 5 m off', () => {
+    const red = [40, 40, 200]
+    const person = (x: number, d: number) => ({ x, d, color: red })
+    // The passer at 2 is hidden for three frames as a runner passes behind them, left to right.
+    const frames = Array.from({ length: 20 }, (_, i) => [...(i >= 4 && i <= 6 ? [] : [person(2, 7)]), person(0 + 0.4 * i, 7.3), person(4.5, 7), person(7, 7)])
+    const three: Three = { F: dot(2, 7), B: dot(4.5, 7), L: dot(7, 7) }
+    const paths = follow({ fp: 's1', at: 0, from: 0, step: 0.1, frames }, three)
+    expect([paths.F[19].x, paths.F[19].d]).toEqual([2, 7])
+    // Alone with someone walking away, a circle goes no further than a passer does.
+    const alone = follow({ fp: 's1', at: 0, from: 0, step: 0.1, frames: Array.from({ length: 30 }, (_, i) => [person(2 + 0.3 * i, 7)]) }, three)
+    expect(Math.max(...alone.F.map(p => p.x))).toBeLessThan(7)
   })
 
   it('takes a pick with neighbours over 3.5 m apart, or the libero leftmost, for a misreading', () => {

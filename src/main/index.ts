@@ -832,6 +832,12 @@ function registerIpc(): void {
       .catch(err => { if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'end', matchId: id, error: (err as Error).message }) })
   })
   ipcMain.handle('blockspots:one', async (_e, id: string, fp: string, roles: Record<string, PlayerRole>) => blockJob.one(blockMatch(id), await proj().parse(id), roles, fp))
+  ipcMain.handle('blockspots:track', async (e, id: string, fp: string, roles: Record<string, PlayerRole>) => {
+    const made = await blockJob.track(blockMatch(id), await proj().parse(id), roles, fp)
+    // The card and the report show the attack as read now.
+    if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'row', matchId: id, done: 0, total: 0, row: made.row })
+    return made
+  })
   ipcMain.handle('blockspots:cancel', () => blockJob.cancel())
   ipcMain.handle('blockspots:exclude', (_e, id: string, fp: string, on: boolean) => blockJob.exclude(blockMatch(id), fp, on))
   ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))

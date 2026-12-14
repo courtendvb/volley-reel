@@ -2,16 +2,18 @@
 // match at a time, and keeps what it finds in the library (blocker/<match id>.json), so a match is looked
 // at once. Stopping keeps what is done; running again goes on from there.
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ffmpegBin } from '../main/ffmpegPath'
 import { runTool } from '../main/rallyCut.ts'
+import { writeJSON } from '../main/store' // whole or not at all: the screen reads these while they are written
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, PlayerRole, Side } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './blockDetect.ts'
-import { blockStamp, blockTargets, type BlockData, type BlockEvent, type BlockRow, type BlockState } from './blockSpots.ts'
+import { blockStamp, blockTargets, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockRow, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
 
 interface Stored extends BlockData { stamp: string }
+interface Tracks { stamp: string; tracks: Record<string, BlockTrack> }
 
 export class BlockJob {
   private ctl: AbortController | null = null
@@ -41,38 +43,76 @@ export class BlockJob {
     return m.court
   }
 
-  private keep(m: Match, row: BlockRow): Promise<void> {
-    return this.change(m, s => { s.rows = [...s.rows.filter(r => r.fp !== row.fp), row] })
+  // Reads one attack's frames and keeps them, with what they say of the blockers.
+  private async read(m: Match, court: NonNullable<Match['court']>, k: BlockTarget, signal: AbortSignal, urgent: boolean): Promise<BlockRead> {
+    const track = await (await this.open())(ffmpegBin(), m.videoPath, court, k, signal, urgent)
+    const row = readRow(k, track)
+    await this.change(m, s => { s.rows = [...s.rows.filter(r => r.fp !== row.fp), row] })
+    await this.queue(async () => {
+      const tracks = await this.tracks(m)
+      await mkdir(join(this.store(), 'blocker'), { recursive: true })
+      await writeJSON(this.file(m.id, '.tracks'), { stamp: tracks.stamp, tracks: { ...tracks.tracks, [k.fp]: track } } satisfies Tracks)
+    })
+    return { row, track }
+  }
+
+  private target(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string) {
+    const court = this.check(m)
+    const k = blockTargets(dvw, court, m.offsetSec, roles).find(o => o.fp === fp)
+    if (!k) throw new Error(t('ブロックが2枚か3枚のアタックではありません'))
+    return { court, k }
+  }
+
+  private tracking: Promise<unknown> = Promise.resolve() // one attack after another
+
+  // The frames round an attack, for the circles that follow the blockers: read when asked for, and kept.
+  track(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string): Promise<BlockRead> {
+    const next = this.tracking.catch(() => {}).then(async () => {
+      const { court, k } = this.target(m, dvw, roles, fp)
+      const track = (await this.tracks(m)).tracks[fp]
+      // One kept over another stretch of time is read again.
+      return track?.from === trackFrom(k.time) ? { row: readRow(k, track), track } : this.read(m, court, k, new AbortController().signal, true)
+    })
+    this.tracking = next
+    return next
   }
 
   // One attack, now (the card on the main screen); a match's run going on is left alone.
   async one(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string): Promise<BlockRow> {
-    const court = this.check(m)
-    const target = blockTargets(dvw, court, m.offsetSec, roles).find(k => k.fp === fp)
-    if (!target) throw new Error(t('ブロックが2枚か3枚のアタックではありません'))
-    const row = await (await this.open())(ffmpegBin(), m.videoPath, court, target, new AbortController().signal)
-    await this.keep(m, row)
-    return row
+    const { court, k } = this.target(m, dvw, roles, fp)
+    return (await this.read(m, court, k, new AbortController().signal, true)).row
   }
 
-  private file(matchId: string) { return join(this.store(), 'blocker', `${matchId.replace(/[^\w-]/g, '_')}.json`) }
+  private file(matchId: string, kind = '') { return join(this.store(), 'blocker', `${matchId.replace(/[^\w-]/g, '_')}${kind}.json`) }
+
+  private stamp(m: Match) { return m.court ? blockStamp(m.court, m.offsetSec) : '' }
+
+  private async tracks(m: Match): Promise<Tracks> {
+    const stamp = this.stamp(m)
+    const s = await readFile(this.file(m.id, '.tracks'), 'utf8').then(x => JSON.parse(x) as Tracks, () => null)
+    return s && s.stamp === stamp ? s : { stamp, tracks: {} }
+  }
 
   private async load(m: Match): Promise<Stored> {
-    const stamp = m.court ? blockStamp(m.court, m.offsetSec) : ''
+    const stamp = this.stamp(m)
     const s = await readFile(this.file(m.id), 'utf8').then(x => JSON.parse(x) as Stored, () => null)
     return s && s.stamp === stamp ? s : { stamp, rows: [], excluded: [] }
   }
 
   // One write after another, each reading what the last one left.
+  private queue(write: () => Promise<void>): Promise<void> {
+    const next = this.writes.catch(() => {}).then(write)
+    this.writes = next
+    return next
+  }
+
   private change(m: Match, edit: (s: Stored) => void): Promise<void> {
-    const next = this.writes.catch(() => {}).then(async () => {
+    return this.queue(async () => {
       const s = await this.load(m)
       edit(s)
       await mkdir(join(this.store(), 'blocker'), { recursive: true })
-      await writeFile(this.file(m.id), JSON.stringify(s))
+      await writeJSON(this.file(m.id), s)
     })
-    this.writes = next
-    return next
   }
 
   async state(m: Match): Promise<BlockState> {
@@ -96,11 +136,10 @@ export class BlockJob {
       const done = new Set((await this.load(m)).rows.map(r => r.fp))
       const todo = blockTargets(dvw, court, m.offsetSec, roles).filter(k => !done.has(k.fp) && (!defend || k.side !== defend))
       this.now = { matchId: m.id, done: 0, total: todo.length }
-      const detect = await opening
+      await opening
       for (const [i, k] of todo.entries()) {
         ctl.signal.throwIfAborted()
-        const row = await detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
-        await this.keep(m, row)
+        const { row } = await this.read(m, court, k, ctl.signal, false)
         this.now = { matchId: m.id, done: i + 1, total: todo.length }
         emit({ kind: 'row', matchId: m.id, done: i + 1, total: todo.length, row })
       }

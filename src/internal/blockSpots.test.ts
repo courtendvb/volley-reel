@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CORNERS, type CourtFit } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
-import { blockTargets, defenderX } from './blockSpots.ts'
+import { blockTargets, defenderX, follow, readRow, standsAt, stepAt, type BlockTrack, type Person } from './blockSpots.ts'
 
 const court: CourtFit = { corners: DEFAULT_CORNERS, nearSet1: '*' }
 const player = (side: '*' | 'a', jersey: number, role: PlayerRole): Player => ({ key: `${side}${jersey}k`, side, jersey, lastName: `P${jersey}`, firstName: '', role })
@@ -32,5 +32,59 @@ describe('ブロック位置の対象', () => {
   it("turns the camera's metres into the defending side's", () => {
     expect(defenderX({ near: true }, { across: 2 })).toBe(2)
     expect(defenderX({ near: false }, { across: 2 })).toBe(7)
+  })
+})
+
+const OURS = [200, 40, 40], THEIRS = [40, 40, 200]
+// Someone at the net; up: how far the box has left the floor, of the picture's height.
+const at = (across: number, color = OURS, depth = 0.5, up = 0): Person => ({ across, depth, color, box: [across / 9 - 0.02, 0.4 - up, across / 9 + 0.02, 0.6 - up] })
+const [k] = blockTargets(dvw([attack('2')]), court, 0) // scouted at 100 s; a high ball
+// 45 frames from 98 s. The three stand at 2, 4.5 and 7 m; the right one runs in to block beside the middle, and
+// those two jump about 101 s. An opponent is at the net the whole time.
+const scene = (hide: (f: number) => boolean = () => false): BlockTrack => ({
+  fp: k.fp, from: 98, step: 0.1,
+  frames: Array.from({ length: 45 }, (_, f) => {
+    const run = Math.min(1, Math.max(0, (f - 18) / 10)), up = f >= 28 && f <= 33 ? 0.08 : 0
+    return [at(2), ...(hide(f) ? [] : [at(4.5, OURS, 0.5, up)]), at(7 - 1.8 * run, OURS, 0.5, up), at(4.8, THEIRS, -1)]
+  }),
+})
+
+describe('ブロッカーを追う', () => {
+  it('reads the three at the set and those up at the block', () => {
+    const row = readRow(k, scene())
+    expect(row.blockTime).toBeCloseTo(100.8)
+    expect(row.set.map(p => p.across)).toEqual([2, 4.5, 7])
+    expect(row.block.map(p => p.across)).toEqual([4.5, 5.2])
+  })
+  it('follows each of the three, in their order, and says who jumped', () => {
+    const track = scene(), three = follow(k, track, readRow(k, track))
+    expect(three.map(x => x.jumped)).toEqual([false, true, true])
+    expect(stepAt(three[2].path, track, 98.5).across).toBeCloseTo(7)
+    expect(stepAt(three[2].path, track, 101).across).toBeCloseTo(5.2)
+    expect(three.map(x => x.jersey)).toEqual([3, 2, 1])
+  })
+  it('finds one again who moved along the net while merged into a team-mate', () => {
+    // The middle goes unseen as it runs from 4.5 to 2.8 to block beside the left one.
+    const track: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => [at(2), ...(f < 24 ? [at(4.5)] : f < 31 ? [] : [at(2.8)]), at(7), at(4.8, THEIRS, -1)]) }
+    const three = follow(k, track, { setTime: 100, blockTime: 101.5 })
+    expect(stepAt(three[1].path, track, 101.5)).toMatchObject({ seen: true })
+    expect(stepAt(three[1].path, track, 101.5).across).toBeCloseTo(2.8)
+  })
+  it('follows one who drops back from the net, and puts the circle under them', () => {
+    // The left one backs off to 5 m while a team-mate waits at the back the whole time.
+    const back = (f: number) => 0.5 + 4.5 * Math.min(1, Math.max(0, (f - 24) / 15))
+    const track: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => [at(2, OURS, back(f)), at(4.5), at(7), at(8, OURS, 7), at(4.8, THEIRS, -1)]) }
+    const three = follow(k, track, { setTime: 100, blockTime: 100.8 })
+    const last = stepAt(three[0].path, track, 102.4)
+    expect(last).toMatchObject({ seen: true })
+    expect(standsAt(court, true, last).off).toBeCloseTo(5)
+    expect(standsAt(court, true, stepAt(three[2].path, track, 102.4))).toEqual({ across: 7, off: 0.5 })
+  })
+  it('keeps a hidden blocker in place without taking a team-mate or the opponent', () => {
+    const track = scene(f => f >= 22 && f <= 25), three = follow(k, track, readRow(k, track))
+    const middle = stepAt(three[1].path, track, 100.35)
+    expect(middle.across).toBeCloseTo(4.5)
+    expect(middle.seen).toBe(false)
+    expect(stepAt(three[2].path, track, 101).across).toBeCloseTo(5.2)
   })
 })

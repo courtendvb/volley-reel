@@ -6,7 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
-import type { BlockEvent, BlockRow, BlockState } from '../internal/blockSpots'
+import type { BlockEvent, BlockRead, BlockRow, BlockState } from '../internal/blockSpots'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
@@ -306,6 +306,7 @@ export interface Api {
   blockSpotsState(matchId: string): Promise<BlockState>
   blockSpotsStart(matchId: string, defend: Side | null, roles: Record<string, PlayerRole>): Promise<void> // in the background: onBlockSpotsEvent
   blockSpotsOne(matchId: string, fp: string, roles: Record<string, PlayerRole>): Promise<BlockRow>
+  blockSpotsTrack(matchId: string, fp: string, roles: Record<string, PlayerRole>): Promise<BlockRead> // the frames round one attack
   blockSpotsCancel(): Promise<void>
   blockSpotsExclude(matchId: string, fp: string, on: boolean): Promise<void>
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG

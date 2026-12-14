@@ -83,6 +83,8 @@ import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockCard } from '../../internal/BlockCard'
+import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
+import { BlockMarkSettings } from '../../internal/BlockMarkSettings'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
 import { useAutoReception } from '../../internal/useAutoReception'
@@ -1639,6 +1641,9 @@ export function App() {
                     {internal && !courtFitting && !clickFixing && match.court && dvws[match.id] && (
                       <ReceptionSpotsMarks key={`spots-${match.id}`} size={size} match={match} dvw={dvws[match.id]} roles={settings?.roles} />
                     )}
+                    {internal && !courtFitting && !clickFixing && match.court && dvws[match.id] && (
+                      <BlockSpotsMarks key={`blocks-${match.id}`} size={size} match={match} dvw={dvws[match.id]} roles={settings?.roles} />
+                    )}
                     {!zoomLayout && scoreLayer(size, here)}
                     {here && active && (
                       <AnnotationLayer onMade={() => setAnnTool('select')}
@@ -1650,7 +1655,7 @@ export function App() {
                     {!zoomLayout && fadeLayer(here)}
                     {courtFitting && court}
                     {internal && !courtFitting && !clickFixing && courtPlay?.skill === 'A' && dvws[match.id] && (
-                      <BlockCard key="blocks" size={size} match={match} dvw={dvws[match.id]} play={courtPlay} roles={settings?.roles} />
+                      <BlockCard key="block-card" match={match} dvw={dvws[match.id]} play={courtPlay} roles={settings?.roles} />
                     )}
                     {clickFixing && match.court && selectedPlay && (
                       <ClickFixLayer size={size} fit={match.court} near={nearSide(match.court, selectedPlay) === selectedPlay.side} cells={selectedPlay.cells}
@@ -1753,6 +1758,7 @@ export function App() {
                 <span className="muted small">{t('ここの表示は書き出しにも出ます')}</span>
               </div>
               {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
+              {internal && match.court && dvws[match.id] && <BlockMarkSettings />}
               <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
                   if (!on) { endFitting(match.id); return }
                   if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })

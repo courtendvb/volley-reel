@@ -89,6 +89,8 @@ export const INTERNAL_ES: Record<string, string> = {
   "先にコートの四隅を合わせてください": "Ajusta primero las cuatro esquinas de la cancha",
   "サーブが見つかりません": "No se encuentra el saque",
   "ブロック位置": "Posiciones de bloqueo",
+  "ブロック位置の印": "Marcas de posición de bloqueo",
+  "ブロックする前衛の3人を映像に示します。書き出しには入りません": "Marca en el vídeo a los tres delanteros que bloquean. No sale en las exportaciones",
   "場面へ": "Ir",
   "トス時": "En la colocación",
   "調べています…": "Analizando…",

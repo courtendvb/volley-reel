@@ -89,6 +89,8 @@ export const INTERNAL_EN: Record<string, string> = {
   "先にコートの四隅を合わせてください": "Set the four corners of the court first",
   "サーブが見つかりません": "The serve was not found",
   "ブロック位置": "Block positions",
+  "ブロック位置の印": "Block position marks",
+  "ブロックする前衛の3人を映像に示します。書き出しには入りません": "Marks the three blocking front-row players on the video. Not in exports",
   "場面へ": "Go",
   "トス時": "At the set",
   "調べています…": "Looking…",

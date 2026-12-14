@@ -2,7 +2,7 @@
 // two or three blockers: at the set, the three at the net; at the block, those who jumped. The places are
 // read from the video (blockDetect.ts); this file has what both sides of the app share: the attacks to
 // look at, the types of what is found, and x as the defending side sees it.
-import { nearSide, type CourtFit } from '../shared/courtGeometry.ts'
+import { floorAt, homography, nearSide, project, type CourtFit } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, PlayerRole, Side } from '../shared/types'
 
 export const NET = 9 // metres
@@ -84,3 +84,181 @@ export const defenderX = (row: Pick<BlockRow, 'near'>, p: Pick<BlockPlayer, 'acr
 
 // What the stored results hang on: moving the court or the video's offset makes them another match's.
 export const blockStamp = (court: CourtFit, offsetSec: number) => JSON.stringify([court.corners, court.nearSet1, court.changeRule ?? null, court.set5Start ?? null, court.noSet5Change ?? null, offsetSec])
+
+// ---- the frames read round an attack ------------------------------------------------------------
+
+export const TRACK_FPS = 10, TRACK_BEFORE = 2, TRACK_AFTER = 2.5 // seconds round the scout's time
+// Where an attack is read from: the video has nothing before its start.
+export const trackFrom = (time: number) => Math.max(0, Math.round((time - TRACK_BEFORE) * 1000) / 1000)
+
+// Someone in a frame. across: metres along the net from the camera's left sideline; depth: metres from the
+// net into the defending side (from where the box ends, so less than the truth for someone in the air).
+export interface Person { across: number; depth: number; box: BlockPlayer['box']; color: number[] } // color: the shirt's
+export interface BlockTrack { fp: string; from: number; step: number; frames: Person[][] }
+export interface BlockRead { row: BlockRow; track: BlockTrack }
+
+const BEFORE = -0.5 // the frame for the defending side's shirt and standing height
+const FROM = -0.3, SPAN = 2.8 // the frames looked through for the block
+const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up
+// Seconds from the set to the hit by kind of attack (high, medium, quick, tense, super, other). Assumed,
+// not measured.
+const SET_TO_HIT: Record<string, number> = { H: 1.3, M: 1.0, Q: 0.4, T: 0.7, U: 0.8, O: 1.0 }
+
+const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
+const unlike = (p: number[], q: number[]) => p.reduce((sum, v, c) => sum + Math.abs(v - q[c]), 0)
+const atNet = (p: Person, from: number, to: number) => p.across > -0.3 && p.across < NET + 0.3 && p.depth > from && p.depth < to
+const nearest = (list: Person[]) => [...list].sort((p, q) => Math.abs(p.depth - 0.5) - Math.abs(q.depth - 0.5)).slice(0, 3)
+const shirts = (group: Person[]) => [0, 1, 2].map(c => mid(group.map(p => p.color[c])))
+const frameAt = (track: BlockTrack, time: number) => Math.max(0, Math.min(track.frames.length - 1, Math.round((time - track.from) / track.step)))
+
+// Just before the attack: who stands at the defending side's net, and what the other side wears.
+function sides(k: BlockTarget, track: BlockTrack) {
+  const before = track.frames[frameAt(track, k.time + BEFORE)] ?? []
+  const standing = nearest(before.filter(p => atNet(p, -0.4, 2.5)))
+  const color = shirts(standing), top = mid(standing.map(p => p.box[1]))
+  const other = shirts(before.filter(p => atNet(p, -9, -0.6)))
+  const ours = (p: Person) => unlike(p.color, color) < unlike(p.color, other)
+  return { top, ours }
+}
+
+// The blockers at the two moments, from the frames round the attack.
+export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
+  const { top, ours } = sides(k, track)
+  // the frame where the most of the defending side is highest above where it stood
+  let up: Person[] = [], reach = -1, blockTime = k.time
+  for (let f = frameAt(track, k.time + FROM), end = Math.min(track.frames.length, f + Math.round(SPAN / track.step)); f < end; f++) {
+    const now = track.frames[f].filter(p => atNet(p, -1.5, 3) && ours(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers)
+    const sum = now.reduce((total, p) => total + top - p.box[1], 0)
+    if (sum > reach) { reach = sum; up = now; blockTime = track.from + f * track.step }
+  }
+  // at the set: the three at the net
+  const setTime = Math.max(0, blockTime - (SET_TO_HIT[k.hit] ?? 1))
+  const three = nearest((track.frames[frameAt(track, setTime)] ?? []).filter(p => atNet(p, -0.4, 2.5) && ours(p)))
+
+  const players = (list: Person[]): BlockPlayer[] => [...list].sort((p, q) => p.across - q.across)
+    .map((p, n) => ({ box: p.box, across: Math.round(p.across * 100) / 100, ...(list.length === 3 ? frontAt(k, n) : undefined) }))
+  return { ...k, setTime, blockTime, set: players(three), block: players(up) }
+}
+
+// The front row's n-th from the camera's left. The near side has its back to the camera, so its left is the
+// camera's; the far side is the other way round.
+const frontAt = (k: BlockTarget, n: number) => k.front?.[k.near ? n : 2 - n]
+
+// ---- following the three ------------------------------------------------------------------------
+
+// x: the box's middle, of the picture's width; top, height: the box's, of the picture's height.
+export interface Step { across: number; x: number; depth: number; top: number; height: number; seen: boolean }
+export interface Followed { path: Step[]; jumped: boolean; jersey?: number; unsure?: boolean } // a step a frame
+
+const REACH = 0.5, SPEED = 4 // metres a blocker may be off where expected, and more a second for each one unseen
+const AT_NET = 0.5, DROPPED = [1, 2] // metres off the net the circles stay at; how far back one is before the circle goes to the feet
+const BACK = 8, STEP_BACK = 1.5 // metres from the net one is followed to; how much deeper than before in one go
+const IN_AIR = 0.6 // seconds round the block a jumper's box says nothing of how far back they are
+const MISS = 1 // the cost of nobody for a blocker in a frame: further off than this (more, the longer unseen), better to wait
+
+interface Mover { across: number; depth: number; v: number; missed: number }
+
+// The candidate (or nobody: -1) for each blocker, left to right. Blockers do not pass through one another
+// along the net, so the ones taken keep the movers' order. Only the defending side's shirts are offered: how
+// alike two of them look says nothing, a shirt half behind a team-mate or the net reading much paler.
+function assign(movers: Mover[], people: Person[], step: number): number[] {
+  let best: number[] = movers.map(() => -1), least = Infinity
+  const pick: number[] = []
+  const go = (m: number, after: number, cost: number) => {
+    if (cost >= least) return
+    if (m === movers.length) { least = cost; best = [...pick]; return }
+    const q = movers[m], expected = q.across + (q.missed ? 0 : q.v)
+    for (let who = after; who < people.length; who++) {
+      const p = people[who], off = Math.abs(p.across - expected)
+      if (off > Math.min(3, REACH + SPEED * step * (q.missed + 1))) continue
+      // Far off the net only by backing away from it: not a team-mate who was at the back all along.
+      if (p.depth > 3 && p.depth - q.depth > STEP_BACK + SPEED * step * q.missed) continue
+      pick[m] = who
+      go(m + 1, who + 1, cost + off / (1 + SPEED * step * q.missed) + 0.1 * Math.abs(p.depth - q.depth))
+    }
+    pick[m] = -1
+    go(m + 1, after, cost + MISS)
+  }
+  go(0, 0, 0)
+  return best
+}
+
+// Follows the three at the defending side's net through the frames, both ways in time from about the set,
+// when they stand apart. One not seen (behind a team-mate, often) is put on the way between where they
+// were last and next seen. Returned from the camera's left.
+export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 'setTime' | 'blockTime'>): Followed[] {
+  const n = track.frames.length
+  if (!n) return []
+  const { ours } = sides(k, track)
+  const standing = (f: number) => track.frames[f].filter(p => atNet(p, -0.4, 2.5) && ours(p))
+  const set = frameAt(track, row.setTime)
+  const around = Array.from({ length: n }, (_, f) => f).filter(f => Math.abs(f - set) <= 6).sort((p, q) => Math.abs(p - set) - Math.abs(q - set))
+  const start = around.find(f => standing(f).length >= 3) ?? set
+  const seeds = nearest(standing(start)).sort((p, q) => p.across - q.across)
+  const found: (Person | null)[][] = seeds.map(p => Array.from({ length: n }, (_, f) => (f === start ? p : null)))
+  for (const way of [1, -1]) {
+    const movers: Mover[] = seeds.map(p => ({ across: p.across, depth: p.depth, v: 0, missed: 0 }))
+    for (let f = start + way; f >= 0 && f < n; f += way) {
+      const people = track.frames[f].filter(p => atNet(p, -1.5, BACK) && ours(p)).sort((p, q) => p.across - q.across)
+      assign(movers, people, track.step).forEach((who, m) => {
+        const q = movers[m], p = people[who]
+        if (!p) { q.missed++; q.v = 0; return }
+        q.v = (q.v + (p.across - q.across) / (q.missed + 1)) / 2
+        q.across = p.across; q.depth = p.depth; q.missed = 0
+        found[m][f] = p
+      })
+    }
+  }
+  const paths = found.map(list => fill(list))
+  // How far each rose: standing at about the set, against the highest about the block.
+  const block = frameAt(track, row.blockTime)
+  const rise = found.map(list => {
+    const tops = (from: number, to: number) => list.slice(Math.max(0, from), to + 1).flatMap(p => (p ? [p.box[1]] : []))
+    const stood = tops(start - 3, start + 2), high = tops(block - 3, block + 3)
+    return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
+  })
+  const up = new Set(rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers).map(x => x.m))
+  // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
+  for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
+  return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
+}
+
+const number = (who: Blocker | undefined) => (who ? { jersey: who.jersey, unsure: who.unsure } : undefined)
+
+// Every frame's place from the frames one was seen in; then a box that jumps for a single frame is
+// smoothed out.
+function fill(list: (Person | null)[]): Step[] {
+  const at = list.flatMap((p, f) => (p ? [{ f, p }] : []))
+  const of = (p: Person) => ({ across: p.across, x: (p.box[0] + p.box[2]) / 2, depth: p.depth, top: p.box[1], height: p.box[3] - p.box[1] })
+  let next = 0
+  const raw = list.map((p, f): Step => {
+    while (next < at.length && at[next].f < f) next++
+    if (p) return { ...of(p), seen: true }
+    const a = at[next - 1] ?? at[next], b = at[next] ?? a
+    const w = b.f === a.f ? 0 : Math.max(0, Math.min(1, (f - a.f) / (b.f - a.f))), x = of(a.p), y = of(b.p)
+    return { across: x.across + (y.across - x.across) * w, x: x.x + (y.x - x.x) * w, depth: x.depth + (y.depth - x.depth) * w, top: x.top + (y.top - x.top) * w, height: x.height + (y.height - x.height) * w, seen: false }
+  })
+  const median = (a: number, b: number, c: number) => mid([a, b, c])
+  return raw.map((p, i) => {
+    const l = raw[i - 1], r = raw[i + 1]
+    return l && r ? { ...p, across: median(l.across, p.across, r.across), x: median(l.x, p.x, r.x), depth: median(l.depth, p.depth, r.depth), top: median(l.top, p.top, r.top), height: median(l.height, p.height, r.height) } : p
+  })
+}
+
+// Where on a path one is at a video time, between the frames'. seen: in the nearer of them.
+export function stepAt(path: Step[], track: Pick<BlockTrack, 'from' | 'step'>, time: number): Step {
+  const f = Math.max(0, Math.min(path.length - 1, (time - track.from) / track.step))
+  const i = Math.floor(f), j = Math.min(path.length - 1, i + 1), w = f - i, p = path[i], q = path[j]
+  return { across: p.across + (q.across - p.across) * w, x: p.x + (q.x - p.x) * w, depth: p.depth + (q.depth - p.depth) * w, top: p.top + (q.top - p.top) * w, height: p.height + (q.height - p.height) * w, seen: (w < 0.5 ? p : q).seen }
+}
+
+// Where on the floor one's circle goes: on the line off the net while they are at it, where only how far
+// along it is read well; under the feet once they have dropped back.
+export function standsAt(court: CourtFit, near: boolean, p: Step): { across: number; off: number } {
+  const w = Math.max(0, Math.min(1, (p.depth - DROPPED[0]) / (DROPPED[1] - DROPPED[0])))
+  const off = AT_NET + Math.max(0, p.depth - AT_NET) * w
+  // Lines off the net narrow towards the far end, so the same place in the picture is another distance along.
+  const y = project(homography(court.corners), 0.5, 0.5 + (near ? 1 : -1) * off / 18).y
+  const floor = w ? floorAt(court, { x: p.x, y }) : null
+  return { across: floor ? p.across + (floor.x * NET - p.across) * w : p.across, off }
+}

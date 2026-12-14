@@ -16,8 +16,9 @@ export type Slot = (typeof SLOTS)[number]
 
 // x: metres from the receiving team's own left sideline; d: from the net.
 export interface Spot { x: number; d: number }
-export interface Dot extends Spot { box: [number, number, number, number]; libero?: true; guess?: true } // guess: not seen, the rotation's usual spot // box: 0..1 of the picture
-export interface ReceptionRow { fp: string; at: number; near: boolean; six: Dot[] }
+export interface Dot extends Spot { box: [number, number, number, number]; libero?: true; guess?: true; color?: number[] } // guess: not seen, the rotation's usual spot; color: the shirt's // box: 0..1 of the picture
+export interface ReceptionRow { fp: string; at: number; near: boolean; six: Dot[]; v?: number }
+export const ROW_VERSION = 2 // rows read an older way are shown, and read again when asked
 export interface ReceptionState { rows: ReceptionRow[]; running: { matchId: string; done: number; total: number } | null }
 export type ReceptionEvent =
   | { kind: 'row'; matchId: string; done: number; total: number; row: ReceptionRow }
@@ -74,6 +75,103 @@ export function wideRight<T extends Spot>(people: T[]): T | undefined {
   for (const p of others) if (last - p.x >= 0.8) { across++; last = p.x }
   return across >= 3 ? right : undefined
 }
+
+const median3 = (colors: number[][]) => [0, 1, 2].map(c => median(colors.map(v => v[c])))
+
+// ---- people over several frames ------------------------------------------------------------------
+
+export interface Sighting extends Spot { box: Dot['box']; score: number; color: number[] }
+export interface Seen extends Sighting { now: boolean; times: number } // now: seen in the last frame
+
+export const LOOK_FPS = 5, LOOK_BACK = 1 // the frames a serve is read from: so many a second, over so many seconds up to it
+const STEP = 0.9 // metres one moves between two of them at most
+const CUT = 0.75, WHOLE = 0.85 // of one's tallest box: under the first, feet hidden; over the second, not
+
+// The people of the frames up to the serve (the last one), each followed back from it: someone hidden at
+// the serve is found a moment before. Where the box is cut short at the serve (feet behind someone, so
+// placed too far off), the latest whole sight of them says where they stand.
+export function gather(frames: Sighting[][]): Seen[] {
+  const tracks: { list: Sighting[]; last: number }[] = []
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const pairs = tracks.flatMap((t, ti) => frames[i].flatMap((p, pi) => {
+      const gap = t.last - i, from = t.list[t.list.length - 1], off = Math.hypot(p.x - from.x, p.d - from.d)
+      return gap <= 3 && off <= STEP * gap && unlike(p.color, from.color) <= OTHER_SHIRT ? [{ ti, pi, off }] : []
+    })).sort((p, q) => p.off - q.off)
+    const usedT = new Set<number>(), usedP = new Set<number>()
+    for (const { ti, pi } of pairs) {
+      if (usedT.has(ti) || usedP.has(pi)) continue
+      usedT.add(ti); usedP.add(pi)
+      tracks[ti].list.push(frames[i][pi]); tracks[ti].last = i
+    }
+    frames[i].forEach((p, pi) => { if (!usedP.has(pi)) tracks.push({ list: [p], last: i }) })
+  }
+  const height = (p: Sighting) => p.box[3] - p.box[1]
+  const all = tracks.flatMap((t): Seen[] => {
+    const now = frames[frames.length - 1].includes(t.list[0])
+    if (!now && t.list.length < 2) return [] // a passing mistake
+    const tallest = Math.max(...t.list.map(height))
+    const best = height(t.list[0]) >= CUT * tallest ? t.list[0] : t.list.find(p => height(p) >= WHOLE * tallest)!
+    return [{ ...best, color: median3(t.list.map(p => p.color)), now, times: t.list.length }]
+  })
+  // One person lost for a while and found again is two tracks: the better seen one is kept.
+  const kept: Seen[] = []
+  for (const p of all.sort((p, q) => Number(q.now) - Number(p.now) || q.times - p.times)) if (kept.every(q => Math.hypot(p.x - q.x, p.d - q.d) > 0.6)) kept.push(p)
+  return kept
+}
+
+// The libero: the shirt furthest from the others', when it stands clearly apart.
+export function markLibero(six: Dot[]): Dot[] {
+  const plain = six.map(({ libero: _, ...p }) => p as Dot)
+  if (plain.length < 4 || plain.some(p => !p.color)) return six
+  const apart = plain.map(p => median(plain.filter(q => q !== p).map(q => unlike(p.color!, q.color!))))
+  const odd = apart.indexOf(Math.max(...apart))
+  if (apart[odd] > 90 && apart[odd] > 2 * median(apart)) plain[odd] = { ...plain[odd], libero: true }
+  return plain
+}
+
+// Each team's shirt colour and its libero's, learnt from the whole match, apart on each side of the net
+// (the net dims the far side; teams change ends, so both show on both). Then someone clearly in the other
+// team's colour (seen through the net, or a near player with hidden feet placed beyond it) is not one of
+// the receivers. A libero's shirt can look like the other team's, so one near their own libero's stays.
+const APART = 60 // teams whose shirts differ by less than this can't be told by colour
+const FEW = 10 // sightings of a shirt before it is gone by
+function withoutOthers(targets: ServeTarget[], rows: ReceptionRow[]): ReceptionRow[] {
+  const read = new Map(rows.map(r => [r.fp, r]))
+  const worn = new Map<string, number[][]>() // by side, near or far, and whether the libero's
+  for (const k of targets) for (const p of read.get(k.fp)?.six ?? []) {
+    if (!p.color || p.d < LIBERO_DEPTH) continue
+    const key = `${k.side}${k.near}${!!p.libero}`
+    worn.set(key, [...(worn.get(key) ?? []), p.color])
+  }
+  const shirts = (side: Side, libero: boolean) => [true, false].flatMap(near => { const v = worn.get(`${side}${near}${libero}`); return v && v.length >= FEW ? [median3(v)] : [] })
+  const team = { '*': shirts('*', false), a: shirts('a', false) }, libero = { '*': shirts('*', true), a: shirts('a', true) }
+  const unlikest = (c: number[], of: number[][]) => Math.min(Infinity, ...of.map(v => unlike(c, v)))
+  if (!team['*'].length || !team.a.length || Math.min(...team['*'].map(c => unlikest(c, team.a))) < APART) return rows
+  const side = new Map(targets.map(k => [k.fp, k.side]))
+  return rows.map(r => {
+    const own = side.get(r.fp)
+    if (!own || r.six.some(p => !p.color)) return r
+    const six = r.six.filter(p => {
+      const other = unlikest(p.color!, team[own === '*' ? 'a' : '*'])
+      return !(other < 90 && other < 0.6 * unlikest(p.color!, team[own])) || unlikest(p.color!, libero[own]) < other
+    })
+    // The libero the picture gave stands if still there; else who is odd among those left.
+    return six.length === r.six.length ? r : { ...r, six: six.some(p => p.libero) ? six : markLibero(six) }
+  })
+}
+
+// What a reception's three never do, so a pick that does is a misreading (another player, or someone of
+// the other team seen through the net): stand further apart than this from a neighbour, or have the
+// libero on the team's own left of both outsides.
+export const MAX_GAP = 3.5 // metres
+export function possible(three: Three): boolean {
+  return !liberoLeft(three) && !spread(three)
+}
+const liberoLeft = ({ F, L, B }: Three) => L.x < F.x && L.x < B.x
+function spread({ F, L, B }: Three): boolean {
+  const [a, b, c] = [F, L, B].sort((p, q) => p.x - q.x)
+  return Math.hypot(b.x - a.x, b.d - a.d) > MAX_GAP || Math.hypot(c.x - b.x, c.d - b.d) > MAX_GAP
+}
 const UNSEEN = 4 // what taking a passer to be hidden costs: someone 2 m from where one would be is less likely
 
 const median = (v: number[]) => { const s = [...v].sort((i, j) => i - j); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
@@ -88,11 +186,11 @@ const LIBERO_REACH = 2 // metres from that spot, no further
 const LIBERO_DEPTH = 4 // nearer the net than this is not a passer: an opponent's odd shirt seen through it, say
 const shirtLibero = (p: Dot) => p.libero && p.d >= LIBERO_DEPTH
 
-function pickThree(six: Dot[], template: Template, opBack: boolean): Three | null {
+function pickThree(six: Dot[], template: Template, opBack: boolean, shirt = true): Three | null {
   const wide = opBack ? wideRight(six) : undefined
   const opposite = (p: Dot) => opBack && (inCorner(p) || p === wide)
   const free = six.filter(p => !opposite(p))
-  const odd = six.find(shirtLibero), usual = template.L
+  const odd = shirt ? six.find(shirtLibero) : undefined, usual = template.L
   const liberos = odd ? [odd] : usual ? free.filter(p => p.d >= LIBERO_DEPTH && Math.abs(p.x - usual.x) <= LIBERO_REACH) : []
   // With the opposite about the corner, the passer there may be behind them and not seen at all.
   const hidden = six.some(p => p !== odd && opposite(p))
@@ -109,16 +207,30 @@ function pickThree(six: Dot[], template: Template, opBack: boolean): Three | nul
       if (F === B || (F.guess && B.guess)) continue
       const xs = [F.x, L.x, B.x].sort((i, j) => i - j)
       const c = own + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
-      if (c < cost) { cost = c; best = { F, L, B } }
+      if (c < cost && !liberoLeft({ F, L, B })) { cost = c; best = { F, L, B } }
     }
   }
-  return best
+  // Nothing possible with the shirt's libero: the odd shirt was someone else's.
+  if (best && possible(best)) return best
+  // Too far apart is a misreading of the whole serve: another pick would only take someone else.
+  return odd ? pickThree(six, template, opBack, false) : null
+}
+
+// A rotation stands much the same serve after serve: a three with one far from where that passer keeps
+// standing in it is a misreading.
+export const STRAY = 2 // metres
+const ENOUGH = 4 // threes before a rotation's usual spots are gone by
+function dropStray(fps: string[], out: Map<string, Three>) {
+  const list = fps.flatMap(fp => { const t = out.get(fp); return t ? [{ fp, t }] : [] })
+  if (list.length < ENOUGH) return
+  const usual = templateOf(s => list.map(o => o.t[s]))
+  for (const { fp, t } of list) if (SLOTS.some(s => { const u = usual[s]; return u && !t[s].guess && far(t[s], u) > STRAY })) out.delete(fp)
 }
 
 // The three of every serve read, by the serve's fingerprint. A rotation (a team with its setter at a
 // position) is settled together.
 export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string, Three> {
-  const read = new Map(rows.map(r => [r.fp, r]))
+  const read = new Map(withoutOthers(targets, rows).map(r => [r.fp, r]))
   const out = new Map<string, Three>()
   const groups = new Map<string, { k: ServeTarget; row: ReceptionRow }[]>()
   for (const k of targets) {
@@ -137,6 +249,7 @@ export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string
       const template = templateOf(s => group.flatMap(o => { const t = out.get(o.k.fp); return t ? [t[s]] : [] }))
       for (const { k, row } of group) put(k.fp, pickThree(row.six, template, k.opBack))
     }
+    dropStray(group.map(o => o.k.fp), out)
   }
   return out
 }

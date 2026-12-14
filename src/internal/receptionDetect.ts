@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
-import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
+import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
 const SIZE = 640 // the model's input
 const SURE = 0.2, SAME = 0.65 // a person's lowest score; boxes overlapping more than this are one
@@ -20,7 +20,6 @@ interface Ort { InferenceSession: { create(path: string): Promise<Session> }; Te
 export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
-const unlike = (p: number[], q: number[]) => p.reduce((s, v, c) => s + Math.abs(v - q[c]), 0)
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
 
 export async function openDetector(dir: string) {
@@ -29,7 +28,7 @@ export async function openDetector(dir: string) {
 
   // The people on the receiving half in `count` frames from `from`, on the court from that team's own side,
   // with the box (0..1 of the picture) and the shirt's colour of each.
-  async function look(ffmpeg: string, video: string, court: CourtFit, near: boolean, from: number, count: number, signal: AbortSignal) {
+  async function look(ffmpeg: string, video: string, court: CourtFit, near: boolean, from: number, count: number, signal: AbortSignal, fps: number = TRACK_FPS) {
     // What is looked at: round the receiving half's floor, with room above for the players at its back.
     const h = homography(court.corners)
     const pts = [0, 1].flatMap(u => [0.5, near ? 1 : 0].map(v => project(h, u, v)))
@@ -41,7 +40,7 @@ export async function openDetector(dir: string) {
     const zoom = Math.max(w, ht) / SIZE // frame pixels to one of the model's
 
     const px = await runTool(ffmpeg, ['-v', 'error', '-ss', Math.max(0, from).toFixed(3), '-i', video, '-frames:v', String(count),
-      '-vf', `${count > 1 ? `fps=${TRACK_FPS},` : ''}scale=${FRAME_W}:${FRAME_H},crop=${w}:${ht}:${x}:${y},scale=${Math.round(w / zoom)}:${Math.round(ht / zoom)},pad=${SIZE}:${SIZE}:0:0:color=0x727272`, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
+      '-vf', `${count > 1 ? `fps=${fps}:round=up,` : ''}scale=${FRAME_W}:${FRAME_H},crop=${w}:${ht}:${x}:${y},scale=${Math.round(w / zoom)}:${Math.round(ht / zoom)},pad=${SIZE}:${SIZE}:0:0:color=0x727272`, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
     const size = SIZE * SIZE * 3
 
     const people = async (px: Buffer) => {
@@ -96,19 +95,15 @@ export async function openDetector(dir: string) {
   const outside = (p: { x: number; d: number }) => Math.max(-p.x, p.x - COURT_W, -p.d, p.d - HALF_L, 0)
 
   return {
-    // The six as the serve is hit.
+    // The people on the half as the serve is hit, from the frames leading up to it (gather).
     async detect(ffmpeg: string, video: string, court: CourtFit, k: ServeTarget, signal: AbortSignal): Promise<ReceptionRow> {
-      const [seen = []] = await look(ffmpeg, video, court, k.near, k.at, 1, signal)
-      // On the half, a little past the lines. Anyone past six is dropped from the outside in.
-      const placed = seen.filter(p => outside(p) < 0.5 && p.d > -0.2).sort((p, q) => outside(p) - outside(q) || q.score - p.score).slice(0, 6)
-        .map(p => ({ dot: { x: p.x, d: p.d, box: p.box } as Dot, color: p.color }))
+      const from = Math.max(0, Math.round((k.at - LOOK_BACK) * 1000) / 1000)
+      const seen = gather(await look(ffmpeg, video, court, k.near, from, Math.round((k.at - from) * LOOK_FPS) + 1, signal, LOOK_FPS))
+      // On the half, a little past the lines. Past nine (both teams' players can show there) the outermost go.
+      const placed = seen.filter(p => outside(p) < 0.5 && p.d > -0.2).sort((p, q) => outside(p) - outside(q) || q.score - p.score).slice(0, 9)
+        .map(p => ({ x: p.x, d: p.d, box: p.box, color: p.color }) as Dot)
 
-      // The libero: the shirt furthest from the others', when it stands clearly apart.
-      const apart = placed.map(p => mid(placed.filter(q => q !== p).map(q => unlike(p.color, q.color))))
-      const odd = apart.indexOf(Math.max(...apart))
-      if (placed.length >= 4 && apart[odd] > 90 && apart[odd] > 2 * mid(apart)) placed[odd].dot.libero = true
-
-      return { fp: k.fp, at: k.at, near: k.near, six: placed.map(p => p.dot) }
+      return { fp: k.fp, at: k.at, near: k.near, six: markLibero(placed), v: ROW_VERSION }
     },
 
     // Everyone on and round the half through the seconds round the serve, for following the three.

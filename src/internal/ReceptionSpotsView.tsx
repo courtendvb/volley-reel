@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
-import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three } from './receptionSpots.ts'
+import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three, ROW_VERSION } from './receptionSpots.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
 // 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
@@ -38,7 +38,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
       <table className="analysis-table">
         <tbody>
           {read.map(({ o, match, targets }) => {
-            const done = targets.filter(k => (rows[o.id ?? ''] ?? []).some(r => r.fp === k.fp)).length
+            const done = targets.filter(k => (rows[o.id ?? ''] ?? []).some(r => r.fp === k.fp && r.v === ROW_VERSION)).length
             const now = running?.matchId === o.id ? running : null
             return (
               <tr key={o.id}>

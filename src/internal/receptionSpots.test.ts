@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, settle, spotAt, wideRight, type Dot, type Person, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { follow, formation, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -59,6 +59,46 @@ describe('レセプション位置', () => {
     const three3 = six.filter(p => p.x !== 4)
     expect(settle([serve(3, { opBack: true })], [{ fp: 's3', at: 3, near: true, six: three3 }]).size).toBeLessThanOrEqual(1)
     expect(wideRight(three3)).toBeUndefined()
+  })
+
+  it('gathers the people of the frames up to the serve, one hidden at it too, and mends a cut box', () => {
+    const see = (x: number, d: number, height: number) => ({ x, d, box: [0, 0.5 - height, 0.1, 0.5] as Dot['box'], score: 1, color: [40, 140, 230] })
+    // One stands in view; another is hidden at the serve; a third's feet are behind someone at it.
+    const frames = [0, 1, 2, 3].map(i => [see(1.5, 7, 0.2), ...(i < 3 ? [see(4.5, 7, 0.2)] : []), i < 3 ? see(7, 7, 0.2) : see(7.1, 7.3, 0.1)])
+    const out = gather(frames).sort((p, q) => p.x - q.x)
+    expect(out.map(p => [p.x, p.d, p.now])).toEqual([[1.5, 7, true], [4.5, 7, false], [7, 7, true]])
+  })
+
+  it('leaves out who wears the other team\'s colour, but not a libero in a shirt like it', () => {
+    const blue = [200, 80, 40], white = [220, 220, 220], pale = [215, 200, 190] // the '*' libero: pale, near white
+    const worn = (p: Dot, color: number[]): Dot => ({ ...p, color })
+    const own = [worn(dot(1.5, 7), blue), worn(dot(4.5, 7.5, true), pale), worn(dot(7, 7), blue)]
+    const theirs = [worn(dot(1.5, 7), white), worn(dot(4.5, 7), white), worn(dot(7, 7), white)]
+    const list = [...Array.from({ length: 10 }, (_, i) => serve(i + 1)), ...Array.from({ length: 5 }, (_, i) => serve(i + 11, { side: 'a' }))]
+    // At the first serve a white shirt is placed where the right-hand passer is looked for.
+    const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.side === 'a' ? theirs : k.fp === 's1' ? [...own.slice(0, 2), worn(dot(7, 7.4), white), worn(dot(7.6, 7), blue)] : own }))
+    const three = settle(list, rows)
+    expect([three.get('s1')!.L.x, three.get('s1')!.B.x]).toEqual([4.5, 7.6])
+  })
+
+  it('drops a serve with a passer far from where the rotation keeps standing', () => {
+    const usual = [dot(1.5, 7), dot(4.5, 7, true), dot(7, 7)]
+    const list = [1, 2, 3, 4, 5].map(i => serve(i))
+    const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.fp === 's5' ? [usual[0], usual[1], dot(7, 4.8)] : usual }))
+    expect([...settle(list, rows).keys()].sort()).toEqual(['s1', 's2', 's3', 's4'])
+  })
+
+  it('takes a pick with neighbours over 3.5 m apart, or the libero leftmost, for a misreading', () => {
+    const stood = (xs: number[]) => ({ F: dot(xs[0], 7), L: dot(xs[1], 7, true), B: dot(xs[2], 7) })
+    expect(possible(stood([1.5, 4.5, 7]))).toBe(true)
+    expect(possible(stood([1.5, 7, 4.5]))).toBe(true) // the libero on the right
+    expect(possible(stood([4.5, 1.5, 7]))).toBe(false) // on the left
+    expect(possible(stood([0.5, 4.5, 7]))).toBe(false) // 4 m apart
+    // An odd shirt on the left is not taken for the libero; with no possible three, none.
+    const six = [dot(1.5, 7, true), dot(4.5, 7), dot(7, 7)]
+    const three = settle([serve(1, { ball: { x: 4.5, d: 7 }, receiver: 'L' }), serve(2, { ball: { x: 4.5, d: 7 }, receiver: 'L' })], [1, 2].map(n => ({ fp: `s${n}`, at: n, near: true, six })))
+    expect(three.get('s1')!.L.x).toBe(4.5)
+    expect(settle([serve(3)], [{ fp: 's3', at: 3, near: true, six: [dot(0.5, 7), dot(4.5, 7, true), dot(8.5, 7)] }]).size).toBe(0)
   })
 
   it('takes a passer hidden behind the opposite to be at their usual spot', () => {

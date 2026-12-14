@@ -8,7 +8,7 @@ import { ffmpegBin } from '../main/ffmpegPath'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
-import { receptionTargets, trackFrom, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import { receptionTargets, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
@@ -84,7 +84,7 @@ export class ReceptionJob {
     try {
       const stored = await this.load(m)
       // A serve read at another moment (its hit marked since) is read again.
-      const done = new Set(stored.rows.map(r => `${r.fp}@${r.at}`))
+      const done = new Set(stored.rows.filter(r => r.v === ROW_VERSION).map(r => `${r.fp}@${r.at}`))
       const todo = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).filter(k => !done.has(`${k.fp}@${k.at}`))
       this.now = { matchId: m.id, done: 0, total: todo.length }
       const detector = await this.open()

@@ -82,6 +82,7 @@ import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
+import { BlockCard } from '../../internal/BlockCard'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -1638,6 +1639,9 @@ export function App() {
                     )}
                     {!zoomLayout && fadeLayer(here)}
                     {courtFitting && court}
+                    {internal && !courtFitting && !clickFixing && courtPlay?.skill === 'A' && dvws[match.id] && (
+                      <BlockCard key="blocks" size={size} match={match} dvw={dvws[match.id]} play={courtPlay} roles={settings?.roles} />
+                    )}
                     {clickFixing && match.court && selectedPlay && (
                       <ClickFixLayer size={size} fit={match.court} near={nearSide(match.court, selectedPlay) === selectedPlay.side} cells={selectedPlay.cells}
                         heights={clickHeights(selectedPlay.code)} onCancel={() => setClickFixing(false)}

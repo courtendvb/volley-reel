@@ -1502,3 +1502,29 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .rotation-dialog .analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 38%, transparent); }
 .rotation-dialog * { transition: none !important; animation: none !important; }
 .court-hidden-on { margin: var(--space-1) 0 0; }
+
+/* ブロック位置 (チーム専用; src/internal) */
+.block-spots { display: flex; flex-direction: column; gap: var(--space-4); }
+.block-bar { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+.block-table tr.row { cursor: pointer; }
+.block-table tr.out td, .block-table tr.out th { opacity: .4; }
+.block-net { display: block; overflow: visible; }
+.block-net line { stroke: currentColor; stroke-width: 1.5; opacity: .55; }
+.block-net circle { fill: var(--primary); }
+.block-net text { font-size: 10px; fill: currentColor; text-anchor: middle; }
+.block-short { font-size: var(--fs-small, 12px); color: var(--sub); }
+.block-pictures { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); min-width: 640px; }
+.block-pictures figure { margin: 0; text-align: left; }
+.block-picture { position: relative; }
+.block-picture img { display: block; width: 100%; }
+.block-picture svg, .block-marks { position: absolute; left: 0; top: 0; }
+.block-picture svg { width: 100%; height: 100%; }
+.block-picture rect, .block-marks rect { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.block-marks { pointer-events: none; }
+.block-card { position: absolute; top: 8px; right: 8px; pointer-events: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); background: rgba(15, 23, 42, .84); color: #F8FAFC; font-size: 12px; }
+.block-card:has(> button:only-child) { padding: 0; background: none; }
+.block-card button:not(.link):not(.primary) { color: var(--text); }
+.block-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
+.block-card-head button.link { color: #F8FAFC; }
+.block-card-line { display: flex; align-items: center; gap: var(--space-3); }
+.block-card-line > span { min-width: 4em; }

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Api, ExportEvent, ImportProgress, UpdateEvent } from '../shared/types'
 import type { RallyCutEvent } from '../shared/rallyCut'
+import type { BlockEvent } from '../internal/blockSpots'
 
 const api: Api = {
   getProject: () => ipcRenderer.invoke('project:get'),
@@ -93,6 +94,18 @@ const api: Api = {
     const h = (_e: unknown, ev: RallyCutEvent) => cb(ev)
     ipcRenderer.on('rallycut:event', h)
     return () => ipcRenderer.off('rallycut:event', h)
+  },
+  blockSpotsAvailable: () => ipcRenderer.invoke('blockspots:available'),
+  blockSpotsState: id => ipcRenderer.invoke('blockspots:state', id),
+  blockSpotsStart: (id, defend, roles) => ipcRenderer.invoke('blockspots:start', id, defend, roles),
+  blockSpotsOne: (id, fp, roles) => ipcRenderer.invoke('blockspots:one', id, fp, roles),
+  blockSpotsCancel: () => ipcRenderer.invoke('blockspots:cancel'),
+  blockSpotsExclude: (id, fp, on) => ipcRenderer.invoke('blockspots:exclude', id, fp, on),
+  blockSpotsFrame: (id, time) => ipcRenderer.invoke('blockspots:frame', id, time),
+  onBlockSpotsEvent: cb => {
+    const h = (_e: unknown, ev: BlockEvent) => cb(ev)
+    ipcRenderer.on('blockspots:event', h)
+    return () => ipcRenderer.off('blockspots:event', h)
   },
   takeNotices: () => ipcRenderer.invoke('project:notices'),
   pickAsset: () => ipcRenderer.invoke('asset:pick'),

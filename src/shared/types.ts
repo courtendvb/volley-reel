@@ -6,6 +6,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { BlockEvent, BlockRow, BlockState } from '../internal/blockSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
 import type { SharedGroup, SharedSettings } from './sharedSettings'
@@ -299,6 +300,15 @@ export interface Api {
   rallyCutCancel(): Promise<void>
   rallyCutSegments(matchId: string): Promise<Segment[]> // a cut match's kept stretches, to move clips onto it (moveToCut.ts)
   onRallyCutEvent(cb: (e: RallyCutEvent) => void): () => void
+  // ブロック位置 (チーム専用; internal/blockJob.ts)
+  blockSpotsAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
+  blockSpotsState(matchId: string): Promise<BlockState>
+  blockSpotsStart(matchId: string, defend: Side | null, roles: Record<string, PlayerRole>): Promise<void> // in the background: onBlockSpotsEvent
+  blockSpotsOne(matchId: string, fp: string, roles: Record<string, PlayerRole>): Promise<BlockRow>
+  blockSpotsCancel(): Promise<void>
+  blockSpotsExclude(matchId: string, fp: string, on: boolean): Promise<void>
+  blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
+  onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version

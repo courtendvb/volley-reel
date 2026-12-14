@@ -14,6 +14,7 @@
 | データスライド「アタックディレクション」（D） | `attackBoard.ts`、`BoardDialogParts.tsx` の `AttackOptions` |
 | 分析「得点率・ミス率」 | `pointError.ts`、`PointErrorReport.tsx` |
 | 分析「ブロック」: 相手のアタックを、対象チームの選手が前衛にいたときの成績（打数・K%・Eff）で、全アタックと攻撃の種類（10 本以上）ごとに | `blockReport.ts`、`BlockView.tsx` |
+| 分析「ブロック位置」と、メイン画面で選んだアタックの「ブロック位置」: ブロックが 2 枚か 3 枚のアタックについて、トス時の 3 人と跳んだブロッカーが、ネットのどこにいたか（左右の位置）を映像から読み取る。モデル（YOLOX-s）と ONNX Runtime はまだアプリに入れていないので、開発版だけで、PC の `C:/video/blocker-spots`（`VR_BLOCK_DIR` で変えられる）にあるときだけ出る | `blockSpots.ts`・`blockDetect.ts`・`blockJob.ts`、`BlockSpotsView.tsx`・`BlockCard.tsx`・`BlockNet.tsx` |
 | 分析「アタック詳細」: アタックコード P1 と P2、P4 と P5 を足して 1 つ（P1+P2・P4+P5）にする。ポジ率もここだけ | `comboMerge.ts`、`AnalysisDialog.tsx` の `AttackDetail` |
 | ポッシビリティー（Poss）のすべて: マッチレポートのサーブ欄「Poss」（画面と PDF）、プレー一覧の **P**、チーム比較の「POSS%」「POSSIBILITY/SET」 | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx`、`PlayList.tsx`、`shared/compare.ts` の `internal`（`rowsFor`） |
 | マッチレポートのサーブ欄「Idx」（サーブインデックス。Poss の右、BP% の左。画面と PDF） | `shared/reportHtml.ts` の `poss`、`MatchReportDialog.tsx` |

@@ -163,13 +163,14 @@ function withoutOthers(targets: ServeTarget[], rows: ReceptionRow[]): ReceptionR
 }
 
 // What a reception's three never do, so a pick that does is a misreading (another player, or someone of
-// the other team seen through the net): stand further apart than this from a neighbour, or have the
-// libero on the team's own left of both outsides.
+// the other team seen through the net): stand further apart than this from a neighbour, have the libero
+// on the team's own left of both outsides, or, with the libero rightmost, the front-row outside not
+// leftmost (the two outsides are told apart by where they stand, so this settles which is which).
 export const MAX_GAP = 3.5 // metres
 export function possible(three: Three): boolean {
-  return !liberoLeft(three) && !spread(three)
+  return !misordered(three) && !spread(three)
 }
-const liberoLeft = ({ F, L, B }: Three) => L.x < F.x && L.x < B.x
+const misordered = ({ F, L, B }: Three) => (L.x < F.x && L.x < B.x) || (L.x > F.x && L.x > B.x && F.x > B.x)
 function spread({ F, L, B }: Three): boolean {
   const [a, b, c] = [F, L, B].sort((p, q) => p.x - q.x)
   return Math.hypot(b.x - a.x, b.d - a.d) > MAX_GAP || Math.hypot(c.x - b.x, c.d - b.d) > MAX_GAP
@@ -209,7 +210,7 @@ function pickThree(six: Dot[], template: Template, opBack: boolean, shirt = true
       if (F === B || (F.guess && B.guess)) continue
       const xs = [F.x, L.x, B.x].sort((i, j) => i - j)
       const c = own + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
-      if (c < cost && !liberoLeft({ F, L, B })) { cost = c; best = { F, L, B } }
+      if (c < cost && !misordered({ F, L, B })) { cost = c; best = { F, L, B } }
     }
   }
   // Nothing possible with the shirt's libero: the odd shirt was someone else's.

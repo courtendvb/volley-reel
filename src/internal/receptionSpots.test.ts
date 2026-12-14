@@ -99,6 +99,14 @@ describe('レセプション位置', () => {
     expect([three.B.d, three.B.guess]).toEqual([4.8, undefined])
   })
 
+  it('puts the front outside leftmost when the libero is rightmost', () => {
+    // The scout's balls have the two outsides the other way round.
+    const list = [1, 2, 3].map(i => serve(i, { receiver: i < 3 ? 'F' : 'B', ball: { x: i < 3 ? 4.5 : 1.5, d: 7 } }))
+    const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: [dot(1.5, 7), dot(4.5, 7), dot(7, 7, true)] }))
+    const three = settle(list, rows).get('s1')!
+    expect([three.F.x, three.B.x, three.L.x]).toEqual([1.5, 4.5, 7])
+  })
+
   it('takes a pick with neighbours over 3.5 m apart, or the libero leftmost, for a misreading', () => {
     const stood = (xs: number[]) => ({ F: dot(xs[0], 7), L: dot(xs[1], 7, true), B: dot(xs[2], 7) })
     expect(possible(stood([1.5, 4.5, 7]))).toBe(true)

@@ -99,7 +99,6 @@ const api: Api = {
   blockSpotsAvailable: () => ipcRenderer.invoke('blockspots:available'),
   blockSpotsState: id => ipcRenderer.invoke('blockspots:state', id),
   blockSpotsStart: (id, defend, roles) => ipcRenderer.invoke('blockspots:start', id, defend, roles),
-  blockSpotsOne: (id, fp, roles) => ipcRenderer.invoke('blockspots:one', id, fp, roles),
   blockSpotsTrack: (id, fp, roles) => ipcRenderer.invoke('blockspots:track', id, fp, roles),
   blockSpotsCancel: () => ipcRenderer.invoke('blockspots:cancel'),
   blockSpotsExclude: (id, fp, on) => ipcRenderer.invoke('blockspots:exclude', id, fp, on),

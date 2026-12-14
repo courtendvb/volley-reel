@@ -827,15 +827,14 @@ function registerIpc(): void {
   ipcMain.handle('blockspots:available', () => blockJob.available())
   ipcMain.handle('blockspots:state', (_e, id: string) => blockJob.state(blockMatch(id)))
   ipcMain.handle('blockspots:start', async (e, id: string, defend: Side | null, roles: Record<string, PlayerRole>) => {
-    const m = blockMatch(id), dvw = await proj().parse(id)
+    const m = blockMatch(id), dvw = await lib().parse(id) // any match of the library, a project open or not
     void blockJob.run(m, dvw, roles, defend, ev => { if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', ev) })
       .catch(err => { if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'end', matchId: id, error: (err as Error).message }) })
   })
-  ipcMain.handle('blockspots:one', async (_e, id: string, fp: string, roles: Record<string, PlayerRole>) => blockJob.one(blockMatch(id), await proj().parse(id), roles, fp))
   ipcMain.handle('blockspots:track', async (e, id: string, fp: string, roles: Record<string, PlayerRole>) => {
     const made = await blockJob.track(blockMatch(id), await proj().parse(id), roles, fp)
-    // The card and the report show the attack as read now.
-    if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'row', matchId: id, done: 0, total: 0, row: made.row })
+    // The report shows the attack as read now.
+    if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'read', matchId: id, row: made.row })
     return made
   })
   ipcMain.handle('blockspots:cancel', () => blockJob.cancel())

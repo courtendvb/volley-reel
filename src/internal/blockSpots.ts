@@ -51,6 +51,7 @@ export interface BlockState extends BlockData {
 
 export type BlockEvent =
   | { kind: 'row'; matchId: string; done: number; total: number; row: BlockRow }
+  | { kind: 'read'; matchId: string; row: BlockRow } // one asked for on screen: no run's progress
   | { kind: 'end'; matchId: string; error?: string }
 
 // Where each position blocks, from the defending side's left.

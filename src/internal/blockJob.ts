@@ -1,19 +1,20 @@
 // ブロック位置 (チーム専用), the main process's part: runs the detection for a match in the background, one
 // match at a time, and keeps what it finds in the library (blocker/<match id>.json), so a match is looked
 // at once. Stopping keeps what is done; running again goes on from there.
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { ffmpegBin } from '../main/ffmpegPath'
 import { runTool } from '../main/rallyCut.ts'
 import { writeJSON } from '../main/store' // whole or not at all: the screen reads these while they are written
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, PlayerRole, Side } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './blockDetect.ts'
-import { blockStamp, blockTargets, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockRow, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
+import { blockStamp, blockTargets, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
 
 interface Stored extends BlockData { stamp: string }
-interface Tracks { stamp: string; tracks: Record<string, BlockTrack> }
+interface StoredTrack { stamp: string; track: BlockTrack }
 
 export class BlockJob {
   private ctl: AbortController | null = null
@@ -48,11 +49,9 @@ export class BlockJob {
     const track = await (await this.open())(ffmpegBin(), m.videoPath, court, k, signal, urgent)
     const row = readRow(k, track)
     await this.change(m, s => { s.rows = [...s.rows.filter(r => r.fp !== row.fp), row] })
-    await this.queue(async () => {
-      const tracks = await this.tracks(m)
-      await mkdir(join(this.store(), 'blocker'), { recursive: true })
-      await writeJSON(this.file(m.id, '.tracks'), { stamp: tracks.stamp, tracks: { ...tracks.tracks, [k.fp]: track } } satisfies Tracks)
-    })
+    const file = this.trackFile(m.id, k.fp)
+    await mkdir(dirname(file), { recursive: true })
+    await writeJSON(file, { stamp: this.stamp(m), track } satisfies StoredTrack)
     return { row, track }
   }
 
@@ -69,28 +68,27 @@ export class BlockJob {
   track(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string): Promise<BlockRead> {
     const next = this.tracking.catch(() => {}).then(async () => {
       const { court, k } = this.target(m, dvw, roles, fp)
-      const track = (await this.tracks(m)).tracks[fp]
-      // One kept over another stretch of time is read again.
-      return track?.from === trackFrom(k.time) ? { row: readRow(k, track), track } : this.read(m, court, k, new AbortController().signal, true)
+      const track = await this.kept(m, k)
+      return track ? { row: readRow(k, track), track } : this.read(m, court, k, new AbortController().signal, true)
     })
     this.tracking = next
     return next
-  }
-
-  // One attack, now (the card on the main screen); a match's run going on is left alone.
-  async one(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string): Promise<BlockRow> {
-    const { court, k } = this.target(m, dvw, roles, fp)
-    return (await this.read(m, court, k, new AbortController().signal, true)).row
   }
 
   private file(matchId: string, kind = '') { return join(this.store(), 'blocker', `${matchId.replace(/[^\w-]/g, '_')}${kind}.json`) }
 
   private stamp(m: Match) { return m.court ? blockStamp(m.court, m.offsetSec) : '' }
 
-  private async tracks(m: Match): Promise<Tracks> {
-    const stamp = this.stamp(m)
-    const s = await readFile(this.file(m.id, '.tracks'), 'utf8').then(x => JSON.parse(x) as Tracks, () => null)
-    return s && s.stamp === stamp ? s : { stamp, tracks: {} }
+  // The frames round an attack, one file each: a whole match's in one would be read and written over and
+  // over, on the thread that also serves the video.
+  private trackFile(matchId: string, fp: string) {
+    return join(this.file(matchId, '.frames').replace(/\.json$/, ''), `${createHash('sha1').update(fp).digest('hex').slice(0, 20)}.json`)
+  }
+
+  // Those kept for this court and offset, over this stretch of time; else null.
+  private async kept(m: Match, k: BlockTarget): Promise<BlockTrack | null> {
+    const s = await readFile(this.trackFile(m.id, k.fp), 'utf8').then(x => JSON.parse(x) as StoredTrack, () => null)
+    return s && s.stamp === this.stamp(m) && s.track.fp === k.fp && s.track.from === trackFrom(k.time) ? s.track : null
   }
 
   private async load(m: Match): Promise<Stored> {
@@ -124,7 +122,7 @@ export class BlockJob {
     return this.change(m, s => { s.excluded = [...s.excluded.filter(x => x !== fp), ...(on ? [fp] : [])] })
   }
 
-  // The match's attacks with two or three blockers that are not done yet; defend: only one side's blockers.
+  // The match's attacks with two or three blockers whose frames are not kept yet; defend: only one side's blockers.
   async run(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, defend: Side | null, emit: (e: BlockEvent) => void): Promise<void> {
     if (this.ctl) throw new Error(t('解析中です。終わるか、中止してからもう一度試してください'))
     const court = this.check(m)
@@ -134,7 +132,10 @@ export class BlockJob {
     let error: string | undefined
     try {
       const done = new Set((await this.load(m)).rows.map(r => r.fp))
-      const todo = blockTargets(dvw, court, m.offsetSec, roles).filter(k => !done.has(k.fp) && (!defend || k.side !== defend))
+      const todo: BlockTarget[] = []
+      for (const k of blockTargets(dvw, court, m.offsetSec, roles)) {
+        if ((!defend || k.side !== defend) && !(done.has(k.fp) && await this.kept(m, k))) todo.push(k)
+      }
       this.now = { matchId: m.id, done: 0, total: todo.length }
       await opening
       for (const [i, k] of todo.entries()) {

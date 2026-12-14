@@ -4,7 +4,7 @@ import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
 import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three, ROW_VERSION } from './receptionSpots.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
-import { stopAutoReception } from './useAutoReception.ts'
+import { stopAutoRead } from './useAutoRead.ts'
 
 // 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
@@ -30,7 +30,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
   }))
   const start = (id: string) => void window.api.receptionStart(id)
   // Stopped by hand, the going through the library stops too.
-  const stop = () => { stopAutoReception(); void window.api.receptionCancel() }
+  const stop = () => { stopAutoRead(); void window.api.receptionCancel() }
 
   return (
     <div className="reception-spots">

@@ -20,6 +20,7 @@ interface Found { x0: number; y0: number; x1: number; y1: number; score: number 
 export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
+const short = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
 
 export async function openDetector(dir: string) {
@@ -77,7 +78,9 @@ export async function openDetector(dir: string) {
         const feet = floorAt(court, { x, y: box[3] }), line = floorAt(court, { x, y: lineY })
         if (!feet || !line) return []
         const across = line.x * NET, depth = side * (feet.y - 0.5) * COURT_L
-        return across > -1.5 && across < NET + 1.5 ? [{ across, depth, box, color: shirt(px, p) }] : []
+        // Those on the court and just off it only, in short numbers: a match's frames are kept by the thousand.
+        if (across <= -1.5 || across >= NET + 1.5 || Math.abs(depth) > COURT_L / 2 + 1) return []
+        return [{ across: short(across, 2), depth: short(depth, 2), box: box.map(v => short(v, 4)) as Person['box'], color: shirt(px, p) }]
       })
     }
 

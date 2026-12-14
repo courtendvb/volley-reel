@@ -82,13 +82,12 @@ import { BoardDialog } from './components/BoardDialog'
 import { canMake } from '../../shared/board'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
-import { BlockCard } from '../../internal/BlockCard'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
 import { BlockMarkSettings } from '../../internal/BlockMarkSettings'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
-import { useAutoReception } from '../../internal/useAutoReception'
-import { ReceptionProgress } from '../../internal/ReceptionProgress'
+import { useAutoRead } from '../../internal/useAutoRead'
+import { ReadProgress } from '../../internal/ReadProgress'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
@@ -440,7 +439,7 @@ export function App() {
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
   // レセプション位置 (チーム専用): read by itself, the open match first, then the library's others.
-  useAutoReception(internal, match && dvws[match.id] && !courtGuide && !courtFitting && !courtPending.includes(match.id) && !project?.missing[match.id]?.includes('video') ? { match, dvw: dvws[match.id] } : null)
+  useAutoRead(internal, match && dvws[match.id] && !courtGuide && !courtFitting && !courtPending.includes(match.id) && !project?.missing[match.id]?.includes('video') ? { match, dvw: dvws[match.id] } : null, project?.settings.roles)
   const openMatch1 = (id: string) => { const p = latest.current.dvwsRef?.[id]?.plays[0]; if (p) jumpRef.current({ matchId: id, play: p }) }
 
   // A serve's hit or touch (serveMark.ts): shown at once, saved with the match a moment after the last
@@ -1430,7 +1429,7 @@ export function App() {
           : <strong className="project-name" title={`${project.path}\n${t('クリックで名前を変更')}`} style={{ cursor: 'text' }} onClick={() => setRenamingProject(true)}>{project.name}</strong>)}
         {project && <button className="top-btn" onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}><TopIcon name="matches" />{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
-        {internal && <ReceptionProgress />}
+        {internal && <ReadProgress />}
         {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
@@ -1654,9 +1653,6 @@ export function App() {
                     )}
                     {!zoomLayout && fadeLayer(here)}
                     {courtFitting && court}
-                    {internal && !courtFitting && !clickFixing && courtPlay?.skill === 'A' && dvws[match.id] && (
-                      <BlockCard key="block-card" match={match} dvw={dvws[match.id]} play={courtPlay} roles={settings?.roles} />
-                    )}
                     {clickFixing && match.court && selectedPlay && (
                       <ClickFixLayer size={size} fit={match.court} near={nearSide(match.court, selectedPlay) === selectedPlay.side} cells={selectedPlay.cells}
                         heights={clickHeights(selectedPlay.code)} onCancel={() => setClickFixing(false)}

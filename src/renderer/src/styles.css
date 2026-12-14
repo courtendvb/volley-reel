@@ -508,6 +508,8 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .reception-marks text.gap { font-size: 14px; }
 .reception-spots { display: flex; flex-direction: column; gap: var(--space-4); }
 .reception-spots-options { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.reception-progress { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); white-space: nowrap; }
+.reception-progress progress { width: 120px; accent-color: var(--accent); }
 .reception-mark-settings select { margin-left: var(--space-2); }
 .reception-spots-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .reception-spots-grid figure { margin: 0; }

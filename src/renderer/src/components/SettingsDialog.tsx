@@ -22,7 +22,8 @@ import { ScopeChoice } from './ScopeChoice'
 import { SecInput } from './ReelPanel'
 import { SKILL_CODES, skillName } from '../../../shared/labels'
 import { DEFAULT_RANGE, type SkillSec } from '../../../shared/reel'
-import { setSkillSec, setSkillShift, skillSec, skillShift } from '../keys'
+import { setSkillSec, setSkillShift, setTypeRules, skillSec, skillShift, typeRules } from '../keys'
+import { DEFAULT_TYPE_RULES, TYPE_ROWS_MAX, type AttackBy, type TypeRules } from '../../../shared/typeShare'
 import { SKILL_SHIFT_MAX, type SkillShift } from '../../../shared/skillShift'
 
 // Fonts every computer of its kind has; the list a project's headline can pick from.
@@ -90,7 +91,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     ] as [string, [string, string][]][] : []),
     ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
-    [t('このパソコン'), [['look', t('一般')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -243,6 +244,12 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           <p className="hint">{t('このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。')}</p>
         </section>
 
+        <section {...page('overlay')}>
+          <span className="field-label wide">{t('タイプ割合のラベル')}</span>
+          <TypeRuleRows />
+          <p className="hint">{t('タイプ割合（アタック・サーブの種類の割合）で、どのコードをどのラベルにするかを決めます。コードは空白かカンマで区切って複数入れられます。割合は、その試合のその選手のプレーのうち、ここにあるコードのものが分母です。出し方は「動画の設定」の「画面に出すもの」で、選手テロップの中か、数字の独立表示かを選びます。このパソコンのすべてのプロジェクトに使います（すぐ保存され、設定を閉じると反映されます）。')}</p>
+        </section>
+
         <section {...page('through')}>
           <span className="field-label wide">{t('通しで見る')}</span>
           <div className="filter-row">
@@ -325,6 +332,40 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           </> : <button className="primary" onClick={onClose}>{t('閉じる')}</button>}
         </div>
       </div>
+    </div>
+  )
+}
+
+// The labels of the attack / serve kind shares and the codes under each (typeShare.ts). Kept at once.
+function TypeRuleRows() {
+  const [rules, setRules] = useState<TypeRules>(typeRules)
+  const keep = (next: TypeRules) => { setRules(next); setTypeRules(next) }
+  return (
+    <div className="skill-secs">
+      {(['attack', 'serve'] as const).map(k => {
+        const rows = rules[k], name = k === 'attack' ? t('アタック') : t('サーブ')
+        const edit = (i: number, patch: { label?: string; codes?: string }) => keep({ ...rules, [k]: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) })
+        return (
+          <div key={k}>
+            <div className="filter-row"><b>{name}</b>
+              {k === 'attack' && <select value={rules.attackBy} aria-label={t('アタックで見るコード')} style={{ width: 'auto' }} onChange={e => keep({ ...rules, attackBy: e.target.value as AttackBy })}>
+                <option value="hit">{t('打ち方（H P T）')}</option>
+                <option value="type">{t('テンポ（H M Q など）')}</option>
+                <option value="combo">{t('コンビ（X5 など）')}</option>
+              </select>}
+            </div>
+            {rows.map((r, i) => (
+              <div className="filter-row" key={i}>
+                <label className="check">{t('ラベル')} <input value={r.label} maxLength={12} style={{ width: 110 }} onChange={e => edit(i, { label: e.target.value })} /></label>
+                <label className="check">{t('コード')} <input value={r.codes} maxLength={60} style={{ width: 150 }} onChange={e => edit(i, { codes: e.target.value })} /></label>
+                <button className="link" onClick={() => keep({ ...rules, [k]: rows.filter((_, j) => j !== i) })}>{t('削除')}</button>
+              </div>
+            ))}
+            {rows.length < TYPE_ROWS_MAX && <div><button className="link" onClick={() => keep({ ...rules, [k]: [...rows, { label: '', codes: '' }] })}>{t('行を足す')}</button></div>}
+          </div>
+        )
+      })}
+      <div><button className="link" onClick={() => keep(DEFAULT_TYPE_RULES)}>{t('既定に戻す')}</button></div>
     </div>
   )
 }

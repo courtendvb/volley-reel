@@ -5,6 +5,7 @@ import { ChartShow } from './BoardDialog'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { DEFAULT_MARKER_LAYOUT, lookTheme, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, type CardLayout, type OverlaySettings } from '../../../shared/overlay'
 import { cardBackground, drawCard, maxTitleScale, type Box } from '../../../shared/overlayDraw'
+import { editStat, statFields, type CardStatsSet, type CountedStats, type StatField, type StatKind } from '../../../shared/cardStats'
 import { drawFlights, drawSlideMarks } from '../../../shared/court'
 import type { Slide } from '../../../shared/reel'
 import type { Card } from '../../../shared/video'
@@ -127,7 +128,7 @@ export interface CardPhotoChoice { key: string; label: string; own: boolean; pac
 export interface CardInserts { photos: CardPhotoChoice[]; logos: { code: string; label: string }[]; onPhoto: (pack: string, photo: string) => void; onLogo: (code: string) => void
   onFrame: () => void } // a photo frame: filled with the card's player with the most clips when it plays
 
-export function CardEditBar({ card, settings, onChange, onOwn, counts, onDone, tool, onTool, shown, onShown, title, nameTitle, onTitle, inserts, hiddenCount = 0, onShowHidden, onReflect }: {
+export function CardEditBar({ card, settings, onChange, onOwn, counts, onDone, tool, onTool, shown, onShown, title, nameTitle, onTitle, inserts, hiddenCount = 0, onShowHidden, onReflect, stats, counted, onStats }: {
   card: Card; settings: OverlaySettings; onChange: (s: OverlaySettings) => void; onOwn: (l: CardLayout | undefined) => void; onDone: () => void
   counts: CardCounts // the video's scene and marker cards
   tool: 'objects' | 'title'; onTool: (t: 'objects' | 'title') => void; shown: boolean; onShown: (on: boolean) => void
@@ -135,6 +136,7 @@ export function CardEditBar({ card, settings, onChange, onOwn, counts, onDone, t
   inserts?: CardInserts
   hiddenCount?: number; onShowHidden?: () => void // objects of every card of this kind left off this one
   onReflect?: (to: ReflectTo) => void // ほかのカードにも反映 (not from the video card)
+  stats?: CardStatsSet; counted: CountedStats | null; onStats: (s: CardStatsSet | undefined) => void // the figures on a scene or marker card
 }) {
   const [reflecting, setReflecting] = useState(false)
   const kind = layoutKey(card), def = defaultLayout(card)
@@ -215,11 +217,70 @@ export function CardEditBar({ card, settings, onChange, onOwn, counts, onDone, t
           {' '}<button className="link" onClick={onShowHidden}>{t('出す')}</button></span>
       )}
       </div>
+      {!card.video && <StatsRow stats={stats} counted={counted} onStats={onStats} />}
       {reflecting && onReflect && (
         <ReflectDialog from={card.marker === null ? 'scene' : 'marker'} counts={counts} onClose={() => setReflecting(false)}
           onReflect={to => { onReflect(to); setReflecting(false) }} />
       )}
     </div>
+  )
+}
+
+// The figures on a scene or marker card: put on or taken off, and each number typed over if need be.
+function StatsRow({ stats, counted, onStats }: { stats?: CardStatsSet; counted: CountedStats | null; onStats: (s: CardStatsSet | undefined) => void }) {
+  const [open, setOpen] = useState(false)
+  const fields = stats ? statFields(stats, counted) : null
+  const type = (key: string, patch: { value?: string; count?: string } | null) => stats && onStats(editStat(stats, key, patch))
+  const back = (f: StatField) => f.edited && <button className="link" title={t('数えた値に戻す')} aria-label={t('数えた値に戻す')} onClick={() => type(f.key, null)}>↺</button>
+  return (
+    <>
+      <div className="card-row">
+        <label className="check" title={t('アタック・サーブ・レセプションの数字をタイトルの下に出す。その選手のすべての本数から数える（評価では絞らない）')}>
+          <input type="checkbox" checked={!!stats} onChange={e => { onStats(e.target.checked ? {} : undefined); setOpen(e.target.checked) }} /> {t('スタッツを入れる')}</label>
+        {stats && !counted && (
+          <>
+            <span className="muted">{t('このカードのクリップからは数えられません')}</span>
+            <select value={stats.kind ?? ''} aria-label={t('手入力する内容')} onChange={e => { onStats({ ...stats, kind: (e.target.value || undefined) as StatKind | undefined }); setOpen(true) }}>
+              <option value="">{t('手入力する内容')}</option>
+              <option value="A">{t('アタック')}</option>
+              <option value="S">{t('サーブ')}</option>
+              <option value="R">{t('レセプション')}</option>
+            </select>
+          </>
+        )}
+        {stats && counted && (
+          <label className="check">{t('集計する試合')}
+            <select value={stats.scope ?? 'project'} onChange={e => onStats({ ...stats, scope: e.target.value === 'clips' ? 'clips' : undefined })}>
+              <option value="project">{t('プロジェクトの全試合')}</option>
+              <option value="clips">{t('クリップの試合')}</option>
+            </select></label>
+        )}
+        {stats && counted?.kind === 'A' && (
+          <label className="check" title={t('チームの全打数のうち、何を数えるか。アタックコードにすると、ほかの数字もそのコードだけになる（クリップのコードがそろっているとき）')}>{t('Share の対象')}
+            <select value={stats.shareBy ?? 'all'} onChange={e => onStats({ ...stats, shareBy: e.target.value === 'combo' ? 'combo' : undefined })}>
+              <option value="all">{t('総打数')}</option>
+              <option value="combo">{t('アタックコード')}</option>
+            </select></label>
+        )}
+        {fields && <button aria-expanded={open} onClick={() => setOpen(o => !o)}>{t('数字を編集')}</button>}
+        {stats?.edits && <button className="link" onClick={() => onStats({ ...stats, edits: undefined })}>{t('すべて数えた値に戻す')}</button>}
+      </div>
+      {open && fields && (
+        <div className="card-row card-stats">
+          <label>{t('見出し')}
+            <span><input type="text" className="head" value={fields.head.value} onChange={e => type('head', { value: e.target.value })} />{back(fields.head)}</span></label>
+          {fields.rows.map(f => (
+            <label key={f.key}>{f.label}
+              <span>
+                <input type="text" aria-label={f.label} value={f.value} onChange={e => type(f.key, { value: e.target.value })} />
+                <input type="text" className="count" aria-label={t('{0} の本数', f.label)} placeholder={t('本数')} value={f.count} onChange={e => type(f.key, { count: e.target.value })} />
+                {back(f)}
+              </span></label>
+          ))}
+          <span className="muted">{t('値を空にした項目は出ません')}</span>
+        </div>
+      )}
+    </>
   )
 }
 

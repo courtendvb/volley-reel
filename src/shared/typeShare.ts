@@ -2,6 +2,7 @@
 // play on screen marked: "H 70% · P 20% · T 10%", "SPIN 60% · FLOAT 40%". Which codes go under which
 // label is each computer's own setting.
 import type { ParsedDVW, Play } from './types'
+import { matchesOfPlayer } from './playerMatches'
 
 // label: what is shown. codes: the codes counted under it, apart by spaces or commas.
 export interface TypeRow { label: string; codes: string }
@@ -43,16 +44,16 @@ function rowOf(rows: TypeRow[], p: Play, by: AttackBy): number {
   return rows.findIndex(r => r.codes.toUpperCase().split(/[\s,、]+/).some(c => c === code || c === p.skill + code))
 }
 
-// The shares of the play's player over the whole match, among the plays the rows cover. Null for skills
+// The shares of the play's player over the whole match (or every match in `over`), among the plays the rows cover. Null for skills
 // other than serve and attack, or when none of the player's plays has a listed code. A row without a
 // label is left out.
-export function typeShares(dvw: ParsedDVW, play: Play, rules: TypeRules): TypeShare[] | null {
+export function typeShares(dvw: ParsedDVW, play: Play, rules: TypeRules, over?: ParsedDVW[]): TypeShare[] | null {
   if (play.skill !== 'S' && play.skill !== 'A') return null
   const rows = (play.skill === 'S' ? rules.serve : rules.attack).filter(r => r.label.trim() && r.codes.trim())
   const by = rules.attackBy
   const n = rows.map(() => 0)
-  for (const p of dvw.plays) {
-    if (p.skill !== play.skill || p.side !== play.side || p.jersey !== play.jersey) continue
+  for (const m of matchesOfPlayer(dvw, play, over)) for (const p of m.dvw.plays) {
+    if (p.skill !== play.skill || p.side !== m.side || !m.is(p)) continue
     const i = rowOf(rows, p, by)
     if (i >= 0) n[i]++
   }

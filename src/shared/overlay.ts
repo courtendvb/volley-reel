@@ -12,6 +12,7 @@ import { nearSide } from './courtGeometry'
 import { matchReport, type MatchReport } from './report'
 import { t } from './i18n'
 import { typeShares, type TypeRules, type TypeShare } from './typeShare'
+import { matchesOfPlayer } from './playerMatches'
 
 // ml / mr: halfway up a side (9 and 3 o'clock), offered for the type shares only.
 export type Anchor = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br'
@@ -39,7 +40,8 @@ export interface OverlaySettings {
   // photo: the player's photo from the player packs, above a caption at the bottom (below one at the top).
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
   // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
-  figures: { enabled: boolean; anchor: Anchor; scale: number; stats: boolean; types: boolean }
+  figures: { enabled: boolean; anchor: Anchor; scale: number; stats: boolean; types: boolean
+    scope?: 'project' } // what the statistics and type shares count, here and inside the caption: missing = the play's match
   // A serve's measured speed (hit to the reception's touch, serveMark.ts) on its own plate, from the touch on.
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
@@ -217,22 +219,25 @@ export interface CaptionData { number: number | null; name: string | null; line:
 // A figure shown beside the caption: what it is, the percentage, and the count it comes from.
 export interface CaptionStat { label: string; value: string; count: string } // count '': none shown
 
-// The player's figures for the skill of the play, over the whole match (the match report's lines):
+// The player's figures for the skill of the play, over the whole match, or over every match in
+// `over` (the match report's lines):
 // serve ERR% and BP%, attack KILL% and EFF% (EFF without a count: its top is no number of plays),
 // reception #+% and #%. Null for other skills, or when the
 // player has none of that skill in the match.
 const reports = new WeakMap<ParsedDVW, MatchReport>()
-export function captionStats(dvw: ParsedDVW, play: Play): CaptionStat[] | null {
+export function captionStats(dvw: ParsedDVW, play: Play, over?: ParsedDVW[]): CaptionStat[] | null {
   if (play.skill !== 'S' && play.skill !== 'A' && play.skill !== 'R') return null
-  let r = reports.get(dvw)
-  if (!r) { r = matchReport(dvw); reports.set(dvw, r) }
-  const line = r.teams[play.side === '*' ? 0 : 1].players.find(p => p.jersey === play.jersey)
-  if (!line) return null
+  const lines = matchesOfPlayer(dvw, play, over).flatMap(m => {
+    let r = reports.get(m.dvw)
+    if (!r) { r = matchReport(m.dvw); reports.set(m.dvw, r) }
+    return r.teams[m.side === '*' ? 0 : 1].players.filter(m.is)
+  })
+  const sum = (of: (l: (typeof lines)[number]) => number) => lines.reduce((a, l) => a + of(l), 0)
   const stat = (label: string, n: number, of: number, count = true): CaptionStat => ({ label, value: `${Math.round((n / of) * 100)}%`, count: count ? `${n}/${of}` : '' })
-  if (play.skill === 'S') { const s = line.serve; return s.tot ? [stat('ERR', s.err, s.tot), stat('BP', s.brk, s.tot)] : null }
-  if (play.skill === 'A') { const a = line.att; return a.tot ? [stat('KILL', a.pts, a.tot), stat('EFF', a.pts - a.err - a.blo, a.tot, false)] : null }
-  const c = line.rec
-  return c.tot ? [stat('#+', c.pos, c.tot), stat('#', c.exc, c.tot)] : null
+  if (play.skill === 'S') { const tot = sum(l => l.serve.tot); return tot ? [stat('ERR', sum(l => l.serve.err), tot), stat('BP', sum(l => l.serve.brk), tot)] : null }
+  if (play.skill === 'A') { const tot = sum(l => l.att.tot); return tot ? [stat('KILL', sum(l => l.att.pts), tot), stat('EFF', sum(l => l.att.pts - l.att.err - l.att.blo), tot, false)] : null }
+  const tot = sum(l => l.rec.tot)
+  return tot ? [stat('#+', sum(l => l.rec.pos), tot), stat('#', sum(l => l.rec.exc), tot)] : null
 }
 
 // Our team always on the left (design §3.7); scrimmages and all-home files keep home on the left.
@@ -257,8 +262,9 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
 
 // The figures the video's settings need beyond the caption's own: its standalone statistics, and the
 // type shares (by these rules) wherever they are shown.
-export interface CaptionWant { stats: boolean; types: TypeRules | null }
-export const captionWant = (o: OverlaySettings, rules: TypeRules): CaptionWant => ({
+export interface CaptionWant { stats: boolean; types: TypeRules | null; over?: ParsedDVW[] } // over: the matches counted (missing: the play's)
+export const captionWant = (o: OverlaySettings, rules: TypeRules, project?: ParsedDVW[]): CaptionWant => ({
+  ...(o.figures.scope === 'project' && project ? { over: project } : {}),
   stats: o.figures.enabled && o.figures.stats,
   types: o.playerCaption.showTypes || (o.figures.enabled && o.figures.types) ? rules : null,
 })
@@ -273,8 +279,8 @@ export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['play
     number: s.showNumber ? play.jersey : null,
     name: s.showName ? name : null,
     line: o?.line !== undefined && o.line.trim() !== '' ? o.line.trim().toUpperCase() : autoLine,
-    ...(s.showStats || want?.stats ? { stats: captionStats(dvw, play) } : {}),
-    ...(want?.types ? { types: typeShares(dvw, play, want.types) } : {}),
+    ...(s.showStats || want?.stats ? { stats: captionStats(dvw, play, want?.over) } : {}),
+    ...(want?.types ? { types: typeShares(dvw, play, want.types, want.over) } : {}),
   }
 }
 

@@ -170,6 +170,10 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
+  // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
+  const [attackView, setAttackView] = useState<'coords' | 'fan'>('coords')
+  const fan = kind === 'attack' && attackView === 'fan'
+  const courtLook = useMemo((): CourtLook => (fan ? { ...look, fan: true, lines: false, dots: false, heat: false, cone: 'none' } : look), [look, fan])
   const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split) : null), [kind, chosen, team, roles, split])
   const rs = useMemo(() => (kind === 'setter' ? setterScout(chosen, team, roles) : null), [kind, chosen, team, roles])
   const [rotation, setRotation] = useState(savedRotation)
@@ -234,8 +238,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
-    return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, look) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, internal])
+    return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, internal])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {
@@ -252,8 +256,8 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
         setSaved(await api.saveCard(name, 'xlsx', setterScoutXlsx(rs, courts, shown, logoPic ?? undefined)))
       } else if (kind === 'attack' && ra) {
         const courts: Record<string, Pic> = {}
-        for (const a of ra.attackers) for (const c of a.charts) courts[`${a.key}|${c.id}`] = await courtPng(court(c.lines, c.label, look, false, CONE_COLOR, true)) // the cones go in as shapes
-        setSaved(await api.saveCard(name, 'xlsx', attackScoutXlsx(ra, courts, shown, logoPic ?? undefined, look.cone, look.shape)))
+        for (const a of ra.attackers) for (const c of a.charts) courts[`${a.key}|${c.id}`] = await courtPng(court(c.lines, c.label, courtLook, false, CONE_COLOR, true)) // the range cones go in as shapes
+        setSaved(await api.saveCard(name, 'xlsx', attackScoutXlsx(ra, courts, shown, logoPic ?? undefined, courtLook.cone, look.shape, fan)))
       } else if (r) {
         const courts: Record<string, Pic> = {}
         for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
@@ -314,6 +318,11 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
           {kind !== 'rotation' && <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>}
           {(kind === 'serve' || kind === 'attack') && <>
           <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
+          {kind === 'attack' && <select value={attackView} aria-label={t('図の表示')} title={t('図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合')} onChange={e => { setAttackView(e.target.value as 'coords' | 'fan'); setSaved(null) }}>
+            <option value="coords">{t('表示: 座標')}</option>
+            <option value="fan">{t('表示: コーン配分')}</option>
+          </select>}
+          {!fan && <>
           <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
           <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
           <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
@@ -322,6 +331,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             <option value="triangle">{t('コーン: 三角形')}</option>
             <option value="none">{t('コーン: なし')}</option>
           </select>
+          </>}
           <select value={COURT_SHAPES.find(x => x.shape === (look.shape ?? COURT_SHAPE))?.id ?? 'std'} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
             {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート角度: {0}', x.label)}</option>)}
           </select>

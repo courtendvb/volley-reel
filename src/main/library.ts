@@ -659,6 +659,17 @@ export class Library {
     await this.saveMatch({ ...this.matches.get(cutId) ?? cut, serveMarks: { ...marks, ...cut.serveMarks } })
   }
 
+  // What a rallies-only cut was made from: the full match (also one since taken off the library), its scout,
+  // and the stretches kept. null when the match is not a cut, or those can't be had.
+  async cutSource(cut: Match): Promise<{ match: Match; dvw: Pick<ParsedDVW, 'plays'>; segs: Segment[] } | null> {
+    if (!cut.rallyCut) return null
+    const of = (m: Match) => m.id !== cut.id && samePath(m.sourceVideoPath, cut.rallyCut!.sourceVideo)
+    const match = this.list().find(of) ?? (await this.deletedMatches()).find(of)
+    const report = rallyCutReportPath(cut.sourceVideoPath)
+    const segs = match && existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+    return match && segs ? { match, dvw: (await this.scoutOf(match)) ?? { plays: [] }, segs } : null
+  }
+
   // A match's scout as read with its corrections (also a match taken off the library), or null when its file
   // is gone or can't be read.
   async scoutOf(m: Match): Promise<ParsedDVW | null> {

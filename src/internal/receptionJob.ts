@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import { ffmpegBin } from '../main/ffmpegPath'
 import { writeJSON } from '../main/store' // whole or not at all: the screen reads these while they are written
 import { t } from '../shared/i18n'
+import type { Segment } from '../shared/rallyCut'
 import type { Match, ParsedDVW } from '../shared/types'
+import { carryReception, SLIP_SEC } from './receptionCarry.ts'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
 import { receptionTargets, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 
@@ -16,13 +18,26 @@ interface Stored { stamp: string; rows: ReceptionRow[] }
 // What the rows were read with: another court or offset makes them another picture's.
 const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec])
 
+// The full match a rallies-only cut was made from, its scout, and the stretches the cut kept.
+export interface CutSource { match: Match; dvw: Pick<ParsedDVW, 'plays'>; segs: Segment[] }
+
+// The same camera: what was read of one holds for the other.
+const viewOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule])
+
+const readJSONOr = <T>(file: string): Promise<T | null> => readFile(file, 'utf8').then(x => JSON.parse(x) as T, () => null).catch(() => null)
+
+// Is a kept movement over the stretch round this moment? One taken over from the full video may start a
+// fraction of a second off.
+const sameStretch = (tr: ReceptionTrack, at: number) => Math.abs(tr.from - trackFrom(at)) < SLIP_SEC
+
 export class ReceptionJob {
   private ctl: AbortController | null = null
   private now: ReceptionState['running'] = null
   private detector: ReturnType<typeof openDetector> | null = null // the model is opened once
 
-  // dir: where the model and the runtime are (null: not offered). store: the library's folder.
-  constructor(private readonly dir: () => string | null, private readonly store: () => string) {}
+  // dir: where the model and the runtime are (null: not offered). store: the library's folder. source: what a
+  // rallies-only cut was made from (null for any other match).
+  constructor(private readonly dir: () => string | null, private readonly store: () => string, private readonly source: (m: Match) => Promise<CutSource | null> = async () => null) {}
 
   available(): boolean {
     const d = this.dir()
@@ -50,7 +65,7 @@ export class ReceptionJob {
       const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null)
       const tracks = saved?.stamp === stamp ? saved.tracks : {}
       // One kept over another stretch of time is read again.
-      if (tracks[fp]?.at === k.at && tracks[fp].from === trackFrom(k.at)) return tracks[fp]
+      if (tracks[fp]?.at === k.at && sameStretch(tracks[fp], k.at)) return tracks[fp]
       const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal)
       await mkdir(join(this.store(), 'reception'), { recursive: true })
       await writeJSON(file, { stamp, tracks: { ...tracks, [fp]: made } })
@@ -66,7 +81,31 @@ export class ReceptionJob {
     const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
     const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null).catch(() => null)
     if (saved?.stamp !== stamp) return []
-    return receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks).filter(k => saved.tracks[k.fp]?.at === k.at && saved.tracks[k.fp].from === trackFrom(k.at)).map(k => k.fp)
+    return receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks).filter(k => saved.tracks[k.fp]?.at === k.at && sameStretch(saved.tracks[k.fp], k.at)).map(k => k.fp)
+  }
+
+  // What the full video's reading holds for its cut, put beside what the cut has: nothing is read twice.
+  private async carry(m: Match, dvw: ParsedDVW, stored: Stored): Promise<void> {
+    const src = await this.source(m)
+    if (!src || !m.court || !src.match.court || viewOf(src.match) !== viewOf(m)) return
+    const base = this.file(src.match.id), stamp = stampOf(src.match)
+    const rows = await readJSONOr<Stored>(base)
+    const tracks = await readJSONOr<{ stamp: string; tracks: Record<string, ReceptionTrack> }>(base.replace(/\.json$/, '.tracks.json'))
+    const got = carryReception(
+      { rows: rows?.stamp === stamp ? rows.rows : [], tracks: tracks?.stamp === stamp ? tracks.tracks : {} },
+      { id: src.match.id, offsetSec: src.match.offsetSec, dvw: src.dvw }, { id: m.id, offsetSec: m.offsetSec, dvw }, src.segs,
+      receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks))
+    await mkdir(join(this.store(), 'reception'), { recursive: true })
+    const have = new Set(stored.rows.filter(r => r.v === ROW_VERSION).map(r => r.fp))
+    const added = got.rows.filter(r => !have.has(r.fp))
+    if (added.length) {
+      stored.rows = [...stored.rows.filter(r => !added.some(a => a.fp === r.fp)), ...added]
+      await writeJSON(this.file(m.id), stored)
+    }
+    const file = this.file(m.id).replace(/\.json$/, '.tracks.json')
+    const mine = await readJSONOr<{ stamp: string; tracks: Record<string, ReceptionTrack> }>(file)
+    const kept = mine?.stamp === stampOf(m) ? mine.tracks : {}
+    if (Object.keys(got.tracks).some(fp => !kept[fp])) await writeJSON(file, { stamp: stampOf(m), tracks: { ...got.tracks, ...kept } })
   }
 
   private file(matchId: string) { return join(this.store(), 'reception', `${matchId.replace(/[^\w-]/g, '_')}.json`) }
@@ -93,6 +132,8 @@ export class ReceptionJob {
     let error: string | undefined
     try {
       const stored = await this.load(m)
+      // Failing to take over only means reading those serves again.
+      if (m.rallyCut) await this.carry(m, dvw, stored).catch(e => console.error(e))
       // A serve read at another moment (its hit marked since) is read again.
       const done = new Set(stored.rows.filter(r => r.v === ROW_VERSION).map(r => `${r.fp}@${r.at}`))
       const todo = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).filter(k => !done.has(`${k.fp}@${k.at}`))

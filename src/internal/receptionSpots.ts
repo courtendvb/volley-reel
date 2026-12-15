@@ -167,6 +167,10 @@ function withoutOthers(targets: ServeTarget[], rows: ReceptionRow[]): ReceptionR
 // on the team's own left of both outsides, or, with the libero rightmost, the front-row outside not
 // leftmost (the two outsides are told apart by where they stand, so this settles which is which).
 export const MAX_GAP = 3.5 // metres
+// The libero and the back-row outside standing very close is the sign of the two swapping (the libero
+// goes to the middle), but tactics sometimes keep them as they are, so which is which is not sure there.
+export const CLOSE_PAIR = 1.5 // metres; about 3 in 100 serves, against the usual 2.4 m between the two
+export const swapping = ({ L, B }: Three): boolean => !L.guess && !B.guess && Math.hypot(L.x - B.x, L.d - B.d) < CLOSE_PAIR
 export function possible(three: Three): boolean {
   return !misordered(three) && !spread(three)
 }

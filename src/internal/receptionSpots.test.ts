@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { follow, formation, settle, swapping, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -140,6 +140,13 @@ describe('レセプション位置', () => {
     const three = settle(list, list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.fp === 's3' ? covered : usual })))
     expect(three.get('s3')!.B).toMatchObject({ x: 7, d: 7.8, guess: true })
     expect(formation(list.map(k => ({ k, three: three.get(k.fp)! })))!.at.B).toEqual({ x: 7, d: 7.3 })
+  })
+
+  it('takes the libero and the back outside standing very close for a pair that may have swapped', () => {
+    const at = (x: number): Three => ({ F: dot(1.5, 7), L: dot(x, 7), B: dot(5, 7) })
+    expect(swapping(at(4))).toBe(true)
+    expect(swapping(at(7))).toBe(false)
+    expect(swapping({ ...at(4), B: { ...dot(4, 7), guess: true } })).toBe(false) // nothing seen to be close to
   })
 
   it('picks the libero by where one stands when no shirt shows which', () => {

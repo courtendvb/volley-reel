@@ -138,15 +138,25 @@ export class BlockJob {
       }
       this.now = { matchId: m.id, done: 0, total: todo.length }
       await opening
-      for (const [i, k] of todo.entries()) {
+      // The next attack's frames are taken out of the video while the model is at this one's.
+      const start = (i: number) => {
+        const p = i < todo.length ? this.read(m, court, todo[i], ctl.signal, false) : null
+        p?.catch(() => {}) // heard of when its turn comes
+        return p
+      }
+      let ahead = start(0)
+      for (let i = 0; i < todo.length; i++) {
         ctl.signal.throwIfAborted()
-        const { row } = await this.read(m, court, k, ctl.signal, false)
+        const now = ahead!
+        ahead = start(i + 1)
+        const { row } = await now
         this.now = { matchId: m.id, done: i + 1, total: todo.length }
         emit({ kind: 'row', matchId: m.id, done: i + 1, total: todo.length, row })
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') error = (e as Error).message
     } finally {
+      ctl.abort() // one read ahead of where it stopped goes no further
       this.ctl = null
       this.now = null
       emit({ kind: 'end', matchId: m.id, ...(error ? { error } : {}) })

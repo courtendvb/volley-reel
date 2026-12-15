@@ -51,9 +51,7 @@ export async function openDetector(dir: string) {
     }
 
     const people = async (px: Buffer): Promise<Person[]> => {
-      const input = new Float32Array(3 * SIZE * SIZE) // YOLOX: BGR, 0..255, channel by channel
-      for (let i = 0; i < SIZE * SIZE; i++) for (let c = 0; c < 3; c++) input[c * SIZE * SIZE + i] = px[i * 3 + c]
-      const d = await model.run(input, [1, 3, SIZE, SIZE], urgent)
+      const d = await model.run(px, SIZE, urgent)
       const found: Found[] = []
       let row = 0
       for (const stride of [8, 16, 32]) {

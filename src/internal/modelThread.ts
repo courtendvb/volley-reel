@@ -1,28 +1,39 @@
 // The detection model on a thread of its own. onnxruntime-node holds the thread it is called on for as
 // long as a frame takes, and the main process is also what serves the video: run there, playback
-// stutters. A few cores only, so the video has the rest.
+// stutters. On the graphics chip (DirectML) where there is one, about four times as fast as the processor;
+// else a few cores only, so the video has the rest.
 // There is one such thread for each model, shared by all who use it, and it is given one frame at a time:
 // レセプション位置 and ブロック位置 wait in the same line instead of taking the cores from each other. A
 // frame wanted on screen (urgent) goes ahead of those of a run through a match.
 import { Worker } from 'node:worker_threads'
 
-const THREADS = 4
+const THREADS = 4 // of the processor's, when it comes to that
 
 const CODE = `
 const { parentPort, workerData } = require('node:worker_threads')
 const ort = require('node:module').createRequire(workerData.from)('onnxruntime-node')
-const open = ort.InferenceSession.create(workerData.model, { intraOpNumThreads: workerData.threads, interOpNumThreads: 1 })
+// The graphics chip when it can be had (the same boxes to the pixel, in the one clip tried), else the processor.
+// VR_MODEL_CPU=1 keeps to the processor.
+const cpu = () => ort.InferenceSession.create(workerData.model, { intraOpNumThreads: workerData.threads, interOpNumThreads: 1 })
+const open = (process.env.VR_MODEL_CPU
+  ? cpu()
+  : ort.InferenceSession.create(workerData.model, { executionProviders: ['dml'], executionMode: 'sequential', enableMemPattern: false }).catch(cpu)
+)
 open.then(() => parentPort.postMessage({ id: 0 }), e => parentPort.postMessage({ id: 0, error: String(e.message || e) }))
-parentPort.on('message', async ({ id, input, shape }) => {
+parentPort.on('message', async ({ id, pixels, size }) => {
   try {
     const session = await open
-    const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, shape) })
+    // YOLOX takes BGR, 0..255, channel by channel
+    const n = size * size, input = new Float32Array(3 * n)
+    for (let i = 0; i < n; i++) { input[i] = pixels[i * 3]; input[n + i] = pixels[i * 3 + 1]; input[2 * n + i] = pixels[i * 3 + 2] }
+    const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, size, size]) })
     parentPort.postMessage({ id, data: out[session.outputNames[0]].data })
   } catch (e) { parentPort.postMessage({ id, error: String(e.message || e) }) }
 })
 `
 
-export interface Model { run(input: Float32Array, shape: number[], urgent?: boolean): Promise<Float32Array> }
+// pixels: a square's size x size x 3 bytes, BGR; the answer is the model's raw rows of 85.
+export interface Model { run(pixels: Uint8Array, size: number, urgent?: boolean): Promise<Float32Array> }
 
 interface Reply { id: number; data?: Float32Array; error?: string }
 type Waiting = { done: (data: Float32Array) => void; fail: (e: Error) => void }
@@ -68,13 +79,14 @@ async function start(from: string, model: string): Promise<Model> {
   worker.on('error', lose)
   worker.on('exit', () => lose(gone ?? new Error('the detection thread stopped')))
   await ready
-  const send = oneAtATime(({ input, shape }: { input: Float32Array; shape: number[] }) => {
+  const send = oneAtATime(({ pixels, size }: { pixels: Uint8Array; size: number }) => {
     if (gone) return Promise.reject(gone)
     return new Promise<Float32Array>((done, fail) => {
       waiting.set(++n, { done, fail })
       worker.ref()
-      worker.postMessage({ id: n, input, shape }, [input.buffer as ArrayBuffer])
+      worker.postMessage({ id: n, pixels, size }, [pixels.buffer as ArrayBuffer])
     })
   })
-  return { run: (input, shape, urgent) => send({ input, shape }, urgent) }
+  // a copy goes over: the frames are slices of one buffer
+  return { run: (pixels, size, urgent) => send({ pixels: Uint8Array.from(pixels), size }, urgent) }
 }

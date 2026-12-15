@@ -142,6 +142,15 @@ describe('レセプション位置', () => {
     expect(formation(list.map(k => ({ k, three: three.get(k.fp)! })))!.at.B).toEqual({ x: 7, d: 7.3 })
   })
 
+  it('takes the leftmost passer for the front outside, not someone nearer in who stands as deep', () => {
+    // 1.1 and 2.6 both stand at receiving depth; the front outside is the leftmost.
+    const crowd = [dot(1.1, 7.2), dot(2.6, 7.2), dot(3.6, 7.8), dot(6.4, 7.1, true), dot(5.8, 1.4), dot(6.2, 0.6)]
+    // The scout's balls for the front outside came to 2.6, which pulls the other way.
+    const list = [1, 2, 3].map(n => serve(n, { rotation: 4, receiver: 'F', ball: { x: 2.6, d: 7 } }))
+    const three = settle(list, list.map(k => ({ fp: k.fp, at: k.at, near: true, six: crowd })))
+    expect(three.get('s1')!.F.x).toBe(1.1)
+  })
+
   it('picks the libero by where one stands when no shirt shows which', () => {
     const list = [serve(1), serve(2), serve(3)]
     const shown = [dot(1.5, 7.5), dot(4.5, 7.8, true), dot(7, 7.3), dot(3, 1), dot(5, 1), dot(6, 1)]

@@ -6,7 +6,7 @@ import type { Match, PlayerRole } from '../shared/types'
 import { NetLine } from './BlockNet'
 import { blockTargets, defenderX, type BlockPlayer, type BlockState } from './blockSpots.ts'
 
-// 分析「ブロック位置」: a match's attacks with two or three blockers, and where along the net the blockers
+// 分析「ブロック位置」: a match's attacks, and where along the net the blockers
 // were, read from the video (blockJob.ts). The reading is a guess: a row opens its two pictures, so a
 // wrong one can be seen and left out of the averages.
 
@@ -125,9 +125,9 @@ export function BlockSpots({ list, matches, team, roles, onPick }: {
             {rows.flatMap(r => {
               const line = (
                 <tr key={r.fp} className={`row${excluded.has(r.fp) ? ' out' : ''}`} onClick={() => setOpen(open === r.fp ? null : r.fp)}>
-                  <td>{r.setNum}</td><td>{r.score.home}-{r.score.away}</td><th>{name(r.side, r.attacker)}</th><td>{r.combo}</td><td>{r.blockers}</td>
+                  <td>{r.setNum}</td><td>{r.score.home}-{r.score.away}</td><th>{name(r.side, r.attacker)}</th><td>{r.combo}</td><td>{r.blockers || '-'}</td>
                   <td><NetLine row={r} players={r.set} /></td>
-                  <td><NetLine row={r} players={r.block} />{r.block.length !== r.blockers && <span className="block-short">{t('{0} 人だけ', r.block.length)}</span>}</td>
+                  <td><NetLine row={r} players={r.block} />{r.block.length < r.blockers && <span className="block-short">{t('{0} 人だけ', r.block.length)}</span>}</td>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={t('除外')} checked={excluded.has(r.fp)} onChange={e => exclude(r.fp, e.target.checked)} /></td>
                 </tr>
               )

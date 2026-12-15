@@ -58,7 +58,7 @@ export class BlockJob {
   private target(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string) {
     const court = this.check(m)
     const k = blockTargets(dvw, court, m.offsetSec, roles).find(o => o.fp === fp)
-    if (!k) throw new Error(t('ブロックが2枚か3枚のアタックではありません'))
+    if (!k) throw new Error(t('このアタックが見つかりません'))
     return { court, k }
   }
 
@@ -122,7 +122,7 @@ export class BlockJob {
     return this.change(m, s => { s.excluded = [...s.excluded.filter(x => x !== fp), ...(on ? [fp] : [])] })
   }
 
-  // The match's attacks with two or three blockers whose frames are not kept yet; defend: only one side's blockers.
+  // The match's attacks whose frames are not kept yet; defend: only one side's blockers.
   async run(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, defend: Side | null, emit: (e: BlockEvent) => void): Promise<void> {
     if (this.ctl) throw new Error(t('解析中です。終わるか、中止してからもう一度試してください'))
     const court = this.check(m)

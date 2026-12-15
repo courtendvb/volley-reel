@@ -108,6 +108,6 @@ export const INTERNAL_ES: Record<string, string> = {
   "{0} 人だけ": "solo {0}",
   "このアタックを動画で見る": "Ver este ataque",
   "映像から読み取った推定です。数字は、守る側から見て左のサイドラインからの距離（m）です。背番号は映像から読んだものではなく、前衛のポジションと左右の並びからの推定で、3 人そろったときだけ出します。トス時は、ブロックに跳んだ瞬間からアタックの種類ごとの時間を戻った場面です。行を押すと映像を確かめられます。違っていたら除外してください（平均から外れます）": "Estimación a partir del vídeo. Las cifras son metros desde la línea lateral izquierda del equipo que bloquea. Los dorsales no se leen en la imagen: se deducen de las posiciones de la delantera y su orden, y solo aparecen con los tres. \"En la colocación\" es un tiempo fijo, según el tipo de ataque, antes del bloqueo. Pulsa una fila para comprobar las imágenes; excluye las erróneas (salen de la media)",
-  "ブロックが2枚か3枚のアタックではありません": "No es un ataque con dos o tres bloqueadores",
+  "このアタックが見つかりません": "No se encuentra este ataque",
   "スコア": "Marcador",
 }

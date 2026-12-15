@@ -108,6 +108,6 @@ export const INTERNAL_EN: Record<string, string> = {
   "{0} 人だけ": "only {0}",
   "このアタックを動画で見る": "Watch this attack",
   "映像から読み取った推定です。数字は、守る側から見て左のサイドラインからの距離（m）です。背番号は映像から読んだものではなく、前衛のポジションと左右の並びからの推定で、3 人そろったときだけ出します。トス時は、ブロックに跳んだ瞬間からアタックの種類ごとの時間を戻った場面です。行を押すと映像を確かめられます。違っていたら除外してください（平均から外れます）": "Estimated from the video. Numbers are metres from the blocking side's own left sideline. Jersey numbers are not read from the picture: they are a guess from the front row's positions and their order, shown only with all three. \"At the set\" is a fixed time, by the kind of attack, before the block. Click a row to check the pictures; leave out a wrong one (it drops from the average)",
-  "ブロックが2枚か3枚のアタックではありません": "Not an attack with two or three blockers",
+  "このアタックが見つかりません": "This attack is not there",
   "スコア": "Score",
 }

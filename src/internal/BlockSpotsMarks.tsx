@@ -6,7 +6,7 @@ import { blockTargets, follow, NET, standsAt, stepAt, TRACK_AFTER, TRACK_BEFORE,
 import { useBlockView } from './useBlockSpots.ts'
 
 // The three at the defending side's net as circles on the court in the picture, moving with them, round each
-// attack with two or three blockers. Those who jump are filled in from the jump, the others fade. An attack
+// attack. Those who jump are filled in from the jump, the others fade. An attack
 // is read as it comes up. On screen only: an export does not have them.
 
 const AHEAD = 20 // seconds before an attack it is asked for: reading it takes about ten

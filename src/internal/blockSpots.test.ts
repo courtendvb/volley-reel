@@ -14,9 +14,9 @@ const attack = (blockers: string, extra: Partial<Play> = {}): Play => ({
 const dvw = (plays: Play[]) => ({ players: Object.fromEntries(players.map(p => [`${p.side}${p.jersey}`, p])), plays }) as unknown as ParsedDVW
 
 describe('ブロック位置の対象', () => {
-  it('takes attacks with two or three blockers, not one, none or a hole block', () => {
-    const found = blockTargets(dvw([attack('0'), attack('1'), attack('2'), attack('3'), attack('4')]), court, 5)
-    expect(found.map(k => k.blockers)).toEqual([2, 3])
+  it('takes every attack: a hole block is two, and no number is one not to go by', () => {
+    const found = blockTargets(dvw([attack('0'), attack('1'), attack('2'), attack('3'), attack('4'), attack('~')]), court, 5)
+    expect(found.map(k => k.blockers)).toEqual([0, 1, 2, 3, 2, 0])
     expect(found[0].time).toBe(105)
   })
   it('reads the defending front row from its own left: P4, P3, P2', () => {
@@ -63,11 +63,15 @@ describe('ブロッカーを追う', () => {
   })
   it("holds the jumpers to the scout's count: neighbours, towards where the attack came from", () => {
     const still: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, () => [at(2), at(4.5), at(7), at(4.8, THEIRS, -1)]) }
-    const jumped = (zone: number, blockers: 2 | 3 = 2) => follow({ ...k, zone, blockers }, still, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)
+    const jumped = (zone: number, blockers: 0 | 1 | 2 | 3 = 2) => follow({ ...k, zone, blockers }, still, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)
     // Nobody is seen to rise. From zone 4 the attack meets the block at the defenders' right.
     expect(jumped(4)).toEqual([false, true, true])
     expect(jumped(2)).toEqual([true, true, false])
     expect(jumped(3, 3)).toEqual([true, true, true])
+    // One blocker, or no number: somebody blocked all the same.
+    expect(jumped(4, 1)).toEqual([false, false, true])
+    expect(jumped(2, 0)).toEqual([true, false, false])
+    expect(readRow({ ...k, zone: 4, blockers: 0 }, still).block.map(p => p.across)).toEqual([7])
   })
   it('finds one again who moved along the net while merged into a team-mate', () => {
     // The middle goes unseen as it runs from 4.5 to 2.8 to block beside the left one.

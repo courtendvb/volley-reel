@@ -1,5 +1,5 @@
-// ブロック位置 (チーム専用): where along the net the blockers are, at two moments of an attack the scout gave
-// two or three blockers: at the set, the three at the net; at the block, those who jumped. The places are
+// ブロック位置 (チーム専用): where along the net the blockers are, at two moments of an attack (every one is
+// taken to have a block): at the set, the three at the net; at the block, those who jumped. The places are
 // read from the video (blockDetect.ts); this file has what both sides of the app share: the attacks to
 // look at, the types of what is found, and x as the defending side sees it.
 import { floorAt, homography, nearSide, project, type CourtFit } from '../shared/courtGeometry.ts'
@@ -17,7 +17,7 @@ export interface BlockTarget {
   score: { home: number; away: number }
   time: number // the scout's time of the attack in the video, seconds
   hit: string // DataVolley's kind of attack: H, M, Q, T, U, O
-  blockers: 2 | 3
+  blockers: 0 | 1 | 2 | 3 // as the scout counted them; 0: no number given, so at least one
   zone?: number | null // the zone the attack was made from
   side: Side // the attacking side
   attacker: number // jersey
@@ -60,9 +60,10 @@ const SLOT: Record<BlockRole, number> = { OH: 0, MB: 1, OP: 2, S: 2 }
 export function blockTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles: Record<string, PlayerRole> = {}): BlockTarget[] {
   const byKey = new Map(Object.values(dvw.players).map(p => [`${p.side}|${p.key}`, p]))
   return dvw.plays.flatMap((p): BlockTarget[] => {
-    // The code's 13th column is the number of blockers; 4 there is a hole block, not a count.
-    const blockers = Number(p.code[13])
-    if (p.skill !== 'A' || (blockers !== 2 && blockers !== 3)) return []
+    if (p.skill !== 'A') return []
+    // The code's 13th column is the number of blockers. 4 there is a hole block: two with a gap between.
+    // Every attack is taken to have had a block, so 0 (and nothing written) is only a number not to go by.
+    const code = Number(p.code[13]), blockers: BlockTarget['blockers'] = code === 4 ? 2 : code === 1 || code === 2 || code === 3 ? code : 0
     const defend: Side = p.side === '*' ? 'a' : '*'
     // Play.front: home P2, P3, P4, then away's. From the defending side's left that is P4, P3, P2.
     const keys = p.front?.length === 6 ? p.front.slice(defend === '*' ? 0 : 3, defend === '*' ? 3 : 6).reverse() : []
@@ -128,10 +129,12 @@ export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
   // the frame where the most of the defending side is highest above where it stood
   let up: Person[] = [], reach = -1, blockTime = k.time
   for (let f = frameAt(track, k.time + FROM), end = Math.min(track.frames.length, f + Math.round(SPAN / track.step)); f < end; f++) {
-    const now = track.frames[f].filter(p => atNet(p, -1.5, 3) && ours(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers)
+    const now = track.frames[f].filter(p => atNet(p, -1.5, 3) && ours(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers || 3)
     const sum = now.reduce((total, p) => total + top - p.box[1], 0)
     if (sum > reach) { reach = sum; up = now; blockTime = track.from + f * track.step }
   }
+  // nobody seen to rise: there was a block all the same, by the one nearest where the attack came from
+  if (!up.length) up = (track.frames[frameAt(track, blockTime)] ?? []).filter(p => atNet(p, -1.5, 3) && ours(p)).sort((p, q) => Math.abs(p.across - meets(k)) - Math.abs(q.across - meets(k))).slice(0, 1)
   // at the set: the three at the net
   const setTime = Math.max(0, blockTime - (SET_TO_HIT[k.hit] ?? 1))
   const three = nearest((track.frames[frameAt(track, setTime)] ?? []).filter(p => atNet(p, -0.4, 2.5) && ours(p)))
@@ -139,6 +142,12 @@ export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
   const players = (list: Person[]): BlockPlayer[] => [...list].sort((p, q) => p.across - q.across)
     .map((p, n) => ({ box: p.box, across: Math.round(p.across * 100) / 100, ...(list.length === 3 ? frontAt(k, n) : undefined) }))
   return { ...k, setTime, blockTime, set: players(three), block: players(up) }
+}
+
+// Where along the net the attack meets the block, in the camera's metres.
+function meets(k: BlockTarget): number {
+  const x = MEETS[k.zone ?? 3] ?? NET / 2
+  return k.near ? x : NET - x
 }
 
 // The front row's n-th from the camera's left. The near side has its back to the camera, so its left is the
@@ -220,23 +229,25 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     const stood = tops(start - 3, start + 2), high = tops(block - 3, block + 3)
     return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
   })
-  const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers).map(x => x.m)
-  const up = new Set(paths.length === 3 ? counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across)) : risen)
+  const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
+  const up = new Set(counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across)))
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
   return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
 }
 
-// Those who jumped, held to the scout's count: a block is neighbours, so where the rise finds too few, or
-// the two ends, it is the neighbours with the most of those found, then the nearer to where the attack came
-// from. across: the three at the block, from the camera's left.
+// Those who jumped, held to the scout's count, and never nobody. A block of two is neighbours, so where the
+// rise finds too few, or the two ends, it is the neighbours with the most of those found, then the nearer to
+// where the attack came from. across: those followed at the block, from the camera's left.
 function counted(k: BlockTarget, risen: number[], across: number[]): number[] {
-  if (k.blockers === 3) return [0, 1, 2]
-  if (risen.length === 2 && Math.abs(risen[0] - risen[1]) === 1) return risen
-  const x = MEETS[k.zone ?? 3] ?? NET / 2, meets = k.near ? x : NET - x
-  const found = (pair: number[]) => pair.filter(m => risen.includes(m)).length
-  const off = (pair: number[]) => Math.abs(across[pair[0]] - meets) + Math.abs(across[pair[1]] - meets)
-  return [[0, 1], [1, 2]].sort((p, q) => found(q) - found(p) || off(p) - off(q))[0]
+  const off = (m: number) => Math.abs(across[m] - meets(k))
+  if (across.length === 3 && k.blockers === 3) return [0, 1, 2]
+  if (across.length === 3 && k.blockers === 2) {
+    if (risen.length === 2 && Math.abs(risen[0] - risen[1]) === 1) return risen
+    const found = (pair: number[]) => pair.filter(m => risen.includes(m)).length
+    return [[0, 1], [1, 2]].sort((p, q) => found(q) - found(p) || off(p[0]) + off(p[1]) - off(q[0]) - off(q[1]))[0]
+  }
+  return risen.length ? risen : across.map((_, m) => m).sort((p, q) => off(p) - off(q)).slice(0, 1)
 }
 
 const number = (who: Blocker | undefined) => (who ? { jersey: who.jersey } : undefined)

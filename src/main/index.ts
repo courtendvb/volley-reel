@@ -497,6 +497,7 @@ function registerIpc(): void {
 
   ipcMain.handle('codes:list', () => library?.seasons() ?? [])
   ipcMain.handle('codes:save', (_e, tables: unknown) => lib().setSeasons(tables))
+  ipcMain.handle('codes:use', (_e, id: string) => library?.useSeason(id)) // picked in the settings, not yet saved
   ipcMain.handle('codes:pickFiles', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
     return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
@@ -504,6 +505,7 @@ function registerIpc(): void {
 
   ipcMain.handle('project:saveSettings', async (_e, s: ProjectSettings) => {
     const p = proj()
+    await inSeason(p) // what is saved is what the window had, under the project's season so far
     await p.saveSettings(s)
     return inSeason(p) // another season picked: the library shows it from here
   })

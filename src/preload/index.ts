@@ -41,6 +41,7 @@ const api: Api = {
   saveSettings: s => ipcRenderer.invoke('project:saveSettings', s),
   codeTables: () => ipcRenderer.invoke('codes:list'),
   saveCodeTables: tables => ipcRenderer.invoke('codes:save', tables),
+  useSeason: id => ipcRenderer.invoke('codes:use', id),
   pickCodeFiles: () => ipcRenderer.invoke('codes:pickFiles'),
   listReels: () => ipcRenderer.invoke('reel:list'),
   listVideos: () => ipcRenderer.invoke('video:list'),

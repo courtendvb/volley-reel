@@ -288,6 +288,7 @@ export interface Api {
   // This computer's attack code tables, and the codes of scout files picked for one (null: none picked).
   codeTables(): Promise<CodeTable[]>
   saveCodeTables(tables: CodeTable[]): Promise<void>
+  useSeason(id: string): Promise<void>
   pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>

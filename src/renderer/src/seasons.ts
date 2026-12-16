@@ -9,7 +9,10 @@ let held: CodeTable[] | null = null
 let current = ''
 
 export const setCurrentSeason = (id: string) => { current = id }
-export const currentSeason = () => held?.find(x => x.id === current)
+// The settings show the season picked there before it is saved (null: the project's again).
+let picked: string | null = null
+export const setPickedSeason = (id: string | null) => { picked = id }
+export const currentSeason = () => held?.find(x => x.id === (picked ?? current))
 export const allSeasons = () => held ?? []
 
 export function saveSeasons(tables: CodeTable[]): Promise<void> {

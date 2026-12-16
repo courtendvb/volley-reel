@@ -90,6 +90,7 @@ export class Library {
 
   async setSeasons(list: unknown): Promise<void> {
     this.seasonList = cleanCodeTables(list)
+    if (this.season && !this.seasonList.some(x => x.id === this.season)) await this.useSeason('')
     if (!process.env.VR_SMOKE) await writeJSON(join(this.dir, 'seasons.json'), this.seasonList)
   }
 
@@ -102,7 +103,9 @@ export class Library {
   private rosterChanges: SeasonRoster | null = null
   private seasonDir(): string { return join(this.dir, 'seasons', safeId(this.season)) }
 
-  async useSeason(id: string): Promise<void> {
+  // id: '' for none; one that has been deleted is none too.
+  async useSeason(wanted: string): Promise<void> {
+    const id = this.seasonList.some(x => x.id === wanted) ? wanted : ''
     const read = async <T>(name: string, clean: (v: unknown) => T): Promise<T | null> => {
       const f = join(this.seasonDir(), name)
       if (!existsSync(f) && !existsSync(`${f}.bak`)) return null

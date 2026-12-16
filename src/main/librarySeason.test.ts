@@ -18,6 +18,8 @@ describe('a season in the library', () => {
     await lib.setTeamColor('HTH', '#111111')
     await lib.setLogo('HTH', logo)
 
+    const season = { id: 's1', name: 'a', attacks: [], calls: [] }
+    await lib.setSeasons([season])
     await lib.useSeason('s1')
     expect([lib.roles(), await lib.teamColors(), Object.keys(await lib.logos())]).toEqual([{ 'HTH-01': 'OH' }, { HTH: '#111111' }, ['HTH']])
     await lib.setRoles({ 'HTH-01': 'MB' })
@@ -31,5 +33,11 @@ describe('a season in the library', () => {
     const again = await Library.open(dir)
     await again.useSeason('s1')
     expect([again.roles(), again.rosterEdits(), await again.teamColors(), Object.keys(await again.logos()).sort()]).toEqual([{ 'HTH-01': 'MB' }, { names: { p: { lastName: 'New', firstName: '' } }, removed: ['HTH-02'] }, { HTH: '#222222' }, ['HTH', 'VCN']])
+
+    // Deleted: its own no longer apply.
+    await again.setSeasons([])
+    expect([again.roles(), await again.teamColors()]).toEqual([{ 'HTH-01': 'OH' }, { HTH: '#111111' }])
+    await again.useSeason('s1')
+    expect(again.rosterEdits()).toEqual({ names: { p: { lastName: 'New', firstName: '' } } })
   })
 })

@@ -1,5 +1,7 @@
 import type { CodeTable } from '../../../shared/codeTable'
-import { saveSeasons, useSeasons } from '../seasons'
+import { saveSeasons, setPickedSeason, useSeasons } from '../seasons'
+import { forgetLogos } from '../assets'
+import { changedColors } from '../../../shared/seasonColors'
 import { ReceptionPainter } from './ReceptionPainter'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { ChartPreview } from './ChartPreview'
@@ -82,20 +84,36 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   const [lines, setLines] = useState<ChartLineColors>(() => chartOf(seasons.find(x => x.id === season)).lines)
   const [points, setPoints] = useState<ChartLineColors>(() => chartOf(seasons.find(x => x.id === season)).points)
   const [pointScale, setPointScale] = useState(() => chartOf(seasons.find(x => x.id === season)).pointScale)
-  const chart = JSON.stringify([cleanLineColors(lines), cleanLineColors(points), pointScale])
   // Another season picked, or the seasons just read: its colours are shown.
   const shownFor = useRef('')
-  const read = useRef(chart)
+  const read = useRef(chartOf(chosen))
   useEffect(() => {
     const key = chosen ? chosen.id : ''
     if (shownFor.current === key) return
     shownFor.current = key
     const next = chartOf(chosen)
     setLines(next.lines); setPoints(next.points); setPointScale(next.pointScale)
-    read.current = JSON.stringify([cleanLineColors(next.lines), cleanLineColors(next.points), next.pointScale])
+    read.current = next
   }, [chosen])
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
   const [heights, setHeights] = useState<StrikeHeights>(settings?.strikeHeights ?? {})
+  // The library follows the season picked here, so that the logos, rosters and labels shown and changed
+  // are the one named; closed without saving, it goes back to the project's.
+  const saved = settings?.codeTable ?? ''
+  const [inLibrary, setInLibrary] = useState(saved)
+  const used = useRef(saved), kept = useRef(saved)
+  const show = async (id: string) => {
+    used.current = id
+    setPickedSeason(id)
+    await window.api.useSeason(id)
+    forgetLogos()
+    onTeamColors(await window.api.listTeamColors())
+  }
+  useEffect(() => { if (settings && season !== used.current) void show(season).then(() => setInLibrary(season)) }, [season])
+  useEffect(() => () => {
+    if (used.current !== kept.current) void show(kept.current).then(() => { setPickedSeason(null); onRoster() })
+    else setPickedSeason(null)
+  }, [])
   // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
   // a group takes the shared values; 「これを全プロジェクト共通にする」 keeps these and makes them the shared ones.
   const [only, setOnly] = useState<SharedGroup[]>(settings?.projectOnly ?? [])
@@ -123,13 +141,15 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     setSaving(true)
     try {
       // The chart page's changes go to the season where there is one, else to the project.
-      if (chosen && chart !== read.current) {
-        const colors = { ...chosen.colors, lines: cleanLineColors(lines), points: cleanLineColors(points), pointScale }
-        await saveSeasons(seasons.map(x => (x.id === chosen.id ? { ...x, colors } : x)))
+      if (chosen) {
+        const was = read.current, has = chosen.colors
+        const colors = { ...has, lines: changedColors(has?.lines, was.lines, lines), points: changedColors(has?.points, was.points, points), ...(pointScale !== was.pointScale ? { pointScale } : {}) }
+        if (JSON.stringify(colors) !== JSON.stringify({ ...has, lines: has?.lines, points: has?.points })) await saveSeasons(seasons.map(x => (x.id === chosen.id ? { ...x, colors } : x)))
       }
       const own = chosen ? { lineColors: settings.lineColors, pointColors: settings.pointColors, pointScale: settings.pointScale }
         : { lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale) }
       await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
+      kept.current = season
       onClose()
     } finally {
       setSaving(false)
@@ -207,7 +227,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('lines')}>
           <span className="field-label wide">{t('チャートの色と点')}</span>
-          {chosen ? <p className="hint">{t('シーズン「{0}」の色です。サーブ・アタックの資料にも使います。', chosen.name)}</p>
+          {chosen ? <p className="hint">{t('シーズン「{0}」の色です。ここで変えた評価の色は、サーブ・アタックの資料にも使います（変えていない評価は、資料では資料の標準の色です）。', chosen.name)}</p>
             : <ScopeChoice name={t('チャートの色と点')} {...scope('chart', () => { setLines(shared.lineColors ?? {}); setPoints(shared.pointColors ?? {}); setPointScale(shared.pointScale ?? 1) })} />}
           {(['S', 'A'] as const).map(skill => (
             <div key={skill} className="chart-colors">
@@ -246,14 +266,14 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         <section {...page('logos')}>
           <span className="field-label wide">{t('チームのロゴ・色')}</span>
           {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで変えた内容は、そのシーズンのものになります。変えていないものは倉庫のままです。', chosen.name)}</p>}
-          <TeamLogos teams={teams} colors={teamColors} onColors={onTeamColors} />
+          <TeamLogos key={inLibrary} teams={teams} colors={teamColors} onColors={onTeamColors} />
           <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のテロップ（背番号の札・サーブ速度・スコアボードの帯）とローテーション表示（6人の並び）のチームの色です（動画の設定で「この動画だけの配色」にした動画では使いません）。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
         <section {...page('roster')}>
           <span className="field-label wide">{t('選手表')}</span>
           {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。', chosen.name)}</p>}
-          <RosterEditor firstTeam={code} onChanged={onRoster} />
+          <RosterEditor key={inLibrary} firstTeam={code} onChanged={onRoster} />
           <p className="hint">{t('取り込んだスカウトファイルの選手の名前を直したり、選手表にない選手を足したり、選手を外したりできます。スカウトファイルは書き換えず、倉庫に保存して、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
@@ -280,7 +300,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('overlay')}>
           <span className="field-label wide">{t('タイプ割合のラベル')}</span>
-          <TypeRuleRows />
+          <TypeRuleRows key={inLibrary} />
           <p className="hint">{t('タイプ割合（アタック・サーブの種類の割合）で、どのコードをどのラベルにするかを決めます。コードは空白かカンマで区切って複数入れられます。割合は、その試合のその選手のプレーのうち、ここにあるコードのものが分母です。出し方は「動画の設定」の「画面に出すもの」で、選手テロップの中か、数字の独立表示かを選びます。このパソコンのすべてのプロジェクトに使います（すぐ保存され、設定を閉じると反映されます）。')}</p>
         </section>
 

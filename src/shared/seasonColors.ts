@@ -7,7 +7,6 @@ import type { AttackCodeRow } from './codeTable'
 
 export type TargetKey = 'F' | 'C' | 'B' | 'P' | 'S'
 export const TARGETS: TargetKey[] = ['F', 'C', 'B', 'P', 'S']
-export const TARGET_USUAL: Record<TargetKey, string> = { F: '#2563EB', C: '#16A34A', B: '#EF4444', P: '#9333EA', S: '#EAB308' }
 // A set's place (setChart.ts and the rest) is the attacker it was for.
 const PLACE_TARGET = { left: 'F', middle: 'C', right: 'B', pipe: 'P', dump: 'S' } as const
 export type SeasonPlace = keyof typeof PLACE_TARGET
@@ -62,4 +61,18 @@ export function overChart(project: ChartLineColors | undefined, part: 'lines' | 
   const own = colors[part]
   if (!own) return project
   return { A: { ...project?.A, ...own.A }, S: { ...project?.S, ...own.S } }
+}
+// The season's chart colours after an edit in the settings: only the evaluations changed there go in (or
+// out), so that the project's own colours shown beside them do not come along.
+export function changedColors(season: ChartLineColors | undefined, before: ChartLineColors, after: ChartLineColors): ChartLineColors | undefined {
+  const out: ChartLineColors = { A: { ...season?.A }, S: { ...season?.S } }
+  for (const skill of ['A', 'S'] as const) {
+    for (const e of new Set([...Object.keys(before[skill] ?? {}), ...Object.keys(after[skill] ?? {})])) {
+      const now = after[skill]?.[e]
+      if (now === before[skill]?.[e]) continue
+      if (now) out[skill]![e] = now
+      else delete out[skill]![e]
+    }
+  }
+  return cleanLineColors(out)
 }

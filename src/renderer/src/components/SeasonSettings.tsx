@@ -6,7 +6,7 @@ import { addCodes, type AttackCodeRow, type CodeTable, type SetterCallRow } from
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
 import { saveSeasons, useSeasons } from '../seasons'
-import { TARGETS, TARGET_USUAL, type SeasonColors, type TargetKey } from '../../../shared/seasonColors'
+import { TARGETS, type SeasonColors, type TargetKey } from '../../../shared/seasonColors'
 import { PaletteColor } from './PaletteColor'
 import { askYes } from './AskDialog'
 
@@ -37,7 +37,7 @@ export function SeasonSettings({ selected, onSelect }: {
   const fresh = (): CodeTable => ({ id: crypto.randomUUID(), name: t('シーズン {0}', tables.length + 1), attacks: [], calls: [] })
   const make = () => { const next = fresh(); put(next); pick(next.id) }
   const remove = async () => {
-    if (!table || !(await askYes({ title: t('シーズン「{0}」を削除しますか？', table.name), body: t('このシーズンを使っているプロジェクトは、ファイルの名前に戻ります'), yes: t('削除'), danger: true }))) return
+    if (!table || !(await askYes({ title: t('シーズン「{0}」を削除しますか？', table.name), body: t('このシーズンを使っているプロジェクトは、シーズンなし（倉庫の共通の設定と、ファイルの名前）に戻ります'), yes: t('削除'), danger: true }))) return
     onTables(tables.filter(x => x.id !== table.id)); pick('')
   }
   // Without a table yet, the files make one.
@@ -55,7 +55,6 @@ export function SeasonSettings({ selected, onSelect }: {
   }
   const colors = table?.colors ?? {}
   const paint = (patch: Partial<SeasonColors>) => { if (table) put({ ...table, colors: { ...colors, ...patch } }) }
-  const usualTarget = (k: TargetKey) => colors.targets?.[k] ?? TARGET_USUAL[k]
   const targetNames: Record<TargetKey, string> = { F: t('F（前・レフト）'), C: t('C（センター）'), B: t('B（後ろ・ライト）'), P: t('P（パイプ）'), S: t('S（セッター）') }
   // An attack code's own colour, for its cones; none: the place's.
   const setCodeColor = (i: number, color: string | undefined) => { if (table) put({ ...table, attacks: table.attacks.map((a, k) => { if (k !== i) return a; const { color: _old, ...rest } = a; return color ? { ...rest, color } : rest }) }) }
@@ -85,7 +84,7 @@ export function SeasonSettings({ selected, onSelect }: {
           {sheet === 'colors' ? <>
             <span className="field-label wide">{t('配分の色（ターゲットアタッカー）')}</span>
             <div className="code-tables-bar">
-              {TARGETS.map(k => <label key={k} className="check">{targetNames[k]} <PaletteColor value={usualTarget(k)} label={t('{0} の色', targetNames[k])} onChange={c => paint({ targets: { ...colors.targets, [k]: c } })} /></label>)}
+              {TARGETS.map(k => <label key={k} className="check">{targetNames[k]} <PaletteColor value={colors.targets?.[k] ?? 'transparent'} label={t('{0} の色', targetNames[k])} onChange={c => paint({ targets: { ...colors.targets, [k]: c } })} />{!colors.targets?.[k] && <span className="muted">{t('標準')}</span>}</label>)}
               <button className="link" onClick={() => paint({ targets: undefined })}>{t('標準に戻す')}</button>
             </div>
             <p className="hint">{t('選んでいない色は今のままです。線と点の色は「チャートの色と点」、アタックコードごとのコーンの色は「アタックコンビネーション」の表で選びます。')}</p>

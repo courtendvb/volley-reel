@@ -188,6 +188,11 @@ function spread({ F, L, B }: Three): boolean {
   const [a, b, c] = [F, L, B].sort((p, q) => p.x - q.x)
   return Math.hypot(b.x - a.x, b.d - a.d) > MAX_GAP || Math.hypot(c.x - b.x, c.d - b.d) > MAX_GAP
 }
+// The front-row outside is nearly always the leftmost of the three, so someone else standing as deep as
+// the passers to the left of the pick is a sign it should be them. Only a cost (as metres squared, like the
+// rest): there are exceptions, and a clear picture can outweigh it.
+const LEFT_OF_F = 6 // for each such person
+const DEPTH_ALIKE = 1 // metres from the libero's depth: as deep as a passer
 const UNSEEN = 4 // what taking a passer to be hidden costs: someone 2 m from where one would be is less likely
 
 const median = (v: number[]) => { const s = [...v].sort((i, j) => i - j); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
@@ -222,7 +227,7 @@ function pickThree(six: Dot[], template: Template, opBack: boolean, shirt = true
     for (const F of could('F')) for (const B of could('B')) {
       if (F === B || (F.guess && B.guess)) continue
       const xs = [F.x, L.x, B.x].sort((i, j) => i - j)
-      const c = own + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
+      const c = own + LEFT_OF_F * rest.filter(q => q !== F && q !== B && q.d >= LIBERO_DEPTH && Math.abs(q.d - L.d) <= DEPTH_ALIKE && q.x < F.x - 0.6).length + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
       if (c < cost && !misordered({ F, L, B })) { cost = c; best = { F, L, B } }
     }
   }

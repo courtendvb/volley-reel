@@ -246,7 +246,7 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
   })
   const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= JUMP).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
-  const up = new Set(counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across)))
+  const up = new Set(counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across), rise))
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
   return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
@@ -254,14 +254,15 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
 
 // Those who jumped, held to the scout's count, and never nobody. A block of two is neighbours, so where the
 // rise finds too few, or the two ends, it is the neighbours with the most of those found, then the nearer to
-// where the attack came from. across: those followed at the block, from the camera's left.
-function counted(k: BlockTarget, risen: number[], across: number[]): number[] {
+// where the attack came from. across: those followed at the block, from the camera's left; rise: how far each rose.
+function counted(k: BlockTarget, risen: number[], across: number[], rise: number[]): number[] {
   const off = (m: number) => Math.abs(across[m] - meets(k))
   if (across.length === 3 && k.blockers === 3) return [0, 1, 2]
   if (across.length === 3 && k.blockers === 2) {
     if (risen.length === 2 && Math.abs(risen[0] - risen[1]) === 1) return risen
     const found = (pair: number[]) => pair.filter(m => risen.includes(m)).length
-    return [[0, 1], [1, 2]].sort((p, q) => found(q) - found(p) || off(p[0]) + off(p[1]) - off(q[0]) - off(q[1]))[0]
+    const lift = (pair: number[]) => pair.reduce((sum, m) => sum + rise[m], 0) // a pair that rose more, when as many are found in both
+    return [[0, 1], [1, 2]].sort((p, q) => found(q) - found(p) || lift(q) - lift(p) || off(p[0]) + off(p[1]) - off(q[0]) - off(q[1]))[0]
   }
   return risen.length ? risen : across.map((_, m) => m).sort((p, q) => off(p) - off(q)).slice(0, 1)
 }

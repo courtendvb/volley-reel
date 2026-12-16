@@ -104,7 +104,8 @@ const AIR = 3 // metres: a jumper's feet are off the floor, which reads as that 
 const REACH_ZONE = 3 // metres: how far from where the attack meets the net a blocker is counted
 const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
-const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up
+const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up (finding the block's moment)
+const JUMP = 36 / 720 // and to count as a jump: raised arms alone make 22 (the best fit to 63 marked attacks' 189 blockers: 91% at 34-38, 88% at 22)
 // Seconds from the set to the hit by kind of attack (high, medium, quick, tense, super, other). Assumed,
 // not measured.
 const SET_TO_HIT: Record<string, number> = { H: 1.3, M: 1.0, Q: 0.4, T: 0.7, U: 0.8, O: 1.0 }
@@ -244,7 +245,7 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     const stood = tops(start - 3, start + 2), high = tops(block - 3, block + 3)
     return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
   })
-  const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= RISE).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
+  const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= JUMP).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
   const up = new Set(counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across)))
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET

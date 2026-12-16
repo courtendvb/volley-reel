@@ -1821,8 +1821,8 @@ export function App() {
                   if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
                 } } : undefined}
                 onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
-              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
-                {video ? t('動画全体') : t('動画を開いていないとき')}</p>
+              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
+                {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
               <div className="ann-row clip-overlay">
                 <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                 <span className="spacer" />

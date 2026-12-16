@@ -221,7 +221,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         <section {...page('display')}>
           <span className="field-label wide">{t('表示の初期値')}</span>
           <ScopeChoice name={t('表示の初期値')} {...scope('overlay', () => setOverlay(shared.overlay))} />
-          <p className="hint">{t('スコアボード・テロップなどの表示の初期値。新しく作る動画はこの表示から始まり、動画を開いていないとき（左の一覧のプレーを見るとき）もこれで表示します。「動画の設定」の「初期値にする」ボタンで変えます（動画だけの配色は引き継ぎません）。')}</p>
+          <p className="hint">{t('スコアボード・テロップなどの表示の初期値。新しく作る動画はこの表示から始まり、左の一覧のプレーを見るときもこれで表示します。「動画の設定」の「初期値にする」ボタンで変えます（動画だけの配色は引き継ぎません）。')}</p>
         </section>
 
         <section {...page('display')}>

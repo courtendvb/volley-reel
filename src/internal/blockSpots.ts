@@ -103,6 +103,7 @@ const STAND = 1 // seconds from the track's start: the frames for the defending 
 const AIR = 3 // metres: a jumper's feet are off the floor, which reads as that much nearer the other side
 const REACH_ZONE = 3 // metres: how far from where the attack meets the net a blocker is counted
 const RUN = 0.6 // how high of the highest the frames after a first peak stay to be of the same jump
+const SHIFT_SPAN = 0.9 // seconds: how far from where a match's attacks usually have their block one is looked for
 const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
 const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up (finding the block's moment)
@@ -132,8 +133,9 @@ function sides(k: BlockTarget, track: BlockTrack) {
   return { top, ours }
 }
 
-// The blockers at the two moments, from the frames round the attack.
-export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
+// The blockers at the two moments, from the frames round the attack. shift: how long after the scout's time
+// this match's blocks usually are (its video and scout are not in step by a fixed amount): looked for near it.
+export function readRow(k: BlockTarget, track: BlockTrack, shift?: number): BlockRow {
   const { top, ours } = sides(k, track)
   // The block is the first time that the defending side is up together: of the frames' ups, the first peak that
   // is nearly as high as the highest. (The scout's time may be a second off, so the whole track is looked
@@ -142,7 +144,8 @@ export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
   // while the ball goes outside, and is not the block.
   const where = (p: Person) => !k.zone || Math.abs(p.across - meets(k)) <= REACH_ZONE
   const ups = track.frames.map((frame, f) => {
-    if (f * track.step < FROM) return { now: [] as Person[], sum: 0 }
+    const t = track.from + f * track.step
+    if (f * track.step < FROM || (shift !== undefined && Math.abs(t - (k.time + shift)) > SHIFT_SPAN)) return { now: [] as Person[], sum: 0 }
     const now = frame.filter(p => atNet(p, -AIR, 3) && ours(p) && where(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers || 3)
     return { now, sum: now.reduce((total, p) => total + top - p.box[1], 0) }
   })
@@ -317,3 +320,10 @@ export function standsAt(court: CourtFit, near: boolean, p: Step): { across: num
   const floor = w ? floorAt(court, { x: p.x, y }) : null
   return { across: floor ? p.across + (floor.x * NET - p.across) * w : p.across, off }
 }
+
+// How long after the scout's time a match's blocks are: the middle of those read without a shift, once there are
+// enough (the spread within a match is small, the first and last of a track are not blocks).
+export function matchShift(dts: number[]): number | undefined {
+  return dts.length >= SHIFT_MIN ? [...dts].sort((p, q) => p - q)[dts.length >> 1] : undefined
+}
+const SHIFT_MIN = 5

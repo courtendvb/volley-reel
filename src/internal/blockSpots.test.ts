@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CORNERS, type CourtFit } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
-import { blockTargets, defenderX, follow, readRow, standsAt, stepAt, type BlockTrack, type Person } from './blockSpots.ts'
+import { blockTargets, defenderX, follow, matchShift, readRow, standsAt, stepAt, type BlockTrack, type Person } from './blockSpots.ts'
 
 const court: CourtFit = { corners: DEFAULT_CORNERS, nearSet1: '*' }
 const player = (side: '*' | 'a', jersey: number, role: PlayerRole): Player => ({ key: `${side}${jersey}k`, side, jersey, lastName: `P${jersey}`, firstName: '', role })
@@ -100,5 +100,18 @@ describe('ブロッカーを追う', () => {
     expect(middle.across).toBeCloseTo(4.5)
     expect(middle.seen).toBe(false)
     expect(stepAt(three[2].path, track, 101).across).toBeCloseTo(5.2)
+  })
+})
+
+describe('試合ごとのずれ', () => {
+  it("is the middle of the blocks' distances from the scout's time, once there are five", () => {
+    expect(matchShift([2.3, 2.2, 2.4, 2.1])).toBeUndefined()
+    expect(matchShift([2.3, 2.2, 0.1, 2.4, 2.1, 3.5])).toBeCloseTo(2.3)
+  })
+  it('looks for the block near that distance only', () => {
+    // Two groups jump: about 100.2 s (3 frames, 0.08) and about 101.8 s (3 frames, 0.04). Higher is the first; near 1.6 s after the scout's time it is the second.
+    const track: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => [at(2), at(4.5, OURS, 0.5, f >= 22 && f <= 24 ? 0.08 : f >= 38 && f <= 40 ? 0.04 : 0), at(7), at(4.8, THEIRS, -1)]) }
+    expect(readRow(k, track).blockTime).toBeCloseTo(100.3, 0)
+    expect(readRow(k, track, 1.8).blockTime).toBeCloseTo(101.9, 0)
   })
 })

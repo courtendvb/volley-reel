@@ -11,7 +11,7 @@ import { writeJSON } from '../main/store' // whole or not at all: the screen rea
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, PlayerRole, Side } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './blockDetect.ts'
-import { blockStamp, blockTargets, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
+import { blockStamp, blockTargets, matchShift, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
 
 interface Stored extends BlockData { stamp: string }
 interface StoredTrack { stamp: string; track: BlockTrack }
@@ -47,12 +47,19 @@ export class BlockJob {
   // Reads one attack's frames and keeps them, with what they say of the blockers.
   private async read(m: Match, court: NonNullable<Match['court']>, k: BlockTarget, signal: AbortSignal, urgent: boolean): Promise<BlockRead> {
     const track = await (await this.open())(ffmpegBin(), m.videoPath, court, k, signal, urgent)
-    const row = readRow(k, track)
+    const row = readRow(k, track, await this.shift(m))
     await this.change(m, s => { s.rows = [...s.rows.filter(r => r.fp !== row.fp), row] })
     const file = this.trackFile(m.id, k.fp)
     await mkdir(dirname(file), { recursive: true })
     await writeJSON(file, { stamp: this.stamp(m), track } satisfies StoredTrack)
     return { row, track }
+  }
+
+  // How long after the scout's time this match's blocks are, from those read so far (the video and the scout
+  // are not in step by a fixed amount; the blocks of one match keep the same distance from the scout's time).
+  private async shift(m: Match): Promise<number | undefined> {
+    const { rows } = await this.load(m)
+    return matchShift(rows.map(r => r.blockTime - r.time))
   }
 
   private target(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string) {
@@ -69,7 +76,7 @@ export class BlockJob {
     const next = this.tracking.catch(() => {}).then(async () => {
       const { court, k } = this.target(m, dvw, roles, fp)
       const track = await this.kept(m, k)
-      return track ? { row: readRow(k, track), track } : this.read(m, court, k, new AbortController().signal, true)
+      return track ? { row: readRow(k, track, await this.shift(m)), track } : this.read(m, court, k, new AbortController().signal, true)
     })
     this.tracking = next
     return next

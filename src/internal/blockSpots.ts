@@ -105,7 +105,7 @@ const REACH_ZONE = 3 // metres: how far from where the attack meets the net a bl
 const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
 const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up (finding the block's moment)
-const JUMP = 36 / 720 // and to count as a jump: raised arms alone make 22 (the best fit to 63 marked attacks' 189 blockers: 91% at 34-38, 88% at 22)
+const JUMP = 34 / 720 // how far a box's top must come up, against before and after, to count as a jump: of 117 marked blockers the true jumpers are 35 and more (but five), the rest 28 and less (but six)
 // Seconds from the set to the hit by kind of attack (high, medium, quick, tense, super, other). Assumed,
 // not measured.
 const SET_TO_HIT: Record<string, number> = { H: 1.3, M: 1.0, Q: 0.4, T: 0.7, U: 0.8, O: 1.0 }
@@ -238,21 +238,27 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     }
   }
   const paths = found.map(list => fill(list))
-  // How far each rose: standing at about the set, against the highest about the block.
+  // How far each rose: the highest about the block against how low the box was a second before and after. A
+  // jump goes up and comes down; a pair of raised arms goes up and stays, and a team-mate who stands taller
+  // does not jump (against the set's standing height alone, it did). Where one side is not seen, the other.
   const block = frameAt(track, row.blockTime)
   const rise = found.map(list => {
-    const tops = (from: number, to: number) => list.slice(Math.max(0, from), to + 1).flatMap(p => (p ? [p.box[1]] : []))
-    const stood = tops(start - 3, start + 2), high = tops(block - 3, block + 3)
-    return stood.length && high.length ? mid(stood) - Math.min(...high) : 0
+    const tops = (from: number, to: number) => list.slice(Math.max(0, from), Math.max(0, to + 1)).flatMap(p => (p ? [p.box[1]] : []))
+    const high = tops(block - 4, block + 4)
+    const ends = [tops(block - 10, block - 6), tops(block + 6, block + 10)].filter(e => e.length).map(e => Math.max(...e))
+    const stood = tops(start - 3, start + 2)
+    const low = ends.length ? ends.reduce((sum, v) => sum + v, 0) / ends.length : stood.length ? mid(stood) : NaN
+    return high.length && Number.isFinite(low) ? low - Math.min(...high) : 0
   })
   const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= JUMP).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
-  const up = new Set(counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across), rise))
+  // None rose: nobody jumped (the scout's count does not make one).
+  const up = new Set(risen.length ? counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across), rise) : [])
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
   return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
 }
 
-// Those who jumped, held to the scout's count, and never nobody. A block of two is neighbours, so where the
+// Those who jumped, held to the scout's count. A block of two is neighbours, so where the
 // rise finds too few, or the two ends, it is the neighbours with the most of those found, then the nearer to
 // where the attack came from. across: those followed at the block, from the camera's left; rise: how far each rose.
 function counted(k: BlockTarget, risen: number[], across: number[], rise: number[]): number[] {

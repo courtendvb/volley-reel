@@ -102,6 +102,7 @@ export interface BlockRead { row: BlockRow; track: BlockTrack }
 const STAND = 1 // seconds from the track's start: the frames for the defending side's shirt and standing height
 const AIR = 3 // metres: a jumper's feet are off the floor, which reads as that much nearer the other side
 const REACH_ZONE = 3 // metres: how far from where the attack meets the net a blocker is counted
+const RUN = 0.6 // how high of the highest the frames after a first peak stay to be of the same jump
 const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
 const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up (finding the block's moment)
@@ -147,7 +148,11 @@ export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
   })
   const most = Math.max(0, ...ups.map(u => u.sum))
   let up: Person[] = [], blockTime = k.time
-  const peak = ups.findIndex((u, f) => u.sum > 0 && u.sum >= most * PEAK && u.sum >= (ups[f - 1]?.sum ?? 0) && u.sum >= (ups[f + 1]?.sum ?? 0))
+  const first = ups.findIndex((u, f) => u.sum > 0 && u.sum >= most * PEAK && u.sum >= (ups[f - 1]?.sum ?? 0) && u.sum >= (ups[f + 1]?.sum ?? 0))
+  // Of the frames that follow in a run of about as high, the highest: a jump is still rising at its first peak
+  // (one jumps a frame before the next).
+  let peak = first
+  for (let f = first; first >= 0 && f < ups.length && ups[f].sum >= most * RUN; f++) if (ups[f].sum > ups[peak].sum) peak = f
   if (peak >= 0) { up = ups[peak].now; blockTime = track.from + peak * track.step }
   // nobody seen to rise: there was a block all the same, by the one nearest where the attack came from
   if (!up.length) up = (track.frames[frameAt(track, blockTime)] ?? []).filter(p => atNet(p, -AIR, 3) && ours(p)).sort((p, q) => Math.abs(p.across - meets(k)) - Math.abs(q.across - meets(k))).slice(0, 1)

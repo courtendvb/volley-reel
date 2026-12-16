@@ -22,9 +22,10 @@ import type { Reel } from '../shared/reel'
 import type { Video } from '../shared/video'
 import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
-import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile } from '../shared/types'
+import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
+import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
 import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
@@ -71,6 +72,8 @@ let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
+// ブロック位置 (チーム専用): not shipped yet, so only a development build looks for the model and runtime.
+const blockJob = new BlockJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
 // レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
 const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir, m => lib().cutSource(m))
 let updating = false // restarting into a downloaded update (the renderer saved already)
@@ -815,6 +818,28 @@ function registerIpc(): void {
   ipcMain.handle('reel:delete', (_e, id: string) => project?.deleteReel(id))
 
   ipcMain.handle('match:parse', (_e, id: string) => proj().parse(id))
+
+  const blockMatch = (id: string) => {
+    const m = lib().getMatch(id)
+    if (!m) throw new Error(t('試合が見つかりません: {0}', id))
+    return m
+  }
+  ipcMain.handle('blockspots:available', () => blockJob.available())
+  ipcMain.handle('blockspots:state', (_e, id: string) => blockJob.state(blockMatch(id)))
+  ipcMain.handle('blockspots:start', async (e, id: string, defend: Side | null, roles: Record<string, PlayerRole>) => {
+    const m = blockMatch(id), dvw = await lib().parse(id) // any match of the library, a project open or not
+    void blockJob.run(m, dvw, roles, defend, ev => { if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', ev) })
+      .catch(err => { if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'end', matchId: id, error: (err as Error).message }) })
+  })
+  ipcMain.handle('blockspots:track', async (e, id: string, fp: string, roles: Record<string, PlayerRole>) => {
+    const made = await blockJob.track(blockMatch(id), await proj().parse(id), roles, fp)
+    // The report shows the attack as read now.
+    if (!e.sender.isDestroyed()) e.sender.send('blockspots:event', { kind: 'read', matchId: id, row: made.row })
+    return made
+  })
+  ipcMain.handle('blockspots:cancel', () => blockJob.cancel())
+  ipcMain.handle('blockspots:exclude', (_e, id: string, fp: string, on: boolean) => blockJob.exclude(blockMatch(id), fp, on))
+  ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))
 
   const receptionMatch = (id: string) => {
     const m = lib().getMatch(id)

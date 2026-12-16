@@ -3,6 +3,7 @@
 // each with their serves drawn on the receiving court in perspective (the server at the top, beyond
 // the net) and a faint cone over where most of each kind went, their BP% / S= / Ace, the kinds of
 // serve and where they aimed. The lines under each card are left for notes by hand.
+import { CONE_COLOR as FAN_COLOR, coneShares, coneSpan } from './court'
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, serveIdx, sheetPages, TYPE_NAMES, type Server, type ServeScout, type ServeLine, type ServeType } from './serveScout'
 import type { PlayerRole } from './types'
 
@@ -71,8 +72,10 @@ function hull(ps: [number, number][]): [number, number][] {
 // server out to them, or none). Any of them may be left out: only the cones, say.
 export type ConeShape = 'polygon' | 'triangle' | 'none'
 // heat: a heat map of where the balls landed, under the rest.
+// fan: the share of the shots in each of five equal angles from where they were hit, as the video's
+// overlay draws them (the attack sheet's).
 // shape: the court's perspective (CourtShape; missing: the usual).
-export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; shape?: CourtShape }
+export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; shape?: CourtShape }
 export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone: 'polygon', heat: false }
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
@@ -162,6 +165,31 @@ export function courses<T>(items: T[], angleOf: (t: T) => number): T[][] {
   return groups.filter(g => g.length >= 3 && g.length >= items.length / 6)
 }
 
+// The video overlay's cones (court.ts) on this court: the shots from where they were hit (on average),
+// their share in each of five equal angles, filled thicker where more went. y there is u here (place).
+function fan(lines: ServeLine[]): { under: string; over: string } {
+  const f = coneShares(lines.map(l => ({ start: { x: l.from, y: 0.5 + l.fromDepth / 2 }, end: { x: l.x, y: 0.5 - l.depth / 2 } })))
+  if (!f) return { under: '', over: '' }
+  const top = Math.max(...f.shares), show = (p: { x: number; y: number }) => place(p.x, p.y)
+  let under = '', over = ''
+  f.shares.forEach((share, i) => {
+    const from = f.rays[i], to = f.rays[i + 1]
+    const spans = Array.from({ length: 17 }, (_, k) => coneSpan(f, from + ((to - from) * k) / 16)).filter(s => !!s)
+    if (spans.length >= 2) under += `<polygon points="${[...spans.map(s => s[0]), ...spans.map(s => s[1]).reverse()].map(p => pt(show(p))).join(' ')}" fill="${FAN_COLOR}" fill-opacity="${(0.04 + (0.45 * share) / top).toFixed(2)}" stroke="none"/>`
+    const mid = coneSpan(f, (from + to) / 2)
+    if (!mid || !Math.round(share * 100)) return // no 0% on paper: an empty cone says it
+    const [x, y] = show({ x: mid[0].x + (mid[1].x - mid[0].x) * 0.62, y: mid[0].y + (mid[1].y - mid[0].y) * 0.62 })
+    over += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="6" font-weight="700" fill="#7F1D1D" stroke="#FFFFFF" stroke-width="1.6" paint-order="stroke">${Math.round(share * 100)}%</text>`
+  })
+  for (const angle of f.rays) {
+    const s = coneSpan(f, angle)
+    if (!s) continue
+    const [x1, y1] = show(s[0]), [x2, y2] = show(s[1])
+    under += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${FAN_COLOR}" stroke-opacity="0.8" stroke-width="0.4"/>`
+  }
+  return { under, over }
+}
+
 // The court as an SVG (also drawn into the Excel file as a picture), as `look` says (CourtLook). Without
 // the zone lines only the courts' outlines, the attack lines, the net and the short area stay. withCones:
 // false leaves the cones out (the Excel file draws them as shapes of their own). A line's own colour (an
@@ -186,10 +214,11 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
       + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
+  const shares = look.fan ? fan(lines) : { under: '', over: '' }
   return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}" aria-label="${esc(id)}">`
     + `<polygon points="${far}" fill="#FAFAFA" stroke="#94A3B8" stroke-width="0.6"/><polygon points="${corners}" fill="#FFFFFF" stroke="#0F172A" stroke-width="0.8"/>`
-    + `<polygon points="${short}" fill="#F1F5F9"/>${look.heat ? heatMap(lines) : ''}${cone}${zones}`
-    + `<line x1="${(at(0, 0)[0] - 3).toFixed(1)}" y1="${NET_Y().toFixed(1)}" x2="${(at(1, 0)[0] + 3).toFixed(1)}" y2="${NET_Y().toFixed(1)}" stroke="#0F172A" stroke-width="1.6"/>${marks}</svg>`
+    + `<polygon points="${short}" fill="#F1F5F9"/>${look.heat ? heatMap(lines) : ''}${shares.under}${cone}${zones}`
+    + `<line x1="${(at(0, 0)[0] - 3).toFixed(1)}" y1="${NET_Y().toFixed(1)}" x2="${(at(1, 0)[0] + 3).toFixed(1)}" y2="${NET_Y().toFixed(1)}" stroke="#0F172A" stroke-width="1.6"/>${marks}${shares.over}</svg>`
 }
 
 // photo: the player's photo as a data: URL, beside their name (none: the name and numbers only).

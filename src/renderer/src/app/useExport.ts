@@ -12,8 +12,7 @@ import { clipCourtStyle, markerCourtStyle, flightTiming, playMarks, withoutPlaye
 import { clipRangeSource } from '../../../shared/markRange'
 import { playTimes, serveMarkOf } from '../../../shared/serveMark'
 import type { ExportEvent, Match, ParsedDVW, ProjectSettings } from '../../../shared/types'
-import { planChapters, planScene, planSceneWithCard, planVideoChapters, sceneFileNames, type Card, type PlanItem, type Video } from '../../../shared/video'
-import { fillPlanFrames } from '../../../shared/cardPeople'
+import { planChapters, planScene, planSceneWithCard, planVideoChapters, sceneFileNames, type PlanItem, type Video } from '../../../shared/video'
 import type { ClipInfo } from '../components/ReelPanel'
 import type { ExportTarget } from '../components/ExportPanel'
 import { buildExportJob, buildRallyJob, type Deps } from '../exportRender'
@@ -38,8 +37,8 @@ interface Now {
   infoFor: (c: Clip, scene: Reel | null) => ClipInfo; orderOf: (s: Reel) => Clip[]
 }
 
-// framePhoto: a title card's photo frame filled (App's cardFramePhoto), for every plan exported.
-export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, framePhoto: (card: Card) => string | null) {
+// fillCards: the title cards' photo frames and figures filled (App), for every plan exported.
+export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, fillCards: (plan: PlanItem[]) => PlanItem[]) {
   const { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf } = now
   const [exportState, setExportState] = useState<ExportState | null>(null)
   // Scene by scene: one MP4 after another (see exportScenes).
@@ -96,7 +95,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     // The 表示 tab as it is now: it belongs to the open video, so another video opened while the job is built must not change it.
     const gs = gridStyleRef.current
     const whole = !part && v ? planVideoChapters(v, Object.fromEntries(rs.map(s => [s.id, s])), of, ov, ms, st?.ourTeamCodes ?? []) : null
-    const plan = fillPlanFrames(part?.plan ?? whole?.plan ?? [], framePhoto)
+    const plan = fillCards(part?.plan ?? whole?.plan ?? [])
     if (!v || !plan.some(p => p.kind === 'clip' || p.card.slide)) return null
     const outPath = outPathArg ?? await api.chooseExportPath(part?.name ?? v.name)
     if (!outPath) return null

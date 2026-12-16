@@ -1,7 +1,7 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
-import { cardBackground, drawCaption, drawParts, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
+import { cardBackground, drawCaption, drawParts, figuresPart, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
 import { ThemePicker } from './ThemePicker'
@@ -20,12 +20,14 @@ interface Props {
 }
 
 const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上中央')], ['tr', t('右上')], ['bl', t('左下')], ['bc', t('下中央')], ['br', t('右下')]]
+// The standalone figures can also sit halfway up a side.
+const SIDE_ANCHORS: [Anchor, string][] = [['ml', t('中央左')], ['mr', t('中央右')], ...ANCHORS]
 const PREVIEW_W = 560, PREVIEW_H = 315
 
 // The tabs, from what shapes the whole video down to its parts; the colors and design last.
 type Tab = 'flow' | 'parts' | 'look'
 const TABS: [Tab, string][] = [['flow', t('動画の流れ')], ['parts', t('画面に出すもの')], ['look', t('見た目')]]
-type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCount' | 'markerName'
+type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCount' | 'markerName' | 'figures'
 
 // Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
 // every element separately, and the colors.
@@ -50,21 +52,26 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     const v = document.querySelector<HTMLVideoElement>('.video-box video')
     if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, c.width, c.height)
     const count = { n: 2, total: 5, marker: 1 as const }
+    // The sample's clip may have no figures (not an attack or a serve): made-up ones then, to place them by.
+    const caption = { ...sample.caption,
+      stats: sample.caption.stats ?? [{ label: 'KILL', value: '52%', count: '13/25' }, { label: 'EFF', value: '36%', count: '' }],
+      types: sample.caption.types ?? [{ label: 'H', value: '70%', count: '14/20', on: true }, { label: 'P', value: '20%', count: '4/20', on: false }, { label: 'T', value: '10%', count: '2/20', on: false }] }
     drawParts(ctx, c.width, c.height, {
       scoreboard: s.scoreboard.enabled ? sample.scoreboard : null,
       lineup: s.lineup.enabled ? { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } } : null,
-      caption: s.playerCaption.enabled ? sample.caption : null, photo: s.playerCaption.enabled ? packPhotoImage(sample.caption.photo) : null,
+      caption: s.playerCaption.enabled ? caption : null, photo: s.playerCaption.enabled ? packPhotoImage(sample.caption.photo) : null,
       count: s.clipCount.enabled ? count : null, marker: s.markerName.enabled ? { ...count, name: 'MARKER' } : null,
       speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
+      figures: figuresPart(s, caption),
     }, s, lookTheme(s))
   }, [s, sample, tab])
 
   const check = (label: string, value: boolean, on: (v: boolean) => void) => (
     <label className="check"><input type="checkbox" checked={value} onChange={e => on(e.target.checked)} /> {label}</label>
   )
-  const anchor = (value: Anchor, on: (a: Anchor) => void, label: string) => (
+  const anchor = (value: Anchor, on: (a: Anchor) => void, label: string, choices = ANCHORS) => (
     <select value={value} onChange={e => on(e.target.value as Anchor)} aria-label={label}>
-      {ANCHORS.map(([a, l]) => <option key={a} value={a}>{l}</option>)}
+      {choices.map(([a, l]) => <option key={a} value={a}>{l}</option>)}
     </select>
   )
   const scale = (value: number, on: (v: number) => void, label: string) => (
@@ -75,13 +82,19 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
   const part = (key: Part, label: string, names: [position: string, size: string], hint?: string, extra?: ReactNode) => (
     <section>
       <div className="filter-row" title={hint}>{check(label, s[key].enabled, v => set(key, { enabled: v }))}<span className="spacer" />
-        {s[key].enabled && <>{anchor(s[key].anchor, v => set(key, { anchor: v }), names[0])}{scale(s[key].scale, v => set(key, { scale: v }), names[1])}</>}</div>
+        {s[key].enabled && <>{anchor(s[key].anchor, v => set(key, { anchor: v }), names[0], key === 'figures' ? SIDE_ANCHORS : ANCHORS)}{scale(s[key].scale, v => set(key, { scale: v }), names[1])}</>}</div>
       {s[key].enabled && extra}
     </section>
   )
   // One switch, shown wherever a marker's number can be on screen.
   const markerNumber = <span title={t('タイトルカード・クリップの番号・マーカー名で共通の設定です')}>
     {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}</span>
+  // One choice for the statistics and type shares, inside the caption or on their own.
+  const figureScope = <label className="check">{t('集計する試合')}
+    <select value={s.figures.scope ?? 'match'} onChange={e => set('figures', { scope: e.target.value === 'project' ? 'project' : undefined })}>
+      <option value="match">{t('そのプレーの試合')}</option>
+      <option value="project">{t('プロジェクトの全試合')}</option>
+    </select></label>
   const cards = !!s.titleCard.videoCard || s.titleCard.sceneCards || s.titleCard.enabled
   const cardPreview = <canvas ref={card} width={PREVIEW_W * 2} height={PREVIEW_H * 2} style={tab === 'flow' ? { width: PREVIEW_W, height: PREVIEW_H } : { width: PREVIEW_W / 2, height: PREVIEW_H / 2 }} />
 
@@ -151,10 +164,19 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 {check(t('名前'), s.playerCaption.showName, v => set('playerCaption', { showName: v }))}
                 {check(t('スキル'), s.playerCaption.showSkill, v => set('playerCaption', { showSkill: v }))}
                 {check(t('評価'), s.playerCaption.showEvaluation, v => set('playerCaption', { showEvaluation: v }))}
-                <span title={t('テロップの横に、その試合での選手の数字（決定率など）を出す')}>
+                <span title={t('テロップの横に、選手の数字（決定率など）を出す')}>
                   {check(t('統計'), !!s.playerCaption.showStats, v => set('playerCaption', { showStats: v }))}</span>
+                <span title={t('テロップの横に、その選手のアタック・サーブの種類の割合を出し、今のプレーの種類を目立たせる。ラベルとコードは設定の「オーバーレイ」で決める')}>
+                  {check(t('タイプ割合'), !!s.playerCaption.showTypes, v => set('playerCaption', { showTypes: v }))}</span>
+                {(s.playerCaption.showStats || s.playerCaption.showTypes) && figureScope}
                 {check(t('写真（選手写真パックから。下のテロップは上に、上のテロップは下に出す）'), s.playerCaption.photo, v => set('playerCaption', { photo: v }))}
               </div>)}
+              {part('figures', t('数字の独立表示'), [t('数字の位置'), t('数字のサイズ')], t('統計やタイプ割合を、選手テロップとは別の場所に出します。テロップをオフにしても出せます'),
+                <div className="filter-row indent">
+                  {check(t('統計'), s.figures.stats, v => set('figures', { stats: v }))}
+                  {check(t('タイプ割合'), s.figures.types, v => set('figures', { types: v }))}
+                  {figureScope}
+                </div>)}
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>
               <section><div className="filter-row" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>{check(t('レセプション範囲'), s.reception.enabled, v => set('reception', { enabled: v }))}</div></section>

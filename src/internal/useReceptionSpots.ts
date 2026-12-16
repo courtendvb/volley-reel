@@ -1,20 +1,21 @@
 // レセプション位置: what the screen shares between the analysis tab and the marks on the video.
 import { useEffect, useState } from 'react'
+import { HEAD_KINDS, PHOTO_SIZES, type HeadKind, type PhotoSize } from './HeadMark.tsx'
 import type { ReceptionRow, ReceptionState } from './receptionSpots.ts'
 
 // All kept on this computer: whether the marks show on the video, and whether only the camera's near side
 // is used (a low camera sees the far side badly).
 export const SHAPES = ['disc', 'ring', 'glow', 'link', 'none'] as const // on the floor; link: rings joined by lines, with the distances
 export const LABELS = ['number', 'name', 'none'] as const
-export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: boolean; shape: (typeof SHAPES)[number]; label: (typeof LABELS)[number]; head: boolean } // head: a mark over each one's head // follow: the circles move with the players
+export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: boolean; shape: (typeof SHAPES)[number]; label: (typeof LABELS)[number]; head: boolean; headKind: HeadKind; photoSize: PhotoSize } // head: a mark over each one's head, a triangle or the pack's photo // follow: the circles move with the players
 const KEY = 'vr.receptionSpots'
 const listeners = new Set<(v: ReceptionView) => void>()
-const FIRST: ReceptionView = { marks: true, nearOnly: false, follow: true, shape: 'disc', label: 'number', head: false }
+const FIRST: ReceptionView = { marks: true, nearOnly: false, follow: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
 const read = (): ReceptionView => {
   try {
     const v: ReceptionView = { ...FIRST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) }
     // A choice an earlier build offered and this one does not is the first one again.
-    return { ...v, shape: SHAPES.includes(v.shape) ? v.shape : FIRST.shape, label: LABELS.includes(v.label) ? v.label : FIRST.label }
+    return { ...v, shape: SHAPES.includes(v.shape) ? v.shape : FIRST.shape, label: LABELS.includes(v.label) ? v.label : FIRST.label, headKind: HEAD_KINDS.includes(v.headKind) ? v.headKind : FIRST.headKind, photoSize: PHOTO_SIZES.includes(v.photoSize) ? v.photoSize : FIRST.photoSize }
   } catch { return FIRST }
 }
 

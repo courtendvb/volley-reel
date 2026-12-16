@@ -5,7 +5,7 @@
 // yet: they are read from a folder (receptionJob.ts), and where it is missing the report is not offered.
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
-import { openModel } from './modelThread.ts'
+import { modelFile, openModel } from './modelThread.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
 import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
@@ -15,7 +15,7 @@ const FRAME_W = 1280, FRAME_H = 720 // frames are read at this size
 
 interface Found { x0: number; y0: number; x1: number; y1: number; score: number }
 
-export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
+export const modelPath = modelFile
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
@@ -25,7 +25,7 @@ export async function openDetector(dir: string) {
 
   // The people on the receiving half in `count` frames from `from`, on the court from that team's own side,
   // with the box (0..1 of the picture) and the shirt's colour of each.
-  async function look(ffmpeg: string, video: string, court: CourtFit, near: boolean, from: number, count: number, signal: AbortSignal, fps: number = TRACK_FPS) {
+  async function look(ffmpeg: string, video: string, court: CourtFit, near: boolean, from: number, count: number, signal: AbortSignal, fps: number = TRACK_FPS, urgent = false) {
     // What is looked at: round the receiving half's floor, with room above for the players at its back.
     const h = homography(court.corners)
     const pts = [0, 1].flatMap(u => [0.5, near ? 1 : 0].map(v => project(h, u, v)))
@@ -41,9 +41,7 @@ export async function openDetector(dir: string) {
     const size = SIZE * SIZE * 3
 
     const people = async (px: Buffer) => {
-      const input = new Float32Array(3 * SIZE * SIZE) // YOLOX: BGR, 0..255, channel by channel
-      for (let i = 0; i < SIZE * SIZE; i++) for (let c = 0; c < 3; c++) input[c * SIZE * SIZE + i] = px[i * 3 + c]
-      const d = await model.run(input, [1, 3, SIZE, SIZE])
+      const d = await model.run(px, SIZE, urgent)
       const found: Found[] = []
       let at = 0
       for (const stride of [8, 16, 32]) {
@@ -106,7 +104,7 @@ export async function openDetector(dir: string) {
     // Everyone on and round the half through the seconds round the serve, for following the three.
     async track(ffmpeg: string, video: string, court: CourtFit, k: ServeTarget, signal: AbortSignal): Promise<ReceptionTrack> {
       const from = trackFrom(k.at)
-      const frames = await look(ffmpeg, video, court, k.near, from, Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1, signal)
+      const frames = await look(ffmpeg, video, court, k.near, from, Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1, signal, TRACK_FPS, true)
       return { fp: k.fp, at: k.at, from, step: 1 / TRACK_FPS, frames: frames.map(f => f.filter(p => outside(p) < 1.5 && p.d > -0.5).map(p => ({ x: p.x, d: p.d, color: p.color }))) }
     },
   }

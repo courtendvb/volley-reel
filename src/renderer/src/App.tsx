@@ -591,8 +591,9 @@ export function App() {
   setCurrentSeason(project?.settings.codeTable ?? '') // and its type rules (keys.ts)
   const chartColors = { lines: overChart(project?.settings.lineColors, 'lines'), points: overChart(project?.settings.pointColors, 'points'), pointScale: season?.colors?.pointScale ?? project?.settings.pointScale }
   setChartColors(chartColors) // before anything below draws a chart
-  setStrikeHeights(project?.settings.strikeHeights) // and the court's flights
-  const lineKey = JSON.stringify([chartColors, project?.settings.strikeHeights, season?.colors]) // charts and flights already drawn are drawn again
+  const strikeHeights = { ...project?.settings.strikeHeights, ...season?.heights } // the season's over the project's
+  setStrikeHeights(strikeHeights) // and the court's flights
+  const lineKey = JSON.stringify([chartColors, strikeHeights, season?.colors]) // charts and flights already drawn are drawn again
   const selectedPlay = match && selected?.matchId === match.id ? dvws[match.id]?.plays[selected.playId] ?? null : null
   // The play the court's marks on the video are drawn for: the selected one, or while 通し plays a
   // rally, the serve, reception or attack on screen (the list staying on the play picked).

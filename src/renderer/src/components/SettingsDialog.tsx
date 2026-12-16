@@ -1,4 +1,4 @@
-import type { CodeTable } from '../../../shared/codeTable'
+import { cleanCodeTables, type CodeTable } from '../../../shared/codeTable'
 import { saveSeasons, setPickedSeason, useSeasons } from '../seasons'
 import { forgetLogos } from '../assets'
 import { changedColors } from '../../../shared/seasonColors'
@@ -10,7 +10,7 @@ import { POINT_SCALE, cleanLineColors, cleanPointScale, type ChartLineColors } f
 import { LineColors } from './LineColors'
 import { HEADLINE_SIZE, type HeadlineStyle } from '../../../shared/annotation'
 import type { ProjectSettings } from '../../../shared/types'
-import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
+import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, changedHeights, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
 import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMode } from '../appearance'
 import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
@@ -87,6 +87,10 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   // Another season picked, or the seasons just read: its colours are shown.
   const shownFor = useRef('')
   const read = useRef(chartOf(chosen))
+  // The heights page likewise.
+  const heightsOf = (s: CodeTable | undefined): StrikeHeights => ({ ...settings?.strikeHeights, ...s?.heights })
+  const [heights, setHeights] = useState<StrikeHeights>(() => heightsOf(chosen))
+  const readHeights = useRef(heights)
   useEffect(() => {
     const key = chosen ? chosen.id : ''
     if (shownFor.current === key) return
@@ -94,9 +98,10 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     const next = chartOf(chosen)
     setLines(next.lines); setPoints(next.points); setPointScale(next.pointScale)
     read.current = next
+    readHeights.current = heightsOf(chosen)
+    setHeights(readHeights.current)
   }, [chosen])
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
-  const [heights, setHeights] = useState<StrikeHeights>(settings?.strikeHeights ?? {})
   // The library follows the season picked here, so that the logos, rosters and labels shown and changed
   // are the one named; closed without saving, it goes back to the project's.
   const saved = settings?.codeTable ?? ''
@@ -144,11 +149,12 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       if (chosen) {
         const was = read.current, has = chosen.colors
         const colors = { ...has, lines: changedColors(has?.lines, was.lines, lines), points: changedColors(has?.points, was.points, points), ...(pointScale !== was.pointScale ? { pointScale } : {}) }
-        if (JSON.stringify(colors) !== JSON.stringify({ ...has, lines: has?.lines, points: has?.points })) await saveSeasons(seasons.map(x => (x.id === chosen.id ? { ...x, colors } : x)))
+        const next = { ...chosen, colors, heights: changedHeights(chosen.heights, readHeights.current, heights) }
+        if (JSON.stringify(cleanCodeTables([next])) !== JSON.stringify(cleanCodeTables([chosen]))) await saveSeasons(seasons.map(x => (x.id === chosen.id ? next : x)))
       }
       const own = chosen ? { lineColors: settings.lineColors, pointColors: settings.pointColors, pointScale: settings.pointScale }
         : { lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale) }
-      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
+      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: chosen ? settings.strikeHeights : cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
       kept.current = season
       onClose()
     } finally {
@@ -250,6 +256,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('heights')}>
           <span className="field-label wide">{t('打点の高さ')}</span>
+          {chosen && <p className="hint">{t('シーズン「{0}」の高さです。このシーズンを使うすべてのプロジェクトで使います。', chosen.name)}</p>}
           {([['jumpServe', t('ジャンプサーブ')], ['floatServe', t('フローターサーブ')], ['attack', t('アタック')], ['set', t('セット')]] as [keyof StrikeHeights, string][]).map(([k, label]) => (
             <div key={k} className="filter-row">
               <label className="field-label" htmlFor={`strike-${k}`}>{label}</label>

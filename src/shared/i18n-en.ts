@@ -2804,4 +2804,5 @@ export const EN: Record<string, string> = {
   "シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。": "Players you add or remove in this project, which uses the season “{0}”, are that season’s only. Name corrections apply to every season.",
   "シーズン「{0}」の色です。ここで変えた評価の色は、サーブ・アタックの資料にも使います（変えていない評価は、資料では資料の標準の色です）。": "These are the colours of the season “{0}”. An evaluation colour changed here is used on the serve and attack sheets too (ones left alone keep the sheets’ usual colours there).",
   "このシーズンを使っているプロジェクトは、シーズンなし（倉庫の共通の設定と、ファイルの名前）に戻ります": "Projects that use this season go back to no season (the library’s own settings and the files’ names)",
+  "シーズン「{0}」の高さです。このシーズンを使うすべてのプロジェクトで使います。": "These are the heights of the season “{0}”, used by every project with that season.",
 }

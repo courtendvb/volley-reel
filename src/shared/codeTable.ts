@@ -3,6 +3,7 @@
 // user keeps named tables (a season's, say) and each project picks one. A table starts from a .dvw or
 // .vsm file's own table and is edited by hand. Pure: no files, no DOM.
 
+import { cleanSeasonHeights, type StrikeHeights } from './court'
 import { cleanTypeRules, type TypeRules } from './typeShare'
 import { cleanSeasonColors, isColor, type SeasonColors } from './seasonColors'
 
@@ -17,7 +18,7 @@ export interface AttackCodeRow {
 }
 export interface SetterCallRow { code: string; name: string; area: string } // area: where it is set from, "3B" (several with commas)
 export interface CodeRows { attacks: AttackCodeRow[]; calls: SetterCallRow[] }
-export interface CodeTable extends CodeRows { id: string; name: string; colors?: SeasonColors; typeRules?: TypeRules }
+export interface CodeTable extends CodeRows { id: string; name: string; colors?: SeasonColors; typeRules?: TypeRules; heights?: StrikeHeights }
 
 const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
 const obj = (v: unknown) => (v && typeof v === 'object' ? v as Record<string, unknown> : {})
@@ -30,7 +31,7 @@ const callRow = (r: Record<string, unknown>): SetterCallRow => ({ code: str(r.co
 export function cleanCodeTables(v: unknown): CodeTable[] {
   return list(v).filter(tb => str(tb.id)).map(tb => {
     const colors = cleanSeasonColors(tb.colors)
-    return { id: str(tb.id), name: str(tb.name), attacks: list(tb.attacks).map(attackRow), calls: list(tb.calls).map(callRow), ...(colors ? { colors } : {}), ...(tb.typeRules ? { typeRules: cleanTypeRules(tb.typeRules) } : {}) }
+    return { id: str(tb.id), name: str(tb.name), attacks: list(tb.attacks).map(attackRow), calls: list(tb.calls).map(callRow), ...(colors ? { colors } : {}), ...(tb.typeRules ? { typeRules: cleanTypeRules(tb.typeRules) } : {}), ...(cleanSeasonHeights(tb.heights) ? { heights: cleanSeasonHeights(tb.heights) } : {}) }
   })
 }
 

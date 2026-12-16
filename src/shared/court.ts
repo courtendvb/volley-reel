@@ -94,6 +94,25 @@ export function cleanStrikeHeights(x: unknown): StrikeHeights | undefined {
   }
   return Object.keys(out).length ? out : undefined
 }
+// A season's heights (codeTable.ts) are kept as said, the usual ones too: a season can say "the usual"
+// over a project's own.
+export function cleanSeasonHeights(x: unknown): StrikeHeights | undefined {
+  const o = (x ?? {}) as StrikeHeights
+  const kept = (Object.keys(STRIKE_HEIGHTS) as (keyof StrikeHeights)[]).flatMap(k => {
+    const v = o[k]
+    return typeof v === 'number' && v >= STRIKE_HEIGHT_RANGE.min && v <= STRIKE_HEIGHT_RANGE.max ? [[k, Math.round(v * 100) / 100] as const] : []
+  })
+  return kept.length ? Object.fromEntries(kept) : undefined
+}
+// The season's heights after an edit in the settings: only those changed there go in.
+export function changedHeights(season: StrikeHeights | undefined, before: StrikeHeights, after: StrikeHeights): StrikeHeights | undefined {
+  const out: StrikeHeights = { ...season }
+  for (const k of Object.keys(STRIKE_HEIGHTS) as (keyof StrikeHeights)[]) {
+    const now = after[k] ?? STRIKE_HEIGHTS[k]
+    if (now !== (before[k] ?? STRIKE_HEIGHTS[k])) out[k] = now
+  }
+  return cleanSeasonHeights(out)
+}
 function strikeHeight(code: string): number {
   const skill = code.charAt(3)
   return skill === 'S' ? (code.charAt(4) === 'Q' ? heights.jumpServe : heights.floatServe) : skill === 'A' ? heights.attack : skill === 'E' ? heights.set : 0

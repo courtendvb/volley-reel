@@ -121,13 +121,19 @@ export function gather(frames: Sighting[][]): Seen[] {
   return kept
 }
 
-// The libero: the shirt furthest from the others', when it stands clearly apart.
+// The libero: the shirt furthest from the others', when it stands clearly apart. Compared among those at
+// receiving depth: the other team's players seen through the net (or a near player with hidden feet placed
+// beyond it) would else be the odd ones out, a blue shirt among white taken for the libero while the real
+// one, yellow, goes unmarked.
+const POOL_DEPTH = 3 // metres from the net
 export function markLibero(six: Dot[]): Dot[] {
   const plain = six.map(({ libero: _, ...p }) => p as Dot)
   if (plain.length < 4 || plain.some(p => !p.color)) return six
-  const apart = plain.map(p => median(plain.filter(q => q !== p).map(q => unlike(p.color!, q.color!))))
+  const deep = plain.filter(p => p.d >= POOL_DEPTH)
+  const pool = deep.length >= 4 ? deep : plain
+  const apart = pool.map(p => median(pool.filter(q => q !== p).map(q => unlike(p.color!, q.color!))))
   const odd = apart.indexOf(Math.max(...apart))
-  if (apart[odd] > 90 && apart[odd] > 2 * median(apart)) plain[odd] = { ...plain[odd], libero: true }
+  if (apart[odd] > 90 && apart[odd] > 2 * median(apart)) plain[plain.indexOf(pool[odd])] = { ...pool[odd], libero: true }
   return plain
 }
 
@@ -167,14 +173,30 @@ function withoutOthers(targets: ServeTarget[], rows: ReceptionRow[]): ReceptionR
 // on the team's own left of both outsides, or, with the libero rightmost, the front-row outside not
 // leftmost (the two outsides are told apart by where they stand, so this settles which is which).
 export const MAX_GAP = 3.5 // metres
+// The libero and the back-row outside standing very close is the sign of the two swapping (the libero
+// goes to the middle), but tactics sometimes keep them as they are, so which is which is not sure there.
+export const CLOSE_PAIR = 1.5 // metres; about 3 in 100 serves, against the usual 2.4 m between the two
+export const swapping = ({ L, B }: Three): boolean => !L.guess && !B.guess && Math.hypot(L.x - B.x, L.d - B.d) < CLOSE_PAIR
 export function possible(three: Three): boolean {
   return !misordered(three) && !spread(three)
+}
+// The libero and the back-row outside sometimes swap places (the libero covering the side the outside usually
+// does): a three that is the rotation's usual one with those two exchanged is not a misreading, however wide.
+const SWAPPED = 1.2 // metres from the exchanged usual spots, each
+function swapped(three: Three, usual: Record<Slot, Spot | null>): boolean {
+  const { F, L, B } = usual
+  return !!F && !!L && !!B && SLOTS.every(s => Math.abs(three[s].x - { F, L: B, B: L }[s].x) <= SWAPPED) // across only: the three stand about as deep as each other
 }
 const misordered = ({ F, L, B }: Three) => (L.x < F.x && L.x < B.x) || (L.x > F.x && L.x > B.x && F.x > B.x)
 function spread({ F, L, B }: Three): boolean {
   const [a, b, c] = [F, L, B].sort((p, q) => p.x - q.x)
   return Math.hypot(b.x - a.x, b.d - a.d) > MAX_GAP || Math.hypot(c.x - b.x, c.d - b.d) > MAX_GAP
 }
+// The front-row outside is nearly always the leftmost of the three, so someone else standing as deep as
+// the passers to the left of the pick is a sign it should be them. Only a cost (as metres squared, like the
+// rest): there are exceptions, and a clear picture can outweigh it.
+const LEFT_OF_F = 6 // for each such person
+const DEPTH_ALIKE = 1 // metres from the libero's depth: as deep as a passer
 const UNSEEN = 4 // what taking a passer to be hidden costs: someone 2 m from where one would be is less likely
 
 const median = (v: number[]) => { const s = [...v].sort((i, j) => i - j); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
@@ -209,12 +231,12 @@ function pickThree(six: Dot[], template: Template, opBack: boolean, shirt = true
     for (const F of could('F')) for (const B of could('B')) {
       if (F === B || (F.guess && B.guess)) continue
       const xs = [F.x, L.x, B.x].sort((i, j) => i - j)
-      const c = own + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
+      const c = own + LEFT_OF_F * rest.filter(q => q !== F && q !== B && q.d >= LIBERO_DEPTH && Math.abs(q.d - L.d) <= DEPTH_ALIKE && q.x < F.x - 0.6).length + (F.guess ? UNSEEN : unlikely(F, template.F)) + (B.guess ? UNSEEN : unlikely(B, template.B)) + 0.3 * ((xs[1] - xs[0] - GAP) ** 2 + (xs[2] - xs[1] - GAP) ** 2)
       if (c < cost && !misordered({ F, L, B })) { cost = c; best = { F, L, B } }
     }
   }
   // Nothing possible with the shirt's libero: the odd shirt was someone else's.
-  if (best && possible(best)) return best
+  if (best && (possible(best) || (!misordered(best) && swapped(best, template)))) return best
   // Too far apart is a misreading of the whole serve: another pick would only take someone else.
   return odd ? pickThree(six, template, opBack, false) : null
 }
@@ -231,7 +253,7 @@ function dropStray(group: ServeTarget[], out: Map<string, Three>) {
   const typed = [false, true].map(float => { const own = list.filter(o => !!o.k.float === float); return own.length >= ENOUGH ? templateOf(s => own.map(o => o.t[s])) : all })
   for (const { k, t } of list) {
     const usual = typed[k.float ? 1 : 0]
-    if (SLOTS.some(s => { const u = usual[s]; return u && !t[s].guess && far(k.float ? { x: t[s].x, d: Math.max(t[s].d, u.d) } : t[s], u) > STRAY })) out.delete(k.fp)
+    if (!swapped(t, usual) && SLOTS.some(s => { const u = usual[s]; return u && !t[s].guess && far(k.float ? { x: t[s].x, d: Math.max(t[s].d, u.d) } : t[s], u) > STRAY })) out.delete(k.fp)
   }
 }
 
@@ -263,10 +285,46 @@ function fillIn(group: { k: ServeTarget; row: ReceptionRow }[], out: Map<string,
   }
 }
 
+// Serves put right by hand say how the team stands: each left to right order among a rotation's fixed serves
+// is a way of standing, and another serve of the rotation with someone near each of its three spots is read
+// that way. Nothing else is assumed, so it holds for any team, shirt or formation.
+const AS_FIXED = 0.8 // metres from each spot; depth counts for half, as it reads less surely
+function applyFixes(group: { k: ServeTarget; row: ReceptionRow }[], out: Map<string, Three>, fixes: Record<string, Three>) {
+  const ways = new Map<string, Three[]>()
+  for (const { k } of group) {
+    const t = fixes[k.fp]
+    if (!t) continue
+    const order = [...SLOTS].sort((p, q) => t[p].x - t[q].x).join('')
+    ways.set(order, [...(ways.get(order) ?? []), t])
+  }
+  if (!ways.size) return
+  const off = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, (p.d - q.d) / 2)
+  for (const { k, row } of group) {
+    if (fixes[k.fp]) { out.set(k.fp, fixes[k.fp]); continue }
+    let best: Three | null = null, cost = Infinity
+    for (const list of ways.values()) {
+      const at = templateOf(s => list.map(t => t[s])) as Record<Slot, Spot | null>
+      const taken = new Set<Dot>()
+      let sum = 0
+      const picked = SLOTS.map(s => {
+        const spot = at[s]
+        const p = spot && row.six.filter(p => !taken.has(p) && off(p, spot) <= AS_FIXED).sort((p, q) => off(p, spot) - off(q, spot))[0]
+        if (p) { taken.add(p); sum += off(p, spot) }
+        return p
+      })
+      const [F, L, B] = picked
+      const libero = row.six.find(shirtLibero) // where the shirt says which is the libero, the way has to agree
+      if (F && L && B && (!libero || libero === L) && sum < cost) { cost = sum; best = { F, L, B } }
+    }
+    if (best) out.set(k.fp, best)
+  }
+}
+
 // The three of every serve read, by the serve's fingerprint. A rotation (a team with its setter at a
 // position) is settled together.
-export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string, Three> {
-  const read = new Map(withoutOthers(targets, rows).map(r => [r.fp, r]))
+export function settle(targets: ServeTarget[], rows: ReceptionRow[], fixes: Record<string, Three> = {}): Map<string, Three> {
+  // Rows kept from an older reading, whose libero was picked at the net (an opponent), are marked again the present way.
+  const read = new Map(withoutOthers(targets, rows.map(r => ({ ...r, six: r.six.some(p => p.libero && p.d >= POOL_DEPTH) ? r.six : markLibero(r.six) }))).map(r => [r.fp, r]))
   const out = new Map<string, Three>()
   const groups = new Map<string, { k: ServeTarget; row: ReceptionRow }[]>()
   for (const k of targets) {
@@ -287,7 +345,10 @@ export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string
     }
     dropStray(group.map(o => o.k), out)
     fillIn(group, out)
+    applyFixes(group, out, fixes)
   }
+  // A serve put right by hand stands, whether or not its rotation could be settled.
+  for (const k of targets) if (fixes[k.fp]) out.set(k.fp, fixes[k.fp])
   return out
 }
 

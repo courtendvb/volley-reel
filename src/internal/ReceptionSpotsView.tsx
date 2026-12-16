@@ -3,8 +3,9 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
 import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three, ROW_VERSION } from './receptionSpots.ts'
+import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
-import { stopAutoReception } from './useAutoReception.ts'
+import { stopAutoRead } from './useAutoRead.ts'
 
 // 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
@@ -16,13 +17,14 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
   const [view, setView] = useReceptionView()
   const ids = list.flatMap(o => (o.id ? [o.id] : []))
   const { rows, running, error } = useReceptionRows(ids)
+  const [fixes] = useReceptionFixes()
   const read = useMemo(() => list.map(o => {
     const match = matches.find(m => m.id === o.id)
     const targets = match?.court ? receptionTargets(o.d, match.court, match.offsetSec, roles, match.serveMarks) : []
     const mine = targets.filter(k => k.side === o.side)
     // Both teams are settled: telling the shirts apart takes both, though only one team is drawn.
-    return { o, match, targets: mine, three: settle(targets, rows[o.id ?? ''] ?? []) }
-  }), [list, matches, roles, rows])
+    return { o, match, targets: mine, three: settle(targets, rows[o.id ?? ''] ?? [], fixes[o.id ?? '']) }
+  }), [list, matches, roles, rows, fixes])
 
   const all: { k: ServeTarget; three: Three }[] = read.flatMap(m => m.targets.flatMap(k => {
     const three = m.three.get(k.fp)
@@ -30,7 +32,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
   }))
   const start = (id: string) => void window.api.receptionStart(id)
   // Stopped by hand, the going through the library stops too.
-  const stop = () => { stopAutoReception(); void window.api.receptionCancel() }
+  const stop = () => { stopAutoRead(); void window.api.receptionCancel() }
 
   return (
     <div className="reception-spots">

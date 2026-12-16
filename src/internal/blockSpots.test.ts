@@ -62,15 +62,19 @@ describe('ブロッカーを追う', () => {
     expect(three.map(x => x.jersey)).toEqual([3, 2, 1])
   })
   it("holds the jumpers to the scout's count: neighbours, towards where the attack came from", () => {
-    const still: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, () => [at(2), at(4.5), at(7), at(4.8, THEIRS, -1)]) }
-    const jumped = (zone: number, blockers: 0 | 1 | 2 | 3 = 2) => follow({ ...k, zone, blockers }, still, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)
-    // Nobody is seen to rise. From zone 4 the attack meets the block at the defenders' right.
+    // The middle one jumps about the block's time (100.8 s) and comes down; the other two stand.
+    const rose: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => { const up = f >= 26 && f <= 31 ? 0.08 : 0; return [at(2), at(4.5, OURS, 0.5, up), at(7), at(4.8, THEIRS, -1)] }) }
+    const jumped = (zone: number, blockers: 0 | 1 | 2 | 3 = 2) => follow({ ...k, zone, blockers }, rose, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)
+    // Of the two that jump, only the middle has risen: its neighbour to where the attack meets the block (zone 4: the right) goes with it.
     expect(jumped(4)).toEqual([false, true, true])
     expect(jumped(2)).toEqual([true, true, false])
     expect(jumped(3, 3)).toEqual([true, true, true])
-    // One blocker, or no number: somebody blocked all the same.
-    expect(jumped(4, 1)).toEqual([false, false, true])
-    expect(jumped(2, 0)).toEqual([true, false, false])
+    // One blocker: the one that rose.
+    expect(jumped(4, 1)).toEqual([false, true, false])
+  })
+  it('lets nobody jump when none of them rises, whatever the scout says', () => {
+    const still: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, () => [at(2), at(4.5), at(7), at(4.8, THEIRS, -1)]) }
+    expect(follow({ ...k, zone: 4, blockers: 2 }, still, { setTime: 100, blockTime: 100.8 }).map(x => x.jumped)).toEqual([false, false, false])
     expect(readRow({ ...k, zone: 4, blockers: 0 }, still).block.map(p => p.across)).toEqual([7])
   })
   it('finds one again who moved along the net while merged into a team-mate', () => {

@@ -5,7 +5,7 @@
 // yet: they are read from a folder (receptionJob.ts), and where it is missing the report is not offered.
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
-import { openModel } from './modelThread.ts'
+import { modelFile, openModel } from './modelThread.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
 import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
@@ -15,7 +15,7 @@ const FRAME_W = 1280, FRAME_H = 720 // frames are read at this size
 
 interface Found { x0: number; y0: number; x1: number; y1: number; score: number }
 
-export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
+export const modelPath = modelFile
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]

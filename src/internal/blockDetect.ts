@@ -6,7 +6,7 @@
 // (blockJob.ts), and where it is missing the report is not offered.
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
-import { openModel } from './modelThread.ts'
+import { modelFile, openModel } from './modelThread.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
 import { NET, trackFrom, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, type BlockTarget, type BlockTrack, type Person } from './blockSpots.ts'
 
@@ -17,7 +17,7 @@ const COURT_L = 18
 
 interface Found { x0: number; y0: number; x1: number; y1: number; score: number }
 
-export const modelPath = (dir: string) => join(dir, 'model', 'yolox_s.onnx')
+export const modelPath = modelFile
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
 const short = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places
@@ -27,18 +27,26 @@ export async function openDetector(dir: string) {
   const model = await openModel(join(dir, 'runtime', 'package.json'), modelPath(dir))
 
   return async function look(ffmpeg: string, video: string, court: CourtFit, k: BlockTarget, signal: AbortSignal, urgent = false): Promise<BlockTrack> {
-    // What is looked at: one square round the net, a little wider than the court is there.
+    // What is looked at: squares round the net, a little wider than the court is there. One where the net fits
+    // it (up to the picture's height); where the net is wider (a close camera) two, one at each end, so that
+    // those at the net's ends are not cut off. Each keeps the people on its own side of the overlap's middle.
     const h = homography(court.corners)
     const ends = [0, 1].map(u => project(h, u, 0.5))
-    const view = Math.round(Math.min(FRAME_H, Math.max(SIZE, Math.abs(ends[1].x - ends[0].x) * FRAME_W * 1.15)))
-    const viewX = Math.round(Math.max(0, Math.min(FRAME_W - view, (ends[0].x + ends[1].x) / 2 * FRAME_W - view / 2)))
-    const viewY = Math.round(Math.max(0, Math.min(FRAME_H - view, ends[0].y * FRAME_H - view * 0.45)))
-    const zoom = view / SIZE
+    const reach = Math.abs(ends[1].x - ends[0].x) * FRAME_W * 1.15
+    const side0 = Math.round(Math.min(FRAME_H, Math.max(SIZE, reach)))
+    const centre = (ends[0].x + ends[1].x) / 2 * FRAME_W
+    const viewY = Math.round(Math.max(0, Math.min(FRAME_H - side0, ends[0].y * FRAME_H - side0 * 0.45)))
+    const clampX = (x: number) => Math.round(Math.max(0, Math.min(FRAME_W - side0, x)))
+    const xs = reach > side0 ? [clampX(centre - reach / 2), clampX(centre + reach / 2 - side0)] : [clampX(centre - side0 / 2)]
+    const zoom = side0 / SIZE
+    const split = xs.length > 1 ? (xs[0] + xs[1] + side0) / 2 : 0 // the overlap's middle, in the picture's pixels
 
-    // The square's frames round the attack, at the model's size (BGR).
+    // The views' frames round the attack, at the model's size (BGR): a frame's views one under the other.
     const from = trackFrom(k.time)
+    const crops = xs.map((x, i) => `[v${i}]crop=${side0}:${side0}:${x}:${viewY},scale=${SIZE}:${SIZE}[c${i}]`)
+    const filter = `[0:v]fps=${TRACK_FPS}:round=up,scale=${FRAME_W}:${FRAME_H},split=${xs.length}${xs.map((_, i) => `[v${i}]`).join('')};${crops.join(';')};${xs.map((_, i) => `[c${i}]`).join('')}${xs.length > 1 ? `vstack=inputs=${xs.length}` : 'null'}`
     const all = await runTool(ffmpeg, ['-v', 'error', '-ss', from.toFixed(3), '-i', video, '-frames:v', String(Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1),
-      '-vf', `fps=${TRACK_FPS}:round=up,scale=${FRAME_W}:${FRAME_H},crop=${view}:${view}:${viewX}:${viewY},scale=${SIZE}:${SIZE}`, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
+      '-filter_complex', filter, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
     const size = SIZE * SIZE * 3
 
     // The colour of the shirt: each channel's middle value over the upper body.
@@ -50,7 +58,8 @@ export async function openDetector(dir: string) {
       return channels.map(mid)
     }
 
-    const people = async (px: Buffer): Promise<Person[]> => {
+    // The people in one view's picture, boxes and shirt in the pixels of the whole frame.
+    const inView = async (px: Buffer, view: number): Promise<(Found & { color: number[] })[]> => {
       const d = await model.run(px, SIZE, urgent)
       const found: Found[] = []
       let row = 0
@@ -69,25 +78,32 @@ export async function openDetector(dir: string) {
       }
       const kept: Found[] = []
       for (const p of found.sort((p, q) => q.score - p.score)) if (kept.every(q => overlap(p, q) < SAME)) kept.push(p)
+      const viewX = xs[view]
+      // Where two views overlap each keeps the people whose middle is on its own side: whole in the view that keeps them, and nobody twice.
+      const own = (p: Found) => { const cx = viewX + (p.x0 + p.x1) / 2 * zoom; return xs.length < 2 || (view === 0 ? cx < split : cx >= split) }
+      return kept.filter(own).map(p => ({ score: p.score, color: shirt(px, p), x0: viewX + p.x0 * zoom, y0: viewY + p.y0 * zoom, x1: viewX + p.x1 * zoom, y1: viewY + p.y1 * zoom }))
+    }
+    const people = async (px: Buffer): Promise<Person[]> => {
+      const kept = (await Promise.all(xs.map((_, i) => inView(px.subarray(i * size, (i + 1) * size), i)))).flat()
       // across: under the middle of the body, on a line half a metre off the net; depth: from where the box ends
       return kept.flatMap((p): Person[] => {
-        const box: Person['box'] = [(viewX + p.x0 * zoom) / FRAME_W, (viewY + p.y0 * zoom) / FRAME_H, (viewX + p.x1 * zoom) / FRAME_W, (viewY + p.y1 * zoom) / FRAME_H]
+        const box: Person['box'] = [p.x0 / FRAME_W, p.y0 / FRAME_H, p.x1 / FRAME_W, p.y1 / FRAME_H]
         const x = (box[0] + box[2]) / 2
         const feet = floorAt(court, { x, y: box[3] }), line = floorAt(court, { x, y: lineY })
         if (!feet || !line) return []
         const across = line.x * NET, depth = side * (feet.y - 0.5) * COURT_L
         // Those on the court and just off it only, in short numbers: a match's frames are kept by the thousand.
         if (across <= -1.5 || across >= NET + 1.5 || Math.abs(depth) > COURT_L / 2 + 1) return []
-        return [{ across: short(across, 2), depth: short(depth, 2), box: box.map(v => short(v, 4)) as Person['box'], color: shirt(px, p) }]
+        return [{ across: short(across, 2), depth: short(depth, 2), box: box.map(v => short(v, 4)) as Person['box'], color: p.color }]
       })
     }
 
     const side = k.near ? 1 : -1
     const lineY = project(h, 0.5, 0.5 + side * 0.5 / COURT_L).y
     const frames: Person[][] = []
-    for (let f = 0; (f + 1) * size <= all.length; f++) {
+    for (let f = 0; (f + 1) * size * xs.length <= all.length; f++) {
       signal.throwIfAborted()
-      frames.push(await people(all.subarray(f * size, (f + 1) * size)))
+      frames.push(await people(all.subarray(f * size * xs.length, (f + 1) * size * xs.length)))
     }
     return { fp: k.fp, from, step: 1 / TRACK_FPS, frames } // fewer frames than asked: past the end of the video
   }

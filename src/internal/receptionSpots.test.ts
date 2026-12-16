@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { follow, formation, markLibero, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -12,6 +12,12 @@ const six = (): Dot[] => [dot(1.5, 7), dot(4.5, 7.5), dot(7, 7.2, true), dot(1.8
 const rows = (list: ServeTarget[], make: () => Dot[] = six): ReceptionRow[] => list.map(k => ({ fp: k.fp, at: k.at, near: true, six: make() }))
 
 describe('レセプション位置', () => {
+  it('takes the libero from those at receiving depth, not an opponent\'s odd shirt seen at the net', () => {
+    const white = [200, 205, 200], worn = (p: Dot, color: number[]): Dot => ({ ...p, color })
+    const people = [worn(dot(1.3, 6), white), worn(dot(2.9, 7), white), worn(dot(2.3, 3.5), white), worn(dot(6.3, 6.5), [89, 225, 205]), worn(dot(5.5, 2), white), worn(dot(4.2, -0.2), [166, 136, 84])]
+    expect(markLibero(people).filter(p => p.libero).map(p => p.x)).toEqual([6.3])
+  })
+
   it('takes the libero and the two who stand as deep, not a middle in front, whatever the balls say', () => {
     // The front outside took short balls, near where the middle stands.
     const list = [serve(1, { receiver: 'F', ball: { x: 1.8, d: 3 } }), serve(2, { receiver: 'F', ball: { x: 1.9, d: 3.2 } }), serve(3, { receiver: 'B', ball: { x: 4.4, d: 8 } })]
@@ -79,6 +85,16 @@ describe('レセプション位置', () => {
     const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.side === 'a' ? theirs : k.fp === 's1' ? [...own.slice(0, 2), worn(dot(7, 7.4), white), worn(dot(7.6, 7), blue)] : own }))
     const three = settle(list, rows)
     expect([three.get('s1')!.L.x, three.get('s1')!.B.x]).toEqual([4.5, 7.6])
+  })
+
+  it('keeps a three that is the rotation\'s usual one with the libero and the back outside exchanged, however wide', () => {
+    const usual = [dot(1.5, 7), dot(4, 7.5), dot(7.2, 7.2, true)]
+    const swapped = [dot(0.4, 7), dot(7.6, 7.5), dot(4.2, 7.2, true)] // the outside at 7.6 and the libero at 4.2: 3.8 m from the front outside
+    const list = [1, 2, 3, 4, 5, 6].map(i => serve(i))
+    const rows = list.map(k => ({ fp: k.fp, at: k.at, near: true, six: k.fp === 's6' ? swapped : usual }))
+    const three = settle(list, rows).get('s6')!
+    expect([three.F.x, three.L.x, three.B.x]).toEqual([0.4, 4.2, 7.6])
+    expect([three.F.guess, three.L.guess, three.B.guess]).toEqual([undefined, undefined, undefined])
   })
 
   it('takes a passer far from where the rotation keeps standing for a misreading, and guesses the spot', () => {

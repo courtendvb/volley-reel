@@ -5,7 +5,16 @@
 // There is one such thread for each model, shared by all who use it, and it is given one frame at a time:
 // レセプション位置 and ブロック位置 wait in the same line instead of taking the cores from each other. A
 // frame wanted on screen (urgent) goes ahead of those of a run through a match.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+
+// The model's file in `dir`: the half-precision copy (yolox_s_fp16.onnx) where there is one, else the plain one.
+// About twice as fast on the graphics chip; on the 60 marked attacks 266 of 282 circles right against 269.
+export const modelFile = (dir: string) => {
+  const half = join(dir, 'model', 'yolox_s_fp16.onnx')
+  return process.env.VR_MODEL_FULL || !existsSync(half) ? join(dir, 'model', 'yolox_s.onnx') : half
+}
 
 const THREADS = 4 // of the processor's, when it comes to that
 

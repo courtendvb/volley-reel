@@ -89,7 +89,7 @@ export const blockStamp = (court: CourtFit, offsetSec: number) => JSON.stringify
 
 // ---- the frames read round an attack ------------------------------------------------------------
 
-export const TRACK_FPS = 10, TRACK_BEFORE = 2, TRACK_AFTER = 2.5 // seconds round the scout's time
+export const TRACK_FPS = 10, TRACK_BEFORE = 3, TRACK_AFTER = 3.5 // seconds round the scout's time: wide, for the scout's time is a person's key press, a second early or late
 // Where an attack is read from: the video has nothing before its start.
 export const trackFrom = (time: number) => Math.max(0, Math.round((time - TRACK_BEFORE) * 1000) / 1000)
 
@@ -99,8 +99,11 @@ export interface Person { across: number; depth: number; box: BlockPlayer['box']
 export interface BlockTrack { fp: string; from: number; step: number; frames: Person[][] }
 export interface BlockRead { row: BlockRow; track: BlockTrack }
 
-const BEFORE = -0.5 // the frame for the defending side's shirt and standing height
-const FROM = -0.3, SPAN = 2.8 // the frames looked through for the block
+const STAND = 1 // seconds from the track's start: the frames for the defending side's shirt and standing height
+const AIR = 3 // metres: a jumper's feet are off the floor, which reads as that much nearer the other side
+const REACH_ZONE = 3 // metres: how far from where the attack meets the net a blocker is counted
+const PEAK = 0.7 // how high of the highest a first peak must reach
+const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
 const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up
 // Seconds from the set to the hit by kind of attack (high, medium, quick, tense, super, other). Assumed,
 // not measured.
@@ -115,9 +118,13 @@ const frameAt = (track: BlockTrack, time: number) => Math.max(0, Math.min(track.
 
 // Just before the attack: who stands at the defending side's net, and what the other side wears.
 function sides(k: BlockTarget, track: BlockTrack) {
-  const before = track.frames[frameAt(track, k.time + BEFORE)] ?? []
+  const early = track.frames.slice(0, Math.max(1, Math.round(STAND / track.step)))
+  const before = early.flat()
   const standing = nearest(before.filter(p => atNet(p, -0.4, 2.5)))
-  const color = shirts(standing), top = mid(standing.map(p => p.box[1]))
+  // The team's shirt from all of it on court (the libero, one of six, does not tip the middle), not only from
+  // the few at the net: two there, one of them the libero, would give a shirt of neither.
+  const team = before.filter(p => atNet(p, -0.4, 9))
+  const color = shirts(team.length >= 3 ? team : standing), top = mid(early.flatMap(f => nearest(f.filter(p => atNet(p, -0.4, 2.5))).map(p => p.box[1])))
   const other = shirts(before.filter(p => atNet(p, -9, -0.6)))
   const ours = (p: Person) => unlike(p.color, color) < unlike(p.color, other)
   return { top, ours }
@@ -126,15 +133,23 @@ function sides(k: BlockTarget, track: BlockTrack) {
 // The blockers at the two moments, from the frames round the attack.
 export function readRow(k: BlockTarget, track: BlockTrack): BlockRow {
   const { top, ours } = sides(k, track)
-  // the frame where the most of the defending side is highest above where it stood
-  let up: Person[] = [], reach = -1, blockTime = k.time
-  for (let f = frameAt(track, k.time + FROM), end = Math.min(track.frames.length, f + Math.round(SPAN / track.step)); f < end; f++) {
-    const now = track.frames[f].filter(p => atNet(p, -1.5, 3) && ours(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers || 3)
-    const sum = now.reduce((total, p) => total + top - p.box[1], 0)
-    if (sum > reach) { reach = sum; up = now; blockTime = track.from + f * track.step }
-  }
+  // The block is the first time that the defending side is up together: of the frames' ups, the first peak that
+  // is nearly as high as the highest. (The scout's time may be a second off, so the whole track is looked
+  // through, and the highest alone could be a later jump.)
+  // Those who jump where the attack comes: a commit blocker (staying with the middle) goes up for the quick
+  // while the ball goes outside, and is not the block.
+  const where = (p: Person) => !k.zone || Math.abs(p.across - meets(k)) <= REACH_ZONE
+  const ups = track.frames.map((frame, f) => {
+    if (f * track.step < FROM) return { now: [] as Person[], sum: 0 }
+    const now = frame.filter(p => atNet(p, -AIR, 3) && ours(p) && where(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers || 3)
+    return { now, sum: now.reduce((total, p) => total + top - p.box[1], 0) }
+  })
+  const most = Math.max(0, ...ups.map(u => u.sum))
+  let up: Person[] = [], blockTime = k.time
+  const peak = ups.findIndex((u, f) => u.sum > 0 && u.sum >= most * PEAK && u.sum >= (ups[f - 1]?.sum ?? 0) && u.sum >= (ups[f + 1]?.sum ?? 0))
+  if (peak >= 0) { up = ups[peak].now; blockTime = track.from + peak * track.step }
   // nobody seen to rise: there was a block all the same, by the one nearest where the attack came from
-  if (!up.length) up = (track.frames[frameAt(track, blockTime)] ?? []).filter(p => atNet(p, -1.5, 3) && ours(p)).sort((p, q) => Math.abs(p.across - meets(k)) - Math.abs(q.across - meets(k))).slice(0, 1)
+  if (!up.length) up = (track.frames[frameAt(track, blockTime)] ?? []).filter(p => atNet(p, -AIR, 3) && ours(p)).sort((p, q) => Math.abs(p.across - meets(k)) - Math.abs(q.across - meets(k))).slice(0, 1)
   // at the set: the three at the net
   const setTime = Math.max(0, blockTime - (SET_TO_HIT[k.hit] ?? 1))
   const three = nearest((track.frames[frameAt(track, setTime)] ?? []).filter(p => atNet(p, -0.4, 2.5) && ours(p)))
@@ -211,7 +226,7 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
   for (const way of [1, -1]) {
     const movers: Mover[] = seeds.map(p => ({ across: p.across, depth: p.depth, v: 0, missed: 0 }))
     for (let f = start + way; f >= 0 && f < n; f += way) {
-      const people = track.frames[f].filter(p => atNet(p, -1.5, BACK) && ours(p)).sort((p, q) => p.across - q.across)
+      const people = track.frames[f].filter(p => atNet(p, -AIR, BACK) && ours(p)).sort((p, q) => p.across - q.across)
       assign(movers, people, track.step).forEach((who, m) => {
         const q = movers[m], p = people[who]
         if (!p) { q.missed++; q.v = 0; return }

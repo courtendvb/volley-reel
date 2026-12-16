@@ -32,7 +32,7 @@ import { AnnotationTools, KIND_LABEL } from './components/AnnotationTools'
 import { HeadlineBar } from './components/HeadlineBar'
 import { ObjectTimeline } from './components/ObjectTimeline'
 import { mergeScoped, scopeOf, type ScopedAnnotations } from '../../shared/annotationScope'
-import { captionData, captionWant, followAt, followWindows, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { captionData, captionWant, closeScore, followAt, followLead, followWindows, pulseOn, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { FORECAST_AHEAD_SEC, courtWindows, setFreezes, type CourtWindow } from '../../shared/courtFollow'
 import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
@@ -1094,7 +1094,7 @@ export function App() {
 
   // ---- annotations (design §3.6) --------------------------------------------------------------
   // Scoreboard and caption for a clip, from its play in the DVW.
-  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null } | null => {
+  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null; contactSec: number | null } | null => {
     const d = c ? dvws[c.matchId] : null, play = c && d ? d.plays[c.playId] : null
     if (!c || !d || !play) return null
     const tm = playTimes(serveMarkOf(matches[c.matchId], play), c)
@@ -1102,7 +1102,9 @@ export function App() {
     const color = playTeamColor(d, play, telopColors)
     const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
     const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
-    return { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed }
+    const scoreboard = withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors)
+    return { scoreboard, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed,
+      contactSec: play.skill === 'S' && overlay.scoreboard.pulse && closeScore(scoreboard, overlay.scoreboard.pulseFrom, overlay.scoreboard.pulseGap) ? tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0) : null } // a serve's contact at a close score: the scoreboard swells up to it
   }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen, targetDvws]) // settingsOpen: the type rows are read again once the settings close
   const activeOverlay = overlayData(active)
   // No clip on screen: the scoreboard and caption follow the playhead over the left list's plays in
@@ -1117,13 +1119,13 @@ export function App() {
     const defaults = listRange
     const pick = !listThrough && selectedPlay ? defaultRange(d, selectedPlay, match.offsetSec, withKeySec(defaults, soleSec), extract) : null
     const windows = listThrough
-      ? followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), match.offsetSec, defaults.keyAfter)
+      ? followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), match.offsetSec, defaults.keyAfter, id => followLead(d.plays[id], overlay.scoreboard))
       : pick && selectedPlay ? [{ from: pick.in, to: pick.out, playId: selectedPlay.id }] : []
     // The court's marks have windows of their own (a serve stays longer, a good reception's set gets a stop).
     const stop = setStopSec(), recs = setStopRecs()
     const court: CourtWindow[] = listThrough ? courtWindows(d.plays, match.offsetSec, defaults.keyAfter, stop, gridStyle.forecast === false ? 0 : FORECAST_AHEAD_SEC, recs) : windows
     const holds = listThrough ? setFreezes(d.plays, match.offsetSec, stop, recs).map(f => ({ at: f.at, sec: f.sec })) : []
-    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData }>()
+    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData; contactSec: number | null }>()
     return {
       key: match.id, windows, court, holds,
       data: (playId: number) => {
@@ -1133,7 +1135,8 @@ export function App() {
         if (!v) {
           const color = playTeamColor(d, play, telopColors)
           const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
-          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption }
+          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption,
+            contactSec: pulseOn(play, overlay.scoreboard) ? play.time + match.offsetSec : null }
           cache.set(playId, v)
         }
         return v
@@ -1390,7 +1393,7 @@ export function App() {
   const zoomLayout = !!courtStyle.zoom
   const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
     <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
+      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} />
   )
   // The clip's objects as shown: a headline keeps clear of the parts on screen (as exported).
   const headlineShown = (size: { w: number; h: number }) => {

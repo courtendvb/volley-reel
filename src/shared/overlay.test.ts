@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { DEFAULT_OVERLAY, can1080, captionData, exportHeight, lookTheme, overlaySettings, playTeamColor, scoreboardData, telopTeamColors, withAccent, withTeamColors } from './overlay'
+import { DEFAULT_OVERLAY, can1080, captionData, exportHeight, lookTheme, overlaySettings, playTeamColor, scoreboardData, telopTeamColors, withAccent, withTeamColors , pulseAt, closeScore, PULSE_LEAD_SEC, PULSE_COUNT } from './overlay'
 import { localName, type PackInfo } from './pack'
 
 // HTH away in this made-up match; SATO appears twice on HTH so names get an initial.
@@ -183,5 +183,28 @@ describe('export height', () => {
     expect(overlaySettings(undefined).output.height).toBe(720)
     expect(overlaySettings({ output: { height: 1080 } }).output.height).toBe(1080)
     expect(overlaySettings({ output: { height: 480 as 720 } }).output.height).toBe(720)
+  })
+})
+
+describe('scoreboard pulse before a serve', () => {
+  it('rests outside the lead, swells in it, and is gone at the contact', () => {
+    expect(pulseAt(null, 10)).toBe(0)
+    expect(pulseAt(10, 10 - PULSE_LEAD_SEC - 0.1)).toBe(0)
+    expect(pulseAt(10, 10)).toBeCloseTo(0, 5)
+    expect(pulseAt(10, 10 - PULSE_LEAD_SEC + PULSE_LEAD_SEC / (PULSE_COUNT * 2))).toBeCloseTo(1, 5) // the first peak
+    expect(pulseAt(10, 10 - PULSE_LEAD_SEC + PULSE_LEAD_SEC / PULSE_COUNT)).toBeCloseTo(0, 5) // between the first and the second
+  })
+})
+
+describe('close score', () => {
+  const at = (ptsL: number, ptsR: number, sets = 0) => ({ ptsL, ptsR, setsL: sets, setsR: sets })
+  it('is 20 points or more with at most 2 between', () => {
+    expect(closeScore(at(20, 19), 20, 2)).toBe(true)
+    expect(closeScore(at(22, 24), 20, 2)).toBe(true)
+    expect(closeScore(at(21, 24), 20, 2)).toBe(false)
+    expect(closeScore(at(18, 18), 20, 2)).toBe(false)
+    expect(closeScore(at(12, 11, 2), 20, 2)).toBe(true) // a deciding set
+    expect(closeScore(at(15, 12), 15, 3)).toBe(true) // the settings' own numbers
+    expect(closeScore(at(15, 11), 15, 3)).toBe(false)
   })
 })

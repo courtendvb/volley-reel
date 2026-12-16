@@ -37,3 +37,11 @@ describe('followAt', () => {
     expect(followAt([], 10)).toBe(-1)
   })
 })
+
+describe('followWindows with its own lead', () => {
+  it('brings a play up earlier by its lead and ends the one before it there', () => {
+    const ws = followWindows(plays, 10, 4, id => (id === 4 ? 1.2 : L))
+    expect(ws[3].from).toBeCloseTo(134 - 1.2)
+    expect(ws[2].to).toBeCloseTo(114 + 4) // the hold is shorter than the gap
+  })
+})

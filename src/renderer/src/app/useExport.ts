@@ -17,7 +17,7 @@ import type { ClipInfo } from '../components/ReelPanel'
 import type { ExportTarget } from '../components/ExportPanel'
 import { buildExportJob, buildRallyJob, type Deps } from '../exportRender'
 import { courtWindows, setFreezes, FORECAST_AHEAD_SEC } from '../../../shared/courtFollow'
-import { followWindows } from '../../../shared/overlay'
+import { followLead, followWindows } from '../../../shared/overlay'
 import type { AppLatest } from './appState'
 import { clipPlayedSec } from '../../../shared/timing'
 import { t } from '../../../shared/i18n'
@@ -232,7 +232,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
         sceneAnnotations: () => [], videoAnnotations: [], markerAnnotations: () => [], court: courtOf(gs, byId), courtStyle: gs, reception: receptionOf }
       const ahead = gs.forecast === false ? 0 : FORECAST_AHEAD_SEC
       const job = await buildRallyJob({ matchId, in: run.start, out: run.end, holds,
-        display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter),
+        display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter, id => followLead(d.plays[id], ov.scoreboard)),
         court: courtWindows(d.plays, m.offsetSec, run.keyAfter, stop, ahead, recs),
         shared: { court: courtOf(withSetStop(gs), byId), courtStyle: withSetStop(gs) } }, ov, deps, outPath)
       await api.startExport(job)

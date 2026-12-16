@@ -341,6 +341,11 @@ export function setClickOf(set: Pick<Play, 'startClick' | 'endZone' | 'endSub'>)
 export interface SlideCones { fit: CourtFit; apex: Pt; rays: number[]; shares: number[]; color?: string }
 const CONES = 5
 export function attackCones(fit: CourtFit, shots: { start: Pt; end: Pt }[]): SlideCones | null {
+  const fan = coneShares(shots)
+  return fan && { fit, ...fan }
+}
+// The same without a picture to draw it on (the attack sheet draws its own court).
+export function coneShares(shots: { start: Pt; end: Pt }[]): Pick<SlideCones, 'apex' | 'rays' | 'shares'> | null {
   if (!shots.length) return null
   const apex = { x: shots.reduce((s, p) => s + p.start.x, 0) / shots.length, y: shots.reduce((s, p) => s + p.start.y, 0) / shots.length }
   const away = apex.y > 0.5 ? 1 : -1 // up the picture, or down it
@@ -351,7 +356,7 @@ export function attackCones(fit: CourtFit, shots: { start: Pt; end: Pt }[]): Sli
     const a = Math.atan2((end.x - apex.x) * COURT_W_M, (apex.y - end.y) * away * COURT_L_M)
     counts[Math.max(0, Math.min(CONES - 1, Math.floor((a - lo) / step)))]++
   }
-  return { fit, apex, rays: counts.concat(0).map((_, i) => lo + step * i), shares: counts.map(n => n / shots.length) }
+  return { apex, rays: counts.concat(0).map((_, i) => lo + step * i), shares: counts.map(n => n / shots.length) }
 }
 const coneMark = (fit: CourtFit, color: string | undefined, shots: { start: Pt; end: Pt }[]): { cones?: SlideCones } => {
   const cones = attackCones(fit, shots)

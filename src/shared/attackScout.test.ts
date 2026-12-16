@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { attackEff, attackLine, attackPages, attackRows, attackScout, RESULT_COLOR, type Attacker } from './attackScout'
 import { attackScoutHtml } from './attackScoutHtml'
+import { court, COURT_LOOK } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) attacks: jersey, tempo (H a high ball), effect, combination, start zone, end zone.
@@ -76,5 +77,22 @@ describe('attack scouting sheet', () => {
     expect(html).toContain('Attack scouting')
     expect(html.match(/class="arow"/g)).toHaveLength(3) // OH, OP, the middle
     expect(html).not.toContain('Setter')
+  })
+})
+
+describe('the cone shares view', () => {
+  const lines = [0.1, 0.1, 0.9].map(x => ({ from: 5 / 6, fromDepth: 0.15, x, depth: 0.7, type: 'jump' as const, ace: false, short: false }))
+  const look = { ...COURT_LOOK, fan: true, lines: false, dots: false, cone: 'none' as const }
+  it('writes the share on each course that had attacks, and no 0%', () => {
+    const svg = court(lines, 'x', look)
+    const shares = [...svg.matchAll(/>(\d+)%<\/text>/g)].map(m => Number(m[1]))
+    expect(shares).toEqual([expect.any(Number), expect.any(Number)])
+    expect(shares).not.toContain(0)
+    expect(shares.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(99)
+    expect(shares).toContain(67)
+  })
+  it('draws nothing without attacks, or when not asked', () => {
+    expect(court([], 'x', look)).not.toContain('<text')
+    expect(court(lines, 'x')).not.toContain('<text')
   })
 })

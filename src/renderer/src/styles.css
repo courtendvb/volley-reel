@@ -587,8 +587,8 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .save-state.error { color: var(--danger-text); font-weight: 600; }
 .banner.notice { background: var(--warn-bg); color: var(--warn-text); cursor: pointer; }
 .modal.shortcuts { width: min(860px, 94vw); }
-/* The attack code tables (CodeTableDialog.tsx). */
-.modal.code-tables { width: min(860px, 94vw); white-space: normal; }
+/* The seasons' attack code tables (SeasonSettings.tsx). */
+.code-tables { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .code-tables .hint { margin: 0; }
 .code-tables-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .code-tables-bar input { width: 220px; }

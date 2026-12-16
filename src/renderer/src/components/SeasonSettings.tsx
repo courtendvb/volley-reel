@@ -1,5 +1,6 @@
-// 「コード表」: this computer's attack code tables (shared/codeTable.ts): make one, fill it from scout
-// files, edit its attack combinations and setter calls, and pick the one the project reads with.
+// 設定 → シーズン: this computer's seasons, each a table of attack codes (shared/codeTable.ts): make one,
+// fill it from scout files, edit its attack combinations and setter calls, and pick the project's.
+// The tables are saved at once; the project's choice is saved with the settings.
 import { useEffect, useState } from 'react'
 import { addCodes, type AttackCodeRow, type CodeTable, type SetterCallRow } from '../../../shared/codeTable'
 import { t } from '../../../shared/i18n'
@@ -18,24 +19,24 @@ const callColumns = (): Column<SetterCallRow>[] => [
   { key: 'code', label: t('コード'), width: 56, max: 2 }, { key: 'name', label: t('表示名'), width: 260 }, { key: 'area', label: t('セットエリア'), width: 160 },
 ]
 
-export function CodeTableDialog({ tables, selected, onTables, onSelect, onClose }: {
-  tables: CodeTable[]; selected: string // the project's table's id ('': none)
-  onTables: (tables: CodeTable[]) => void; onSelect: (id: string) => void; onClose: () => void
+export function SeasonSettings({ selected, onSelect }: {
+  selected: string | null // the project's season ('': none); null: no project is open
+  onSelect: (id: string) => void
 }) {
+  const [tables, setTables] = useState<CodeTable[]>([])
+  const [shown, setShown] = useState(selected ?? '') // the season being edited
   const [sheet, setSheet] = useState<Sheet>('attacks')
   const [message, setMessage] = useState<string | null>(null)
-  const table = tables.find(x => x.id === selected)
-  useEffect(() => { // Esc closes this window only, not the one under it
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.ask-dialog')) { e.stopPropagation(); onClose() } }
-    window.addEventListener('keydown', esc, true)
-    return () => window.removeEventListener('keydown', esc, true)
-  }, [onClose])
+  const table = tables.find(x => x.id === shown) ?? (selected === null ? tables[0] : undefined)
+  useEffect(() => { void api.codeTables().then(setTables, e => setMessage(errorText(e))) }, [])
+  const onTables = (next: CodeTable[]) => { setTables(next); void api.saveCodeTables(next).catch(e => setMessage(errorText(e))) }
+  const pick = (id: string) => { setShown(id); setMessage(null); if (selected !== null) onSelect(id) }
   const put = (next: CodeTable) => onTables(tables.some(x => x.id === next.id) ? tables.map(x => (x.id === next.id ? next : x)) : [...tables, next])
-  const fresh = (): CodeTable => ({ id: crypto.randomUUID(), name: t('コード表 {0}', tables.length + 1), attacks: [], calls: [] })
-  const make = () => { const next = fresh(); put(next); onSelect(next.id); setMessage(null) }
+  const fresh = (): CodeTable => ({ id: crypto.randomUUID(), name: t('シーズン {0}', tables.length + 1), attacks: [], calls: [] })
+  const make = () => { const next = fresh(); put(next); pick(next.id) }
   const remove = async () => {
-    if (!table || !(await askYes({ title: t('コード表「{0}」を削除しますか？', table.name), body: t('この表を使っているプロジェクトは、ファイルの名前に戻ります'), yes: t('削除'), danger: true }))) return
-    onTables(tables.filter(x => x.id !== table.id)); onSelect('')
+    if (!table || !(await askYes({ title: t('シーズン「{0}」を削除しますか？', table.name), body: t('このシーズンを使っているプロジェクトは、ファイルの名前に戻ります'), yes: t('削除'), danger: true }))) return
+    onTables(tables.filter(x => x.id !== table.id)); pick('')
   }
   // Without a table yet, the files make one.
   const fill = async () => {
@@ -46,7 +47,7 @@ export function CodeTableDialog({ tables, selected, onTables, onSelect, onClose 
       const failed = found.failed.length ? t('読めなかったファイル: {0}', found.failed.join(', ')) : null
       if (!found.attacks.length && !found.calls.length) { setMessage(failed ?? t('コード表の入っていないファイルです')); return }
       const base = table ?? fresh(), next = addCodes(base, found)
-      put(next); onSelect(next.id)
+      put(next); pick(next.id)
       setMessage([t('アタック {0} 件・セッターコール {1} 件を追加しました', next.attacks.length - base.attacks.length, next.calls.length - base.calls.length), failed].filter(Boolean).join(' '))
     } catch (e) { setMessage(errorText(e)) }
   }
@@ -55,17 +56,16 @@ export function CodeTableDialog({ tables, selected, onTables, onSelect, onClose 
   const setRows = (next: Record<string, string>[]) => { if (table) put({ ...table, [sheet]: next } as CodeTable) }
   const addRow = () => setRows([...rows, Object.fromEntries((sheet === 'attacks' ? ['code', 'name', 'ballType', 'target', 'zone', 'sub'] : ['code', 'name', 'area']).map(k => [k, '']))])
   return (
-    <div className="modal-backdrop" onClick={e => { e.stopPropagation(); onClose() }}>
-      <div className="modal code-tables" role="dialog" aria-label={t('コード表')} onClick={e => e.stopPropagation()}>
-        <h2>{t('コード表')}</h2>
-        <p className="hint">{t('スカウトファイルのコードを、どう表示するかの表です。このパソコンに保存し、使う表はプロジェクトごとに選びます。表示名が空欄のコードは、ファイルの名前のままです。同じ表示名のアタックコードは、資料作成では 1 つの攻撃として数えます')}</p>
+    <div className="code-tables">
+        <p className="hint">{t('シーズンごとに、スカウトファイルのコードをどう表示するかを決めます。表示名が空欄のコードは、ファイルの名前のままです。同じ表示名のアタックコードは、資料作成では 1 つの攻撃として数えます。このパソコンに保存します（表の変更はすぐ保存されます）')}</p>
         <div className="code-tables-bar">
-          <select value={table ? selected : ''} aria-label={t('このプロジェクトで使う表')} onChange={e => { onSelect(e.target.value); setMessage(null) }}>
-            <option value="">{t('使わない（ファイルの名前）')}</option>
+          <label className="field-label" htmlFor="season">{selected === null ? t('シーズン') : t('このプロジェクトのシーズン')}</label>
+          <select id="season" value={table?.id ?? ''} onChange={e => pick(e.target.value)}>
+            {(selected !== null || !tables.length) && <option value="">{t('使わない（ファイルの名前）')}</option>}
             {tables.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
-          {table && <input value={table.name} aria-label={t('表の名前')} onChange={e => put({ ...table, name: e.target.value })} />}
-          <button onClick={make}>{t('新しい表')}</button>
+          {table && <input value={table.name} aria-label={t('シーズンの名前')} onChange={e => put({ ...table, name: e.target.value })} />}
+          <button onClick={make}>{t('新しいシーズン')}</button>
           <button onClick={() => void fill()} title={t('DVW・VSM ファイルに入っているコード表を取り込みます。書いてある欄は変えません')}>{t('ファイルから取り込む…')}</button>
           {table && <button className="danger" onClick={() => void remove()}>{t('削除')}</button>}
         </div>
@@ -89,8 +89,6 @@ export function CodeTableDialog({ tables, selected, onTables, onSelect, onClose 
           </div>
           <div><button onClick={addRow}>{t('行を追加')}</button></div>
         </>}
-        <div className="modal-actions"><button onClick={onClose}>{t('閉じる')}</button></div>
-      </div>
     </div>
   )
 }

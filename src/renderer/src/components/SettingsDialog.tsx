@@ -10,6 +10,7 @@ import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, defaultTabLook
 import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMode } from '../appearance'
 import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
+import { SeasonSettings } from './SeasonSettings'
 import { TeamLogos } from './TeamLogos'
 import { RosterEditor } from './RosterEditor'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
@@ -72,6 +73,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   const [pointScale, setPointScale] = useState(settings?.pointScale ?? 1)
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
   const [heights, setHeights] = useState<StrikeHeights>(settings?.strikeHeights ?? {})
+  const [season, setSeason] = useState(settings?.codeTable ?? '')
   // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
   // a group takes the shared values; 「これを全プロジェクト共通にする」 keeps these and makes them the shared ones.
   const [only, setOnly] = useState<SharedGroup[]>(settings?.projectOnly ?? [])
@@ -91,14 +93,14 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     ] as [string, [string, string][]][] : []),
     ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
-    [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['look', t('一般')], ['season', t('シーズン')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
     if (!settings) { onClose(); return }
     setSaving(true)
     try {
-      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only })
+      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
       onClose()
     } finally {
       setSaving(false)
@@ -316,6 +318,11 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
             </div>
           </div>
           <p className="hint">{t('ボタンや選択中の行の色と、画面の明るさ。このパソコンのすべてのプロジェクトに使います（すぐ反映・保存されます）。書き出す動画には影響しません。')}</p>
+        </section>
+
+        <section {...page('season')}>
+          <span className="field-label wide">{t('シーズン')}</span>
+          <SeasonSettings selected={settings ? season : null} onSelect={setSeason} />
         </section>
 
         <section {...page('info')}>

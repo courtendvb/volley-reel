@@ -12,7 +12,6 @@ import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, t
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
 import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
 import { attackNames, type CodeTable } from '../../../shared/codeTable'
-import { CodeTableDialog } from './CodeTableDialog'
 import { RotationRunEditor } from './RotationRunEditor'
 import type { TeamRuns } from '../../../shared/rotationRuns'
 import { findPhoto } from '../../../shared/pack'
@@ -174,10 +173,9 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
-  // This computer's code tables, and the one the project uses (held here too so a change shows at once).
+  // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const [tables, setTables] = useState<CodeTable[]>([])
   const [tableId, setTableId] = useState(projectTable)
-  const [editTables, setEditTables] = useState(false)
   useEffect(() => { void api.codeTables().then(setTables, e => setError(errorText(e))) }, [])
   const codeNames = useMemo(() => attackNames(tables.find(x => x.id === tableId)), [tables, tableId])
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
@@ -311,7 +309,10 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          {kind === 'attack' && <button onClick={() => { if (full) toggleFull(); setEditTables(true) }} title={t('アタックコードの表示名を決める表です（MB の図の見出しに使います）')}>{tables.some(x => x.id === tableId) ? t('コード表: {0}', tables.find(x => x.id === tableId)!.name) : t('コード表…')}</button>}
+          {kind === 'attack' && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（MB の図の見出しに使います）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
+            <option value="">{t('シーズン: なし')}</option>
+            {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
+          </select>}
           <select value={team} aria-label={t('チーム')} onChange={e => { setTeam(e.target.value); setScope(null); setSaved(null) }}>
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
           </select>
@@ -396,9 +397,6 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
         <p className="hint">{kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
           : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
-        {editTables && <CodeTableDialog tables={tables} selected={tableId} onClose={() => setEditTables(false)}
-          onTables={next => { setTables(next); setSaved(null); void api.saveCodeTables(next).catch(e => setError(errorText(e))) }}
-          onSelect={id => { setTableId(id); setSaved(null); onCodeTable(id) }} />}
       </div>
     </div>
   )

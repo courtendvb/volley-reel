@@ -157,7 +157,16 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
 
             {tab === 'parts' && <>
               {part('scoreboard', t('スコアボード'), [t('スコアボードの位置'), t('スコアボードのサイズ')], undefined,
-                <div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}</div>)}
+                <><div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}</div>
+                <div className="filter-row indent">
+                  {check(t('接戦はサーブ前に強調'), s.scoreboard.pulse, v => set('scoreboard', { pulse: v }))}
+                  {s.scoreboard.pulse && <>
+                    <label className="check"><input type="number" min={1} max={40} step={1} value={s.scoreboard.pulseFrom} aria-label={t('強調する点数（以降）')}
+                      onChange={e => { const n = parseInt(e.target.value, 10); if (n >= 1 && n <= 40) set('scoreboard', { pulseFrom: n }) }} /> {t('点以降')}</label>
+                    <label className="check"><input type="number" min={0} max={10} step={1} value={s.scoreboard.pulseGap} aria-label={t('強調する点差（以内）')}
+                      onChange={e => { const n = parseInt(e.target.value, 10); if (n >= 0 && n <= 10) set('scoreboard', { pulseGap: n }) }} /> {t('点差以内')}</label>
+                  </>}
+                </div></>)}
               {part('playerCaption', t('選手テロップ'), [t('テロップの位置'), t('テロップのサイズ')], undefined,
               <div className="filter-row indent">
                 {check(t('背番号'), s.playerCaption.showNumber, v => set('playerCaption', { showNumber: v }))}

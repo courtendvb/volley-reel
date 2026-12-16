@@ -15,7 +15,7 @@ const TEXT = '#FFFFFF'
 const SUB = '#BDBDBD'
 const MUTED = '#8F8F8F'
 
-export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme, at?: At): void {
+export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme, at?: At, pulse = 0): void {
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = (s.showSets ? 56 : 46) * k, slant = 14 * k, padIn = 20 * k, padOut = 26 * k
   const teamFont = font(19 * k), ptsFont = font(26 * k), setsFont = font(10 * k, 400)
@@ -33,6 +33,12 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
   if (!spot) { ctx.restore(); return }
   const { x, y } = spot
+  // Pulse (0 to 1): the whole board swells a little about its middle, with a glow in the accent.
+  if (pulse > 0) {
+    const cx = x + total / 2, cy0 = y + h / 2, z = 1 + 0.15 * pulse
+    ctx.translate(cx, cy0); ctx.scale(z, z); ctx.translate(-cx, -cy0)
+    ctx.shadowColor = theme.accent; ctx.shadowBlur = 32 * k * pulse
+  }
 
   // Left plate (slanted outer edge), center block, right plate.
   // In the float look a team's plate has its rule in the team's color.
@@ -338,6 +344,7 @@ export type At = (w: number, h: number, beyond?: number) => { x: number; y: numb
 // What is on screen with a clip. A part is there when given.
 export interface ScreenParts {
   scoreboard?: ScoreboardData | null
+  pulse?: number // 0 to 1: the scoreboard's swell before a serve (overlay.ts pulseAt)
   lineup?: LineupData | null
   caption?: CaptionData | null
   photo?: Photo | null // the caption's
@@ -388,7 +395,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     return paint ? spot : null
   }
   const rest = only !== 'speed' && only !== 'none'
-  if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }))
+  if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
     const hung = !!board && board.anchor === o.lineup.anchor && last === o.lineup.anchor

@@ -587,6 +587,13 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .save-state.error { color: var(--danger-text); font-weight: 600; }
 .banner.notice { background: var(--warn-bg); color: var(--warn-text); cursor: pointer; }
 .modal.shortcuts { width: min(860px, 94vw); }
+/* The attack code tables (CodeTableDialog.tsx). */
+.modal.code-tables { width: min(860px, 94vw); white-space: normal; }
+.code-tables .hint { margin: 0; }
+.code-tables-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.code-tables-bar input { width: 220px; }
+.code-tables-rows { overflow: auto; min-height: 0; }
+.code-tables th { text-align: left; font-size: var(--fs-label); color: var(--sub); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
 /* Picking slides for a PowerPoint file (SlidePickDialog.tsx). */
 .modal.slide-pick { width: min(900px, 94vw); }
 .slide-pick-actions { display: flex; align-items: center; gap: var(--space-5); font-size: var(--fs-label); }

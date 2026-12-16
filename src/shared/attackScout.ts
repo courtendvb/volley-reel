@@ -3,7 +3,8 @@
 // hitters by Zone4 attacks that weren't high balls (against the other team's opposite blocking on
 // their right, then against their setter), Zone4 high balls and the pipe; opposites by
 // Zone2 attacks that weren't high balls, Zone2 high balls, then the same from Zone1 (start zone 9);
-// middles by the two attacks (combinations) they hit most, two middles to a row.
+// middles by the two attacks (combinations) they hit most, two middles to a row. With a code table
+// (codeTable.ts), its names are used, and codes it names the same count as one attack.
 // Pure: no files, no DOM. attackScoutHtml draws it.
 import { clamp, LAND, spread, type ServeLine } from './serveScout'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
@@ -88,7 +89,7 @@ export type AttackSplit = 'block' | 'pass'
 
 // The team's attackers over these matches (the team by its code). roles: positions set by hand in
 // the project, by player key, over the rosters'.
-export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block'): AttackScout | null {
+export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}): AttackScout | null {
   const by = new Map<string, { a: Attacker; plays: Play[]; names: Record<string, string> }>(), total = zero(), dates = new Set<string>()
   const blockOf = new Map<Play, RightBlock>()
   let name = '', matches = 0
@@ -131,10 +132,14 @@ export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<strin
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
     if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null))))
     else if (a.role === 'MB') {
-      // A middle's two attacks hit most, by combination (its name from the file when it has one).
-      const byCombo = new Map<string, Play[]>()
-      for (const p of plays) { const c = comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`; byCombo.set(c, [...(byCombo.get(c) ?? []), p]) }
-      a.charts = [...byCombo].sort((x, y) => y[1].length - x[1].length).slice(0, 2).map(([c, ps]) => chart(c, names[c] ?? c, ps))
+      // A middle's two attacks hit most, by combination, named by the code table, else by the file.
+      const byCombo = new Map<string, { id: string; label: string; plays: Play[] }>()
+      for (const p of plays) {
+        const c = comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`, own = tableNames[c.toUpperCase()]
+        const key = own ?? c, x = byCombo.get(key) ?? { id: c, label: own ?? names[c] ?? c, plays: [] }
+        x.plays.push(p); byCombo.set(key, x)
+      }
+      a.charts = [...byCombo.values()].sort((x, y) => y.plays.length - x.plays.length).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
     }
   }
   return { code: code.toUpperCase(), name, matches, dates: [...dates].sort(), total, attackers: [...by.values()].map(x => x.a) }

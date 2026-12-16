@@ -1,3 +1,4 @@
+import type { CodeRows, CodeTable } from './codeTable'
 import type { TeamRuns } from './rotationRuns'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
@@ -173,6 +174,7 @@ export interface ProjectSettings {
   // library and a change to them changes every project's. theme, headline, the chart's colors and overlay
   // above are the ones the project uses, whichever.
   projectOnly?: SharedGroup[]
+  codeTable?: string // the attack code table the project reads with (shared/codeTable.ts), by id; missing: none
 }
 
 export interface ProjectInfo {
@@ -283,6 +285,10 @@ export interface Api {
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time
   saveSettings(s: ProjectSettings): Promise<ProjectInfo>
+  // This computer's attack code tables, and the codes of scout files picked for one (null: none picked).
+  codeTables(): Promise<CodeTable[]>
+  saveCodeTables(tables: CodeTable[]): Promise<void>
+  pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>
   deleteReel(id: string): Promise<void>

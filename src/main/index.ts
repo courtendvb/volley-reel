@@ -34,6 +34,7 @@ import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, saveSettings } from './appSettings'
+import { readCodeFiles, readCodeTables, saveCodeTables } from './codeTables'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame } from './media'
@@ -491,6 +492,13 @@ function registerIpc(): void {
     return { path: r.filePath, skipped }
   })
   ipcMain.handle('match:setServeMark', (_e, id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => lib().setServeMark(id, fingerprint, patch))
+
+  ipcMain.handle('codes:list', () => readCodeTables())
+  ipcMain.handle('codes:save', (_e, tables: unknown) => saveCodeTables(tables))
+  ipcMain.handle('codes:pickFiles', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
+    return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
+  })
 
   ipcMain.handle('project:saveSettings', async (_e, s: ProjectSettings) => {
     const p = proj()

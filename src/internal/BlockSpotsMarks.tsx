@@ -3,6 +3,8 @@ import { playback } from '../renderer/src/playback'
 import { homography, project } from '../shared/courtGeometry.ts'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { blockTargets, follow, NET, standsAt, stepAt, TRACK_AFTER, TRACK_BEFORE, type BlockRead } from './blockSpots.ts'
+import { usePacks } from '../renderer/src/packs'
+import { HeadPhoto, headPhotoOf, labelAbove } from './HeadMark.tsx'
 import { useBlockView } from './useBlockSpots.ts'
 
 // The three at the defending side's net as circles on the court in the picture, moving with them, round each
@@ -16,6 +18,7 @@ const COLORS = ['#2FC4FF', '#FFD21F', '#FF5CA8'] // from the camera's left
 
 export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw: ParsedDVW; roles?: Record<string, PlayerRole>; size: { w: number; h: number } }) {
   const [view] = useBlockView()
+  const packs = usePacks()
   const [time, setTime] = useState(playback.current.time)
   useEffect(() => playback.subscribe(s => setTime(s.time)), [])
   const targets = useMemo(() => (match.court ? blockTargets(dvw, match.court, match.offsetSec, roles) : []), [dvw, match, roles])
@@ -86,6 +89,7 @@ export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw
         const up = jumping && x.jumped, faded = jumping && !x.jumped
         const text = name(x)
         const mark = points([[cx - 10, top - 20], [cx + 10, top - 20], [cx, top - 5]])
+        const photo = view.head && view.headKind === 'photo' ? headPhotoOf(packs, dvw, k.side === '*' ? 'a' : '*', x.jersey) : null // the defenders are the side not attacking
         return (
           <g key={x.color} opacity={faded ? 0.5 : 1}>
             {/* Not seen in this frame: a broken ring, where it was on the way. */}
@@ -94,9 +98,10 @@ export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw
               <polygon points={points(ring)} fill={x.color} fillOpacity={view.shape === 'disc' ? (up ? 0.55 : 0.25) : up ? 0.35 : 0} stroke={x.color} strokeWidth={up ? 5 : 3} strokeDasharray={x.at.seen ? undefined : '9 7'} />
               {view.shape === 'disc' && <circle cx={cx} cy={cy} r="3" fill="#FFF" />}
             </>}
-            {view.head && <polygon points={mark} fill={x.color} stroke="#FFF" strokeWidth="2" strokeLinejoin="round" />}
+            {photo && <HeadPhoto photo={photo} size={view.photoSize} x={cx} top={top} color={x.color} />}
+            {view.head && !photo && <polygon points={mark} fill={x.color} stroke="#FFF" strokeWidth="2" strokeLinejoin="round" />}
             {/* Above the head's mark when there is one, else under the feet. */}
-            <text x={cx} y={view.head ? top - 25 : low + 16}>{text}</text>
+            <text x={cx} y={view.head ? labelAbove(top, photo, view.photoSize, 25) : low + 16}>{text}</text>
           </g>
         )
       })}

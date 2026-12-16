@@ -506,6 +506,7 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .reception-marks { position: absolute; inset: 0; pointer-events: none; }
 .reception-marks text { fill: #FFF; stroke: #000; stroke-width: 3px; paint-order: stroke; font-size: 15px; font-weight: 700; text-anchor: middle; }
 .reception-marks text.gap { font-size: 14px; }
+.reception-marks .pick { pointer-events: auto; cursor: pointer; }
 .reception-spots { display: flex; flex-direction: column; gap: var(--space-4); }
 .reception-spots-options { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .reception-progress { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); white-space: nowrap; }

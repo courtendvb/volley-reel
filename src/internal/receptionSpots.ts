@@ -276,9 +276,44 @@ function fillIn(group: { k: ServeTarget; row: ReceptionRow }[], out: Map<string,
   }
 }
 
+// Serves put right by hand say how the team stands: each left to right order among a rotation's fixed serves
+// is a way of standing, and another serve of the rotation with someone near each of its three spots is read
+// that way. Nothing else is assumed, so it holds for any team, shirt or formation.
+const AS_FIXED = 0.8 // metres from each spot; depth counts for half, as it reads less surely
+function applyFixes(group: { k: ServeTarget; row: ReceptionRow }[], out: Map<string, Three>, fixes: Record<string, Three>) {
+  const ways = new Map<string, Three[]>()
+  for (const { k } of group) {
+    const t = fixes[k.fp]
+    if (!t) continue
+    const order = [...SLOTS].sort((p, q) => t[p].x - t[q].x).join('')
+    ways.set(order, [...(ways.get(order) ?? []), t])
+  }
+  if (!ways.size) return
+  const off = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, (p.d - q.d) / 2)
+  for (const { k, row } of group) {
+    if (fixes[k.fp]) { out.set(k.fp, fixes[k.fp]); continue }
+    let best: Three | null = null, cost = Infinity
+    for (const list of ways.values()) {
+      const at = templateOf(s => list.map(t => t[s])) as Record<Slot, Spot | null>
+      const taken = new Set<Dot>()
+      let sum = 0
+      const picked = SLOTS.map(s => {
+        const spot = at[s]
+        const p = spot && row.six.filter(p => !taken.has(p) && off(p, spot) <= AS_FIXED).sort((p, q) => off(p, spot) - off(q, spot))[0]
+        if (p) { taken.add(p); sum += off(p, spot) }
+        return p
+      })
+      const [F, L, B] = picked
+      const libero = row.six.find(shirtLibero) // where the shirt says which is the libero, the way has to agree
+      if (F && L && B && (!libero || libero === L) && sum < cost) { cost = sum; best = { F, L, B } }
+    }
+    if (best) out.set(k.fp, best)
+  }
+}
+
 // The three of every serve read, by the serve's fingerprint. A rotation (a team with its setter at a
 // position) is settled together.
-export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string, Three> {
+export function settle(targets: ServeTarget[], rows: ReceptionRow[], fixes: Record<string, Three> = {}): Map<string, Three> {
   // Rows kept from an older reading, whose libero was picked at the net (an opponent), are marked again the present way.
   const read = new Map(withoutOthers(targets, rows.map(r => ({ ...r, six: r.six.some(p => p.libero && p.d >= POOL_DEPTH) ? r.six : markLibero(r.six) }))).map(r => [r.fp, r]))
   const out = new Map<string, Three>()
@@ -301,7 +336,10 @@ export function settle(targets: ServeTarget[], rows: ReceptionRow[]): Map<string
     }
     dropStray(group.map(o => o.k), out)
     fillIn(group, out)
+    applyFixes(group, out, fixes)
   }
+  // A serve put right by hand stands, whether or not its rotation could be settled.
+  for (const k of targets) if (fixes[k.fp]) out.set(k.fp, fixes[k.fp])
   return out
 }
 

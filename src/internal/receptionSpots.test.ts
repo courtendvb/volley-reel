@@ -25,6 +25,26 @@ describe('レセプション位置', () => {
     for (const k of list) expect([three.get(k.fp)!.F.x, three.get(k.fp)!.L.x, three.get(k.fp)!.B.x]).toEqual([1.5, 7, 4.5])
   })
 
+  it('reads a rotation the way its serves were put right by hand', () => {
+    // Two ways of standing: the libero at the right end, or in the middle with the front outside at the right.
+    const end = () => [dot(1.9, 7), dot(3.6, 7), dot(6.2, 7, true), dot(5, 2)]
+    const middle = () => [dot(2.1, 7), dot(4.8, 6), dot(7.3, 7), dot(5, 2)] // no libero told by the shirt
+    const list = [serve(1), serve(2), serve(3), serve(4), serve(5)]
+    const read = rows(list, end).map((r, i) => (i < 3 ? r : { ...r, six: middle() }))
+    const fixes = { s4: { F: dot(7.3, 7), L: dot(4.8, 6), B: dot(2.1, 7) } }
+    const three = settle(list, read, fixes)
+    const across = (fp: string) => [three.get(fp)!.F.x, three.get(fp)!.L.x, three.get(fp)!.B.x]
+    expect(across('s1')).toEqual([1.9, 6.2, 3.6])
+    expect(across('s4')).toEqual([7.3, 4.8, 2.1])
+    expect(across('s5')).toEqual([7.3, 4.8, 2.1])
+  })
+
+  it('keeps a serve put right by hand even where its rotation cannot be settled', () => {
+    const list = [serve(1, { outsides: [] })]
+    const fixes = { s1: { F: dot(1.9, 7), L: dot(6.2, 7), B: dot(3.6, 7) } }
+    expect(settle(list, [], fixes).get('s1')).toEqual(fixes.s1)
+  })
+
   it('leaves out a serve with no libero seen, and one not read', () => {
     const list = [serve(1), serve(2)]
     const three = settle(list, rows([list[0]], () => six().map(p => dot(p.x, p.d))))

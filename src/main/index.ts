@@ -76,7 +76,7 @@ const rallyCutter = new RallyCutter()
 const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detector') : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots')
 // ブロック位置・レセプション位置 (チーム専用)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
-const receptionJob = new ReceptionJob(detectorDir, () => lib().dir)
+const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -854,7 +854,8 @@ function registerIpc(): void {
     const send = (ev: ReceptionEvent) => { if (!e.sender.isDestroyed()) e.sender.send('reception:event', ev) }
     void receptionJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
   })
-  ipcMain.handle('reception:track', async (_e, id: string, fp: string) => receptionJob.track(receptionMatch(id), await proj().parse(id), fp))
+  ipcMain.handle('reception:track', async (_e, id: string, fp: string) => receptionJob.track(receptionMatch(id), await lib().parse(id), fp))
+  ipcMain.handle('reception:tracked', async (_e, id: string) => receptionJob.tracked(receptionMatch(id), await lib().parse(id)))
   ipcMain.handle('reception:cancel', () => receptionJob.cancel())
 }
 

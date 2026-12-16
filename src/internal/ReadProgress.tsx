@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../shared/i18n'
 import { ROW_VERSION } from './receptionSpots.ts'
-import { stopAutoRead, type Kind } from './useAutoRead.ts'
+import { stopAutoRead, useTracking, type Kind } from './useAutoRead.ts'
 
 // The reading of serves or attacks under way, in the top bar: which, the match being read, how many of the
 // library's are done, and 中止.
@@ -29,6 +29,7 @@ export function ReadProgress() {
     }).catch(() => {})
     return () => off.forEach(f => f())
   }, [])
+  const ahead = useTracking() // the open match's movement, read after its serves and attacks
   const id = running?.matchId, kind = running?.kind
   // Counted once a match: those with a court, and of them those read.
   useEffect(() => {
@@ -47,7 +48,16 @@ export function ReadProgress() {
     })().catch(e => console.error(e))
     return () => { gone = true }
   }, [id, kind])
-  if (!running?.total) return null
+  if (!running?.total) {
+    return ahead && (
+      <span className="reception-progress">
+        <span>{t('追尾を読み取り中')}</span>
+        <progress value={ahead.done} max={ahead.total} />
+        <span>{ahead.done}/{ahead.total}</span>
+        <button className="small" onClick={stopAutoRead}>{t('中止')}</button>
+      </span>
+    )
+  }
   const serves = running.kind === 'serves'
   return (
     <span className="reception-progress" title={library ? t(serves ? 'レセプション位置を読み取り中: {0}' : 'ブロック位置を読み取り中: {0}', library.name) : undefined}>

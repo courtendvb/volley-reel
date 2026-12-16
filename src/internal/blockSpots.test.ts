@@ -114,4 +114,9 @@ describe('試合ごとのずれ', () => {
     expect(readRow(k, track).blockTime).toBeCloseTo(100.3, 0)
     expect(readRow(k, track, 1.8).blockTime).toBeCloseTo(101.9, 0)
   })
+  it('keeps a much stronger jump outside the usual distance: the scout is sometimes off by a second or two', () => {
+    // The strong one (about 0.3 for three people at 100.3 s) is 0.3 s after the scout's time; the match's usual is 1.8 s.
+    const strong: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => { const a = f >= 22 && f <= 24 ? 0.2 : 0, b = f >= 38 && f <= 40 ? 0.03 : 0; return [at(2, OURS, 0.5, a), at(4.5, OURS, 0.5, a), at(7, OURS, 0.5, a + b), at(4.8, THEIRS, -1)] }) }
+    expect(readRow(k, strong, 1.8).blockTime).toBeCloseTo(100.3, 0)
+  })
 })

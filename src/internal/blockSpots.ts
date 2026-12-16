@@ -103,6 +103,7 @@ const STAND = 1 // seconds from the track's start: the frames for the defending 
 const AIR = 3 // metres: a jumper's feet are off the floor, which reads as that much nearer the other side
 const REACH_ZONE = 3 // metres: how far from where the attack meets the net a blocker is counted
 const RUN = 0.6 // how high of the highest the frames after a first peak stay to be of the same jump
+const STRONG = 100 / 720 // a jump (summed rise of the up) that is the block wherever the match's usual distance is
 const SHIFT_SPAN = 0.9 // seconds: how far from where a match's attacks usually have their block one is looked for
 const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
@@ -143,12 +144,16 @@ export function readRow(k: BlockTarget, track: BlockTrack, shift?: number): Bloc
   // Those who jump where the attack comes: a commit blocker (staying with the middle) goes up for the quick
   // while the ball goes outside, and is not the block.
   const where = (p: Person) => !k.zone || Math.abs(p.across - meets(k)) <= REACH_ZONE
-  const ups = track.frames.map((frame, f) => {
-    const t = track.from + f * track.step
-    if (f * track.step < FROM || (shift !== undefined && Math.abs(t - (k.time + shift)) > SHIFT_SPAN)) return { now: [] as Person[], sum: 0 }
+  const every = track.frames.map((frame, f) => {
+    if (f * track.step < FROM) return { now: [] as Person[], sum: 0 }
     const now = frame.filter(p => atNet(p, -AIR, 3) && ours(p) && where(p) && top - p.box[1] >= RISE).sort((p, q) => p.box[1] - q.box[1]).slice(0, k.blockers || 3)
     return { now, sum: now.reduce((total, p) => total + top - p.box[1], 0) }
   })
+  // Near the match's usual distance from the scout's time, unless a much stronger jump is outside it (the
+  // scout's time is also a person's key press: some are a second or two off).
+  const near = (f: number) => shift === undefined || Math.abs(track.from + f * track.step - (k.time + shift)) <= SHIFT_SPAN
+  const inside = Math.max(0, ...every.filter((_, f) => near(f)).map(u => u.sum)), outside = Math.max(0, ...every.map(u => u.sum))
+  const ups = outside >= STRONG && outside >= 2 * inside ? every : every.map((u, f) => (near(f) ? u : { now: [] as Person[], sum: 0 }))
   const most = Math.max(0, ...ups.map(u => u.sum))
   let up: Person[] = [], blockTime = k.time
   const first = ups.findIndex((u, f) => u.sum > 0 && u.sum >= most * PEAK && u.sum >= (ups[f - 1]?.sum ?? 0) && u.sum >= (ups[f + 1]?.sum ?? 0))

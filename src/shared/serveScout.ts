@@ -3,6 +3,7 @@
 // serve they used and where they aimed. Laid out like the staff's hand-made sheets: setters and
 // opposites in the first row, outside hitters in the second, middles in the third, the rest after.
 // Pure: no files, no DOM. serveScoutHtml draws it as one A4 landscape page for the screen and the PDF.
+import { seasonMarks } from './seasonColors'
 import { serveZoneMarker } from './presets'
 import { SERVE_WEIGHTS } from './report'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
@@ -26,7 +27,7 @@ export const COURSE_NAMES: Record<Course, string> = { 1: 'Zone1', 2: 'Zone6', 3:
 // server stood, on the same x; fromDepth: how far from the net on the server's side (1 their end line,
 // more: behind it). short: it went short (zones 2 3 4 and the near half of 7 8 9).
 // color: drawn in this colour rather than its type's (an attack's line, by its result).
-export interface ServeLine { from: number; fromDepth: number; x: number; depth: number; type: ServeType | null; ace: boolean; short: boolean; color?: string }
+export interface ServeLine { from: number; fromDepth: number; x: number; depth: number; type: ServeType | null; ace: boolean; short: boolean; color?: string; dot?: string } // dot: the landing point's colour, where it differs
 
 export interface ServeCounts { n: number; err: number; ace: number; pos: number; idx: number; brk: number } // pos: # / + (the pass broken); idx: every serve's SERVE_WEIGHTS added up; brk: serves whose rally the team won
 export interface Server {
@@ -72,7 +73,7 @@ export function serveLine(p: Play): ServeLine | null {
   const from = clicked ? 1 - clicked.u : p.startZone && STAND[p.startZone] !== undefined ? STAND[p.startZone] : 0.5
   // The server's side as the server sees it: their end line at v 0, the net at 0.5, behind the line below 0.
   const fromDepth = clicked ? 1 - clicked.v * 2 : 1.12
-  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0.6, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type, ace, short: serveZoneMarker(p) === 4 }
+  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0.6, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type, ace, short: serveZoneMarker(p) === 4, ...seasonMarks('S', p.effect) }
 }
 
 const zero = (): ServeCounts => ({ n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 })

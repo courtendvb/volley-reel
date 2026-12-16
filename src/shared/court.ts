@@ -2,6 +2,7 @@
 // split 3 × 6 into zones 1–9 for each side (the DVW's zone layout), drawn with perspective. The
 // selected play's DVW start and end zones — or their sub-zones A–D — are lit on it; a serve's start
 // zone lies behind the end line, split in five. Pure: the draw function takes a canvas context, no DOM access.
+import { placeColor } from './seasonColors'
 import type { PlacedChart } from './board'
 import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setPlayKept, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
 import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
@@ -933,7 +934,7 @@ function drawSetCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt
     const r = Math.max(3, w / 170)
     for (const d of c.dots) {
       if (!d.click) continue
-      const p = on(d.click.u, d.click.v), color = SET_COLORS[d.target]
+      const p = on(d.click.u, d.click.v), color = placeColor(d.target, SET_COLORS[d.target])
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1.5, r * 0.45)
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
       if (d.result === 'kill') ctx.fill(); else { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); ctx.stroke() }
@@ -953,10 +954,10 @@ function drawSetCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt
     const ring = [on(a.u[0], a.v[0]), on(a.u[1], a.v[0]), on(a.u[1], a.v[1]), on(a.u[0], a.v[1])]
     ctx.beginPath(); ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath()
     // The curtains paint their own floor and outline (and mark the most by a stronger light).
-    if (s.look !== 'curtain') { ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = SET_COLORS[k]; ctx.fill(); ctx.globalAlpha = 1 }
+    if (s.look !== 'curtain') { ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = placeColor(k, SET_COLORS[k]); ctx.fill(); ctx.globalAlpha = 1 }
     if (s.look !== 'curtain' && (k === most || k === least)) { ctx.strokeStyle = k === most ? '#DC2626' : '#2563EB'; ctx.lineWidth = Math.max(3.5, w / 220); ctx.stroke() }
     const mu = (a.u[0] + a.u[1]) / 2, mv = (a.v[0] + a.v[1]) / 2
-    labels.push({ name: setPlaceName(c, k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top, color: SET_COLORS[k], area: [unit(a.u[0], a.v[0]), unit(a.u[1], a.v[0]), unit(a.u[1], a.v[1]), unit(a.u[0], a.v[1])] })
+    labels.push({ name: setPlaceName(c, k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top, color: placeColor(k, SET_COLORS[k]), area: [unit(a.u[0], a.v[0]), unit(a.u[1], a.v[0]), unit(a.u[1], a.v[1]), unit(a.u[0], a.v[1])] })
   }
   ctx.restore()
   return labels

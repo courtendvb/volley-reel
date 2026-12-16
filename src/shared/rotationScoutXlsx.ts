@@ -3,7 +3,7 @@
 // chart (a picture) and its eight tables. The numbers are cells, so they can be edited. The second
 // sheet has the tables as a list. Pure: the charts come in drawn.
 import type { Rotation, RotationScout, TableData } from './rotationScout'
-import { chartNote, DEFAULT_CHART, PLACE_COLOR, PLACE_TINT, SHEET_NOTE, type ChartLook } from './rotationScoutHtml'
+import { chartNote, colorOf, DEFAULT_CHART, SHEET_NOTE, tintOf, type ChartLook } from './rotationScoutHtml'
 import { dateOf } from './serveScoutHtml'
 import type { Pic } from './serveScoutXlsx'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
@@ -26,9 +26,9 @@ function table(sh: Sheet, row: number, col: number, t: TableData, high: number) 
     const g = tall ? 3 : 2 // a place's rows: its zone, then its share
     t.cells.forEach((c, i) => {
       if (c.hidden) return
-      const r = row + 1 + Math.floor(i / 3) * g, x = col + (i % 3) * 4, fill = PLACE_TINT[c.place]
+      const r = row + 1 + Math.floor(i / 3) * g, x = col + (i % 3) * 4, fill = tintOf(c.place)
       const under = tall && !!c.sub // the small number has its own row under the share
-      put(sh, r, x, under ? c.zone : [c.zone, c.sub].filter(Boolean).join(' '), { ...b, size: 6, color: PLACE_COLOR[c.place], fill }, [1, 4])
+      put(sh, r, x, under ? c.zone : [c.zone, c.sub].filter(Boolean).join(' '), { ...b, size: 6, color: colorOf(c.place), fill }, [1, 4])
       put(sh, r + 1, x, c.value, { ...b, bold: true, size: tall ? 11 : 8, fill, ...(c.hot ? { color: RED, border: { color: RED, thick: true } } : {}) }, [under ? 1 : g - 1, 4])
       if (under) put(sh, r + 2, x, c.sub!, { ...b, size: 6, color: MUTED, fill }, [1, 4])
     })

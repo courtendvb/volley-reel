@@ -1,6 +1,7 @@
 // The library (v3): every match the app knows, in one folder — library.json, matches/<id>.json,
 // cache/ for prepared copies. Videos and DVWs stay where they are and are referenced by path, so a
 // scout fix in the DVW shows up on the next read. Projects pick matches from here by id.
+import { cleanCodeTables, type CodeTable } from '../shared/codeTable'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -81,20 +82,65 @@ export class Library {
     if (add.length) await this.setSavedFilters([...this.filterList, ...add])
   }
 
+  // The seasons (seasons.json; codeTable.ts): each one's code table, colours and type rules. A self-check
+  // never writes them.
+  private seasonList: CodeTable[] = []
+  seasons(): CodeTable[] { return this.seasonList }
+
+  async setSeasons(list: unknown): Promise<void> {
+    this.seasonList = cleanCodeTables(list)
+    if (!process.env.VR_SMOKE) await writeJSON(join(this.dir, 'seasons.json'), this.seasonList)
+  }
+
+  // The season of the open project ('' none). Its logos, team colours, positions and roster fixes are
+  // kept in seasons/<id>/ over the library's own, which stay as they are: a logo or a colour is the
+  // season's one by one; positions and roster fixes start as the library's and are the season's from
+  // the first change.
+  private season = ''
+  private seasonRoles: Record<string, PlayerRole> | null = null
+  private seasonRoster: RosterEdits | null = null
+  private seasonDir(): string { return join(this.dir, 'seasons', safeId(this.season)) }
+
+  async useSeason(id: string): Promise<void> {
+    const read = async <T>(name: string, clean: (v: unknown) => T): Promise<T | null> => {
+      const f = join(this.seasonDir(), name)
+      if (!existsSync(f) && !existsSync(`${f}.bak`)) return null
+      try { return clean((await readJSON<unknown>(f)).data) } catch { return null }
+    }
+    this.season = id
+    this.seasonRoles = id ? await read('roles.json', v => cleanRoles(v) ?? {}) : null
+    this.seasonRoster = id ? await read('roster-edits.json', cleanRosterEdits) : null
+  }
+
+  private async writeSeason(name: string, data: unknown): Promise<void> {
+    await mkdir(this.seasonDir(), { recursive: true })
+    await writeJSON(join(this.seasonDir(), name), data)
+  }
+
   // Positions set by hand (roles.json), by player key: the player's, so every project sees the same.
   private roleMap: Record<string, PlayerRole> = {}
-  roles(): Record<string, PlayerRole> { return this.roleMap }
+  roles(): Record<string, PlayerRole> { return this.seasonRoles ?? this.roleMap }
 
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
+    if (!this.season) return this.setOwnRoles(roles)
+    this.seasonRoles = cleanRoles(roles) ?? {}
+    await this.writeSeason('roles.json', this.seasonRoles)
+  }
+
+  private async setOwnRoles(roles: Record<string, PlayerRole>): Promise<void> {
     this.roleMap = cleanRoles(roles) ?? {}
     await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
   }
 
   // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
   private rosterEditMap: RosterEdits = {}
-  rosterEdits(): RosterEdits { return this.rosterEditMap }
+  rosterEdits(): RosterEdits { return this.seasonRoster ?? this.rosterEditMap }
 
   async setRosterEdits(edits: RosterEdits): Promise<void> {
+    if (this.season) {
+      this.seasonRoster = cleanRosterEdits(edits)
+      return this.writeSeason('roster-edits.json', this.seasonRoster)
+    }
     this.rosterEditMap = cleanRosterEdits(edits)
     await writeJSON(join(this.dir, 'roster-edits.json'), this.rosterEditMap)
   }
@@ -103,7 +149,7 @@ export class Library {
   async rosterSheet(): Promise<RosterSheet> {
     const all = (await Promise.all(this.list().map(m => this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)))).filter(d => d !== null)
     const index = playerIndex(all)
-    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEditMap)
+    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEdits())
   }
 
   // A project's positions from before they were kept here: those the library has no position for
@@ -111,7 +157,7 @@ export class Library {
   async adoptRoles(roles: Record<string, PlayerRole>): Promise<number> {
     const add = Object.entries(roles).filter(([k]) => !this.roleMap[k])
     const differ = Object.entries(roles).filter(([k, r]) => this.roleMap[k] && this.roleMap[k] !== r).length
-    if (add.length) await this.setRoles({ ...this.roleMap, ...Object.fromEntries(add) })
+    if (add.length) await this.setOwnRoles({ ...this.roleMap, ...Object.fromEntries(add) })
     return differ
   }
 
@@ -231,19 +277,26 @@ export class Library {
 
   // Team colors (the rotation lineup's discs): team-colors.json, #RRGGBB by team code, shared by every project.
   async teamColors(): Promise<Record<string, string>> {
-    const f = join(this.dir, 'team-colors.json')
+    const own = await this.colorsIn(this.dir)
+    return this.season ? { ...own, ...await this.colorsIn(this.seasonDir()) } : own
+  }
+
+  private async colorsIn(dir: string): Promise<Record<string, string>> {
+    const f = join(dir, 'team-colors.json')
     if (!existsSync(f)) return {}
     const { data } = await readJSON<Record<string, unknown>>(f)
     return Object.fromEntries(Object.entries(data).filter(([k, v]) => /^[A-Z0-9]{1,8}$/.test(k) && typeof v === 'string' && /^#[0-9A-F]{6}$/i.test(v)).map(([k, v]) => [k, (v as string).toUpperCase()]))
   }
 
   async setTeamColor(code: string, color: string | null): Promise<Record<string, string>> {
-    const c = cleanCode(code), all = await this.teamColors()
+    const dir = this.season ? this.seasonDir() : this.dir
+    const c = cleanCode(code), all = await this.colorsIn(dir)
     if (color === null) delete all[c]
     else if (/^#[0-9A-F]{6}$/i.test(color)) all[c] = color.toUpperCase()
     else throw new Error(t('色が不正です: {0}', color))
-    await writeJSON(join(this.dir, 'team-colors.json'), all)
-    return all
+    await mkdir(dir, { recursive: true })
+    await writeJSON(join(dir, 'team-colors.json'), all)
+    return this.teamColors()
   }
 
   // Team logos for title cards, one per team code, shared by every project: one chosen by hand
@@ -265,8 +318,15 @@ export class Library {
   }
 
   // The logos chosen by hand: code -> file name in logos/.
+  // The season's own go over the library's; its file names are from logos/ too.
   private async ownLogos(): Promise<Record<string, string>> {
-    const dir = join(this.dir, 'logos')
+    const own = await this.logosIn(join(this.dir, 'logos'))
+    if (!this.season) return own
+    const season = Object.entries(await this.logosIn(join(this.seasonDir(), 'logos')))
+    return { ...own, ...Object.fromEntries(season.map(([code, f]) => [code, join('..', 'seasons', safeId(this.season), 'logos', f)])) }
+  }
+
+  private async logosIn(dir: string): Promise<Record<string, string>> {
     if (!existsSync(dir)) return {}
     const out: Record<string, string> = {}
     for (const f of await readdir(dir)) {
@@ -280,13 +340,16 @@ export class Library {
     const ext = extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg')
     if (!LOGO_EXT.includes(ext)) throw new Error(t('ロゴは画像（PNG・JPEG・WebP など）を選んでください'))
     await this.removeLogo(code)
-    await mkdir(join(this.dir, 'logos'), { recursive: true })
-    await copyFile(file, join(this.dir, 'logos', `${cleanCode(code)}.${ext}`))
+    const dir = join(this.season ? this.seasonDir() : this.dir, 'logos')
+    await mkdir(dir, { recursive: true })
+    await copyFile(file, join(dir, `${cleanCode(code)}.${ext}`))
   }
 
   async removeLogo(code: string): Promise<void> {
-    const f = (await this.ownLogos())[cleanCode(code)]
-    if (f) await rm(join(this.dir, 'logos', f), { force: true })
+    // With a season, its own logo only: the library's then shows again.
+    const dir = join(this.season ? this.seasonDir() : this.dir, 'logos')
+    const f = (await this.logosIn(dir))[cleanCode(code)]
+    if (f) await rm(join(dir, f), { force: true })
   }
 
   async readLogo(code: string): Promise<Uint8Array | null> {
@@ -440,6 +503,14 @@ export class Library {
         lib.rosterEditMap = cleanRosterEdits((await readJSON<unknown>(rosterFile)).data)
       } catch {
         lib.notices.push(t('選手表の修正のファイルが読めませんでした（スカウトファイルの選手表を使います）'))
+      }
+    }
+    const seasonsFile = join(dir, 'seasons.json')
+    if (existsSync(seasonsFile) || existsSync(`${seasonsFile}.bak`)) {
+      try {
+        lib.seasonList = cleanCodeTables((await readJSON<unknown>(seasonsFile)).data)
+      } catch {
+        lib.notices.push(t('シーズンのファイルが読めませんでした'))
       }
     }
     const sharedFile = join(dir, 'shared-defaults.json')
@@ -801,7 +872,7 @@ export class Library {
     // The file was written again under the same name: the row's result follows it.
     if (!sameResult(m.result, matchResult(dvw))) await this.saveMatch(this.matches.get(id) ?? m).catch(() => {})
     const all = await Promise.all(this.list().map(o => o.id === id ? dvw : this.scout(o.dvwPath, scoutEditsOf(o)).catch(() => null)))
-    const edits = this.rosterEditMap
+    const edits = this.rosterEdits()
     const shown = applyRosterEdits(unifyPlayers(dvw, withAdded(playerIndex(all.filter(d => d !== null)), edits)), edits)
     const changes = rosterOutCount(rosterOut(dvw, shown))
     return changes ? { ...shown, rosterChanges: changes } : shown

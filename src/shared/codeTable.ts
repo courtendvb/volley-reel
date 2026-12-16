@@ -3,6 +3,9 @@
 // user keeps named tables (a season's, say) and each project picks one. A table starts from a .dvw or
 // .vsm file's own table and is edited by hand. Pure: no files, no DOM.
 
+import { cleanTypeRules, type TypeRules } from './typeShare'
+import { cleanSeasonColors, isColor, type SeasonColors } from './seasonColors'
+
 export interface AttackCodeRow {
   code: string // the code's columns 7–8 (PA)
   name: string // how it is shown; empty: the scout file's own name
@@ -10,21 +13,25 @@ export interface AttackCodeRow {
   target: string // the attacker aimed at: F, C, B, P or S
   zone: string // where it is hit from, 1–9
   sub: string // A–D
+  color?: string // #RRGGBB: its cones on the rotation sheet and slide; missing: the place's colour
 }
 export interface SetterCallRow { code: string; name: string; area: string } // area: where it is set from, "3B" (several with commas)
 export interface CodeRows { attacks: AttackCodeRow[]; calls: SetterCallRow[] }
-export interface CodeTable extends CodeRows { id: string; name: string }
+export interface CodeTable extends CodeRows { id: string; name: string; colors?: SeasonColors; typeRules?: TypeRules }
 
 const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
 const obj = (v: unknown) => (v && typeof v === 'object' ? v as Record<string, unknown> : {})
 const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : [])
 
-const attackRow = (r: Record<string, unknown>): AttackCodeRow => ({ code: str(r.code), name: str(r.name), ballType: str(r.ballType), target: str(r.target), zone: str(r.zone), sub: str(r.sub) })
+const attackRow = (r: Record<string, unknown>): AttackCodeRow => ({ code: str(r.code), name: str(r.name), ballType: str(r.ballType), target: str(r.target), zone: str(r.zone), sub: str(r.sub), ...(isColor(r.color) ? { color: r.color } : {}) })
 const callRow = (r: Record<string, unknown>): SetterCallRow => ({ code: str(r.code), name: str(r.name), area: str(r.area) })
 
 // The tables as read back from disk or from the window: anything else in them is dropped.
 export function cleanCodeTables(v: unknown): CodeTable[] {
-  return list(v).filter(tb => str(tb.id)).map(tb => ({ id: str(tb.id), name: str(tb.name), attacks: list(tb.attacks).map(attackRow), calls: list(tb.calls).map(callRow) }))
+  return list(v).filter(tb => str(tb.id)).map(tb => {
+    const colors = cleanSeasonColors(tb.colors)
+    return { id: str(tb.id), name: str(tb.name), attacks: list(tb.attacks).map(attackRow), calls: list(tb.calls).map(callRow), ...(colors ? { colors } : {}), ...(tb.typeRules ? { typeRules: cleanTypeRules(tb.typeRules) } : {}) }
+  })
 }
 
 // The tables a .dvw file carries ([3ATTACKCOMBINATION], [3SETTERCALL]). It has no sub-zones.

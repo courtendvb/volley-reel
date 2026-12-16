@@ -11,7 +11,9 @@ import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
 import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
-import { attackNames, type CodeTable } from '../../../shared/codeTable'
+import { attackNames } from '../../../shared/codeTable'
+import { setSeason } from '../../../shared/seasonColors'
+import { useSeasons } from '../seasons'
 import { RotationRunEditor } from './RotationRunEditor'
 import type { TeamRuns } from '../../../shared/rotationRuns'
 import { findPhoto } from '../../../shared/pack'
@@ -171,18 +173,19 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     onRoles(role ? { ...rest, [key]: role } : rest); setSaved(null)
   }
   const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
-  const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
-  const [tables, setTables] = useState<CodeTable[]>([])
+  const tables = useSeasons()
   const [tableId, setTableId] = useState(projectTable)
-  useEffect(() => { void api.codeTables().then(setTables, e => setError(errorText(e))) }, [])
-  const codeNames = useMemo(() => attackNames(tables.find(x => x.id === tableId)), [tables, tableId])
+  const season = tables.find(x => x.id === tableId)
+  setSeason(season) // the sheets' colours (App hands over the same once the settings are saved)
+  const codeNames = useMemo(() => attackNames(season), [season])
+  const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles, season])
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
   const [attackView, setAttackView] = useState<'coords' | 'fan'>('coords')
   const fan = kind === 'attack' && attackView === 'fan'
   const courtLook = useMemo((): CourtLook => (fan ? { ...look, fan: true, lines: false, dots: false, heat: false, cone: 'none' } : look), [look, fan])
-  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames) : null), [kind, chosen, team, roles, split, codeNames])
+  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames) : null), [kind, chosen, team, roles, split, codeNames, season])
   const rs = useMemo(() => (kind === 'setter' ? setterScout(chosen, team, roles) : null), [kind, chosen, team, roles])
   const [rotation, setRotation] = useState(savedRotation)
   const setRotationLook = (part: Partial<RotationLook>) => {
@@ -247,7 +250,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, internal])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, internal, season])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {

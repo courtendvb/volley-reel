@@ -1,3 +1,5 @@
+import { loadSeasons, setCurrentSeason, useSeasons } from './seasons'
+import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
 import { lookTheme } from '../../shared/overlay'
@@ -42,7 +44,7 @@ import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
-import { assetImage, packAssetId } from './assets'
+import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
@@ -284,7 +286,18 @@ export function App() {
     undoableNotice(own ? t('動画「{0}」とシーン {1} 個を削除しました', v.name, own) : t('動画「{0}」を削除しました', v.name))
   }
   const cmp = useCompare(setError)
-  useEffect(() => { if (library) void api.listTeamColors().then(setTeamColors).catch(() => undefined) }, [!!library])
+  useEffect(() => { if (library) loadSeasons() }, [library?.path])
+  // The library shows the open project's season (main/index.ts): its logos, colours and rosters are read
+  // again when the project or its season changes.
+  const seen = useRef<{ path?: string; season?: string }>({})
+  useEffect(() => {
+    if (!library) return
+    const now = { path: project?.path, season: project?.settings.codeTable }, was = seen.current
+    seen.current = now
+    forgetLogos()
+    void api.listTeamColors().then(setTeamColors).catch(() => undefined)
+    if (was.path === now.path && was.season !== now.season) void reparseAll()
+  }, [!!library, project?.path, project?.settings.codeTable])
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The 表示 tab (the grid's look, zones, the player's marks) belongs to the open video (Video.court); the
   // corners belong to each match. With no video open, or a video not yet set, it is this computer's.
@@ -573,10 +586,13 @@ export function App() {
       void api.setMatchLook(id, clean).catch(err => setError(String(err))) // the screen already has it: a reply could undo a newer move
     }, 400) }
   }
-  const chartColors = { lines: project?.settings.lineColors, points: project?.settings.pointColors, pointScale: project?.settings.pointScale }
+  const season = useSeasons().find(x => x.id === project?.settings.codeTable)
+  setSeason(season) // the season's colours, over the project's
+  setCurrentSeason(project?.settings.codeTable ?? '') // and its type rules (keys.ts)
+  const chartColors = { lines: overChart(project?.settings.lineColors, 'lines'), points: overChart(project?.settings.pointColors, 'points'), pointScale: season?.colors?.pointScale ?? project?.settings.pointScale }
   setChartColors(chartColors) // before anything below draws a chart
   setStrikeHeights(project?.settings.strikeHeights) // and the court's flights
-  const lineKey = JSON.stringify([chartColors, project?.settings.strikeHeights]) // charts and flights already drawn are drawn again
+  const lineKey = JSON.stringify([chartColors, project?.settings.strikeHeights, season?.colors]) // charts and flights already drawn are drawn again
   const selectedPlay = match && selected?.matchId === match.id ? dvws[match.id]?.plays[selected.playId] ?? null : null
   // The play the court's marks on the video are drawn for: the selected one, or while 通し plays a
   // rally, the serve, reception or attack on screen (the list staying on the play picked).

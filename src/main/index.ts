@@ -34,7 +34,7 @@ import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, saveSettings } from './appSettings'
-import { readCodeFiles, readCodeTables, saveCodeTables } from './codeTables'
+import { readCodeFiles } from './codeTables'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame } from './media'
@@ -215,7 +215,9 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => app.quit())
 
 function registerIpc(): void {
-  ipcMain.handle('project:get', () => project?.info() ?? null)
+  // The library shows the open project's season: its logos, colours, positions and rosters.
+  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); return p.info() }
+  ipcMain.handle('project:get', () => (project ? inSeason(project) : null))
   ipcMain.handle('library:get', () => library?.info() ?? null)
 
   ipcMain.handle('library:choose', async () => {
@@ -276,7 +278,7 @@ function registerIpc(): void {
     }
     project = await Project.create(dir, l, { ...init, name })
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
   // One match on its own, from the library's list: the project made for that match and team before
@@ -292,7 +294,7 @@ function registerIpc(): void {
         if (f.matchIds?.length !== 1 || f.matchIds[0] !== matchId || f.ourTeamCodes?.[0]?.toUpperCase() !== code.toUpperCase()) continue
         project = await Project.open(dir, l)
         rememberProject(project)
-        return project.info()
+        return inSeason(project)
       } catch { /* not a project, or unreadable: look on */ }
     }
     mayCreateProject() // its project made before opens above; a new one is a new project
@@ -302,7 +304,7 @@ function registerIpc(): void {
     await mkdir(dir, { recursive: true })
     project = await Project.create(dir, l, { name, ourTeamCodes: [code], matchIds: [matchId] })
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
   ipcMain.handle('project:open', async (_e, path?: string) => {
@@ -315,10 +317,10 @@ function registerIpc(): void {
     }
     project = await Project.open(dir, l)
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
-  ipcMain.handle('project:close', () => { project = null })
+  ipcMain.handle('project:close', async () => { project = null; await library?.useSeason('') })
 
   // Other projects, for comparing their target team with this one's: the name, the team, how many matches.
   ipcMain.handle('project:others', async () => {
@@ -493,8 +495,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('match:setServeMark', (_e, id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => lib().setServeMark(id, fingerprint, patch))
 
-  ipcMain.handle('codes:list', () => readCodeTables())
-  ipcMain.handle('codes:save', (_e, tables: unknown) => saveCodeTables(tables))
+  ipcMain.handle('codes:list', () => library?.seasons() ?? [])
+  ipcMain.handle('codes:save', (_e, tables: unknown) => lib().setSeasons(tables))
   ipcMain.handle('codes:pickFiles', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
     return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
@@ -503,7 +505,7 @@ function registerIpc(): void {
   ipcMain.handle('project:saveSettings', async (_e, s: ProjectSettings) => {
     const p = proj()
     await p.saveSettings(s)
-    return p.info()
+    return inSeason(p) // another season picked: the library shows it from here
   })
 
   ipcMain.handle('export:choosePath', async (_e, name: string) => {

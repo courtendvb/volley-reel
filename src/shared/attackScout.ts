@@ -6,6 +6,7 @@
 // middles by the two attacks (combinations) they hit most, two middles to a row. With a code table
 // (codeTable.ts), its names are used, and codes it names the same count as one attack.
 // Pure: no files, no DOM. attackScoutHtml draws it.
+import { seasonMarks } from './seasonColors'
 import { clamp, LAND, spread, type ServeLine } from './serveScout'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
@@ -47,7 +48,7 @@ export function attackLine(p: Play): ServeLine | null {
   const from = clicked ? 1 - clicked.u : hit ? hit[0] : 0.5
   const fromDepth = clicked ? 1 - clicked.v * 2 : hit ? hit[1] : 0.2
   const color = p.effect === '#' ? RESULT_COLOR.kill : p.effect === '=' || p.effect === '/' ? RESULT_COLOR.out : RESULT_COLOR.play
-  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color }
+  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color, ...seasonMarks('A', p.effect) }
 }
 
 const zero = (): AttackCounts => ({ n: 0, kill: 0, err: 0, blocked: 0 })

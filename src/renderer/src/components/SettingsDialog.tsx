@@ -252,7 +252,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('roster')}>
           <span className="field-label wide">{t('選手表')}</span>
-          {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで変えた内容は、そのシーズンのものになります。変えていないものは倉庫のままです。', chosen.name)}</p>}
+          {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。', chosen.name)}</p>}
           <RosterEditor firstTeam={code} onChanged={onRoster} />
           <p className="hint">{t('取り込んだスカウトファイルの選手の名前を直したり、選手表にない選手を足したり、選手を外したりできます。スカウトファイルは書き換えず、倉庫に保存して、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>

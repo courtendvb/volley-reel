@@ -2803,4 +2803,5 @@ export const ES: Record<string, string> = {
   "シーズン「{0}」を使うこのプロジェクトで変えた内容は、そのシーズンのものになります。変えていないものは倉庫のままです。": "Lo que cambie en este proyecto, que usa la temporada «{0}», pertenece a esa temporada. Lo demás queda como en la biblioteca.",
   "選んでいない色は今のままです。線と点の色は「チャートの色と点」、アタックコードごとのコーンの色は「アタックコンビネーション」の表で選びます。": "Los colores sin elegir no cambian. Los de líneas y puntos se eligen en «Colores y puntos de los gráficos», y el del cono de cada código en la tabla de combinaciones de ataque.",
   "シーズンのファイルが読めませんでした": "No se pudo leer el archivo de temporadas",
+  "シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。": "Los jugadores que añada o quite en este proyecto, que usa la temporada «{0}», son solo de esa temporada. Las correcciones de nombres se aplican a todas.",
 }

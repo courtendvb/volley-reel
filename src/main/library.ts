@@ -1,6 +1,7 @@
 // The library (v3): every match the app knows, in one folder — library.json, matches/<id>.json,
 // cache/ for prepared copies. Videos and DVWs stay where they are and are referenced by path, so a
 // scout fix in the DVW shows up on the next read. Projects pick matches from here by id.
+import { cleanSeasonRoles, cleanSeasonRoster, rolesDiff, rosterDiff, seasonRoles, seasonRoster, type SeasonRoles, type SeasonRoster } from '../shared/seasonEdits'
 import { cleanCodeTables, type CodeTable } from '../shared/codeTable'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -94,11 +95,11 @@ export class Library {
 
   // The season of the open project ('' none). Its logos, team colours, positions and roster fixes are
   // kept in seasons/<id>/ over the library's own, which stay as they are: a logo or a colour is the
-  // season's one by one; positions and roster fixes start as the library's and are the season's from
-  // the first change.
+  // season's one by one; positions and who is on a roster are kept as their differences (seasonEdits.ts),
+  // and a player's name is the same in every season.
   private season = ''
-  private seasonRoles: Record<string, PlayerRole> | null = null
-  private seasonRoster: RosterEdits | null = null
+  private roleDiff: SeasonRoles | null = null
+  private rosterChanges: SeasonRoster | null = null
   private seasonDir(): string { return join(this.dir, 'seasons', safeId(this.season)) }
 
   async useSeason(id: string): Promise<void> {
@@ -108,8 +109,8 @@ export class Library {
       try { return clean((await readJSON<unknown>(f)).data) } catch { return null }
     }
     this.season = id
-    this.seasonRoles = id ? await read('roles.json', v => cleanRoles(v) ?? {}) : null
-    this.seasonRoster = id ? await read('roster-edits.json', cleanRosterEdits) : null
+    this.roleDiff = id ? await read('roles.json', cleanSeasonRoles) : null
+    this.rosterChanges = id ? await read('roster-edits.json', cleanSeasonRoster) : null
   }
 
   private async writeSeason(name: string, data: unknown): Promise<void> {
@@ -119,12 +120,12 @@ export class Library {
 
   // Positions set by hand (roles.json), by player key: the player's, so every project sees the same.
   private roleMap: Record<string, PlayerRole> = {}
-  roles(): Record<string, PlayerRole> { return this.seasonRoles ?? this.roleMap }
+  roles(): Record<string, PlayerRole> { return this.roleDiff ? seasonRoles(this.roleMap, this.roleDiff) : this.roleMap }
 
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
     if (!this.season) return this.setOwnRoles(roles)
-    this.seasonRoles = cleanRoles(roles) ?? {}
-    await this.writeSeason('roles.json', this.seasonRoles)
+    this.roleDiff = rolesDiff(this.roleMap, cleanRoles(roles) ?? {})
+    await this.writeSeason('roles.json', this.roleDiff)
   }
 
   private async setOwnRoles(roles: Record<string, PlayerRole>): Promise<void> {
@@ -134,15 +135,15 @@ export class Library {
 
   // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
   private rosterEditMap: RosterEdits = {}
-  rosterEdits(): RosterEdits { return this.seasonRoster ?? this.rosterEditMap }
+  rosterEdits(): RosterEdits { return this.rosterChanges ? seasonRoster(this.rosterEditMap, this.rosterChanges) : this.rosterEditMap }
 
   async setRosterEdits(edits: RosterEdits): Promise<void> {
-    if (this.season) {
-      this.seasonRoster = cleanRosterEdits(edits)
-      return this.writeSeason('roster-edits.json', this.seasonRoster)
-    }
-    this.rosterEditMap = cleanRosterEdits(edits)
+    const next = cleanRosterEdits(edits), diff = this.season ? rosterDiff(this.rosterEditMap, next) : null
+    this.rosterEditMap = diff ? diff.own : next
     await writeJSON(join(this.dir, 'roster-edits.json'), this.rosterEditMap)
+    if (!diff) return
+    this.rosterChanges = diff.season
+    await this.writeSeason('roster-edits.json', diff.season)
   }
 
   // What the roster editor lists: the library's players as the files have them, and the edits.

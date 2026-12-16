@@ -2803,4 +2803,5 @@ export const EN: Record<string, string> = {
   "シーズン「{0}」を使うこのプロジェクトで変えた内容は、そのシーズンのものになります。変えていないものは倉庫のままです。": "What you change in this project, which uses the season “{0}”, belongs to that season. What you leave alone stays as the library has it.",
   "選んでいない色は今のままです。線と点の色は「チャートの色と点」、アタックコードごとのコーンの色は「アタックコンビネーション」の表で選びます。": "Colours not chosen stay as they are. Pick line and point colours under “Chart colours and points”, and each attack code’s cone colour in the attack combinations table.",
   "シーズンのファイルが読めませんでした": "The seasons file could not be read",
+  "シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。": "Players you add or remove in this project, which uses the season “{0}”, are that season’s only. Name corrections apply to every season.",
 }

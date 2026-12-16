@@ -2,8 +2,8 @@
 // What they say of the blockers is worked out in blockSpots.ts (readRow, follow).
 // People are found with YOLOX (Apache-2.0) on ONNX Runtime, in one square round the net. Only how far along
 // the net each is (x) is worked out, from the middle of the body and not the feet, which are often hidden
-// or off the floor. The model and the runtime are not part of the app yet: they are read from a folder
-// (blockJob.ts), and where it is missing the report is not offered.
+// or off the floor. The installers carry the model and the runtime
+// (scripts/fetch-detector.mjs); where they are missing (Intel Macs) the report is not offered.
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
 import { modelFile, openModel } from './modelThread.ts'

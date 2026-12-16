@@ -9,6 +9,7 @@ on:
       - .github/workflows/mac.yml
       - electron-builder.yml
       - scripts/fetch-ffmpeg-mac.mjs
+      - scripts/fetch-detector.mjs
       - src/main/ffmpegPath.ts
       - src/main/macMenu.ts
       - src/main/macUpdate.ts
@@ -33,12 +34,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run ffmpeg:mac
+      - run: npm run detector
       - run: npm run dist:mac
       - name: Check the packaged app and its ffmpeg
         run: |
           app="release/mac-arm64/SyncScout Video Editor.app"
           codesign --verify --deep --strict "$app"
           "$app/Contents/Resources/ffmpeg/ffprobe" -version
+          (cd "$app/Contents/Resources/detector/runtime" && node -e "require('onnxruntime-node').InferenceSession.create('../model/yolox_s.onnx').then(() => console.log('detector ok'))")
           "$app/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -f lavfi -i testsrc=d=1 -c:v libx264 -pix_fmt yuv420p "$RUNNER_TEMP/check.mp4"
       - name: Check the update zips unpack to a valid app (as macUpdate.ts unpacks them)
         run: |

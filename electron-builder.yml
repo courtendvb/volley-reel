@@ -49,6 +49,10 @@ win:
   executableName: volley-reel
   icon: build/icon.png
   extraResources:
+    # The model and ONNX Runtime that find people in the video (npm run detector).
+    - from: vendor/detector/win32-x64
+      to: detector
+      filter: ['**/*', '**/node_modules/**']
     - from: vendor/ffmpeg/bin
       to: ffmpeg
       filter:
@@ -84,6 +88,9 @@ mac:
   extraResources:
     - from: vendor/ffmpeg-mac/${arch} # npm run ffmpeg:mac; their license and notes are in there too
       to: ffmpeg
+    - from: vendor/detector/darwin-${arch} # npm run detector; there is none for Intel Macs
+      to: detector
+      filter: ['**/*', '**/node_modules/**']
 dmg:
   artifactName: syncscout-video-editor-${version}-${arch}.${ext}
 # Updates for installed copies (src/main/updater.ts): `npm run release` uploads the installer and

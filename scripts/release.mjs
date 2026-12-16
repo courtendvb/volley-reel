@@ -42,6 +42,7 @@ if (existing && !existing.isDraft) { console.error(`${tag} はもう公開され
 
 console.log(`SyncScout Video Editor ${version} を書き出して公開します`)
 if (!existing) gh('release', 'create', tag, '--repo', REPO, '--draft', '--title', version, '--notes', `SyncScout Video Editor ${version}`)
+run('node', ['scripts/fetch-detector.mjs']) // the model and runtime the installer carries
 run('npx', ['electron-vite', 'build'])
 run('npx', ['electron-builder', '--win', '--x64', '--publish', 'always'])
 

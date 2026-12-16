@@ -71,8 +71,8 @@ let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
-// レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
-const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
+// レセプション位置 (チーム専用): the model and runtime ship in resources/detector; a development build reads them from a folder.
+const receptionJob = new ReceptionJob(() => (app.isPackaged ? join(process.resourcesPath, 'detector') : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward

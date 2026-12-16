@@ -4,6 +4,7 @@
 import { ourSide } from './filter'
 import type { Annotation } from './annotation'
 import type { SlideFlights, SlideMarks } from './court'
+import type { CardStats } from './cardStats'
 import type { GridStyle } from './courtStyle'
 import type { CardKind, CardLayout, ClipCount, OverlayPatch, OverlaySettings } from './overlay'
 import { groupRows, markerCardOn, type Clip, type Group, type Marker, type Reel, type Slide, type SlideBg, type SlideGroup } from './reel'
@@ -74,7 +75,8 @@ export function dropScene(v: Video, sceneId: string): Video {
 // layout: this card's own title place and size, apart from its kind's.
 // scene: the scene a scene or marker card is of (none: the video's card).
 export type Card = { marker: number | null; name: string; match: string | null; opp?: string | null; video?: boolean; annotations?: Annotation[]; layout?: CardLayout; scene?: string
-  slide?: { id: string; bg: SlideBg; flights?: SlideFlights } & SlideMarks }
+  slide?: { id: string; bg: SlideBg; flights?: SlideFlights } & SlideMarks
+  stats?: CardStats } // the figures under a scene or marker card's title (cardStats.ts), filled into the plan
 export type PlanItem =
   | { kind: 'card'; card: Card; durationSec: number }
   | { kind: 'clip'; clip: Clip; sceneId: string; group: Group; markerName?: string } // group: the marker group it plays in ('none' = unmarked); markerName: that marker's name, when it has one

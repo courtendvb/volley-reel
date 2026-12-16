@@ -888,6 +888,11 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .inline-title-text:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .inline-title { flex: 1; min-width: 0; padding: 1px var(--space-2); font: inherit; }
 .card-editor { position: absolute; inset: 0; }
+.card-stats label { display: flex; flex-direction: column; gap: var(--space-1); }
+.card-stats label > span { display: flex; align-items: center; gap: var(--space-1); }
+.card-stats input { width: 58px; }
+.card-stats input.count { width: 64px; }
+.card-stats input.head { width: 140px; }
 .card-edit-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); background: var(--yellow-soft); border: 1px solid #FACC15; border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); font-size: var(--fs-label); }
 .fade-layer { position: absolute; inset: 0; background: #000; pointer-events: none; }
 .swatch-sep { width: 1px; height: 16px; background: var(--border); margin: 0 var(--space-1); }

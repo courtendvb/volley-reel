@@ -4,6 +4,7 @@
 import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
 import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
+import type { CardStats } from './cardStats'
 import type { SlideBg } from './reel'
 
 
@@ -451,7 +452,7 @@ const titleLines = (name: string, fallback: string): string[] => {
 // Returns the title's box in pixels (for the card editor to grab). Position and size come from
 // s.markerLayout / s.sceneLayout, which the editor changes.
 // No logo of its own: a team's logo goes on a card as an object (an image), like any picture.
-export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: number | null; name: string; match: string | null; video?: boolean; layout?: CardLayout }, s: OverlaySettings['titleCard'], theme: LookTheme): Box {
+export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: number | null; name: string; match: string | null; video?: boolean; layout?: CardLayout; stats?: CardStats }, s: OverlaySettings['titleCard'], theme: LookTheme): Box {
   const k = H / 720
   ctx.save()
   fillRect(ctx, cardBackground(s, theme, d.video), 0, 0, W, H)
@@ -459,6 +460,7 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
     // The video's opening card is drawn like a scene card, larger by default, with its own layout.
     const L = sceneTopLeft(d.layout ?? (d.video ? s.videoLayout ?? DEFAULT_VIDEO_LAYOUT : s.sceneLayout ?? DEFAULT_SCENE_LAYOUT))
     const box = drawSceneCard(ctx, W, H, k, d.name, s.showMatch ? d.match : null, theme, L, cardBackground(s, theme, d.video))
+    if (d.stats) drawCardStats(ctx, W, H, k, box, d.stats, theme)
     ctx.restore()
     return box
   }
@@ -499,8 +501,46 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
     text(ctx, String(d.marker), x + (numW - cut - nw) / 2, y + h / 2, numFont, D.onAccent, 0)
   }
   names.forEach((n, i) => text(ctx, n, px + cut + 14 * q, y + h / 2 + (i - more / 2) * 34 * q, nameFont, D.text, 0.08 * 28 * q))
+  const box = { x, y: top, w: total, h: fullH, scale: q / (k * 3) }
+  if (d.stats) drawCardStats(ctx, W, H, k, box, d.stats, theme)
   ctx.restore()
-  return { x, y: top, w: total, h: fullH, scale: q / (k * 3) }
+  return box
+}
+
+// A card's figures on a plate under its title, lined up with the title's left edge: what they are
+// counted over, then a row each of label, value and the count it comes from. Shrunk to fit the room
+// left under the title; over it when the title sits too low for that.
+function drawCardStats(ctx: Ctx, W: number, H: number, k: number, title: Box, stats: CardStats, theme: LookTheme): void {
+  const sizes = (z: number) => {
+    const headF = font(15 * z, 400), labelF = font(19 * z, 400), valueF = font(24 * z), countF = font(15 * z, 400)
+    const widest = (list: string[], f: string) => Math.max(0, ...list.map(v => measure(ctx, v, f, 0)))
+    const labelW = widest(stats.rows.map(r => r.label), labelF), valueW = widest(stats.rows.map(r => r.value), valueF)
+    const countW = widest(stats.rows.map(r => r.count), countF)
+    const w = 18 * z + Math.max(labelW + 28 * z + valueW + (countW ? 14 * z + countW : 0), measure(ctx, stats.head, headF, 0)) + 30 * z
+    return { headF, labelF, valueF, countF, labelW, valueW, w, h: (44 + 30 * stats.rows.length) * z }
+  }
+  const gap = 14 * k
+  const below = H * 0.97 - (title.y + title.h + gap), above = title.y - gap - H * 0.03
+  const full = sizes(k).h, under = below >= Math.min(full * 0.7, above)
+  let z = k * Math.min(1.4, Math.max(0.4, (under ? below : above) / full))
+  const x = Math.min(title.x, W * 0.7), first = sizes(z)
+  if (x + first.w > W * 0.98) z *= (W * 0.98 - x) / first.w
+  const { headF, labelF, valueF, countF, labelW, valueW, w, h } = sizes(z)
+  const y = under ? title.y + title.h + gap : Math.max(0, title.y - gap - h)
+  const D = lookOf(theme, z)
+  D.begin(ctx)
+  D.shape(ctx, 'plate', x, y, w, h, { br: D.cut(16 * z) }, { l: true, r: true })
+  D.texts(ctx)
+  ctx.textBaseline = 'middle'
+  const left = x + 18 * z, valueRight = left + labelW + 28 * z + valueW
+  text(ctx, stats.head, left, y + 20 * z, headF, D.sub, 0)
+  stats.rows.forEach((r, i) => {
+    const cy = y + (51 + 30 * i) * z
+    text(ctx, r.label, left, cy, labelF, D.sub, 0)
+    text(ctx, r.value, valueRight - measure(ctx, r.value, valueF, 0), cy, valueF, D.text, 0)
+    if (r.count) text(ctx, r.count, valueRight + 14 * z, cy, countF, D.muted, 0)
+  })
+  D.begin(ctx)
 }
 
 // scale: a title's size as drawn, under the layout's own when a long name was shrunk to fit.

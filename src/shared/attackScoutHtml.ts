@@ -31,16 +31,18 @@ function row(as: Attacker[], photos: Record<string, string>, look: CourtLook): s
   return `<section class="arow">${heads}${charts}</section>`
 }
 
+export const FAN_NOTE = '%: the share of the attacks in each of five equal angles from where they were hit (on average)'
+
 // photos: by player key, data: URLs; logo: the team's, at the top left; look: what the courts show.
 export function attackScoutHtml(r: AttackScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK): string {
   const t = r.total, pages = attackPages(r.attackers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
-  const legend = `<span><i style="background:${RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
+  const legend = look.fan ? '<span><i class="cone"></i>Course share</span>' : `<span><i style="background:${RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Attack scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
     + `<table class="totals"><tr><th>Kill</th><th>Err</th><th>Blk</th><th>Eff.</th><th>TOTAL</th></tr><tr><td class="ace">${rate(t.kill, t.n)}</td><td>${rate(t.err, t.n)}</td><td>${rate(t.blocked, t.n)}</td><td>${pc(attackEff(t))}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}</div></header>`
   const page = (rows: Attacker[][], k: number) => `<div class="page">${header(k)}${rows.map(x => row(x, photos, look)).join('')}<div class="spring"></div>`
-    + '<footer>Kill # · Err = · Blk / (blocked) · Eff. = (# − = − /) ÷ attacks · High ball: tempo H · Zone1: start zone 9 · Pipe: start zone 8 · Rec #+ / Rec !: after the reception of the team, with that pass, not high balls · Transition: the other attacks, not high balls · High ball (by pass): all of them, reception and transition · Middles: their two attacks hit most · Cone: each course the attacks bunch along (the widest tenth each side left out)</footer></div>'
+    + '<footer>Kill # · Err = · Blk / (blocked) · Eff. = (# − = − /) ÷ attacks · High ball: tempo H · Zone1: start zone 9 · Pipe: start zone 8 · Rec #+ / Rec !: after the reception of the team, with that pass, not high balls · Transition: the other attacks, not high balls · High ball (by pass): all of them, reception and transition · Middles: their two attacks hit most · ' + (look.fan ? FAN_NOTE : 'Cone: each course the attacks bunch along (the widest tenth each side left out)') + '</footer></div>'
   const body = pages.length ? pages.map(page).join('') : `<div class="page">${header(0)}<p class="empty-note">No attackers with a position to chart (OH, OP, MB).</p></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>Attack scouting</title><style>${CSS}${ATTACK_CSS}</style></head><body>${body}</body></html>`
 }

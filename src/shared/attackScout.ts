@@ -130,8 +130,8 @@ export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<strin
   for (const { a, plays, names } of by.values()) {
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
     if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null))))
-    else if (a.role === 'MB') {
-      // A middle's two attacks hit most, by combination (its name from the file when it has one).
+    else {
+      // A middle's (and, for the player sheet, anyone else's) two attacks hit most, by combination (its name from the file when it has one).
       const byCombo = new Map<string, Play[]>()
       for (const p of plays) { const c = comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`; byCombo.set(c, [...(byCombo.get(c) ?? []), p]) }
       a.charts = [...byCombo].sort((x, y) => y[1].length - x[1].length).slice(0, 2).map(([c, ps]) => chart(c, names[c] ?? c, ps))

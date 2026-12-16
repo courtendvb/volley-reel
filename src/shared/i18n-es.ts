@@ -2767,4 +2767,9 @@ export const ES: Record<string, string> = {
   "数字のサイズ": "Tamaño de las cifras",
   "統計やタイプ割合を、選手テロップとは別の場所に出します。テロップをオフにしても出せます": "Muestra las estadísticas y los porcentajes por tipo aparte del rótulo del jugador, también con el rótulo desactivado",
   "タイプ割合（アタック・サーブの種類の割合）で、どのコードをどのラベルにするかを決めます。コードは空白かカンマで区切って複数入れられます。割合は、その試合のその選手のプレーのうち、ここにあるコードのものが分母です。出し方は「動画の設定」の「画面に出すもの」で、選手テロップの中か、数字の独立表示かを選びます。このパソコンのすべてのプロジェクトに使います（すぐ保存され、設定を閉じると反映されます）。": "Qué código va bajo cada etiqueta en los porcentajes por tipo (tipos de ataque y saque). Se pueden poner varios códigos, separados por espacios o comas. El total son las jugadas del jugador en el partido que tienen uno de estos códigos. Se muestran dentro del rótulo del jugador o como cifras aparte, en los elementos en pantalla de los ajustes del video. Se usa en todos los proyectos de este equipo (se guarda al momento y se aplica al cerrar los ajustes).",
+  "選手別": "Por jugador",
+  "セットのコール別の表で数えるセッターコール": "La llamada del colocador que se cuenta en las tablas de colocación por llamada",
+  "載せる選手（{0} 人）": "Jugadores en la hoja ({0})",
+  "載せる選手にチェックを入れてください": "Marca los jugadores que quieras incluir en la hoja",
+  "選んだ選手を 1 人 1 ページにまとめます。サーブ、アタック、レセプションのあとのセット配分（レセプションの評価 #・+・! と、セッターコールごと）から、選手ごとに載せるものを選びます。余った所はメモ欄です": "Una página por cada jugador elegido. Elige qué lleva cada uno: saques, ataques y la distribución de colocación tras la recepción (por evaluación de la recepción #, +, ! y por llamada del colocador). El resto de la página queda para notas",
 }

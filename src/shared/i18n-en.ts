@@ -2767,4 +2767,9 @@ export const EN: Record<string, string> = {
   "数字のサイズ": "Size of the figures",
   "統計やタイプ割合を、選手テロップとは別の場所に出します。テロップをオフにしても出せます": "Shows the statistics and type shares apart from the player caption, also with the caption off",
   "タイプ割合（アタック・サーブの種類の割合）で、どのコードをどのラベルにするかを決めます。コードは空白かカンマで区切って複数入れられます。割合は、その試合のその選手のプレーのうち、ここにあるコードのものが分母です。出し方は「動画の設定」の「画面に出すもの」で、選手テロップの中か、数字の独立表示かを選びます。このパソコンのすべてのプロジェクトに使います（すぐ保存され、設定を閉じると反映されます）。": "Which code goes under which label in the type shares (the shares of the kinds of attack and serve). Several codes can be given, apart by spaces or commas. The shares are out of the player’s plays in the match that have one of these codes. Show them inside the player caption or as figures on their own, under “On screen” in Video settings. Used for every project on this computer (saved at once, applied when the settings close).",
+  "選手別": "By player",
+  "セットのコール別の表で数えるセッターコール": "The setter call counted in the set tables by call",
+  "載せる選手（{0} 人）": "Players on the sheet ({0})",
+  "載せる選手にチェックを入れてください": "Tick the players to put on the sheet",
+  "選んだ選手を 1 人 1 ページにまとめます。サーブ、アタック、レセプションのあとのセット配分（レセプションの評価 #・+・! と、セッターコールごと）から、選手ごとに載せるものを選びます。余った所はメモ欄です": "A page for each chosen player. Choose what each one has: serves, attacks, and the set distribution after reception (by reception evaluation #, +, !, and by setter call). The rest of the page is left for notes",
 }

@@ -9,6 +9,7 @@ import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { BlockSpots } from '../../../internal/BlockSpotsView'
 import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
+import { ChronoDist } from '../../../internal/ChronoDistView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
@@ -16,7 +17,7 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -59,6 +60,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
             : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
+            : internal && report === 'chrono' ? <ChronoDist list={ours} team={team} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />

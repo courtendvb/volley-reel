@@ -366,6 +366,15 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .preset-role { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); font-size: var(--fs-body); }
 .preset-role span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preset-role.check { justify-content: flex-start; }
+.report-custom { flex: 1; min-height: 0; display: flex; gap: var(--space-4); }
+.report-editor { flex: none; width: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: var(--space-2); font-size: var(--fs-body); }
+.report-editor > * { flex: none; }
+.report-editor .row { display: flex; align-items: center; gap: var(--space-2); }
+.report-editor .row > .grow { flex: 1; min-width: 0; }
+.report-editor textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.report-editor .block { flex: none; display: flex; flex-direction: column; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); }
+.report-frame { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.report-frame p { margin: 0 0 var(--space-2); }
 .slot-bar { display: flex; gap: var(--space-4); margin-top: var(--space-3); }
 .slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
 .slot-grid select { min-width: 0; }

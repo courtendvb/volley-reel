@@ -1,5 +1,6 @@
 import type { TeamRuns } from './rotationRuns'
 import type { SheetLayouts } from './sheetSlots'
+import type { ReportContents, ReportTemplate } from './customReport'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
 import type { TeamLogo } from './logo'
@@ -166,6 +167,8 @@ export interface ProjectSettings {
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
   rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
   sheetLayouts?: SheetLayouts // what the player sheet puts where, for the positions changed by hand (shared/sheetSlots.ts)
+  reportTemplates?: ReportTemplate[] // the custom report's forms (shared/customReport.ts): the library's, the same in every project
+  reportContent?: ReportContents // what is written into them, by form and opponent
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them

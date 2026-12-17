@@ -1,0 +1,189 @@
+// The custom report (customReport.ts) as A4 portrait pages of HTML, for the screen and the PDF alike:
+// each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
+import { slotChart, type AttackBook } from './attackScout'
+import { ATTACK_CSS, chart } from './attackScoutHtml'
+import { EVERY_ATTACK, WHO_PLAYER, type Block, type ReportContent, type ReportTemplate } from './customReport'
+import type { CourtPlayer } from './lineupCourt'
+import type { SheetPlayer } from './playerSheet'
+import { attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
+import type { Calls } from './rotationScout'
+import { card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
+import { zeroDist, type SetCounts } from './setScout'
+import { SET_TABLE_CSS, setTable } from './setScoutHtml'
+import { RECENT, type TeamSummary } from './teamSummary'
+import type { PlayerRole } from './types'
+
+// Who a chart block shows: of the players with any of its kind, the most first.
+export function blockPlayers(b: Block, players: SheetPlayer[]): SheetPlayer[] {
+  const count = (p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
+  const have = players.filter(p => count(p) > 0).sort((a, c) => count(c) - count(a))
+  const who = b.who ?? 'all'
+  if (who.startsWith(WHO_PLAYER)) return players.filter(p => p.key === who.slice(WHO_PLAYER.length))
+  const [kind, arg] = who.split(':')
+  if (kind === 'most') return have.slice(0, Number(arg))
+  if (!arg) return have
+  const of = have.filter(p => p.role === (arg as PlayerRole))
+  return kind === 'top' ? of.slice(0, 1) : of
+}
+
+export interface CustomReportInput {
+  team: { name: string; matches: number; dates: string[] }
+  template: ReportTemplate
+  content?: ReportContent
+  players: SheetPlayer[]
+  book: AttackBook // the team's attacks over the same matches
+  receivers: Receiver[]
+  sets: SetCounts[]
+  lineup: CourtPlayer[]
+  summary: TeamSummary
+  calls: Calls
+  photos?: Record<string, string>; logo?: string
+  look?: CourtLook; attackLook?: CourtLook
+  withIdx?: boolean
+}
+
+const PASS_TABLES = [{ id: '#', label: '# pass', fill: '#DBEAFE' }, { id: '+', label: '+ pass', fill: '#DCFCE7' }, { id: '!', label: '! pass', fill: '#FFEDD5' }]
+const CALL_FILLS = ['#4F63C9', '#E11D48', '#7C3AED']
+const family = (name: string) => name.split(' ').slice(-1)[0]
+
+const cell = (b: Block, inner: string, kind = '') => `<div class="cell ${kind}" style="grid-column: span ${b.width}">${inner}</div>`
+const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
+const written = (s: string | undefined) => (s ? `<div class="words">${esc(s)}</div>` : '')
+
+function roster(players: SheetPlayer[], receivers: Receiver[]): string {
+  const by = new Map<string, { jersey: number; name: string; role: PlayerRole | null }>()
+  for (const p of [...players, ...receivers]) if (!by.has(p.key)) by.set(p.key, p)
+  const fill = (r: PlayerRole | null) => (r === 'S' ? ' s' : r === 'L' ? ' l' : '')
+  return `<div class="roster">${[...by.values()].sort((a, b) => a.jersey - b.jersey)
+    .map(p => `<span class="who${fill(p.role)}"><b>${p.jersey}</b> ${esc(family(p.name))}${p.role ? ` <em>${p.role}</em>` : ''}</span>`).join('')}</div>`
+}
+
+// The team's basics: its latest results and rates on the left, the usual starting six on the right.
+function basics(x: TeamSummary): string {
+  const rows = x.recent.map(m => `<tr><td>${m.date ? dateOf(m.date) : ''}</td><td class="vs">${esc(m.opponent)}</td><td class="${m.won > m.lost ? 'win' : 'loss'}">${m.won > m.lost ? 'W' : 'L'} ${m.won}-${m.lost}</td><td class="pts">${m.sets}</td></tr>`).join('')
+  const tile = (label: string, value: string) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`
+  return `<div class="facts"><div class="ctitle"><b>${x.recent.length === 1 ? 'Last match' : `Last ${x.recent.length || RECENT} matches`}</b></div><table class="results">${rows}</table>`
+    + `<div class="tiles">${tile('Side-out', rate(x.so.n, x.so.of))}${tile('Break', rate(x.bp.n, x.bp.of))}${tile('Attack kill', rate(x.attack.n, x.attack.of))}`
+    + `${tile('Serve ace', rate(x.ace.n, x.ace.of))}${tile('Serve error', rate(x.error.n, x.error.of))}${tile('Blocks / set', x.sets ? (x.blocks / x.sets).toFixed(2) : '–')}</div></div>`
+}
+
+// The court as the other side of the net sees it (the net at the bottom, Zone4 on the right), the usual
+// starting six on it by number, the setter in Zone1; the liberos outside it above, the others beside it.
+const SPOTS: Record<number, [number, number]> = { 1: [52, 32], 6: [150, 32], 5: [248, 32], 2: [52, 125], 3: [150, 125], 4: [248, 125] }
+const CIRCLE = { s: '#DC2626', l: '#2563EB', other: '#1E293B' }
+const share = (p: CourtPlayer) => (p.libero ? `${p.sets}/${p.setsOf} sets` : pc(p.rate))
+const colorOf = (p: CourtPlayer) => (p.role === 'S' ? CIRCLE.s : p.libero ? CIRCLE.l : CIRCLE.other)
+
+function spot(p: CourtPlayer, [x, y]: [number, number]): string {
+  const name = family(p.name), squeeze = name.length > 12 ? ' textLength="88" lengthAdjust="spacingAndGlyphs"' : ''
+  return `<g class="spot"><circle cx="${x}" cy="${y + 2}" r="20" fill="#000000" opacity="0.18"/><circle cx="${x}" cy="${y}" r="20" fill="${colorOf(p)}" stroke="#FFFFFF" stroke-width="2.5"/>`
+    + `<text x="${x}" y="${y + 7}" font-size="20" font-weight="800" fill="#FFFFFF">${p.jersey}</text>`
+    + `<text x="${x}" y="${y + 34}" font-size="12" font-weight="700" fill="#0F172A"${squeeze}>${esc(name)}</text>`
+    + `<text x="${x}" y="${y + 47}" font-size="12" fill="#7C2D12">${share(p)}</text></g>`
+}
+
+function lineupOnCourt(list: CourtPlayer[]): string {
+  const six = Object.entries(SPOTS).map(([z, at]) => { const p = list.find(x => x.zone === Number(z)); return p ? spot(p, at) : '' })
+  const rest = list.filter(p => !p.zone && !p.libero).sort((a, b) => b.rate - a.rate)
+  const liberos = list.filter(p => !p.zone && p.libero).sort((a, b) => b.sets - a.sets)
+  const sub = (p: CourtPlayer) => `<div class="sub-man"><b style="background:${colorOf(p)}">${p.jersey}</b><span>${esc(family(p.name))}</span><em>${share(p)}</em></div>`
+  return `<div class="lineup"><div class="bench">${rest.map(sub).join('')}</div><div><div class="liberos">${liberos.map(sub).join('')}</div>` + '<svg class="floor" viewBox="0 0 300 190" text-anchor="middle">'
+    + '<rect x="3" y="3" width="294" height="177" fill="#FBD5A5"/><rect x="3" y="102" width="294" height="78" fill="#F6B978"/>'
+    + '<path d="M3 180V3H297V180M3 102H297" fill="none" stroke="#FFFFFF" stroke-width="3"/>'
+    + '<path d="M0 182H300" stroke="#0F172A" stroke-width="5"/><path d="M2 172V190M298 172V190" stroke="#0F172A" stroke-width="4"/>'
+    + `${six.join('')}</svg></div></div>`
+}
+
+function reception(list: Receiver[]): string {
+  const pass = (c: PassCount) => `<td>${rate(c.good, c.n)}</td><td class="bad">${rate(c.bad, c.n)}</td>`
+  const eff = (a: FirstAttack) => `<td>${a.n ? pc(attackRate(a)) : '–'}</td>`
+  return '<table class="rec"><tr><th rowspan="2">Player</th><th rowspan="2">Rec.</th><th colspan="2">Float</th><th colspan="2">Jump</th><th colspan="2">Own attack Eff.</th><th rowspan="2">FBSO</th></tr>'
+    + '<tr><th>#+</th><th>/=</th><th>#+</th><th>/=</th><th>received</th><th>not received</th></tr>'
+    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td><td>${r.n}</td>${pass(r.by.float)}${pass(r.by.jump)}${eff(r.own)}${eff(r.other)}<td>${rate(r.fbso, r.n)}</td></tr>`).join('')
+    + '</table>'
+}
+
+function setsOf(table: Block['table'], s: SetCounts, calls: Calls): string {
+  const tables = table === 'setCall'
+    ? calls.map((call, i) => (call ? setTable(`CALL ${call}`, { fill: CALL_FILLS[i], color: '#FFFFFF' }, s.calls[call] ?? zeroDist()) : '<div></div>'))
+    : PASS_TABLES.map(p => setTable(p.label, { fill: p.fill, color: '#0F172A' }, s.passes[p.id] ?? zeroDist()))
+  return `<div class="ctitle"><b>Set distribution ${table === 'setCall' ? 'by setter call' : 'by reception'}</b> · #${s.jersey} ${esc(family(s.name))} · ${s.total.n} sets after reception</div><div class="tables">${tables.join('')}</div>`
+}
+
+function cells(b: Block, x: CustomReportInput): string {
+  const { content = {}, players, book, receivers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
+  if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
+  if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
+  if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
+  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + reception(receivers))
+  if (b.type === 'sets') {
+    const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
+    return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
+  }
+  if (b.type === 'text') return cell(b, title(b.title) + written(content[b.id]), 'box')
+  if (b.type === 'memo') return cell(b, title(b.title) + '<div class="memo"></div>')
+  if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
+  const slot = b.slot ?? EVERY_ATTACK
+  return blockPlayers(b, players).map(p => {
+    const head = `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
+    const comment = written(content[`${b.id}:${p.key}`])
+    if (b.type === 'serve') return cell(b, head + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + comment, 'serve')
+    return cell(b, head + chart(slotChart(book, p.key, slot), attackLook) + comment, slot === EVERY_ATTACK ? 'attack every' : 'attack')
+  }).join('')
+}
+
+export function customReportHtml(x: CustomReportInput): string {
+  const { team, template, logo } = x, { dates, matches } = team
+  const when = dates.length ? (dates.length === 1 ? dateOf(dates[0]) : `${dateOf(dates[0])} – ${dateOf(dates[dates.length - 1])}`) : ''
+  const header = `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(team.name)}</h1><div class="sub">Scouting report · ${matches} ${matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}</div></div></header>`
+  const pages = template.pages.map((blocks, k) => {
+    const has = (type: Block['type']) => blocks.some(b => b.type === type)
+    const foot = [
+      has('basic') ? 'Court: the usual starting six, turned so the setter is in Zone1 · %: the share of the rallies on court (liberos: sets played) · Side-out / Break: rallies won when the other team / the team served' : '',
+      has('reception') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception · FBSO: receptions whose first attack was a kill' : '',
+    ].filter(Boolean).join(' · ')
+    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => cells(b, x)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
+  })
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}</style></head><body>${pages.join('')}</body></html>`
+}
+
+export const REPORT_CSS = `
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
+.cell { min-width: 0; }
+.cell.heading { font-size: 12px; font-weight: 700; letter-spacing: 1px; border-bottom: 1.5px solid #0F172A; }
+.cell.box { border: 1px solid #94A3B8; border-radius: 6px; padding: 2mm 3mm; min-height: 28mm; }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; line-height: 1.45; margin-top: 1mm; }
+.basic { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5mm; align-items: start; }
+.facts { min-width: 0; }
+.results { width: 100%; border-collapse: collapse; font-size: 8.5px; margin-top: 0.5mm; }
+.results td { padding: 1px 3px 1px 0; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
+.results td.vs { max-width: 28mm; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.results td.win { color: #15803D; font-weight: 700; } .results td.loss { color: #DC2626; font-weight: 700; }
+.results td.pts { color: #64748B; font-size: 7px; text-align: right; padding-right: 0; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5mm; margin-top: 2mm; }
+.tile { background: #F1F5F9; border-radius: 4px; padding: 1mm 2mm; text-align: center; }
+.tile span { display: block; font-size: 7px; color: #475569; } .tile b { font-size: 14px; }
+.lineup { display: flex; justify-content: flex-end; gap: 3mm; align-items: flex-start; }
+.floor { flex: none; width: 62mm; display: block; }
+.bench { display: flex; flex-direction: column; gap: 1.2mm; }
+.liberos { display: flex; justify-content: center; gap: 6mm; margin-bottom: 1.5mm; }
+.sub-man { display: grid; grid-template-columns: 6mm auto; column-gap: 1.5mm; align-items: center; line-height: 1.15; }
+.sub-man b { grid-row: span 2; width: 6mm; height: 6mm; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-size: 9px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.35); }
+.sub-man span { font-size: 7.5px; font-weight: 700; white-space: nowrap; max-width: 18mm; overflow: hidden; } .sub-man em { font-style: normal; font-size: 7px; color: #475569; }
+.roster { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1mm 2mm; }
+.roster .who { background: #E2E8F0; border-radius: 3px; padding: 1px 4px; font-size: 10px; white-space: nowrap; overflow: hidden; }
+.roster .who.s { background: #FECACA; } .roster .who.l { background: #BFDBFE; }
+.roster em { font-style: normal; font-size: 7.5px; color: #475569; }
+.rec { width: 100%; border-collapse: collapse; font-size: 10px; text-align: center; }
+.rec th { background: #E2E8F0; font-size: 8.5px; } .rec th, .rec td { border: 1px solid #CBD5E1; padding: 1.5px 3px; }
+.rec td.name { text-align: left; font-weight: 700; } .rec td.bad { color: #DC2626; }
+.pname { display: flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; overflow: hidden; }
+.pname img { width: 7mm; height: 8mm; object-fit: cover; }
+.cell.attack .court-box, .cell.serve .court-box { max-width: 62mm; margin-left: auto; margin-right: auto; }
+.cell.attack .chart .note, .cell.serve .note { display: none; } .cell.serve .note.warn { display: block; }
+.cell.serve .card { border: 0; padding: 0; }
+.cell.every .ctitle { display: none; }
+.tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }
+.pic { display: block; max-width: 100%; max-height: 90mm; margin: 1mm auto 0; }
+.cell > .memo { min-height: 25mm; height: auto; }
+`

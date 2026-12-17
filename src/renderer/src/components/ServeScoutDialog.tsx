@@ -16,6 +16,12 @@ import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
 import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
+import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate } from '../../../shared/customReport'
+import { customReportHtml } from '../../../shared/customReportHtml'
+import { receptionTable } from '../../../shared/receptionTable'
+import { lineupCourt } from '../../../shared/lineupCourt'
+import { teamSummary } from '../../../shared/teamSummary'
+import { CustomReportEditor } from './CustomReportEditor'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
@@ -24,7 +30,8 @@ import { usePacks } from '../packs'
 import { errorText } from '../format'
 
 const api = window.api
-type Kind = 'serve' | 'attack' | 'setter' | 'rotation' | 'player' // which sheet
+type Kind = 'serve' | 'attack' | 'setter' | 'rotation' | 'player' | 'custom' // which sheet
+export interface ReportState { templates: ReportTemplate[]; content: ReportContents }
 const tableNames = (): Record<TableSlot, string> => ({ none: t('なし（メモ）'), setPass: t('セット配分: レセプション別'), setCall: t('セット配分: コール別') })
 // The rotation sheet's chart and its eight tables' places, kept on this PC.
 const ROTATION_KEY = 'vr.rotationSheet'
@@ -104,15 +111,29 @@ async function courtPng(svg: string): Promise<Pic> {
   return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
 }
 
+// The custom report on screen, saying which pages hold more than fits. The frame runs no scripts; its
+// own origin lets the pages be measured.
+function ReportFrame({ html, zoom }: { html: string; zoom: number }) {
+  const [over, setOver] = useState<number[]>([])
+  return (
+    <div className="report-frame">
+      {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、次のページに移してください', over.join(', '))}</p>}
+      <iframe className="report-page" title={t('資料を作る')} sandbox="allow-same-origin" srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)}
+        onLoad={e => setOver([...(e.currentTarget.contentDocument?.querySelectorAll<HTMLElement>('.page') ?? [])].flatMap((p, i) => (p.scrollHeight > p.clientHeight + 2 ? [i + 1] : [])))} />
+    </div>
+  )
+}
+
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, onClose }: {
+export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   runs: Record<string, TeamRuns>; onRuns: (runs: Record<string, TeamRuns>) => void
   layouts: SheetLayouts; onLayouts: (layouts: SheetLayouts) => void // the player sheet's, kept in the project
+  report: ReportState; onReport: (report: ReportState) => void // the custom report's forms and what is written in them
   onClose: () => void
 }) {
   // Every team in the project's matches: the target team first, then by how many matches they played.
@@ -198,7 +219,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     setAllRuns(all); setSaved(null)
     onRuns(all)
   }
-  const callChoices = useMemo(() => (kind === 'rotation' || kind === 'player' ? teamCalls(played.map(m => dvws[m.id]), team) : []), [kind, played, dvws, team])
+  const callChoices = useMemo(() => (kind === 'rotation' || kind === 'player' || kind === 'custom' ? teamCalls(played.map(m => dvws[m.id]), team) : []), [kind, played, dvws, team])
   // The calls the call tables count: the team's three most used, unless changed by hand here (not kept:
   // another team or other matches start from their own most used again).
   const [pickedCalls, setPickedCalls] = useState<Calls | null>(null)
@@ -206,8 +227,9 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   const calls = useMemo((): Calls => pickedCalls ?? topCalls(callChoices), [pickedCalls, callChoices])
   const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // The player sheet: who is on it (not kept), and what each position's page has (kept in the project).
-  const book = useMemo(() => (kind === 'player' ? attackBook(chosen, team, roles) : null), [kind, chosen, team, roles])
-  const everyone = useMemo(() => (book ? sheetPlayers(r, [...book.hitters.values()].map(h => h.a), setCounts(chosen, team, roles)) : []), [book, r, chosen, team, roles])
+  const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles) : null), [kind, chosen, team, roles])
+  const sets = useMemo(() => (book ? setCounts(chosen, team, roles) : []), [book, chosen, team, roles])
+  const everyone = useMemo(() => (book ? sheetPlayers(r, [...book.hitters.values()].map(h => h.a), sets) : []), [book, r, sets])
   const codes = useMemo(() => (book ? attackCodes(book) : []), [book])
   const [onSheet, setOnSheet] = useState<string[]>([])
   useEffect(() => setOnSheet([]), [team])
@@ -228,6 +250,16 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     ]
     return list.some(([id]) => id === now) ? list : [...list, [now, t('コード {0}', `${now.slice(CODE_SLOT.length)} (0)`)]]
   }
+  // The custom report: the form chosen, and what is written in it for this team.
+  const receivers = useMemo(() => (kind === 'custom' ? receptionTable(chosen, team, roles) : []), [kind, chosen, team, roles])
+  const lineup = useMemo(() => (kind === 'custom' ? lineupCourt(chosen, team, roles) : []), [kind, chosen, team, roles])
+  const summary = useMemo(() => teamSummary(kind === 'custom' ? chosen : [], team), [kind, chosen, team])
+  const [report, setReport] = useState(savedReport)
+  const templates = useMemo(() => (report.templates.length ? report.templates : [DEFAULT_TEMPLATE]), [report.templates])
+  const [templateId, setTemplateId] = useState(templates[0].id)
+  const template = templates.find(x => x.id === templateId) ?? templates[0]
+  const written = report.content[contentKey(template.id, team)]
+  const keepReport = (next: ReportState) => { setReport(next); setSaved(null); onReport(next) }
   // A table's name in the lists: a call table by its place and call.
   const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
   // The servers' photos from the packs, made small, by player key.
@@ -268,11 +300,12 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, players: everyone, book, receivers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, sets, lineup, summary])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
-  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : 'Serve'} scouting`
+  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {
     setBusy(to); setError(null)
     try {
@@ -307,6 +340,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             {internal && <option value="setter">{t('セッター')}</option>}
             <option value="rotation">{t('ローテーション')}</option>
             <option value="player">{t('選手別')}</option>
+            <option value="custom">{t('カスタム')}</option>
           </select>
           {kind === 'rotation' && <>
             <span title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
@@ -329,7 +363,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             ))}
             {(rotation.look.formation || rotation.look.runs) && <button aria-pressed={editRuns} onClick={() => setEditRuns(v => !v)} title={t('図の選手の位置と助走の矢印を、ドラッグして直します')}>{editRuns ? t('紙面に戻る') : t('配置・矢印を直す')}</button>}
           </>}
-          {kind === 'player' && calls.map((call, i) => (
+          {(kind === 'player' || kind === 'custom') && calls.map((call, i) => (
             <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('セットのコール別の表で数えるセッターコール')} onChange={e => { setPickedCalls(calls.map((c, k) => (k === i ? e.target.value : c)) as Calls); setSaved(null) }}>
               {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
             </select>
@@ -353,9 +387,9 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             </div>
           </details>
           {kind !== 'rotation' && <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>}
-          {(kind === 'serve' || kind === 'attack' || kind === 'player') && <>
+          {(kind === 'serve' || kind === 'attack' || kind === 'player' || kind === 'custom') && <>
           <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
-          {(kind === 'attack' || kind === 'player') && <select value={attackView} aria-label={t('図の表示')} title={t('図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合')} onChange={e => { setAttackView(e.target.value as 'coords' | 'fan'); setSaved(null) }}>
+          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={attackView} aria-label={t('図の表示')} title={t('図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合')} onChange={e => { setAttackView(e.target.value as 'coords' | 'fan'); setSaved(null) }}>
             <option value="coords">{t('表示: 座標')}</option>
             <option value="fan">{t('表示: コーン配分')}</option>
           </select>}
@@ -382,7 +416,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
           <button onClick={toggleFull} aria-pressed={full} title={full ? t('全画面をやめる（Esc）') : t('レポートを画面いっぱいに表示します（Esc で戻る）')}>{full ? t('全画面をやめる') : t('全画面')}</button>
           {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
           {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
-          {kind !== 'player' && <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
+          {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
           <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
           <button onClick={onClose}>{t('閉じる')}</button>
           </span>
@@ -450,11 +484,21 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
             ))}
           </div>
         </details>
-        {kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
+        {kind === 'custom' ? <div className="report-custom">
+          <CustomReportEditor templates={templates} template={template} content={written ?? {}} players={everyone} codes={codes}
+            onPick={setTemplateId}
+            onTemplates={(next, pick, carry) => {
+              keepReport({ templates: next, content: pick && carry ? { ...report.content, [contentKey(pick, team)]: carry } : report.content })
+              if (pick) setTemplateId(pick)
+            }}
+            onContent={next => keepReport({ templates, content: { ...report.content, [contentKey(template.id, team)]: next } })} />
+          {html && !loading ? <ReportFrame html={html} zoom={zoom} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+        </div>
+          : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
-        <p className="hint">{kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
+        <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
           : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
       </div>

@@ -6,6 +6,7 @@
 // middles by the two attacks (combinations) they hit most, two middles to a row.
 // Pure: no files, no DOM. attackScoutHtml draws it.
 import { clamp, LAND, spread, type ServeLine } from './serveScout'
+import { EVERY_ATTACK } from './customReport'
 import { CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
@@ -165,6 +166,7 @@ export function slotChart(book: AttackBook, key: string, slot: ChartSlot): Attac
   if (!h) return null
   const kind = ATTACK_KINDS.get(slot)
   if (kind) return chart(slot, kind.label, h.plays.filter(p => kind.has(p, book.blockOf.get(p) ?? null)))
+  if (slot === EVERY_ATTACK) return chart(slot, 'Attacks', h.plays)
   const top = TOP_SLOTS.indexOf(slot)
   if (top >= 0) {
     const hit = byCombo(h.plays)[top]

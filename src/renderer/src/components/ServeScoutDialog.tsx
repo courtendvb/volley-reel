@@ -18,6 +18,7 @@ import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playe
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
 import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
+import { serveTable } from '../../../shared/serveTable'
 import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
 import { lineupCourt } from '../../../shared/lineupCourt'
@@ -254,6 +255,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   // The custom report: the form chosen, and what is written in it for this team.
   const receivers = useMemo(() => (kind === 'custom' ? receptionTable(chosen, team, roles) : []), [kind, chosen, team, roles])
   const attackers = useMemo(() => (kind === 'custom' ? attackTable(chosen, team) : []), [kind, chosen, team])
+  const servers = useMemo(() => (kind === 'custom' ? serveTable(chosen, team) : []), [kind, chosen, team])
   const lineup = useMemo(() => (kind === 'custom' ? lineupCourt(chosen, team, roles) : []), [kind, chosen, team, roles])
   const summary = useMemo(() => teamSummary(kind === 'custom' ? chosen : [], team), [kind, chosen, team])
   const [report, setReport] = useState(savedReport)
@@ -302,10 +304,10 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, players: everyone, book, receivers, attackers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, sets, lineup, summary])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const save = async (to: 'pdf' | 'xlsx') => {

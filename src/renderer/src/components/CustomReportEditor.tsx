@@ -3,7 +3,7 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, columnsOf, EVERY_ATTACK, MAX_PAGES, newBlock, newId, WHO, WHO_PLAYER, WIDTHS, type Block, type AttackColumn, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type Width } from '../../../shared/customReport'
+import { BLOCK_TYPES, columnsOf, EVERY_ATTACK, MAX_PAGES, newBlock, newId, WHO, WHO_PLAYER, WIDTHS, type Block, type AttackColumn, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width } from '../../../shared/customReport'
 import { blockPlayers } from '../../../shared/customReportHtml'
 import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
@@ -12,10 +12,11 @@ import { errorText } from '../format'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), sets: t('セット配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
-const columnName = (type: BlockType, c: Column) => (type === 'attackTable' ? attackNames()[c as AttackColumn] : receptionNames()[c as ReceptionColumn])
+const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
+const columnName = (type: BlockType, c: Column) => (type === 'attackTable' ? attackNames()[c as AttackColumn] : type === 'serveTable' ? serveNames()[c as ServeColumn] : receptionNames()[c as ReceptionColumn])
 const widthName = (w: Width) => t('幅 {0}/4', String(w))
 const whoName = (who: string) => {
   const [kind, arg] = who.split(':')

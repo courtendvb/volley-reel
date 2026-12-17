@@ -6,6 +6,7 @@ import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
 import { teamSummary } from './teamSummary'
 import { attackTable, efficiency } from './attackTable'
+import { serveTable } from './serveTable'
 import { receptionScore, receptionTable } from './receptionTable'
 import type { ParsedDVW, Play } from './types'
 
@@ -30,6 +31,7 @@ const book = attackBook([d], 'IRI')
 const players = sheetPlayers(null, [...book.hitters.values()].map(h => h.a), [])
 const receivers = receptionTable([d], 'IRI')
 const attackers = attackTable([d], 'IRI')
+const servers = serveTable([d], 'IRI')
 // Rally 1 is won by the receiving side.
 const won = receptionTable([{ ...d, rallies: [{ id: 1, setNum: 1, serveTime: 0, lastActionTime: 1, pointTime: 1, wonBy: 'a' }] }], 'IRI')
 
@@ -40,6 +42,26 @@ describe('attack table', () => {
     expect(five.good.n).toBe(1)
     expect(six.all.blocked).toBe(1)
     expect(efficiency(six.all)).toBe(-1)
+  })
+})
+
+describe('serve table', () => {
+  it('counts spin serves, the rallies won and the other team’s passes', () => {
+    const serving = { ...d, plays: [
+      { ...play(1, 'a', 'S', 5, '-'), setNum: 1 }, { ...play(1, '*', 'R', 2, '#'), setNum: 1 },
+      { ...play(2, 'a', 'S', 5, '=', 'Q'), setNum: 1 },
+    ] as Play[], rallies: [{ id: 1, setNum: 1, serveTime: 0, lastActionTime: 1, pointTime: 1, wonBy: 'a' as const }] }
+    const [five] = serveTable([serving], 'IRI')
+    expect(five.all).toEqual({ n: 2, ace: 0, half: 0, error: 1, won: 1, received: 1, good: 1 })
+    expect(five.spin).toBe(1)
+    expect(five.turns).toBe(1) // the rally won keeps the turn going
+  })
+
+  it('starts a new turn after a rally lost', () => {
+    const rally = (id: number, wonBy: 'a' | '*') => ({ id, setNum: 1, serveTime: 0, lastActionTime: 1, pointTime: 1, wonBy })
+    const serving = { ...d, plays: [1, 2, 3].map(id => ({ ...play(id, 'a', 'S', 5, '-'), setNum: 1 })) as Play[], rallies: [rally(1, 'a'), rally(2, '*'), rally(3, 'a')] }
+    const [five] = serveTable([serving], 'IRI')
+    expect([five.turns, five.all.won]).toEqual([2, 2])
   })
 })
 
@@ -109,7 +131,7 @@ describe('custom report', () => {
   })
 
   it('draws the parts, with what was written kept as text', () => {
-    const html = customReportHtml({ team: book, template: DEFAULT_TEMPLATE, content: { keys: 'Serve <5>', 'oh:IRI5': 'Line' }, players, book, receivers, attackers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const html = customReportHtml({ team: book, template: DEFAULT_TEMPLATE, content: { keys: 'Serve <5>', 'oh:IRI5': 'Line' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(html.match(/class="page"/g)).toHaveLength(2)
     expect(html).toContain('Serve &lt;5&gt;')
     expect(html).toContain('<div class="words">Line</div>')
@@ -118,7 +140,7 @@ describe('custom report', () => {
 
   it('leaves out the columns turned off, with their headings', () => {
     const template = { id: 't', name: 'x', pages: [[{ id: 'r', type: 'reception' as const, width: 4 as const, hide: ['jumpN', 'jumpGood', 'jumpBad', 'other', 'so', 'fbso'] as ('jumpN' | 'jumpGood' | 'jumpBad' | 'other' | 'so' | 'fbso')[] }]] }
-    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     const table = /<table class="rec">.*?<\/table>/.exec(html)![0]
     expect(table).not.toContain('Spin')
     expect(table).toContain('<th colspan="1">Own attack Eff.</th>')

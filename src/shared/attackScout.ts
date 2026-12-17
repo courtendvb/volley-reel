@@ -5,7 +5,7 @@
 // Zone2 attacks that weren't high balls, Zone2 high balls, then the same from Zone1 (start zone 9);
 // middles by the two attacks (combinations) they hit most, two middles to a row.
 // Pure: no files, no DOM. attackScoutHtml draws it.
-import { clamp, LAND, spread, type ServeLine } from './serveScout'
+import { clamp, type ServeLine, zoneLanding } from './serveScout'
 import { EVERY_ATTACK } from './customReport'
 import { CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
@@ -41,7 +41,7 @@ const HIT: Record<number, [number, number]> = { 4: [5 / 6, 0.15], 3: [0.5, 0.15]
 export function attackLine(p: Play): ServeLine | null {
   let x: number, depth: number
   if (p.endClick && p.endClick.v > 0.45) { x = 1 - p.endClick.u; depth = (p.endClick.v - 0.5) * 2 }
-  else if (p.endZone && LAND[p.endZone]) { const c = LAND[p.endZone]; x = c[0] + spread(p.id, 1); depth = c[1] + spread(p.id, 2) }
+  else if (zoneLanding(p)) [x, depth] = zoneLanding(p)!
   else return null
   const clicked = p.startClick && p.startClick.v < 0.55 ? p.startClick : null
   const hit = p.startZone !== null ? HIT[p.startZone] : undefined

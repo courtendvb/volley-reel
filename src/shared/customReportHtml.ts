@@ -2,7 +2,7 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { commentKey, FONTS, offKey, defaultTop, EVERY_ATTACK, PICKED, WHO_PLAYER, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn } from './customReport'
+import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, PICKED, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn } from './customReport'
 import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
@@ -15,25 +15,22 @@ import { serveEfficiency, type Server } from './serveTable'
 import { RECENT, type TeamSummary } from './teamSummary'
 import type { PlayerRole } from './types'
 
-// Who a chart block shows: of the players with any of its kind, the most first.
+// Who a chart block shows: of the players with any of its kind, the most first. By position, an
+// opponent with no positions known still gets its most used attackers.
+export function blockPlayers(b: Block, players: SheetPlayer[]): SheetPlayer[] {
+  const count = (p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
+  const have = players.filter(p => count(p) > 0).sort((a, c) => count(c) - count(a))
+  if (b.who === PICKED) return have.filter(p => b.keys?.includes(p.key))
+  if (b.who === BY_POSITION) return hasRoles(have) ? GROUP_ROLES.flatMap(r => have.filter(p => p.role === r).slice(0, groupOf(b, r).top)) : have.slice(0, NO_ROLE_TOP)
+  return have.slice(0, Number(b.who?.split(':')[1]) || 8)
+}
+const NO_ROLE_TOP = 6
+export const hasRoles = (players: SheetPlayer[]) => players.some(p => GROUP_ROLES.some(r => r === p.role))
 // The players a chart part draws for this opponent: those it names, less the ones unticked.
 export function drawnPlayers(b: Block, players: SheetPlayer[], content: ReportContent = {}): SheetPlayer[] {
   const off = (content[offKey(b.id)] ?? '').split(',')
   return blockPlayers(b, players).filter(p => !off.includes(p.key))
 }
-export function blockPlayers(b: Block, players: SheetPlayer[]): SheetPlayer[] {
-  const count = (p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
-  const have = players.filter(p => count(p) > 0).sort((a, c) => count(c) - count(a))
-  const who = b.who ?? 'all'
-  if (who === PICKED) return have.filter(p => b.keys?.includes(p.key))
-  if (who.startsWith(WHO_PLAYER)) return players.filter(p => p.key === who.slice(WHO_PLAYER.length))
-  const [kind, arg] = who.split(':')
-  if (kind === 'most') return have.slice(0, Number(arg))
-  if (!arg) return have
-  const of = have.filter(p => p.role === (arg as PlayerRole))
-  return kind === 'top' ? of.slice(0, 1) : of
-}
-
 export interface CustomReportInput {
   team: { name: string; matches: number; dates: string[] }
   template: ReportTemplate
@@ -58,7 +55,14 @@ const family = (name: string) => name.split(' ').slice(-1)[0]
 
 const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`) => `<div class="cell ${kind}${b.fontSize ? ' sized' : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
-const written = (s: string | undefined) => (s ? `<div class="words">${esc(s)}</div>` : '')
+// A comment as written, in its row's look.
+const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
+const written = (s: string | undefined, look?: string): string => {
+  if (!s) return ''
+  const { font, size, bold, color, align } = rowStyle(look)
+  const style = [size ? `font-size: ${size}px` : '', font ? `font-family: ${esc(FONTS[font])}` : '', bold ? 'font-weight: 800' : '', color ? `color: ${COLORS[color]}` : '', align ? `text-align: ${align}` : ''].filter(Boolean).join('; ')
+  return `<div class="words"${style ? ` style="${style}"` : ''}>${esc(s)}</div>`
+}
 
 function roster(players: SheetPlayer[], receivers: Receiver[]): string {
   const by = new Map<string, { jersey: number; name: string; role: PlayerRole | null }>()
@@ -219,15 +223,23 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'divider') return cell(b, '', 'rule')
   if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
   const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
-  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`]), 'serve')).join('')
+  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve')).join('')
   // An attack part is a row of its own: every player's charts, each attack asked for, four across.
   // A player's further charts on the same line leave out their photo and name (the room kept, so the
-  // courts stay level); with several kinds asked for, the chart of all attacks says so too.
-  const slots = b.slots ?? [EVERY_ATTACK]
-  return drawnPlayers(b, players, content)
-    .flatMap(p => slots.map(slot => ({ p, slot })))
-    .map(({ p, slot }, i, all) => cell(b, (i % 4 && all[i - 1].p === p ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(slotChart(book, p.key, slot), attackLook) + written(content[commentKey(b.id, p.key, slot)]), slot === EVERY_ATTACK && slots.length === 1 ? 'attack every' : 'attack', i ? 'span 1' : '1 / span 1'))
-    .join('')
+  // courts stay level); with several kinds asked for, the chart of all attacks says so too. By
+  // position, every player starts a line, and a most-hit code they don't have is left out.
+  const drawnFor = drawnPlayers(b, players, content), byPosition = b.who === BY_POSITION && hasRoles(drawnFor)
+  const charts = drawnFor.flatMap(p => {
+    const list = playerSlots(b, p, content).map(slot => ({ p, slot, drawn: slotChart(book, p.key, slot), only: false }))
+    const kept = byPosition ? list.filter(c => c.drawn) : list
+    return kept.map((c, at) => ({ ...c, at, only: kept.length === 1 }))
+  })
+  return charts.map(({ p, slot, drawn, at, only }, i) => {
+    const first = byPosition ? at === 0 : i === 0
+    const again = byPosition ? at % 4 !== 0 : i % 4 !== 0 && charts[i - 1].p === p
+    return cell(b, (again ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(drawn, attackLook) + written(content[commentKey(b.id, p.key, slot)], content[styleKey(b.id, p.key)]),
+      slot === EVERY_ATTACK && only ? 'attack every' : 'attack', first ? '1 / span 1' : 'span 1')
+  }).join('')
 }
 
 export function customReportHtml(x: CustomReportInput): string {

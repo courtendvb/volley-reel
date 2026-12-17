@@ -3,7 +3,7 @@
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
 import { GRADES, type Grade } from './receptionTable'
-import { isAttackSlot, type ChartSlot } from './sheetSlots'
+import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 
 export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
@@ -17,11 +17,47 @@ export const isWritten = (type: BlockType) => type === 'heading' || type === 'te
 // The players of a chart part left out for one opponent, as kept in its content.
 export const offKey = (block: string) => `${block}:off`
 export type Width = typeof WIDTHS[number]
-// Whose chart: everyone, the 4 or 8 with most, a position's everyone or its one with most, or one player.
-export const WHO = ['all', 'most:4', 'most:8', 'all:OH', 'all:OP', 'all:MB', 'all:S', 'top:OH', 'top:OP', 'top:MB', 'top:S']
+// Whose chart. Attacks: position by position (BY_POSITION) or the players picked. Serves: those with
+// most ('most:N') or the players picked. `key:` is one picked player, as it was once saved.
 export const WHO_PLAYER = 'key:'
+export const BY_POSITION = 'positions' // an attack part that goes position by position, each player on a line
 export const EVERY_ATTACK = 'every' // an attack chart of all the player's attacks
 export const PICKED = 'picked' // an attack row's players ticked one by one (Block.keys)
+export const GROUP_ROLES = ['OH', 'OP', 'MB', 'S'] as const
+export type GroupRole = typeof GROUP_ROLES[number]
+export interface Group { top?: number; slots?: ChartSlot[] } // only what differs from the usual
+export const GROUP_TOP: Record<GroupRole, number> = { OH: 2, OP: 1, MB: 2, S: 0 }
+export const groupSlots = (role: GroupRole): ChartSlot[] => {
+  const own = DEFAULT_LAYOUTS[role].charts.filter(isAttackSlot)
+  return own.length ? own : [EVERY_ATTACK]
+}
+export const groupOf = (b: Block, role: GroupRole) => ({ top: b.groups?.[role]?.top ?? GROUP_TOP[role], slots: b.groups?.[role]?.slots ?? groupSlots(role) })
+// One opponent's own choice of charts for one player, as kept in its content.
+export const ownSlotsKey = (block: string, player: string) => `${block}:slots:${player}`
+// The attacks a chart part draws for one player.
+export function playerSlots(b: Block, p: { key: string; role: string | null }, content: Record<string, string> = {}): ChartSlot[] {
+  if (b.who !== BY_POSITION) return b.slots ?? [EVERY_ATTACK]
+  const own = content[ownSlotsKey(b.id, p.key)]
+  if (own) return own.split(',')
+  const role = GROUP_ROLES.find(r => r === p.role)
+  return role ? groupOf(b, role).slots : [EVERY_ATTACK]
+}
+// How one row's comments are written, as one opponent's content keeps it: an attack part's row is a
+// player's, a serve part's charts share one. Unset is the report's own look.
+export interface RowStyle { font?: FontId; size?: number; bold?: boolean; color?: 'red' | 'blue'; align?: 'center' | 'right' }
+export const styleKey = (block: string, player?: string) => `${block}:style${player ? `:${player}` : ''}`
+export function rowStyle(value: string | undefined): RowStyle {
+  const [font, px, bold, color, align] = (value ?? '').split('|'), size = Number(px)
+  return {
+    ...(font && font in FONTS ? { font: font as FontId } : {}),
+    ...(size >= FONT_PX.min && size <= FONT_PX.max ? { size } : {}),
+    ...(bold ? { bold: true } : {}),
+    ...(color === 'red' || color === 'blue' ? { color } : {}),
+    ...(align === 'center' || align === 'right' ? { align } : {}),
+  }
+}
+export const styleValue = ({ font, size, bold, color, align }: RowStyle) =>
+  [font, size, bold ? 'b' : '', color, align].map(v => v ?? '').join('|').replace(/\|+$/, '')
 // A chart's comment in the content: one per player, and per attack when the row draws a kind of attack.
 export const commentKey = (block: string, player: string, slot: ChartSlot = EVERY_ATTACK) => (slot === EVERY_ATTACK ? `${block}:${player}` : `${block}:${player}:${slot}`)
 
@@ -47,6 +83,7 @@ export interface Block {
   who?: string // attack, serve
   keys?: string[] // attack: the players, with who = PICKED
   slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
+  groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
   table?: 'setPass' | 'setCall' // sets
   font?: FontId; fontSize?: number // heading, text, memo
   scale?: number // image: its share of the part's width, %
@@ -68,7 +105,7 @@ export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
   width: type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' ? 2 : 4,
-  ...(type === 'attack' ? { who: 'most:4', slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
+  ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
 // The form a team starts from: the team on a page, its players' attacks and serves on another.
@@ -87,7 +124,7 @@ export const DEFAULT_TEMPLATE: ReportTemplate = {
     ],
     [
       { id: 'h-attack', type: 'heading', width: 4, title: 'Attack Directions' },
-      { id: 'oh', type: 'attack', width: 4, who: 'most:8', slots: [EVERY_ATTACK] },
+      { id: 'oh', type: 'attack', width: 4, who: BY_POSITION, slots: [EVERY_ATTACK] },
       { id: 'h-serve', type: 'heading', width: 4, title: 'Serve Directions' },
       { id: 'serve', type: 'serve', width: 1, who: 'most:8' },
     ],
@@ -101,13 +138,14 @@ function readBlock(v: unknown): Block | null {
   const b = (v ?? {}) as Partial<Block>
   if (!text(b.id, 40) || !BLOCK_TYPES.includes(b.type!)) return null
   const fresh = newBlock(b.type!)
-  let who = typeof b.who === 'string' && (WHO.includes(b.who) || /^most:[1-9]\d?$/.test(b.who) || b.who === PICKED || b.who.startsWith(WHO_PLAYER)) ? b.who : fresh.who
+  let who = typeof b.who === 'string' && (/^most:[1-9]\d?$/.test(b.who) || b.who === PICKED || b.who === BY_POSITION || b.who.startsWith(WHO_PLAYER)) ? b.who : fresh.who
   // An attack part saved as one chart a player (`slot`, one player as `key:`) is read as a row.
   const attack = b.type === 'attack', old = (v as { slot?: unknown }).slot
   const known = (s: unknown): s is ChartSlot => typeof s === 'string' && (s === EVERY_ATTACK || isAttackSlot(s))
   const slots = attack ? [...new Set((Array.isArray(b.slots) ? b.slots : [old]).filter(known))].slice(0, 40) : []
-  let keys = attack && Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && !!k).slice(0, 40) : []
-  if (attack && who?.startsWith(WHO_PLAYER)) { keys = [who.slice(WHO_PLAYER.length)]; who = PICKED }
+  let keys = (attack || b.type === 'serve') && Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && !!k).slice(0, 40) : []
+  if ((attack || b.type === 'serve') && who?.startsWith(WHO_PLAYER)) { keys = [who.slice(WHO_PLAYER.length)]; who = PICKED }
+  if (attack && who !== PICKED) who = BY_POSITION
   const title = text(b.title, 120)
   const points: Partial<Record<Grade, number>> = {}
   if (b.type === 'reception') for (const g of GRADES) {
@@ -120,9 +158,16 @@ function readBlock(v: unknown): Block | null {
   const font = isWritten(b.type!) ? fontOf(b.font) : undefined
   const fontSize = isWritten(b.type!) ? within(b.fontSize, FONT_PX) : undefined
   const scale = b.type === 'image' ? within(b.scale, IMAGE_SCALE) : undefined
+  const groups: Partial<Record<GroupRole, Group>> = {}
+  if (attack) for (const role of GROUP_ROLES) {
+    const g = b.groups?.[role]
+    const top = Number.isInteger(g?.top) && g!.top! >= 0 && g!.top! <= MAX_TOP ? g!.top : undefined
+    const own = Array.isArray(g?.slots) ? g!.slots.filter(known).slice(0, 40) : []
+    if (top !== undefined || own.length) groups[role] = { ...(top !== undefined ? { top } : {}), ...(own.length ? { slots: own } : {}) }
+  }
   return {
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(keys.length ? { keys } : {}) } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }

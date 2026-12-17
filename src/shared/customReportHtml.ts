@@ -2,10 +2,10 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { EVERY_ATTACK, WHO_PLAYER, type Block, type ReportContent, type ReportTemplate } from './customReport'
+import { EVERY_ATTACK, WHO_PLAYER, type Block, type ReceptionColumn, type ReportContent, type ReportTemplate } from './customReport'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
-import { attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
+import { GRADES, GRADE_POINTS, receptionScore, attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
 import type { Calls } from './rotationScout'
 import { card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
 import { zeroDist, type SetCounts } from './setScout'
@@ -94,12 +94,38 @@ function lineupOnCourt(list: CourtPlayer[]): string {
     + `${six.join('')}</svg></div></div>`
 }
 
-function reception(list: Receiver[]): string {
-  const pass = (c: PassCount) => `<td>${rate(c.good, c.n)}</td><td class="bad">${rate(c.bad, c.n)}</td>`
+// The columns turned on, under their headings; a heading with none of its columns goes with them.
+const RECEPTION: { id: ReceptionColumn; group?: string; head: string; cell: (r: Receiver, all: number, points?: Block['points']) => string }[] = (() => {
+  const good = (c: PassCount) => `<td>${rate(c.good, c.n)}</td>`, bad = (c: PassCount) => `<td class="bad">${rate(c.bad, c.n)}</td>`
   const eff = (a: FirstAttack) => `<td>${a.n ? pc(attackRate(a)) : '–'}</td>`
-  return '<table class="rec"><tr><th rowspan="2">Player</th><th rowspan="2">Rec.</th><th colspan="2">Float</th><th colspan="2">Jump</th><th colspan="2">Own attack Eff.</th><th rowspan="2">FBSO</th></tr>'
-    + '<tr><th>#+</th><th>/=</th><th>#+</th><th>/=</th><th>received</th><th>not received</th></tr>'
-    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td><td>${r.n}</td>${pass(r.by.float)}${pass(r.by.jump)}${eff(r.own)}${eff(r.other)}<td>${rate(r.fbso, r.n)}</td></tr>`).join('')
+  return [
+    { id: 'n', head: 'Rec.', cell: r => `<td>${r.n}</td>` },
+    { id: 'share', head: 'Share', cell: (r, all) => `<td>${rate(r.n, all)}</td>` },
+    { id: 'floatN', group: 'Float', head: 'Rec.', cell: r => `<td>${r.by.float.n}</td>` },
+    { id: 'floatGood', group: 'Float', head: '#+', cell: r => good(r.by.float) },
+    { id: 'floatBad', group: 'Float', head: '/=', cell: r => bad(r.by.float) },
+    { id: 'jumpN', group: 'Spin', head: 'Rec.', cell: r => `<td>${r.by.jump.n}</td>` },
+    { id: 'jumpGood', group: 'Spin', head: '#+', cell: r => good(r.by.jump) },
+    { id: 'jumpBad', group: 'Spin', head: '/=', cell: r => bad(r.by.jump) },
+    { id: 'good', group: 'Total', head: '#+', cell: r => `<td>${rate(r.grades['#'] + r.grades['+'], r.n)}</td>` },
+    { id: 'error', group: 'Total', head: '=', cell: r => `<td class="bad">${r.grades['=']}</td>` },
+    { id: 'score', head: 'Score', cell: (r, _all, points) => `<td>${receptionScore(r, points)?.toFixed(2) ?? '–'}</td>` },
+    { id: 'own', group: 'Own attack Eff.', head: 'received', cell: r => eff(r.own) },
+    { id: 'other', group: 'Own attack Eff.', head: 'not received', cell: r => eff(r.other) },
+    { id: 'so', head: 'Team SO%', cell: r => `<td>${rate(r.so, r.n)}</td>` },
+    { id: 'fbso', head: 'Team FBSO', cell: r => `<td>${rate(r.fbso, r.n)}</td>` },
+  ]
+})()
+
+function reception(list: Receiver[], hide: ReceptionColumn[] = [], points?: Block['points']): string {
+  const all = list.reduce((s, r) => s + r.n, 0)
+  const cols = RECEPTION.filter(c => !hide.includes(c.id))
+  const top = cols.map((c, i) => {
+    if (!c.group) return `<th rowspan="2">${c.head}</th>`
+    return cols[i - 1]?.group === c.group ? '' : `<th colspan="${cols.filter(x => x.group === c.group).length}">${c.group}</th>`
+  }).join('')
+  return `<table class="rec"><tr><th rowspan="2">Player</th>${top}</tr><tr>${cols.filter(c => c.group).map(c => `<th>${c.head}</th>`).join('')}</tr>`
+    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => c.cell(r, all, points)).join('')}</tr>`).join('')
     + '</table>'
 }
 
@@ -115,7 +141,7 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
   if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
-  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + reception(receivers))
+  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + reception(receivers, b.hide, b.points))
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
@@ -138,9 +164,15 @@ export function customReportHtml(x: CustomReportInput): string {
   const header = `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(team.name)}</h1><div class="sub">Scouting report · ${matches} ${matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}</div></div></header>`
   const pages = template.pages.map((blocks, k) => {
     const has = (type: Block['type']) => blocks.some(b => b.type === type)
+    const shows = (c: ReceptionColumn) => blocks.some(b => b.type === 'reception' && !b.hide?.includes(c))
     const foot = [
       has('basic') ? 'Court: the usual starting six, turned so the setter is in Zone1 · %: the share of the rallies on court (liberos: sets played) · Side-out / Break: rallies won when the other team / the team served' : '',
-      has('reception') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception · FBSO: receptions whose first attack was a kill' : '',
+      shows('own') || shows('other') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception' : '',
+      shows('share') ? 'Share: of the team’s receptions' : '',
+      ...blocks.filter(b => b.type === 'reception' && !b.hide?.includes('score')).slice(0, 1)
+        .map(b => `Score: average of ${GRADES.map(g => `${g} ${b.points?.[g] ?? GRADE_POINTS[g]}`).join(', ')}`),
+      shows('so') ? 'Team SO%: receptions whose rally the team won' : '',
+      shows('fbso') ? 'Team FBSO: receptions where the team’s first attack was a kill' : '',
     ].filter(Boolean).join(' · ')
     return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => cells(b, x)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
   })

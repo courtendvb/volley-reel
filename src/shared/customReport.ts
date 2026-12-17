@@ -2,6 +2,7 @@
 // the form (which parts, in what order, how wide), kept in the library for every project and opponent;
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
+import { GRADES, type Grade } from './receptionTable'
 import { isAttackSlot, type ChartSlot } from './sheetSlots'
 
 export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'sets', 'attack', 'serve', 'text', 'memo', 'image'] as const
@@ -13,12 +14,18 @@ export const WHO = ['all', 'most:4', 'most:8', 'all:OH', 'all:OP', 'all:MB', 'al
 export const WHO_PLAYER = 'key:'
 export const EVERY_ATTACK = 'every' // an attack chart of all the player's attacks
 
+// The reception table's columns, in its order; each can be turned off.
+export const RECEPTION_COLUMNS = ['n', 'share', 'floatN', 'floatGood', 'floatBad', 'jumpN', 'jumpGood', 'jumpBad', 'good', 'error', 'score', 'own', 'other', 'so', 'fbso'] as const
+export type ReceptionColumn = typeof RECEPTION_COLUMNS[number]
+
 export interface Block {
   id: string; type: BlockType; width: Width
   title?: string // a heading's words, a text's or memo's or picture's caption
   who?: string // attack, serve
   slot?: ChartSlot // attack
   table?: 'setPass' | 'setCall' // sets
+  hide?: ReceptionColumn[] // reception: the columns turned off
+  points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
 }
 export interface ReportTemplate { id: string; name: string; pages: Block[][] }
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`).
@@ -64,9 +71,15 @@ function readBlock(v: unknown): Block | null {
   const who = typeof b.who === 'string' && (WHO.includes(b.who) || b.who.startsWith(WHO_PLAYER)) ? b.who : fresh.who
   const slot = typeof b.slot === 'string' && (b.slot === EVERY_ATTACK || isAttackSlot(b.slot)) ? b.slot : fresh.slot
   const title = text(b.title, 120)
+  const points: Partial<Record<Grade, number>> = {}
+  if (b.type === 'reception') for (const g of GRADES) {
+    const v: unknown = b.points?.[g]
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) points[g] = v
+  }
+  const hide = b.type === 'reception' && Array.isArray(b.hide) ? RECEPTION_COLUMNS.filter(c => b.hide!.includes(c)) : []
   return {
     id: b.id!, type: b.type!, width: WIDTHS.includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(who ? { who } : {}), ...(slot ? { slot } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(points).length ? { points } : {}), ...(who ? { who } : {}), ...(slot ? { slot } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }

@@ -5,7 +5,7 @@ import { blockPlayers, customReportHtml } from './customReportHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
 import { teamSummary } from './teamSummary'
-import { receptionTable } from './receptionTable'
+import { receptionScore, receptionTable } from './receptionTable'
 import type { ParsedDVW, Play } from './types'
 
 // IRI (away) receives: its 5 passes a float (#) and attacks it for a point; its 6 passes a jump serve
@@ -28,8 +28,19 @@ const d = {
 const book = attackBook([d], 'IRI')
 const players = sheetPlayers(null, [...book.hitters.values()].map(h => h.a), [])
 const receivers = receptionTable([d], 'IRI')
+// Rally 1 is won by the receiving side.
+const won = receptionTable([{ ...d, rallies: [{ id: 1, setNum: 1, serveTime: 0, lastActionTime: 1, pointTime: 1, wonBy: 'a' }] }], 'IRI')
 
 describe('reception table', () => {
+  it('counts the receptions whose rally the team won', () => {
+    expect(won.map(r => r.so)).toEqual([1, 0])
+  })
+
+  it('averages the points of each evaluation, the usual or the ones set', () => {
+    expect(receivers.map(r => receptionScore(r))).toEqual([3.5, 0])
+    expect(receptionScore(receivers[0], { '#': 10 })).toBe(6.5)
+  })
+
   it('splits passes by serve and first attacks by who received', () => {
     const [five, six] = receivers
     expect(five).toMatchObject({ jersey: 5, n: 2, fbso: 1 })
@@ -91,6 +102,16 @@ describe('custom report', () => {
     expect(html).toContain('Serve &lt;5&gt;')
     expect(html).toContain('<div class="words">Line</div>')
     expect(html).toContain('<table class="rec">')
+  })
+
+  it('leaves out the columns turned off, with their headings', () => {
+    const template = { id: 't', name: 'x', pages: [[{ id: 'r', type: 'reception' as const, width: 4 as const, hide: ['jumpN', 'jumpGood', 'jumpBad', 'other', 'so', 'fbso'] as ('jumpN' | 'jumpGood' | 'jumpBad' | 'other' | 'so' | 'fbso')[] }]] }
+    const html = customReportHtml({ team: book, template, players, book, receivers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const table = /<table class="rec">.*?<\/table>/.exec(html)![0]
+    expect(table).not.toContain('Spin')
+    expect(table).toContain('<th colspan="1">Own attack Eff.</th>')
+    expect(table.match(/<\/tr>/g)).toHaveLength(4)
+    expect(html).not.toContain('Team ')
   })
 
   it('reads back only known parts, and only text as content', () => {

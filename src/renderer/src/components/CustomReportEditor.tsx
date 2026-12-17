@@ -3,7 +3,7 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, EVERY_ATTACK, MAX_PAGES, newBlock, newId, RECEPTION_COLUMNS, WHO, WHO_PLAYER, WIDTHS, type Block, type BlockType, type ReceptionColumn, type ReportContent, type ReportTemplate, type Width } from '../../../shared/customReport'
+import { BLOCK_TYPES, columnsOf, EVERY_ATTACK, MAX_PAGES, newBlock, newId, WHO, WHO_PLAYER, WIDTHS, type Block, type AttackColumn, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type Width } from '../../../shared/customReport'
 import { blockPlayers } from '../../../shared/customReportHtml'
 import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
@@ -12,8 +12,10 @@ import { errorText } from '../format'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), sets: t('セット配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像') })
-const columnNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 =（本数）'), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), sets: t('セット配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像') })
+const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
+const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
+const columnName = (type: BlockType, c: Column) => (type === 'attackTable' ? attackNames()[c as AttackColumn] : receptionNames()[c as ReceptionColumn])
 const widthName = (w: Width) => t('幅 {0}/4', String(w))
 const whoName = (who: string) => {
   const [kind, arg] = who.split(':')
@@ -108,15 +110,15 @@ export function CustomReportEditor({ templates, template, content, players, code
                   <button aria-label={t('部品を削除')} title={t('部品を削除')} onClick={() => putPage(page, blocks.filter((_, k) => k !== i))}>×</button>
                 </div>
                 {titled && <input key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} placeholder={t('題名')} onBlur={e => { if (e.target.value !== (b.title ?? '')) putBlock({ title: e.target.value || undefined }) }} />}
-                {b.type === 'reception' && <details>
-                  <summary>{t('列を選ぶ（{0}/{1}）', String(RECEPTION_COLUMNS.length - (b.hide?.length ?? 0)), String(RECEPTION_COLUMNS.length))}</summary>
+                {columnsOf(b.type).length > 0 && <details>
+                  <summary>{t('列を選ぶ（{0}/{1}）', String(columnsOf(b.type).length - (b.hide?.length ?? 0)), String(columnsOf(b.type).length))}</summary>
                   <div className="columns">
-                    {RECEPTION_COLUMNS.map(c => <label key={c} className="check"><input type="checkbox" checked={!b.hide?.includes(c)} onChange={e => {
-                      const hide = RECEPTION_COLUMNS.filter(x => (x === c ? !e.target.checked : b.hide?.includes(x)))
+                    {columnsOf(b.type).map(c => <label key={c} className="check"><input type="checkbox" checked={!b.hide?.includes(c)} onChange={e => {
+                      const hide = columnsOf(b.type).filter(x => (x === c ? !e.target.checked : b.hide?.includes(x)))
                       putBlock({ hide: hide.length ? hide : undefined })
-                    }} /> {columnNames()[c]}</label>)}
+                    }} /> {columnName(b.type, c)}</label>)}
                   </div>
-                  {!b.hide?.includes('score') && <div className="points">
+                  {b.type === 'reception' && !b.hide?.includes('score') && <div className="points">
                     <span>{t('効果率の点数')}</span>
                     {GRADES.map(g => <label key={g}>{g} <input type="number" min={0} max={100} step={0.5} value={b.points?.[g] ?? GRADE_POINTS[g]} onChange={e => {
                       const points = { ...b.points }, v = e.target.valueAsNumber

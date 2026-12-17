@@ -2,7 +2,8 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { EVERY_ATTACK, WHO_PLAYER, type Block, type ReceptionColumn, type ReportContent, type ReportTemplate } from './customReport'
+import { EVERY_ATTACK, WHO_PLAYER, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate } from './customReport'
+import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
 import { GRADES, GRADE_POINTS, receptionScore, attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
@@ -33,6 +34,7 @@ export interface CustomReportInput {
   players: SheetPlayer[]
   book: AttackBook // the team's attacks over the same matches
   receivers: Receiver[]
+  attackers: Attacker[]
   sets: SetCounts[]
   lineup: CourtPlayer[]
   summary: TeamSummary
@@ -95,7 +97,8 @@ function lineupOnCourt(list: CourtPlayer[]): string {
 }
 
 // The columns turned on, under their headings; a heading with none of its columns goes with them.
-const RECEPTION: { id: ReceptionColumn; group?: string; head: string; cell: (r: Receiver, all: number, points?: Block['points']) => string }[] = (() => {
+interface TableColumn<T, C> { id: C; group?: string; head: string; cell: (r: T, all: number, points?: Block['points']) => string }
+const RECEPTION: TableColumn<Receiver, ReceptionColumn>[] = (() => {
   const good = (c: PassCount) => `<td>${rate(c.good, c.n)}</td>`, bad = (c: PassCount) => `<td class="bad">${rate(c.bad, c.n)}</td>`
   const eff = (a: FirstAttack) => `<td>${a.n ? pc(attackRate(a)) : '–'}</td>`
   return [
@@ -108,7 +111,7 @@ const RECEPTION: { id: ReceptionColumn; group?: string; head: string; cell: (r: 
     { id: 'jumpGood', group: 'Spin', head: '#+', cell: r => good(r.by.jump) },
     { id: 'jumpBad', group: 'Spin', head: '/=', cell: r => bad(r.by.jump) },
     { id: 'good', group: 'Total', head: '#+', cell: r => `<td>${rate(r.grades['#'] + r.grades['+'], r.n)}</td>` },
-    { id: 'error', group: 'Total', head: '=', cell: r => `<td class="bad">${r.grades['=']}</td>` },
+    { id: 'error', group: 'Total', head: '/=', cell: r => `<td class="bad">${rate(r.grades['/'] + r.grades['='], r.n)}</td>` },
     { id: 'score', head: 'Score', cell: (r, _all, points) => `<td>${receptionScore(r, points)?.toFixed(2) ?? '–'}</td>` },
     { id: 'own', group: 'Own attack Eff.', head: 'received', cell: r => eff(r.own) },
     { id: 'other', group: 'Own attack Eff.', head: 'not received', cell: r => eff(r.other) },
@@ -117,9 +120,30 @@ const RECEPTION: { id: ReceptionColumn; group?: string; head: string; cell: (r: 
   ]
 })()
 
-function reception(list: Receiver[], hide: ReceptionColumn[] = [], points?: Block['points']): string {
-  const all = list.reduce((s, r) => s + r.n, 0)
-  const cols = RECEPTION.filter(c => !hide.includes(c.id))
+const ATTACKS: TableColumn<Attacker, AttackColumn>[] = (() => {
+  const num = (a: Attacks) => `<td>${a.n}</td>`
+  const kill = (a: Attacks) => `<td>${a.n ? pc(killRate(a)) : '–'}</td>`, eff = (a: Attacks) => `<td>${a.n ? pc(efficiency(a)) : '–'}</td>`
+  return [
+    { id: 'n', head: 'Att.', cell: r => num(r.all) },
+    { id: 'share', head: 'Share', cell: (r, all) => `<td>${rate(r.all.n, all)}</td>` },
+    { id: 'kill', head: 'Kill%', cell: r => kill(r.all) },
+    { id: 'error', head: '=%', cell: r => `<td class="bad">${rate(r.all.error, r.all.n)}</td>` },
+    { id: 'blocked', head: '/%', cell: r => `<td class="bad">${rate(r.all.blocked, r.all.n)}</td>` },
+    { id: 'eff', head: 'Eff.', cell: r => eff(r.all) },
+    { id: 'recN', group: 'After reception', head: 'Att.', cell: r => num(r.rec) },
+    { id: 'recKill', group: 'After reception', head: 'Kill%', cell: r => kill(r.rec) },
+    { id: 'recEff', group: 'After reception', head: 'Eff.', cell: r => eff(r.rec) },
+    { id: 'transN', group: 'Transition', head: 'Att.', cell: r => num(r.trans) },
+    { id: 'transKill', group: 'Transition', head: 'Kill%', cell: r => kill(r.trans) },
+    { id: 'transEff', group: 'Transition', head: 'Eff.', cell: r => eff(r.trans) },
+    { id: 'goodKill', group: 'Kill% by pass', head: '#+', cell: r => kill(r.good) },
+    { id: 'poorKill', group: 'Kill% by pass', head: '!−/', cell: r => kill(r.poor) },
+  ]
+})()
+
+// One row per player, under the columns that are turned on.
+function playerTable<T extends { jersey: number; name: string }, C extends Column>(columns: TableColumn<T, C>[], list: T[], all: number, hide: Column[] = [], points?: Block['points']): string {
+  const cols = columns.filter(c => !hide.includes(c.id))
   const top = cols.map((c, i) => {
     if (!c.group) return `<th rowspan="2">${c.head}</th>`
     return cols[i - 1]?.group === c.group ? '' : `<th colspan="${cols.filter(x => x.group === c.group).length}">${c.group}</th>`
@@ -137,11 +161,12 @@ function setsOf(table: Block['table'], s: SetCounts, calls: Calls): string {
 }
 
 function cells(b: Block, x: CustomReportInput): string {
-  const { content = {}, players, book, receivers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
+  const { content = {}, players, book, receivers, attackers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
   if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
-  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + reception(receivers, b.hide, b.points))
+  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b.hide, b.points))
+  if (b.type === 'attackTable') return cell(b, title(b.title ?? 'Attack') + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b.hide))
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
@@ -168,6 +193,7 @@ export function customReportHtml(x: CustomReportInput): string {
     const foot = [
       has('basic') ? 'Court: the usual starting six, turned so the setter is in Zone1 · %: the share of the rallies on court (liberos: sets played) · Side-out / Break: rallies won when the other team / the team served' : '',
       shows('own') || shows('other') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception' : '',
+      has('attackTable') ? 'Attack Eff. = (# − = − /) ÷ attacks · After reception: the team’s first attack after receiving; Transition: every other attack' : '',
       shows('share') ? 'Share: of the team’s receptions' : '',
       ...blocks.filter(b => b.type === 'reception' && !b.hide?.includes('score')).slice(0, 1)
         .map(b => `Score: average of ${GRADES.map(g => `${g} ${b.points?.[g] ?? GRADE_POINTS[g]}`).join(', ')}`),

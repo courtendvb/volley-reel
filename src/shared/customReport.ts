@@ -5,7 +5,7 @@
 import { GRADES, type Grade } from './receptionTable'
 import { isAttackSlot, type ChartSlot } from './sheetSlots'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'sets', 'attack', 'serve', 'text', 'memo', 'image'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'sets', 'attack', 'serve', 'text', 'memo', 'image'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 export const WIDTHS = [1, 2, 4] as const // of four columns
 export type Width = typeof WIDTHS[number]
@@ -17,6 +17,10 @@ export const EVERY_ATTACK = 'every' // an attack chart of all the player's attac
 // The reception table's columns, in its order; each can be turned off.
 export const RECEPTION_COLUMNS = ['n', 'share', 'floatN', 'floatGood', 'floatBad', 'jumpN', 'jumpGood', 'jumpBad', 'good', 'error', 'score', 'own', 'other', 'so', 'fbso'] as const
 export type ReceptionColumn = typeof RECEPTION_COLUMNS[number]
+export const ATTACK_COLUMNS = ['n', 'share', 'kill', 'error', 'blocked', 'eff', 'recN', 'recKill', 'recEff', 'transN', 'transKill', 'transEff', 'goodKill', 'poorKill'] as const
+export type AttackColumn = typeof ATTACK_COLUMNS[number]
+export type Column = ReceptionColumn | AttackColumn
+export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : [])
 
 export interface Block {
   id: string; type: BlockType; width: Width
@@ -24,7 +28,7 @@ export interface Block {
   who?: string // attack, serve
   slot?: ChartSlot // attack
   table?: 'setPass' | 'setCall' // sets
-  hide?: ReceptionColumn[] // reception: the columns turned off
+  hide?: Column[] // reception, attackTable: the columns turned off
   points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
 }
 export interface ReportTemplate { id: string; name: string; pages: Block[][] }
@@ -48,6 +52,7 @@ export const DEFAULT_TEMPLATE: ReportTemplate = {
     [
       { id: 'basic', type: 'basic', width: 4 },
       { id: 'reception', type: 'reception', width: 4 },
+      { id: 'attacks', type: 'attackTable', width: 4 },
       { id: 'sets', type: 'sets', width: 4, table: 'setPass' },
       { id: 'setter', type: 'text', width: 2, title: 'Setter' },
       { id: 'keys', type: 'text', width: 2, title: 'Keys to beat' },
@@ -76,7 +81,7 @@ function readBlock(v: unknown): Block | null {
     const v: unknown = b.points?.[g]
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) points[g] = v
   }
-  const hide = b.type === 'reception' && Array.isArray(b.hide) ? RECEPTION_COLUMNS.filter(c => b.hide!.includes(c)) : []
+  const hide = Array.isArray(b.hide) ? columnsOf(b.type!).filter(c => b.hide!.includes(c)) : []
   return {
     id: b.id!, type: b.type!, width: WIDTHS.includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(points).length ? { points } : {}), ...(who ? { who } : {}), ...(slot ? { slot } : {}),

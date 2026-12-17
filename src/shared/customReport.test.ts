@@ -5,6 +5,7 @@ import { blockPlayers, customReportHtml } from './customReportHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
 import { teamSummary } from './teamSummary'
+import { attackTable, efficiency } from './attackTable'
 import { receptionScore, receptionTable } from './receptionTable'
 import type { ParsedDVW, Play } from './types'
 
@@ -28,8 +29,19 @@ const d = {
 const book = attackBook([d], 'IRI')
 const players = sheetPlayers(null, [...book.hitters.values()].map(h => h.a), [])
 const receivers = receptionTable([d], 'IRI')
+const attackers = attackTable([d], 'IRI')
 // Rally 1 is won by the receiving side.
 const won = receptionTable([{ ...d, rallies: [{ id: 1, setNum: 1, serveTime: 0, lastActionTime: 1, pointTime: 1, wonBy: 'a' }] }], 'IRI')
+
+describe('attack table', () => {
+  it('splits each attacker’s attacks by whether they followed a reception, and by its pass', () => {
+    const five = attackers.find(a => a.jersey === 5)!, six = attackers.find(a => a.jersey === 6)!
+    expect(five.rec).toEqual({ n: 1, kill: 1, error: 0, blocked: 0 })
+    expect(five.good.n).toBe(1)
+    expect(six.all.blocked).toBe(1)
+    expect(efficiency(six.all)).toBe(-1)
+  })
+})
 
 describe('reception table', () => {
   it('counts the receptions whose rally the team won', () => {
@@ -97,7 +109,7 @@ describe('custom report', () => {
   })
 
   it('draws the parts, with what was written kept as text', () => {
-    const html = customReportHtml({ team: book, template: DEFAULT_TEMPLATE, content: { keys: 'Serve <5>', 'oh:IRI5': 'Line' }, players, book, receivers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const html = customReportHtml({ team: book, template: DEFAULT_TEMPLATE, content: { keys: 'Serve <5>', 'oh:IRI5': 'Line' }, players, book, receivers, attackers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(html.match(/class="page"/g)).toHaveLength(2)
     expect(html).toContain('Serve &lt;5&gt;')
     expect(html).toContain('<div class="words">Line</div>')
@@ -106,7 +118,7 @@ describe('custom report', () => {
 
   it('leaves out the columns turned off, with their headings', () => {
     const template = { id: 't', name: 'x', pages: [[{ id: 'r', type: 'reception' as const, width: 4 as const, hide: ['jumpN', 'jumpGood', 'jumpBad', 'other', 'so', 'fbso'] as ('jumpN' | 'jumpGood' | 'jumpBad' | 'other' | 'so' | 'fbso')[] }]] }
-    const html = customReportHtml({ team: book, template, players, book, receivers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     const table = /<table class="rec">.*?<\/table>/.exec(html)![0]
     expect(table).not.toContain('Spin')
     expect(table).toContain('<th colspan="1">Own attack Eff.</th>')

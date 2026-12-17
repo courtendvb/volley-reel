@@ -5,14 +5,25 @@
 import { GRADES, type Grade } from './receptionTable'
 import { isAttackSlot, type ChartSlot } from './sheetSlots'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'attack', 'serve', 'text', 'memo', 'image'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
-export const WIDTHS = [1, 2, 4] as const // of four columns
+export const WIDTHS = [1, 2, 3, 4] as const // of four columns
+// The typefaces on offer (all come with Windows); '' is the sheet's own.
+export const FONTS = { '': '', meiryo: 'Meiryo', yugothic: "'Yu Gothic UI', 'Yu Gothic'", mincho: "'Yu Mincho', serif", biz: "'BIZ UDPGothic'", arial: 'Arial, sans-serif', georgia: 'Georgia, serif' } as const
+export type FontId = keyof typeof FONTS
+export const FONT_PX = { min: 6, max: 40, heading: 12, text: 10 }
+export const IMAGE_SCALE = { min: 10, max: 100 }
+export const isWritten = (type: BlockType) => type === 'heading' || type === 'text' || type === 'memo'
+// The players of a chart part left out for one opponent, as kept in its content.
+export const offKey = (block: string) => `${block}:off`
 export type Width = typeof WIDTHS[number]
 // Whose chart: everyone, the 4 or 8 with most, a position's everyone or its one with most, or one player.
 export const WHO = ['all', 'most:4', 'most:8', 'all:OH', 'all:OP', 'all:MB', 'all:S', 'top:OH', 'top:OP', 'top:MB', 'top:S']
 export const WHO_PLAYER = 'key:'
 export const EVERY_ATTACK = 'every' // an attack chart of all the player's attacks
+export const PICKED = 'picked' // an attack row's players ticked one by one (Block.keys)
+// A chart's comment in the content: one per player, and per attack when the row draws a kind of attack.
+export const commentKey = (block: string, player: string, slot: ChartSlot = EVERY_ATTACK) => (slot === EVERY_ATTACK ? `${block}:${player}` : `${block}:${player}:${slot}`)
 
 // The reception table's columns, in its order; each can be turned off.
 export const RECEPTION_COLUMNS = ['n', 'share', 'floatN', 'floatGood', 'floatBad', 'jumpN', 'jumpGood', 'jumpBad', 'good', 'error', 'score', 'own', 'other', 'so', 'fbso'] as const
@@ -22,29 +33,42 @@ export type AttackColumn = typeof ATTACK_COLUMNS[number]
 export const SERVE_COLUMNS = ['n', 'spin', 'ace', 'half', 'error', 'eff', 'oppGood', 'bp', 'run'] as const
 export type ServeColumn = typeof SERVE_COLUMNS[number]
 export type Column = ReceptionColumn | AttackColumn | ServeColumn
+// The passes a rotation table of sets can count, and the parts that are tables: always the page's width.
+export const SET_PASSES = ['#', '+', '!', '-', '/'] as const
+export type SetPass = typeof SET_PASSES[number]
+export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets'
+// The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
+export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' ? [2, 4] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : [])
 
 export interface Block {
   id: string; type: BlockType; width: Width
   title?: string // a heading's words, a text's or memo's or picture's caption
   who?: string // attack, serve
-  slot?: ChartSlot // attack
+  keys?: string[] // attack: the players, with who = PICKED
+  slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
   table?: 'setPass' | 'setCall' // sets
+  font?: FontId; fontSize?: number // heading, text, memo
+  scale?: number // image: its share of the part's width, %
+  passes?: SetPass[] // rotationSets: the passes counted; none: every one
   hide?: Column[] // the tables: the columns turned off
+  top?: number // the tables: this many players, those with most; none: defaultTop
   points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
 }
-export interface ReportTemplate { id: string; name: string; pages: Block[][] }
+export interface ReportTemplate { id: string; name: string; font?: FontId; pages: Block[][] }
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`).
 export type ReportContent = Record<string, string>
 export type ReportContents = Record<string, ReportContent> // by contentKey
 export const contentKey = (templateId: string, team: string) => `${templateId}|${team.toUpperCase()}`
 export const MAX_PAGES = 4
+export const MAX_TOP = 99
+export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : 6)
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'attack' || type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' ? 2 : 4,
-  ...(type === 'attack' ? { who: 'all', slot: EVERY_ATTACK } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
+  width: type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' ? 2 : 4,
+  ...(type === 'attack' ? { who: 'most:4', slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
 // The form a team starts from: the team on a page, its players' attacks and serves on another.
@@ -57,27 +81,33 @@ export const DEFAULT_TEMPLATE: ReportTemplate = {
       { id: 'attacks', type: 'attackTable', width: 4 },
       { id: 'serves', type: 'serveTable', width: 4 },
       { id: 'sets', type: 'sets', width: 4, table: 'setPass' },
+      { id: 'rotations', type: 'rotationSets', width: 4 },
       { id: 'setter', type: 'text', width: 2, title: 'Setter' },
       { id: 'keys', type: 'text', width: 2, title: 'Keys to beat' },
     ],
     [
-      { id: 'h-attack', type: 'heading', width: 4, title: 'Spike directions' },
-      { id: 'oh', type: 'attack', width: 1, who: 'all:OH', slot: EVERY_ATTACK },
-      { id: 'op', type: 'attack', width: 1, who: 'top:OP', slot: EVERY_ATTACK },
-      { id: 'mb', type: 'attack', width: 1, who: 'all:MB', slot: EVERY_ATTACK },
-      { id: 'h-serve', type: 'heading', width: 4, title: 'Serve directions' },
+      { id: 'h-attack', type: 'heading', width: 4, title: 'Attack Directions' },
+      { id: 'oh', type: 'attack', width: 4, who: 'most:8', slots: [EVERY_ATTACK] },
+      { id: 'h-serve', type: 'heading', width: 4, title: 'Serve Directions' },
       { id: 'serve', type: 'serve', width: 1, who: 'most:8' },
     ],
   ],
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
+const fontOf = (v: unknown) => (typeof v === 'string' && v && Object.keys(FONTS).includes(v) ? v as FontId : undefined)
+const within = (v: unknown, r: { min: number; max: number }) => (typeof v === 'number' && Number.isFinite(v) && v >= r.min && v <= r.max ? v : undefined)
 function readBlock(v: unknown): Block | null {
   const b = (v ?? {}) as Partial<Block>
   if (!text(b.id, 40) || !BLOCK_TYPES.includes(b.type!)) return null
   const fresh = newBlock(b.type!)
-  const who = typeof b.who === 'string' && (WHO.includes(b.who) || b.who.startsWith(WHO_PLAYER)) ? b.who : fresh.who
-  const slot = typeof b.slot === 'string' && (b.slot === EVERY_ATTACK || isAttackSlot(b.slot)) ? b.slot : fresh.slot
+  let who = typeof b.who === 'string' && (WHO.includes(b.who) || /^most:[1-9]\d?$/.test(b.who) || b.who === PICKED || b.who.startsWith(WHO_PLAYER)) ? b.who : fresh.who
+  // An attack part saved as one chart a player (`slot`, one player as `key:`) is read as a row.
+  const attack = b.type === 'attack', old = (v as { slot?: unknown }).slot
+  const known = (s: unknown): s is ChartSlot => typeof s === 'string' && (s === EVERY_ATTACK || isAttackSlot(s))
+  const slots = attack ? [...new Set((Array.isArray(b.slots) ? b.slots : [old]).filter(known))].slice(0, 40) : []
+  let keys = attack && Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && !!k).slice(0, 40) : []
+  if (attack && who?.startsWith(WHO_PLAYER)) { keys = [who.slice(WHO_PLAYER.length)]; who = PICKED }
   const title = text(b.title, 120)
   const points: Partial<Record<Grade, number>> = {}
   if (b.type === 'reception') for (const g of GRADES) {
@@ -85,9 +115,14 @@ function readBlock(v: unknown): Block | null {
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) points[g] = v
   }
   const hide = Array.isArray(b.hide) ? columnsOf(b.type!).filter(c => b.hide!.includes(c)) : []
+  const top = columnsOf(b.type!).length && Number.isInteger(b.top) && b.top! > 0 && b.top! <= MAX_TOP ? b.top : undefined
+  const passes = b.type === 'rotationSets' && Array.isArray(b.passes) ? SET_PASSES.filter(p => b.passes!.includes(p)) : []
+  const font = isWritten(b.type!) ? fontOf(b.font) : undefined
+  const fontSize = isWritten(b.type!) ? within(b.fontSize, FONT_PX) : undefined
+  const scale = b.type === 'image' ? within(b.scale, IMAGE_SCALE) : undefined
   return {
-    id: b.id!, type: b.type!, width: WIDTHS.includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(Object.keys(points).length ? { points } : {}), ...(who ? { who } : {}), ...(slot ? { slot } : {}),
+    id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(keys.length ? { keys } : {}) } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }
@@ -99,7 +134,7 @@ export function readTemplates(v: unknown): ReportTemplate[] {
     const r = (x ?? {}) as Partial<ReportTemplate>
     if (!text(r.id, 40) || !Array.isArray(r.pages)) return []
     const pages = r.pages.slice(0, MAX_PAGES).map(p => (Array.isArray(p) ? p.map(readBlock).filter(b => b !== null) : []))
-    return [{ id: r.id!, name: text(r.name, 80) ?? '', pages: pages.length ? pages : [[]] }]
+    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), pages: pages.length ? pages : [[]] }]
   })
 }
 

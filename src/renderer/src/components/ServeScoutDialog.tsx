@@ -27,6 +27,7 @@ import { CustomReportEditor } from './CustomReportEditor'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
+import { paginate } from '../reportPages'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
 import { errorText } from '../format'
@@ -113,23 +114,52 @@ async function courtPng(svg: string): Promise<Pic> {
   return encode(img, 600, (600 * img.naturalHeight) / Math.max(1, img.naturalWidth), 'png')
 }
 
-// The custom report on screen, saying which pages hold more than fits. The frame runs no scripts; its
-// own origin lets the pages be measured.
-function ReportFrame({ html, zoom }: { html: string; zoom: number }) {
+// The custom report's sheet. It is loaded once and then changed in place: loading it again for every edit
+// would blank it and go back to the top.
+function ReportFrame({ html, zoom, onDrawn }: { html: string; zoom: number; onDrawn: (html: string) => void }) {
   const [over, setOver] = useState<number[]>([])
+  const frame = useRef<HTMLIFrameElement>(null)
+  const page = html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)
+  const [first] = useState(page)
+  const latest = useRef(page)
+  latest.current = page
+  const shown = useRef(page)
+  const draw = () => {
+    const doc = frame.current?.contentDocument
+    if (!doc?.querySelector('.page')) return // still loading: onLoad draws
+    if (shown.current !== latest.current) {
+      doc.head.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').head.innerHTML
+      shown.current = latest.current
+    }
+    const lay = () => {
+      doc.body.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').body.innerHTML
+      setOver(paginate(doc))
+      onDrawn('<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>/, ''))
+    }
+    lay()
+    const late = [...doc.images].filter(i => !i.complete) // pictures take their room late
+    if (late.length) void Promise.all(late.map(i => i.decode().catch(() => {}))).then(lay)
+  }
+  useEffect(draw, [page])
   return (
     <div className="report-frame">
-      {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、次のページに移してください', over.join(', '))}</p>}
-      <iframe className="report-page" title={t('資料を作る')} sandbox="allow-same-origin" srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)}
-        onLoad={e => setOver([...(e.currentTarget.contentDocument?.querySelectorAll<HTMLElement>('.page') ?? [])].flatMap((p, i) => (p.scrollHeight > p.clientHeight + 2 ? [i + 1] : [])))} />
+      {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、表の人数を減らしてください', over.join(', '))}</p>}
+      <iframe ref={frame} className="report-page" title={t('資料を作る')} sandbox="allow-same-origin" srcDoc={first} onLoad={draw} />
     </div>
   )
+}
+
+// The same value as before while nothing in it changed: every save of the settings hands over copies of
+// the lists, and the sheet would be worked out again (and blink) each time.
+function useSame<T>(value: T): T {
+  const text = JSON.stringify(value)
+  return useMemo(() => value, [text]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, onClose }: {
+export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
@@ -138,6 +168,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   report: ReportState; onReport: (report: ReportState) => void // the custom report's forms and what is written in them
   onClose: () => void
 }) {
+  const matches = useSame(givenMatches), ourCodes = useSame(givenCodes), roles = useSame(givenRoles)
   // Every team in the project's matches: the target team first, then by how many matches they played.
   const teams = useMemo(() => {
     const ours = ourCodes.map(c => c.toUpperCase()), by = new Map<string, { code: string; name: string; n: number }>()
@@ -310,10 +341,11 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
   }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
+  const drawn = useRef('') // the custom report as laid out on its pages
   const save = async (to: 'pdf' | 'xlsx') => {
     setBusy(to); setError(null)
     try {
-      if (to === 'pdf') setSaved(await api.saveReportPdf(html, name))
+      if (to === 'pdf') setSaved(await api.saveReportPdf(kind === 'custom' && drawn.current ? drawn.current : html, name))
       else if (kind === 'rotation' && rr) {
         const charts: Record<number, Pic> = {}
         for (const x of rr.rotations) charts[x.rot] = await courtPng(rotationChart(x, rotation.look, runs[x.rot]))
@@ -496,7 +528,7 @@ export function ServeScoutDialog({ matches, dvws, ourCodes, roles, internal, onR
               if (pick) setTemplateId(pick)
             }}
             onContent={next => keepReport({ templates, content: { ...report.content, [contentKey(template.id, team)]: next } })} />
-          {html && !loading ? <ReportFrame html={html} zoom={zoom} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={h => { drawn.current = h }} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>

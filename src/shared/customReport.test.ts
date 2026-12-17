@@ -130,6 +130,46 @@ describe('custom report', () => {
     expect(blockPlayers(block('key:IRI6'), players).map(p => p.jersey)).toEqual([6])
   })
 
+  it('draws an attack row: each picked player once for each attack asked for', () => {
+    const template = { id: 't', name: 'x', pages: [[{ id: 'row', type: 'attack' as const, width: 4 as const, who: 'picked', keys: ['IRI5'], slots: ['every', 'pipe'] }]] }
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(html.match(/class="pname"/g)).toHaveLength(1)
+    expect(html.match(/class="pname again"/g)).toHaveLength(1) // the same player next to it
+    expect(html).toContain('grid-column: 1 / span 1')
+  })
+
+  it('reads an attack part saved as one chart a player as a row', () => {
+    const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'attack', width: 1, who: 'key:IRI5', slot: 'pipe' }]] }])
+    expect(t.pages[0][0]).toMatchObject({ width: 4, who: 'picked', keys: ['IRI5'], slots: ['pipe'] })
+  })
+
+  it('counts the sets of each rotation, of the passes chosen', () => {
+    const dist = (n: number) => ({ n, by: { pipe: 0, right: 0, middle: n, left: 0 } })
+    const sets = [{ key: 's', jersey: 1, name: 'S', role: 'S' as const, player: null, total: dist(3), passes: {}, calls: {}, rots: { 6: { '#': dist(2), '!': dist(1) } } }]
+    const draw = (passes?: ('#' | '+')[]) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'r', type: 'rotationSets' as const, width: 4 as const, passes }]] }, players, book, receivers, attackers, servers, sets, lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect([...draw().matchAll(/>(P\d)</g)].map(m => m[1])).toEqual(['P1', 'P6', 'P5', 'P4', 'P3', 'P2'])
+    expect(draw()).toContain('all passes · 3 sets')
+    expect(draw(['#'])).toContain('# pass · 2 sets')
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'r', type: 'rotationSets', width: 2 }, { id: 's', type: 'sets', width: 2 }]] }])[0].pages[0].map(b => b.width)).toEqual([2, 4])
+  })
+
+  it('draws a memo’s lines, a divider, type and picture sizes, and leaves out unticked players', () => {
+    const template = { id: 't', name: 'x', font: 'meiryo' as const, pages: [[
+      { id: 'm', type: 'memo' as const, width: 3 as const, fontSize: 16 },
+      { id: 'line', type: 'divider' as const, width: 4 as const },
+      { id: 'i', type: 'image' as const, width: 4 as const, scale: 40 },
+      { id: 'row', type: 'attack' as const, width: 4 as const, who: 'all:OH', slots: ['every'] },
+    ]] }
+    const html = customReportHtml({ team: book, template, content: { m: 'one\ntwo', i: 'data:image/png;base64,AA', 'row:off': 'IRI5' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(html).toContain('<div class="memo"><div class="words">one\ntwo</div></div>')
+    expect(html).toContain('grid-column: span 3; font-size: 16px')
+    expect(html).toContain('class="cell rule"')
+    expect(html).toContain('width: 40%')
+    expect(html).toContain('font-family: Meiryo')
+    expect(html.match(/class="pname"/g)).toHaveLength(1)
+    expect(readTemplates([template])[0]).toEqual(template)
+  })
+
   it('draws the parts, with what was written kept as text', () => {
     const html = customReportHtml({ team: book, template: DEFAULT_TEMPLATE, content: { keys: 'Serve <5>', 'oh:IRI5': 'Line' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(html.match(/class="page"/g)).toHaveLength(2)
@@ -148,9 +188,23 @@ describe('custom report', () => {
     expect(html).not.toContain('Team ')
   })
 
+  it('lists only as many players as asked, with shares still of the whole team', () => {
+    const template = { id: 't', name: 'x', pages: [[{ id: 'r', type: 'reception' as const, width: 4 as const, top: 1 }]] }
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const table = /<table class="rec">.*?<\/table>/.exec(html)![0]
+    expect(table.match(/class="name"/g)).toHaveLength(1)
+    expect(table).toContain('<td>67%</td>')
+  })
+
+  it('keeps one heading row for a table with no grouped columns', () => {
+    const template = { id: 't', name: 'x', pages: [[{ id: 's', type: 'serveTable' as const, width: 4 as const }]] }
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(/<table class="rec">.*?<\/table>/.exec(html)![0]).not.toContain('rowspan')
+  })
+
   it('reads back only known parts, and only text as content', () => {
     const read = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 3, who: 'nobody', slot: 'x' }, { type: 'text' }]] }, { pages: [] }])
-    expect(read).toEqual([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 1, who: 'all', slot: 'every' }]] }])
+    expect(read).toEqual([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 4, who: 'most:4', slots: ['every'] }]] }])
     expect(readContents({ 't|IRI': { a: 'x', b: 1 }, other: {} })).toEqual({ 't|IRI': { a: 'x' } })
   })
 })

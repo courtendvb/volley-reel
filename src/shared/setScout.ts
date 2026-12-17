@@ -22,6 +22,7 @@ export interface SetCounts {
   total: SetDist // every set they gave after their team's reception
   passes: Record<string, SetDist> // by the pass (#, +, !)
   calls: Record<string, SetDist> // by the setter call
+  rots: Record<number, Record<string, SetDist>> // by the rotation (the setter's place, 1–6), then the pass
 }
 
 // Everyone of the team (by its code) who set in the reception phase over these matches, by player key.
@@ -41,7 +42,7 @@ export function setCounts(dvws: ParsedDVW[], code: string, roles: Record<string,
       const key = p.playerKey || pl?.key || `${side}${p.jersey}`
       let s = by.get(key)
       if (!s) {
-        s = { key, jersey: p.jersey, name: pl ? [pl.firstName, pl.lastName].filter(Boolean).join(' ') : '', role: null, player: pl ?? null, total: zeroDist(), passes: {}, calls: {} }
+        s = { key, jersey: p.jersey, name: pl ? [pl.firstName, pl.lastName].filter(Boolean).join(' ') : '', role: null, player: pl ?? null, total: zeroDist(), passes: {}, calls: {}, rots: {} }
         by.set(key, s)
       }
       s.jersey = p.jersey
@@ -49,6 +50,8 @@ export function setCounts(dvws: ParsedDVW[], code: string, roles: Record<string,
       s.role = roles[key] ?? pl?.role ?? s.role
       addSet(s.total, target)
       if (p.recEffect) addSet((s.passes[p.recEffect] ??= zeroDist()), target)
+      const rot = side === '*' ? p.homeRot : p.awayRot
+      if (rot) addSet(((s.rots[rot] ??= {})[p.recEffect ?? ''] ??= zeroDist()), target)
       const call = setterCall(p)
       if (call) addSet((s.calls[call] ??= zeroDist()), target)
     })

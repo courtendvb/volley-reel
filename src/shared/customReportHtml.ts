@@ -2,24 +2,30 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { EVERY_ATTACK, WHO_PLAYER, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn } from './customReport'
+import { commentKey, FONTS, offKey, defaultTop, EVERY_ATTACK, PICKED, WHO_PLAYER, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn } from './customReport'
 import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
 import { GRADES, GRADE_POINTS, receptionScore, attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
 import type { Calls } from './rotationScout'
 import { card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
-import { zeroDist, type SetCounts } from './setScout'
+import { SET_PLACES, zeroDist, type SetCounts } from './setScout'
 import { SET_TABLE_CSS, setTable } from './setScoutHtml'
 import { serveEfficiency, type Server } from './serveTable'
 import { RECENT, type TeamSummary } from './teamSummary'
 import type { PlayerRole } from './types'
 
 // Who a chart block shows: of the players with any of its kind, the most first.
+// The players a chart part draws for this opponent: those it names, less the ones unticked.
+export function drawnPlayers(b: Block, players: SheetPlayer[], content: ReportContent = {}): SheetPlayer[] {
+  const off = (content[offKey(b.id)] ?? '').split(',')
+  return blockPlayers(b, players).filter(p => !off.includes(p.key))
+}
 export function blockPlayers(b: Block, players: SheetPlayer[]): SheetPlayer[] {
   const count = (p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
   const have = players.filter(p => count(p) > 0).sort((a, c) => count(c) - count(a))
   const who = b.who ?? 'all'
+  if (who === PICKED) return have.filter(p => b.keys?.includes(p.key))
   if (who.startsWith(WHO_PLAYER)) return players.filter(p => p.key === who.slice(WHO_PLAYER.length))
   const [kind, arg] = who.split(':')
   if (kind === 'most') return have.slice(0, Number(arg))
@@ -50,7 +56,7 @@ const PASS_TABLES = [{ id: '#', label: '# pass', fill: '#DBEAFE' }, { id: '+', l
 const CALL_FILLS = ['#4F63C9', '#E11D48', '#7C3AED']
 const family = (name: string) => name.split(' ').slice(-1)[0]
 
-const cell = (b: Block, inner: string, kind = '') => `<div class="cell ${kind}" style="grid-column: span ${b.width}">${inner}</div>`
+const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`) => `<div class="cell ${kind}${b.fontSize ? ' sized' : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
 const written = (s: string | undefined) => (s ? `<div class="words">${esc(s)}</div>` : '')
 
@@ -159,13 +165,15 @@ const SERVES: TableColumn<Server, ServeColumn>[] = (() => {
 })()
 
 // One row per player, under the columns that are turned on.
-function playerTable<T extends { jersey: number; name: string }, C extends Column>(columns: TableColumn<T, C>[], list: T[], all: number, hide: Column[] = [], points?: Block['points']): string {
+function playerTable<T extends { jersey: number; name: string }, C extends Column>(columns: TableColumn<T, C>[], everyone: T[], all: number, b: Block): string {
+  const { hide = [], points } = b, list = everyone.slice(0, b.top ?? defaultTop(b.type)) // the lists come with most first
   const cols = columns.filter(c => !hide.includes(c.id))
+  const tall = cols.some(c => c.group) ? ' rowspan="2"' : '' // a second heading row only under grouped columns
   const top = cols.map((c, i) => {
-    if (!c.group) return `<th rowspan="2">${c.head}</th>`
+    if (!c.group) return `<th${tall}>${c.head}</th>`
     return cols[i - 1]?.group === c.group ? '' : `<th colspan="${cols.filter(x => x.group === c.group).length}">${c.group}</th>`
   }).join('')
-  return `<table class="rec"><tr><th rowspan="2">Player</th>${top}</tr>` + (cols.some(c => c.group) ? `<tr>${cols.filter(c => c.group).map(c => `<th>${c.head}</th>`).join('')}</tr>` : '')
+  return `<table class="rec"><tr><th${tall}>Player</th>${top}</tr>` + (tall ? `<tr>${cols.filter(c => c.group).map(c => `<th>${c.head}</th>`).join('')}</tr>` : '')
     + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => c.cell(r, all, points)).join('')}</tr>`).join('')
     + '</table>'
 }
@@ -177,28 +185,49 @@ function setsOf(table: Block['table'], s: SetCounts, calls: Calls): string {
   return `<div class="ctitle"><b>Set distribution ${table === 'setCall' ? 'by setter call' : 'by reception'}</b> · #${s.jersey} ${esc(family(s.name))} · ${s.total.n} sets after reception</div><div class="tables">${tables.join('')}</div>`
 }
 
+// The team's sets by rotation, as the players stand: P1 P6 P5 over P4 P3 P2.
+const ROTATIONS = [1, 6, 5, 4, 3, 2]
+function setsByRotation(b: Block, sets: SetCounts[]): string {
+  const dists = ROTATIONS.map(r => {
+    const d = zeroDist()
+    for (const s of sets) for (const [pass, x] of Object.entries(s.rots[r] ?? {})) {
+      if (b.passes && !(b.passes as string[]).includes(pass)) continue
+      d.n += x.n
+      for (const p of SET_PLACES) d.by[p] += x.by[p]
+    }
+    return d
+  })
+  return `<div class="ctitle"><b>${esc(b.title ?? 'Set distribution by rotation')}</b> · ${b.passes ? `${b.passes.join(' ')} pass` : 'all passes'} · ${dists.reduce((s, d) => s + d.n, 0)} sets after reception</div>`
+    + `<div class="tables${b.width < 4 ? ' half' : ''}">${dists.map((d, i) => setTable(`P${ROTATIONS[i]}`, { fill: '#E2E8F0', color: '#0F172A' }, d)).join('')}</div>`
+}
+
 function cells(b: Block, x: CustomReportInput): string {
   const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
   if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
-  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b.hide, b.points))
-  if (b.type === 'serveTable') return cell(b, title(b.title ?? 'Serve') + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b.hide))
-  if (b.type === 'attackTable') return cell(b, title(b.title ?? 'Attack') + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b.hide))
+  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
+  if (b.type === 'serveTable') return cell(b, title(b.title ?? 'Serve') + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
+  if (b.type === 'attackTable') return cell(b, title(b.title ?? 'Attack') + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b))
+  if (b.type === 'rotationSets') return cell(b, setsByRotation(b, sets))
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
   }
   if (b.type === 'text') return cell(b, title(b.title) + written(content[b.id]), 'box')
-  if (b.type === 'memo') return cell(b, title(b.title) + '<div class="memo"></div>')
-  if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
-  const slot = b.slot ?? EVERY_ATTACK
-  return blockPlayers(b, players).map(p => {
-    const head = `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
-    const comment = written(content[`${b.id}:${p.key}`])
-    if (b.type === 'serve') return cell(b, head + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + comment, 'serve')
-    return cell(b, head + chart(slotChart(book, p.key, slot), attackLook) + comment, slot === EVERY_ATTACK ? 'attack every' : 'attack')
-  }).join('')
+  if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo">${written(content[b.id])}</div>`)
+  if (b.type === 'divider') return cell(b, '', 'rule')
+  if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
+  const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
+  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`]), 'serve')).join('')
+  // An attack part is a row of its own: every player's charts, each attack asked for, four across.
+  // A player's further charts on the same line leave out their photo and name (the room kept, so the
+  // courts stay level); with several kinds asked for, the chart of all attacks says so too.
+  const slots = b.slots ?? [EVERY_ATTACK]
+  return drawnPlayers(b, players, content)
+    .flatMap(p => slots.map(slot => ({ p, slot })))
+    .map(({ p, slot }, i, all) => cell(b, (i % 4 && all[i - 1].p === p ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(slotChart(book, p.key, slot), attackLook) + written(content[commentKey(b.id, p.key, slot)]), slot === EVERY_ATTACK && slots.length === 1 ? 'attack every' : 'attack', i ? 'span 1' : '1 / span 1'))
+    .join('')
 }
 
 export function customReportHtml(x: CustomReportInput): string {
@@ -221,12 +250,16 @@ export function customReportHtml(x: CustomReportInput): string {
     ].filter(Boolean).join(' · ')
     return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => cells(b, x)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
   })
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}</style></head><body>${pages.join('')}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}</style></head><body>${pages.join('')}</body></html>`
 }
 
 export const REPORT_CSS = `
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
 .cell { min-width: 0; }
+.cell.sized .words, .cell.sized .ctitle b { font-size: inherit; }
+.tables.half { gap: 2mm; } .tables.half .dist, .tables.half .dist th { font-size: 8.5px; } .tables.half .dist td { padding: 1px 0; height: 13px; } .tables.half .dist td.v { font-size: 10px; }
+.pname.again { visibility: hidden; }
+.cell.rule { border-top: 1.5px solid #0F172A; margin: 1mm 0; }
 .cell.heading { font-size: 12px; font-weight: 700; letter-spacing: 1px; border-bottom: 1.5px solid #0F172A; }
 .cell.box { border: 1px solid #94A3B8; border-radius: 6px; padding: 2mm 3mm; min-height: 28mm; }
 .words { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; line-height: 1.45; margin-top: 1mm; }

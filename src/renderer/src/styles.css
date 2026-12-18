@@ -417,6 +417,11 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .report-editor .inspector > .row:first-child b { font-size: var(--fs-title); }
 .report-editor .inspector .icon { width: var(--control-md); padding: 0; }
 .report-editor .inspector .segmented { align-self: flex-start; }
+.board-backdrop { z-index: 20; }
+.modal.board-dialog { width: max-content; max-width: 96vw; max-height: 96vh; overflow: auto; gap: var(--space-3); padding: var(--space-4); }
+.modal.board-dialog:focus { outline: none; }
+.board-dialog .ann-tools { max-width: 720px; max-height: none; overflow: visible; flex: none; }
+.board-stage { position: relative; flex: none; margin: 0 auto; border: 1px solid var(--border); background: #FFFFFF; }
 .board-under { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 .board-stage .ann-layer { z-index: 1; }
 .report-frame { flex: 1; min-width: 0; display: flex; flex-direction: column; }

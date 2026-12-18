@@ -2,7 +2,7 @@ import type { PointsAnnotation } from './annotation'
 import { outlineOf } from './annotation'
 import { describe, expect, it } from 'vitest'
 import { applyStyle, arrowPath, bounds, cubicAt, fadeAlpha, hitTest, pointInPolygon, roundCoords, subCubic, translate, type Annotation } from './annotation'
-import { figurePoints, axisLock, snapTime, snapToNeighbors, cropHandle, fullRect, panCrop, zoomCrop, dragHandle, handlesOf, removeVertex, resizeBox, setClosed, setCurved, simplify, simplifyPoints, toPolygon, trianglePoints } from './annotationEdit'
+import { figurePoints, setPose, axisLock, snapTime, snapToNeighbors, cropHandle, fullRect, panCrop, zoomCrop, dragHandle, handlesOf, removeVertex, resizeBox, setClosed, setCurved, simplify, simplifyPoints, toPolygon, trianglePoints } from './annotationEdit'
 
 const rect: Annotation = { id: 'r', kind: 'rect', color: '#FFF', x: 0.2, y: 0.2, w: 0.4, h: 0.2, width: 6 }
 const poly: Annotation = { id: 'p', kind: 'polygon', color: '#FFF', width: 4, points: [[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]] }
@@ -241,5 +241,20 @@ describe('bent triangles and silhouettes', () => {
     const tall = (pts: [number, number][]) => Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]))
     expect(tall(figurePoints([0.5, 0.2], [0.6, 0.6], 9 / 16))).toBeCloseTo(0.4)
     expect(tall(figurePoints([0.5, 0.5], [0.5, 0.5], 9 / 16))).toBeCloseTo(0.25)
+  })
+
+  it('puts a silhouette in another pose, as tall and on the same spot', () => {
+    const box = (pts: [number, number][]) => {
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
+      return { mid: (Math.min(...xs) + Math.max(...xs)) / 2, top: Math.min(...ys), foot: Math.max(...ys), w: Math.max(...xs) - Math.min(...xs) }
+    }
+    const fig = { id: 'f', kind: 'polygon' as const, figure: 'receive' as const, color: '#fff', width: 3, points: figurePoints([0.4, 0.3], [0.4, 0.7], 9 / 16, 'receive') }
+    const block = setPose(fig, 'block')
+    if (block.kind !== 'polygon') throw new Error('not a polygon')
+    expect(block.figure).toBe('block')
+    const was = box(fig.points), now = box(block.points)
+    expect(now.mid).toBeCloseTo(was.mid); expect(now.top).toBeCloseTo(was.top); expect(now.foot).toBeCloseTo(was.foot)
+    expect(now.w).toBeLessThan(was.w * 0.7) // a blocker is narrower
+    expect(box((setPose(block, 'receive') as typeof fig).points).w).toBeCloseTo(was.w)
   })
 })

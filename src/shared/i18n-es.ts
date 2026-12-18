@@ -751,6 +751,8 @@ export const ES: Record<string, string> = {
   "部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます": "Haz clic en una pieza para ver sus ajustes. También puedes hacer clic en la hoja",
   "＋ ページを追加": "+ Añadir página",
   "＋ 部品": "+ Pieza",
+  "姿勢": "Postura",
+  "レシーブ": "Recepción",
   "詳しい設定": "Más ajustes",
   "ポジションごと": "Por posición",
   "本数の多い順": "Más volumen primero",

@@ -756,6 +756,8 @@ export const EN: Record<string, string> = {
   "部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます": "Click a part to see its settings. You can also click it on the sheet",
   "＋ ページを追加": "+ Add page",
   "＋ 部品": "+ Part",
+  "姿勢": "Pose",
+  "レシーブ": "Receive",
   "詳しい設定": "More settings",
   "ポジションごと": "By position",
   "本数の多い順": "Most first",

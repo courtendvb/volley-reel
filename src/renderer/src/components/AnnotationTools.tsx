@@ -7,9 +7,9 @@ import { reshapeDisc, syncDiscSides } from '../../../shared/disc'
 import {
   COLORS, DEFAULT_TEXT_BOX, imageOnFloor, type ImageFloorMode, asOneObject, isZonePaint, sameChange, emphasisOf, styleMany, boxQuad, hasFill, isPoints, withEmphasis, withGroups, withQuad,
   layTextOnFloor, refloorTexts, standTextOnFloor, withTextQuad,
-  type Annotation, type Dash, type Emphasis, type Heads, type StylePatch, type TextBox,
+  type Annotation, type Dash, type Emphasis, type Heads, type Pose, type StylePatch, type TextBox,
 } from '../../../shared/annotation'
-import { MAX_EDIT_POINTS, fullRect, setClosed, setCurved, simplify, toPolygon, zoomCrop } from '../../../shared/annotationEdit'
+import { MAX_EDIT_POINTS, fullRect, setClosed, setCurved, setPose, simplify, toPolygon, zoomCrop } from '../../../shared/annotationEdit'
 import { alignObjects, centerInFrame, distributeObjects, unitCount, type AlignHow, type Axis } from '../../../shared/annotationAlign'
 import { annBoxOf } from '../annFrame'
 import { forgetColor, usePalette } from '../palette'
@@ -358,7 +358,21 @@ export function AnnotationTools(p: Props) {
             </select>
           )}
         </Group>}
-        {sel && ((isPoints(sel) && sel.points.length > MAX_EDIT_POINTS) || ((sel.kind === 'polyline' || sel.kind === 'freehand') && sel.points.length >= 3) || sel.kind === 'polygon' || sel.kind === 'arrow') && <Group title={t('形')}>
+        {(() => {
+          // A silhouette's pose: of the next one drawn while drawing them, else of the one picked (and the
+          // next ones drawn take it too).
+          const figure = p.tool !== 'figure' && sel?.kind === 'polygon' ? sel.figure : undefined
+          if (!figure && p.tool !== 'figure') return null
+          const now: Pose = figure ?? p.style.pose ?? 'receive'
+          const POSES: [Pose, string][] = [['receive', t('レシーブ')], ['block', t('ブロック')]] // the older wide-legged stance is not offered
+          return <Group title={t('姿勢')}>
+            <div className="segmented" role="radiogroup" aria-label={t('姿勢')}>
+              {POSES.map(([pose, label]) => <button key={pose} role="radio" aria-checked={now === pose} className={now === pose ? 'on' : ''} disabled={p.disabled}
+                onClick={() => { if (sel && figure) update(setPose(sel, pose)); p.onStyle({ ...p.style, pose }) }}>{label}</button>)}
+            </div>
+          </Group>
+        })()}
+        {sel && !(sel.kind === 'polygon' && sel.figure) && ((isPoints(sel) && sel.points.length > MAX_EDIT_POINTS) || ((sel.kind === 'polyline' || sel.kind === 'freehand') && sel.points.length >= 3) || sel.kind === 'polygon' || sel.kind === 'arrow') && <Group title={t('形')}>
           {sel && isPoints(sel) && sel.points.length > MAX_EDIT_POINTS && (
             <button onClick={() => update(simplify(sel, 2, 1280, 720))} title={t('形を保ったまま点を減らし、頂点を編集できるようにする')}>{t('点を減らす（')}{sel.points.length}{t('点）')}</button>
           )}

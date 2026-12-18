@@ -14,6 +14,9 @@
 import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell, courtCamera, zoneCellQuad } from './court'
 import type { DiscPart } from './disc'
 
+// A player silhouette's pose: waiting, receiving (wide and low) or blocking (arms up, off the floor).
+export type Pose = 'player' | 'receive' | 'block'
+
 export type AnnotationKind = 'text' | 'arrow' | 'circle' | 'rect' | 'freehand' | 'polyline' | 'polygon' | 'image'
 export type Dash = 'solid' | 'dash' | 'dot'
 export type Heads = 'end' | 'both' | 'none'
@@ -98,8 +101,8 @@ export type Annotation = Base & (
   | { kind: 'freehand' | 'polyline'; points: [number, number][]; width: number }
   | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart
       // bend: a triangle's two long sides (from its first point) pulled this far aside, as a ball curves.
-      // figure: the shape is a player's silhouette (it keeps its proportions when resized).
-      bend?: Pt; figure?: 'player' } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
+      // figure: the shape is a player's silhouette in that pose (it keeps its proportions when resized).
+      bend?: Pt; figure?: Pose } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.

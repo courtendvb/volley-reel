@@ -357,7 +357,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   }
   const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // The player sheet: who is on it (not kept), and what each position's page has (kept in the project).
-  const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles) : null), [kind, chosen, team, roles])
+  const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles, codeNames) : null), [kind, chosen, team, roles, codeNames, season])
   const sets = useMemo(() => (book ? setCounts(chosen, team, roles) : []), [book, chosen, team, roles])
   const everyone = useMemo(() => (book ? sheetPlayers(r, [...book.hitters.values()].map(h => h.a), sets) : []), [book, r, sets])
   const codes = useMemo(() => (book ? attackCodes(book) : []), [book])
@@ -555,7 +555,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          {kind === 'attack' && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（MB の図の見出しに使います）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
+          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
             <option value="">{t('シーズン: なし')}</option>
             {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
           </select>}

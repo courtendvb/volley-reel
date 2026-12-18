@@ -34,6 +34,17 @@ describe('player sheet places', () => {
     expect(slotChart(book, 'nobody', 'top1')).toBeNull()
   })
 
+  it("takes the season's names, codes of one name as one attack", () => {
+    const named = attackBook([d], 'IRI', {}, { X1: 'Quick', X7: 'Quick' })
+    expect(attackCodes(named).map(c => [c.code, c.name, c.n])).toEqual([['X7', 'Quick', 3]])
+    expect(slotChart(named, 'IRI20', 'top1')).toMatchObject({ label: 'Quick', counts: { n: 3 } })
+    expect(slotChart(named, 'IRI20', 'top2')).toBeNull()
+    expect(slotChart(named, 'IRI20', 'code:X1')).toMatchObject({ label: 'Quick', counts: { n: 3 } })
+    const one = attackBook([d], 'IRI', {}, { X7: 'Shoot' })
+    expect(attackCodes(one).map(c => [c.code, c.name, c.n])).toEqual([['X1', 'A Quick', 2], ['X7', 'Shoot', 1]])
+    expect(slotChart(one, 'IRI20', 'code:X7')?.label).toBe('Shoot')
+  })
+
   it("lays a page out by the position's layout, leaving out an empty row", () => {
     expect(titles(sheet(DEFAULT_LAYOUTS.MB.charts))).toEqual(['Serve', 'A Quick', 'X7'])
     expect(sheet(DEFAULT_LAYOUTS.MB.charts).match(/class="arow"/g)).toHaveLength(1)

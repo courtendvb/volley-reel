@@ -114,11 +114,13 @@ export interface AttackBook {
   blockOf: Map<Play, RightBlock>
   ownRec: Set<Play> // first attacks by the player who had received
   name: string; matches: number; dates: string[]; total: AttackCounts
+  tableNames: Record<string, string> // the season's names for attack codes, by code (codeTable.ts)
 }
 
 // The team's attacks over these matches (the team by its code), by attacker. roles: positions set by
-// hand in the project, by player key, over the rosters'.
-export function attackBook(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}): AttackBook {
+// hand in the project, by player key, over the rosters'. tableNames: the season's names for attack
+// codes, by code; codes it names the same count as one attack.
+export function attackBook(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, tableNames: Record<string, string> = {}): AttackBook {
   const by = new Map<string, Hitter>(), total = zero(), dates = new Set<string>()
   const blockOf = new Map<Play, RightBlock>(), ownRec = new Set<Play>()
   let name = '', matches = 0
@@ -157,7 +159,7 @@ export function attackBook(dvws: ParsedDVW[], code: string, roles: Record<string
       if (combo && d.codeNames[combo]) x.names[combo] = d.codeNames[combo]
     }
   }
-  return { hitters: by, blockOf, ownRec, name, matches, dates: [...dates].sort(), total }
+  return { hitters: by, blockOf, ownRec, name, matches, dates: [...dates].sort(), total, tableNames }
 }
 
 function chart(id: string, label: string, plays: Play[]): AttackChart {
@@ -168,17 +170,24 @@ function chart(id: string, label: string, plays: Play[]): AttackChart {
 
 // An attack's combination; without one, its tempo and start zone.
 const comboKey = (p: Play) => comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`
-// Plays by combination, the most hit first.
-function byCombo(plays: Play[]): [string, Play[]][] {
-  const by = new Map<string, Play[]>()
-  for (const p of plays) by.set(comboKey(p), [...(by.get(comboKey(p)) ?? []), p])
-  return [...by].sort((x, y) => y[1].length - x[1].length)
+// Attacks by combination, the most hit first: id, the code first met (what a place keeps); label, the
+// season's name for it, else the file's, else the code. Codes the season names the same are one attack.
+interface Combo { id: string; label: string; plays: Play[] }
+const groupOf = (c: string, table: Record<string, string>) => { const own = table[c.toUpperCase()]; return own ? `name:${own}` : c }
+function byCombo(plays: Play[], table: Record<string, string>, names: Record<string, string>): Combo[] {
+  const by = new Map<string, Combo>()
+  for (const p of plays) {
+    const c = comboKey(p), g = groupOf(c, table)
+    const x = by.get(g) ?? { id: c, label: table[c.toUpperCase()] ?? names[c] ?? c, plays: [] }
+    x.plays.push(p); by.set(g, x)
+  }
+  return [...by.values()].sort((x, y) => y.plays.length - x.plays.length)
 }
+const fileNames = (book: AttackBook) => Object.assign({}, ...[...book.hitters.values()].map(h => h.names)) as Record<string, string>
 
 // The team's combinations (or tempo and zone), the most hit first: what a place can name.
 export function attackCodes(book: AttackBook): { code: string; name: string; n: number }[] {
-  const names = Object.assign({}, ...[...book.hitters.values()].map(h => h.names)) as Record<string, string>
-  return byCombo([...book.hitters.values()].flatMap(h => h.plays)).map(([code, ps]) => ({ code, name: names[code] ?? code, n: ps.length }))
+  return byCombo([...book.hitters.values()].flatMap(h => h.plays), book.tableNames, fileNames(book)).map(x => ({ code: x.id, name: x.label, n: x.plays.length }))
 }
 
 // One player's chart for a place on their sheet (sheetSlots.ts). null: the place has nothing of
@@ -191,34 +200,24 @@ export function slotChart(book: AttackBook, key: string, slot: ChartSlot): Attac
   if (slot === EVERY_ATTACK) return chart(slot, 'Attacks', h.plays)
   const top = TOP_SLOTS.indexOf(slot)
   if (top >= 0) {
-    const hit = byCombo(h.plays)[top]
-    return hit ? chart(slot, h.names[hit[0]] ?? hit[0], hit[1]) : null
+    const hit = byCombo(h.plays, book.tableNames, h.names)[top]
+    return hit ? chart(slot, hit.label, hit.plays) : null
   }
   if (!slot.startsWith(CODE_SLOT)) return null
-  const code = slot.slice(CODE_SLOT.length)
-  const names = Object.assign({}, ...[...book.hitters.values()].map(x => x.names)) as Record<string, string>
-  return chart(slot, names[code] ?? code, h.plays.filter(p => comboKey(p) === code))
+  // A code's place: that code, and the codes the season names the same.
+  const code = slot.slice(CODE_SLOT.length), g = groupOf(code, book.tableNames)
+  return chart(slot, book.tableNames[code.toUpperCase()] ?? fileNames(book)[code] ?? code, h.plays.filter(p => groupOf(comboKey(p), book.tableNames) === g))
 }
 
-// The team's attackers over these matches (the team by its code). roles: as in attackBook. tableNames:
-// the season's names for attack codes, by code (codeTable.ts).
+// The team's attackers over these matches (the team by its code). roles and tableNames: as in attackBook.
 export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}): AttackScout | null {
-  const { hitters, blockOf, ownRec, name, matches, dates, total } = attackBook(dvws, code, roles)
+  const { hitters, blockOf, ownRec, name, matches, dates, total } = attackBook(dvws, code, roles, tableNames)
   if (!matches) return null
   for (const { a, plays, names } of hitters.values()) {
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
     if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null, ownRec.has(p)))))
-    else {
-      // A middle's (and anyone else's) two attacks hit most, by combination, named by the code table,
-      // else by the file. Codes the table names the same count as one attack.
-      const named = new Map<string, { id: string; label: string; plays: Play[] }>()
-      for (const p of plays) {
-        const c = comboKey(p), own = tableNames[c.toUpperCase()]
-        const key = own ?? c, x = named.get(key) ?? { id: c, label: own ?? names[c] ?? c, plays: [] }
-        x.plays.push(p); named.set(key, x)
-      }
-      a.charts = [...named.values()].sort((x, y) => y.plays.length - x.plays.length).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
-    }
+    // A middle's (and anyone else's) two attacks hit most, by combination.
+    else a.charts = byCombo(plays, tableNames, names).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
   }
   return { code: code.toUpperCase(), name, matches, dates, total, attackers: [...hitters.values()].map(x => x.a) }
 }

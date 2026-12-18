@@ -5,7 +5,7 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { HEAD_COLOR, BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -16,7 +16,7 @@ import { errorText } from '../format'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
@@ -380,6 +380,12 @@ export function CustomReportEditor({ templates, template, content, players, code
                 {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
               </select>
             </label>
+            <div className="field">{t('表の見出しの色')}
+              <span className="row">
+                <input type="color" aria-label={t('表の見出しの色')} value={(template.head ?? HEAD_COLOR).toLowerCase()} onChange={e => put({ ...template, head: e.target.value.toUpperCase() })} />
+                {template.head && <button onClick={() => { const { head: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
+              </span>
+            </div>
             {!isSaved && <>
               <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
               <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
-import { DEFAULT_TEMPLATE, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
 import { blockPlayers, customReportHtml, partLook } from './customReportHtml'
 import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
@@ -201,6 +201,27 @@ describe('custom report', () => {
   it('reads an attack part saved as one chart a player as a row', () => {
     const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'attack', width: 1, who: 'key:IRI5', slot: 'pipe' }]] }])
     expect(t.pages[0][0]).toMatchObject({ width: 4, who: 'picked', keys: ['IRI5'], slots: ['pipe'] })
+  })
+
+  it('draws the analysis parts from the team\'s matches, each at its own width', () => {
+    const i = d.teams.findIndex(x => x.code.toUpperCase() === 'IRI'), matches = [{ d, side: (i === 0 ? '*' : 'a') as '*' | 'a', label: 'vs X' }]
+    const parts = (['rotationTable', 'recAttack', 'sideOut'] as const).map(type => ({ ...newBlock(type), id: type }))
+    expect(parts.map(b => b.width)).toEqual([1, 4, 4])
+    const html = customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [parts] }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''], matches })
+    expect([...html.matchAll(/>(P\d)</g)].map(m => m[1])).toEqual(['P1', 'P2', 'P3', 'P4', 'P5', 'P6'])
+    expect(html).toContain('Attack after reception'); expect(html).toContain('<th colspan="2"># pass</th>'); expect(html).toContain('>Team<')
+    expect(html).toContain('>vs X<'); expect(html).toContain('>Opponents<')
+    const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'sideOut', width: 2 }]] }])
+    expect(t.pages[0][0].width).toBe(4) // always the whole page
+  })
+
+  it('colours the tables\' headings as the report says, the words in black or white', () => {
+    expect(readTemplates([{ id: 't', name: 'x', head: '#1d4ed8', pages: [[]] }])[0].head).toBe('#1D4ED8')
+    expect(readTemplates([{ id: 'u', name: 'y', head: 'red', pages: [[]] }])[0].head).toBeUndefined()
+    const draw = (head?: string) => customReportHtml({ team: book, template: { id: 't', name: 'x', head, pages: [[]] }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(draw('#1D4ED8')).toContain('.rec th { background: #1D4ED8; color: #FFFFFF; }')
+    expect(draw('#FDE68A')).toContain('.rec th { background: #FDE68A; color: #0F172A; }')
+    expect(draw()).not.toContain('color: #FFFFFF; }</style>')
   })
 
   it('counts the sets of each rotation, of the passes chosen', () => {

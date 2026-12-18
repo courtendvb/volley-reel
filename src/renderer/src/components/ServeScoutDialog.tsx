@@ -23,6 +23,7 @@ import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
 import { lineupCourt } from '../../../shared/lineupCourt'
 import { teamSummary } from '../../../shared/teamSummary'
+import type { ReportMatch } from '../../../shared/report'
 import { askYes } from './AskDialog'
 import { BoardEditor, boardPicture, inkPicture, type Under } from './BoardEditor'
 import type { Annotation } from '../../../shared/annotation'
@@ -290,6 +291,11 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     return (some.length ? some : played).map(m => dvws[m.id])
   }, [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
+  // The team's side in each chosen match, oldest first, for the custom report's analysis parts.
+  const sides = useMemo(() => chosen.flatMap((d): ReportMatch[] => {
+    const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
+    return i < 0 ? [] : [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
+  }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [chosen, team])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
   const [attackView, setAttackView] = useState<'coords' | 'fan'>('coords')
@@ -450,10 +456,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const drawn = useRef('') // the custom report as laid out on its pages

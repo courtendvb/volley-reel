@@ -8,7 +8,7 @@ import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 export const WIDTHS = [1, 2, 3, 4] as const // of four columns
 // The typefaces on offer (all come with Windows); '' is the sheet's own.
@@ -91,7 +91,9 @@ export type Column = ReceptionColumn | AttackColumn | ServeColumn
 // The passes a rotation table of sets can count, and the parts that are tables: always the page's width.
 export const SET_PASSES = ['#', '+', '!', '-', '/'] as const
 export type SetPass = typeof SET_PASSES[number]
-export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets'
+// The analysis parts (the 分析 window's numbers) are tables too, each of its own width: by rotation a
+// quarter, the attack after each reception and side-out and break match by match the whole page.
+export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut'
 // The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
 export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' ? [2, 4] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : [])
@@ -117,7 +119,10 @@ export interface Block {
   top?: number // the tables: this many players, those with most; none: defaultTop
   points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
 }
-export interface ReportTemplate { id: string; name: string; font?: FontId; pages: Block[][] }
+// head: the colour of the tables' headings (#rrggbb), the whole report's; none: the usual grey.
+export interface ReportTemplate { id: string; name: string; font?: FontId; head?: string; pages: Block[][] }
+export const HEAD_COLOR = '#E2E8F0'
+export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`).
 export type ReportContent = Record<string, string>
 export type ReportContents = Record<string, ReportContent> // by contentKey
@@ -129,7 +134,7 @@ export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : 6)
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
+  width: type === 'serve' || type === 'rotationTable' ? 1 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
@@ -207,7 +212,7 @@ export function readTemplates(v: unknown): ReportTemplate[] {
     const r = (x ?? {}) as Partial<ReportTemplate>
     if (!text(r.id, 40) || !Array.isArray(r.pages)) return []
     const pages = r.pages.slice(0, MAX_PAGES).map(p => (Array.isArray(p) ? p.map(readBlock).filter(b => b !== null) : []))
-    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), pages: pages.length ? pages : [[]] }]
+    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), pages: pages.length ? pages : [[]] }]
   })
 }
 

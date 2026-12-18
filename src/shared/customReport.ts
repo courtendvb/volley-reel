@@ -9,12 +9,12 @@ import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 // The parts as the 「＋ 部品」 list shows them, under headings: every type once.
 export const PART_GROUPS = [
   { id: 'words', types: ['heading', 'text', 'memo', 'image', 'divider'] },
-  { id: 'team', types: ['basic', 'lineup', 'roster'] },
+  { id: 'team', types: ['basic', 'lineup', 'photo', 'roster'] },
   { id: 'tables', types: ['reception', 'attackTable', 'serveTable'] },
   { id: 'charts', types: ['attack', 'serve', 'board'] },
   { id: 'sets', types: ['sets', 'rotationSets'] },
@@ -110,7 +110,7 @@ export type SetPass = typeof SET_PASSES[number]
 export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut'
 // The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
 // The graphs: the trend reads at half the page and across it, the ring at a quarter and a half.
-export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' ? [2, 4] : type === 'attackPie' || type === 'lineup' ? [1, 2] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
+export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' ? [2, 4] : type === 'attackPie' || type === 'lineup' ? [1, 2] : type === 'photo' ? [1] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : [])
 
 export interface Block {
@@ -153,7 +153,7 @@ export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : 6)
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
+  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 

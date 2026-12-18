@@ -224,6 +224,16 @@ describe('custom report', () => {
     expect(draw(six('Kazemizadehfar'))).not.toContain('textLength') // room enough once staggered
   })
 
+  it("shows the picked player's photo, or their number when there is none, at a quarter of the page only", () => {
+    const one = players[0]
+    const draw = (content: Record<string, string>, faces?: Record<string, string>) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'f', type: 'photo', width: 1 }]] }, content, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''], faces })
+    expect(draw({})).toContain('class="face none"')
+    expect(draw({ f: one.key }, { [one.key]: 'data:image/png;base64,AA' })).toContain('<img src="data:image/png;base64,AA"')
+    expect(draw({ f: one.key })).toContain(`>${one.jersey}</b></div>`)
+    expect(newBlock('photo').width).toBe(1)
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'f', type: 'photo', width: 4 }]] }])[0].pages[0][0].width).toBe(1)
+  })
+
   it('writes on lines, centred or to the right, when asked', () => {
     const draw = (b: Partial<Block>) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, ...b } as Block]] }, content: { m: 'Note' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(draw({ height: 60 })).toContain('<div class="memo" style="min-height: 60mm">')

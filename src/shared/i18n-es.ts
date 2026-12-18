@@ -717,6 +717,7 @@ export const ES: Record<string, string> = {
   "この部品だけ変更": "cambiado para esta parte",
   "レポート全体と同じ": "como en todo el informe",
   "レポート全体と同じに戻す": "Volver al de todo el informe",
+  "写真は選手パックのものを使います。選手はこの相手ごとに選べます": "La foto sale de los paquetes de jugadores. Cada rival elige su propio jugador.",
   "欄の高さ": "Altura",
   "罫線を引く": "Con renglones",
   "文字の揃え": "Alineación del texto",

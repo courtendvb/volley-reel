@@ -50,6 +50,7 @@ export interface CustomReportInput {
   boards?: Record<string, string> // the court parts' drawings as pictures, by block id
   inks?: Record<string, string> // what is written over figures and tables, as pictures, by cell
   photos?: Record<string, string>; logo?: string
+  faces?: Record<string, string> // every photo found, for a photo part, shown even with the charts' photos off
   look?: CourtLook; attackLook?: CourtLook
   withIdx?: boolean
   matches?: ReportMatch[] // the team's side in each match, for the analysis parts (analysis.ts)
@@ -295,7 +296,7 @@ export function partLook(b: Block, look: CourtLook, attackLook: CourtLook = look
   return { ...look, fan: false, ...own }
 }
 function cells(b: Block, x: CustomReportInput): string {
-  const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, withIdx = false } = x
+  const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, faces = photos, withIdx = false } = x
   const look = partLook(b, x.look ?? COURT_LOOK, x.attackLook)
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + (b.plain ? basics(summary) : `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`))
@@ -322,6 +323,13 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'board') return cell(b, title(b.title) + (x.boards?.[b.id] ? `<img class="board" src="${esc(x.boards[b.id])}" alt="">` : ''))
   if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo"${b.height ? ` style="min-height: ${b.height}mm"` : ''}>${written(content[b.id])}</div>`)
   if (b.type === 'divider') return cell(b, '', 'rule')
+  // A player's photo (from the packs), the one picked for this opponent; none found: their number.
+  if (b.type === 'photo') {
+    const p = players.find(y => y.key === content[b.id])
+    if (!p) return cell(b, '<div class="face none"></div>')
+    const pic = faces[p.key] ? `<img src="${faces[p.key]}" alt="">` : `<b style="background:${p.role === 'S' ? CIRCLE.s : p.role === 'L' ? CIRCLE.l : CIRCLE.other}">${p.jersey}</b>`
+    return cell(b, `<div class="face">${pic}</div><div class="face-name"><b>#${p.jersey}</b> ${esc(family(p.name))}${p.role ? ` <em>${p.role}</em>` : ''}</div>`)
+  }
   if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
   const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
   if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve', undefined, `${b.id}:${p.key}`)).join('')
@@ -428,6 +436,12 @@ export const REPORT_CSS = `
 .cell.every .ctitle { display: none; }
 .tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }
 .pic { display: block; max-width: 100%; max-height: 90mm; margin: 1mm auto 0; }
+.face { aspect-ratio: 3 / 4; border-radius: 2mm; overflow: hidden; background: #F1F5F9; display: flex; align-items: center; justify-content: center; }
+.face.none { border: 1px dashed #CBD5E1; background: none; }
+.face img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.face b { width: 55%; aspect-ratio: 1; border-radius: 50%; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
+.face-name { margin-top: 1mm; text-align: center; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.face-name em { font-style: normal; font-weight: 600; color: #64748B; }
 .cell > .memo { min-height: 25mm; height: auto; }
 .cell.align-center .words { text-align: center; } .cell.align-right .words { text-align: right; }
 .cell.ruled .words { margin-top: 0; padding: 0 1mm; } .cell.ruled > .memo, .cell.ruled.box .words { min-height: 25mm; }

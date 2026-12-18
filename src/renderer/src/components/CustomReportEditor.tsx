@@ -6,7 +6,7 @@ import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -366,6 +366,10 @@ export function CustomReportEditor({ templates, template, content, players, code
               }} />
             </label>
           </div>}
+          {b.type === 'memo' && <label className="top">{t('欄の高さ')}
+            <input className="grow" type="range" min={MEMO_MM.min} max={MEMO_MM.max} step={5} defaultValue={b.height ?? MEMO_MM.base} key={`${template.id}:${b.id}:height`} onChange={e => putBlock({ height: e.target.valueAsNumber === MEMO_MM.base ? undefined : e.target.valueAsNumber })} />
+            <span>{b.height ?? MEMO_MM.base} mm</span>
+          </label>}
           {(b.type === 'text' || b.type === 'memo') && <div className="row">
             <label className="check"><input type="checkbox" checked={!!b.ruled} onChange={e => putBlock({ ruled: e.target.checked || undefined })} /> {t('罫線を引く')}</label>
             <div className="segmented" role="radiogroup" aria-label={t('文字の揃え')}>

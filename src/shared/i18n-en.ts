@@ -722,6 +722,7 @@ export const EN: Record<string, string> = {
   "この部品だけ変更": "changed for this part",
   "レポート全体と同じ": "as in the whole report",
   "レポート全体と同じに戻す": "Back to the whole report's",
+  "欄の高さ": "Height",
   "罫線を引く": "Ruled lines",
   "文字の揃え": "Alignment",
   "ラインナップ": "Lineup",

@@ -226,6 +226,8 @@ describe('custom report', () => {
 
   it('writes on lines, centred or to the right, when asked', () => {
     const draw = (b: Partial<Block>) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, ...b } as Block]] }, content: { m: 'Note' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(draw({ height: 60 })).toContain('<div class="memo" style="min-height: 60mm">')
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, height: 999 }, { id: 'n', type: 'memo', width: 2, height: 25 }, { id: 'o', type: 'memo', width: 2, height: 60 }]] }])[0].pages[0].map(b => b.height)).toEqual([undefined, undefined, 60])
     expect(draw({})).not.toContain(' ruled'); expect(draw({ ruled: true, align: 'center' })).toContain('class="cell  ruled align-center"')
     expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, ruled: true, align: 'right' }, { id: 'h', type: 'heading', width: 4, ruled: true, align: 'center' }]] }])[0].pages[0]).toMatchObject([{ ruled: true, align: 'right' }, { id: 'h' }])
   })

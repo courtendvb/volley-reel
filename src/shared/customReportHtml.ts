@@ -320,7 +320,7 @@ function cells(b: Block, x: CustomReportInput): string {
   }
   if (b.type === 'text') return cell(b, title(b.title) + written(content[b.id]), 'box')
   if (b.type === 'board') return cell(b, title(b.title) + (x.boards?.[b.id] ? `<img class="board" src="${esc(x.boards[b.id])}" alt="">` : ''))
-  if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo">${written(content[b.id])}</div>`)
+  if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo"${b.height ? ` style="min-height: ${b.height}mm"` : ''}>${written(content[b.id])}</div>`)
   if (b.type === 'divider') return cell(b, '', 'rule')
   if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
   const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`

@@ -5,6 +5,8 @@ import {
   type Annotation, type AnnotationKind, type ImageAnnotation, type ImageLookup, type Rect, type StylePatch, type Pose, nextNumber, numberCircle, refloorTexts } from '../../../shared/annotation'
 import { snapMove, unionBox, type Guide } from '../../../shared/annotationAlign'
 import { setAnnFrame } from '../annFrame'
+import { makeDoll, type DollPose } from '../../../shared/courtDoll'
+import type { CourtView } from '../../../shared/reportBoard'
 import { axisLock, cropHandle, dragHandle, fullRect, handlesOf, panCrop, removeVertex, snapToNeighbors, trianglePoints, figurePoints, zoomCrop, type BoxHandle, type Handle } from '../../../shared/annotationEdit'
 import { assetImage, subscribeAssets } from '../assets'
 import { prepareCanvas } from '../canvas'
@@ -28,10 +30,10 @@ function editColors(color: string): { color: string; background: string; caretCo
   return light ? { color, background: 'rgba(15, 23, 42, 0.85)', caretColor: '#FACC15' } : { color, background: 'rgba(255, 255, 255, 0.95)', caretColor: '#DC2626' }
 }
 
-export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'figure' | 'number' | 'floorRect' | 'floorDisc'
+export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'figure' | 'doll' | 'number' | 'floorRect' | 'floorDisc'
 // The style for the next shape; also what the format panel shows when nothing is selected.
 // textColor: new text is white by default while shapes are red, so text has its own color.
-export type AnnStyle = StylePatch & { color: string; width: number; size: number; textColor?: string; discHeight?: number; pose?: Pose } // discHeight: metres, for new discs on the court; pose: of new silhouettes
+export type AnnStyle = StylePatch & { color: string; width: number; size: number; textColor?: string; discHeight?: number; pose?: Pose; doll?: DollPose } // discHeight: metres, for new discs on the court; pose: of new silhouettes
 export const textStyle = (s: AnnStyle): AnnStyle => ({ ...s, color: s.textColor ?? '#FFFFFF' })
 
 interface Props {
@@ -51,6 +53,7 @@ interface Props {
   cropping: boolean // the selected picture is being cropped: handles move the frame, dragging moves the picture
   always?: boolean // a title card's objects: shown whatever the video is doing
   floor?: CourtFit['corners'] | null // the court fitted to the video: shapes can be laid on its floor
+  dolls?: CourtView // a report's court drawing seen this way: mannequins can be stood on it
   onSelect: (id: string | null) => void
   onChange: (list: Annotation[]) => void
 }
@@ -263,6 +266,15 @@ export function AnnotationLayer(p: Props) {
   const onDown = (e: PointerEvent) => {
     if (!p.editable || textEdit) return
     const pt = at(e)
+    if (p.tool === 'doll') {
+      e.preventDefault()
+      const d = p.dolls && makeDoll(p.dolls, pt, p.style.doll ?? 'receive', uid())
+      if (!d) return
+      p.onChange([...p.annotations, d])
+      p.onSelect(d.id)
+      p.onMade?.()
+      return
+    }
     if (p.tool === 'number') {
       e.preventDefault()
       const n = numberCircle(uid(), pt[0], pt[1], nextNumber(p.annotations), p.style.color, Math.max(14, Math.round(p.style.size * 0.6)))
@@ -380,7 +392,7 @@ export function AnnotationLayer(p: Props) {
     const next: Annotation = d.kind === 'arrow' ? { ...d, x2: x, y2: y, ...(d.c1 ? curveControls(d.x1, d.y1, x, y) : {}) }
       : d.kind === 'freehand' ? { ...d, points: [...d.points, [x, y]] }
       : d.kind === 'rect' || d.kind === 'circle' ? { ...d, w: x - drag.from[0], h: y - drag.from[1] }
-      : d.kind === 'polygon' && p.tool === 'floorDisc' ? (() => { const dc = discAt(drag.from, [x, y]); return dc && p.floor ? { ...d, points: discOutline(p.floor, dc).side, disc: { ...dc, part: 'top' as const } } : d })()
+      : d.kind === 'polygon' && p.tool === 'floorDisc' ? (() => { const dc = discAt(drag.from, [x, y]); return dc && p.floor ? { ...d, points: discOutline(p.floor, dc, p.dolls ? p.size : undefined).side, disc: { ...dc, part: 'top' as const } } : d })()
       : d.kind === 'polygon' && d.figure ? { ...d, points: figurePoints(drag.from, [x, y], p.size.h / p.size.w, d.figure) }
       : d.kind === 'polygon' ? { ...d, points: p.tool === 'floorRect' ? onFloor(drag.from, [x, y]) : trianglePoints(drag.from, [x, y]) }
       : d
@@ -399,7 +411,7 @@ export function AnnotationLayer(p: Props) {
       if (big && d.kind === 'polygon' && d.disc && p.floor) {
         // The disc: its side and top in one group, the top selected.
         const { part: _p, ...dc } = d.disc
-        const shapes = discShapes(p.floor, dc, { color: d.color, fill: d.fill ?? discFill(), fillOpacity: d.fillOpacity ?? 1, width: d.width, ...(d.dash ? { dash: d.dash } : {}) }, { side: uid(), top: d.id, group: uid() })
+        const shapes = discShapes(p.floor, dc, { color: d.color, fill: d.fill ?? discFill(), fillOpacity: d.fillOpacity ?? 1, width: d.width, ...(d.dash ? { dash: d.dash } : {}) }, { side: uid(), top: d.id, group: uid() }, p.dolls ? p.size : undefined)
         p.onChange([...annsRef.current, ...shapes])
         p.onSelect(d.id)
         p.onMade?.()

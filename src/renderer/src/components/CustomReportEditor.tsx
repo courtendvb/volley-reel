@@ -5,9 +5,10 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
+import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
 import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
 import { t } from '../../../shared/i18n'
@@ -21,6 +22,9 @@ const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
 const columnName = (type: BlockType, c: Column) => (type === 'attackTable' ? attackNames()[c as AttackColumn] : type === 'serveTable' ? serveNames()[c as ServeColumn] : receptionNames()[c as ReceptionColumn])
 const fontNames = (): Record<FontId, string> => ({ '': t('標準の書体'), meiryo: 'メイリオ', yugothic: '游ゴシック', mincho: '游明朝', biz: 'BIZ UDPゴシック', arial: 'Arial', georgia: 'Georgia' })
+export const rangeNames = (): Record<CourtRange, string> => ({ full: t('コート全体'), near: t('手前のコート'), far: t('奥のコート'), near3: t('手前から 3/4'), far3: t('奥から 3/4') })
+export const turnNames = (): Record<CourtTurn, string> => ({ front: t('正面から'), left: t('左斜め後ろから'), right: t('右斜め後ろから') })
+export const angleNames = (): Record<CourtAngle, string> => ({ top: t('角度: 上から'), tilt: t('角度: 斜め上から'), low: t('角度: 低めから'), eye: t('角度: 目線の高さから') })
 const countOf = (b: Block, p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
 
 async function smallPicture(file: File): Promise<string> {
@@ -207,7 +211,23 @@ export function CustomReportEditor({ templates, template, content, players, code
         </details>}
         {(chart || columnsOf(b.type).length > 0 || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
+          {b.type === 'board' && <label className="top">{t('図の拡大率')}
+            <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
+            <span>{b.zoom ?? 100}%</span>
+          </label>}
+          {b.type === 'board' && b.pan && <button className="link" onClick={() => putBlock({ pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           {b.type === 'board' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('コートを下地にする')}</label>}
+          {b.type === 'board' && !b.plain && <div className="row">
+            <select className="grow" value={b.range ?? COURT_VIEW.range} aria-label={t('コートの範囲')} onChange={e => putBlock({ range: e.target.value === COURT_VIEW.range ? undefined : e.target.value as CourtRange })}>
+              {COURT_RANGES.map(r => <option key={r} value={r}>{rangeNames()[r]}</option>)}
+            </select>
+            <select className="grow" value={b.turn ?? 'front'} aria-label={t('コートを見る方向')} onChange={e => putBlock({ turn: e.target.value === 'front' ? undefined : e.target.value as CourtTurn })}>
+              {COURT_TURNS.map(x => <option key={x} value={x}>{turnNames()[x]}</option>)}
+            </select>
+            <select className="grow" value={b.angle ?? COURT_VIEW.angle} aria-label={t('コートの角度')} onChange={e => putBlock({ angle: e.target.value === COURT_VIEW.angle ? undefined : e.target.value as CourtAngle })}>
+              {COURT_ANGLES.map(a => <option key={a} value={a}>{angleNames()[a]}</option>)}
+            </select>
+          </div>}
           {columnsOf(b.type).length > 0 && <>
             <label className="top">
               {t('本数の多い順に')}

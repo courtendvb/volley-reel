@@ -24,6 +24,7 @@ export function handlesOf(a: Annotation, editPoints = false): Handle[] {
     case 'rect': case 'circle': return boxHandles(a)
     case 'text': return a.quad ? a.quad.map(([x, y], i) => ({ id: `q${i}`, kind: 'vertex' as const, x, y })) : []
     default: {
+      if (a.kind === 'polygon' && (a.doll || a.spots)) return [] // a mannequin is moved and turned, not stretched
       // A plain triangle has a handle on its middle: dragged aside, its long sides curve.
       const bend: Handle[] = a.kind === 'polygon' && a.points.length === 3 && !a.disc && !a.cell && !a.curtain ? [{ id: 'bend', kind: 'ctrl', ...bendAt(a.points, a.bend) }] : []
       if (!editPoints) return [...bend, ...boxHandles(pointsBox(a.points))]

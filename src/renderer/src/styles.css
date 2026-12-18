@@ -677,6 +677,18 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .line-colors { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .line-colors input[type="color"] { width: 24px; height: 20px; padding: 0; }
 .modal.board-dialog { width: min(880px, 96vw); overflow-y: auto; }
+.modal.board-dialog.report-board { width: max-content; } /* the report's drawing window: as wide as its drawing */
+/* The tools take the height they need here (in the editor's side panel they are a fixed, scrolled height), so a wrapped row is not overlapped. */
+.modal.report-board .ann-tools { height: auto; min-height: 0; }
+/* Over the drawing while the court is moved by dragging it. */
+.board-pan { position: absolute; inset: 0; z-index: 5; cursor: grab; }
+.board-pan:active { cursor: grabbing; }
+.modal.report-board .ann-tools > * { flex-shrink: 0; }
+.modal.report-board .row { display: flex; gap: var(--space-2); align-items: center; }
+.modal.report-board .row > .grow { flex: 1; }
+.modal.report-board .board-view { flex-wrap: wrap; }
+.modal.report-board .board-view label.top { display: inline-flex; align-items: center; gap: var(--space-1); }
+.report-board .board-view input[type="range"] { width: 120px; }
 .board-slots { display: flex; gap: var(--space-3); padding: var(--space-4); background: var(--soft); border-radius: var(--radius-md); }
 .board-slot { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 .board-slot-no { font-size: var(--fs-caption); color: var(--sub); }

@@ -6,6 +6,7 @@ import type { PlayerRole } from './types'
 import { cleanRoles } from './roles'
 import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
+import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
 export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
@@ -15,6 +16,8 @@ export const FONTS = { '': '', meiryo: 'Meiryo', yugothic: "'Yu Gothic UI', 'Yu 
 export type FontId = keyof typeof FONTS
 export const FONT_PX = { min: 6, max: 40, heading: 12, text: 10 }
 export const IMAGE_SCALE = { min: 10, max: 100 }
+// How large a court drawing part draws its court inside its frame, %: more cuts the margin off, less shows what lies beyond.
+export const ZOOM = { min: 50, max: 200 }
 export const isWritten = (type: BlockType) => type === 'heading' || type === 'text' || type === 'memo'
 // The players of a chart part left out for one opponent, as kept in its content.
 export const offKey = (block: string) => `${block}:off`
@@ -102,6 +105,10 @@ export interface Block {
   groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
   look?: PartLook // attack, serve: how its charts are drawn, where not as the report's
   plain?: boolean // board: drawn on nothing, not on a court
+  zoom?: number // board: ZOOM; none: 100
+  pan?: [number, number] // board: its court moved on the picture (reportBoard.ts CourtView); none: in the middle
+  turn?: CourtTurn // board: from behind a corner; none: straight down the court
+  angle?: CourtAngle; range?: CourtRange // board: how its court is seen, and how much of it; none: the usual
   table?: 'setPass' | 'setCall' // sets
   font?: FontId; fontSize?: number // heading, text, memo
   scale?: number // image: its share of the part's width, %
@@ -176,6 +183,7 @@ function readBlock(v: unknown): Block | null {
   const font = isWritten(b.type!) ? fontOf(b.font) : undefined
   const fontSize = isWritten(b.type!) ? within(b.fontSize, FONT_PX) : undefined
   const scale = b.type === 'image' ? within(b.scale, IMAGE_SCALE) : undefined
+  const zoom = b.type === 'board' && b.zoom !== 100 ? within(b.zoom, ZOOM) : undefined
   const groups: Partial<Record<GroupRole, Group>> = {}
   if (attack) for (const role of GROUP_ROLES) {
     const g = b.groups?.[role]
@@ -185,9 +193,9 @@ function readBlock(v: unknown): Block | null {
   }
   const look = attack || b.type === 'serve' ? readLook(b.look, attack) : undefined
   return {
-    ...(look ? { look } : {}),
+    ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(b.type === 'board' && b.plain === true ? { plain: true } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(b.type === 'board' && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }

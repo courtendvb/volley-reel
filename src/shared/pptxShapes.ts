@@ -24,6 +24,7 @@ export interface SlideShapes { xml: string; media: ShapeImage[] }
 // Whether the object goes into the deck as a shape of its own (else it is drawn into the picture).
 export function editableInPptx(a: Annotation, image: (assetId: string) => ShapeImage | null): boolean {
   if (a.locked) return false
+  if (a.kind === 'polygon' && (a.doll || a.spots)) return false // drawn on the slide's picture
   if (a.kind === 'image') return !a.quad && !!image(a.assetId)
   return true
 }

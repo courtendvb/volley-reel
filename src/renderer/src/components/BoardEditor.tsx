@@ -1,19 +1,34 @@
 // The report's drawing window: the video's drawing tools over a court (a court part) or over a figure or
 // table of the sheet, kept when it is closed.
-import { useEffect, useRef, useState } from 'react'
-import { drawAnnotation, withGroups, type Annotation } from '../../../shared/annotation'
-import { BOARD, boardObjects, courtLines, type Ink } from '../../../shared/reportBoard'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { drawAnnotation, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
+import { BOARD, PAN_MOST, boardObjects, courtCorners, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
+import { ZOOM } from '../../../shared/customReport'
+import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
+import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
+import { freshIds, pasteCopies } from '../../../shared/annotation'
+import { spotPlayers, spotsObject, spotsOf, type SpotSkill } from '../../../shared/courtSpots'
+import type { ParsedDVW } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { AnnotationLayer, type AnnStyle, type Tool } from './AnnotationLayer'
 import { AnnotationTools } from './AnnotationTools'
 
+// A court drawing is kept as drawn on the court at 100% in the middle of the picture: zoomed and moved,
+// what was drawn grows, shrinks and moves with the court (the mannequins and landings are drawn again
+// from where they are on it).
+const own = (a: Annotation) => !(a.kind === 'polygon' && (a.doll || a.spots))
+const toView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0]; return list.map(a => (own(a) ? translate(zoomAbout(a, v.zoom ?? 1), x, y) : a)) }
+const fromView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0]; return list.map(a => (own(a) ? zoomAbout(translate(a, -x, -y), 1 / (v.zoom ?? 1)) : a)) }
+const shown = (list: Annotation[], court: CourtView) => redollAll(toView(list, court), court)
+const clampPan = (p: number) => Math.max(-PAN_MOST, Math.min(PAN_MOST, p))
+
 // The drawing as a picture, for the sheet and its PDF.
-export function boardPicture(value: string | undefined, court: boolean): string {
+export function boardPicture(value: string | undefined, court: CourtView | null): string {
   const c = document.createElement('canvas')
   c.width = BOARD.w; c.height = BOARD.h
   const g = c.getContext('2d')!
   g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height)
-  for (const a of [...(court ? courtLines() : []), ...boardObjects(value)]) drawAnnotation(g, a, c.width, c.height)
+  for (const a of court ? onCourt(courtLines(court), shown(boardObjects(value), court)) : boardObjects(value)) drawAnnotation(g, a, c.width, c.height)
   return c.toDataURL('image/png')
 }
 
@@ -30,14 +45,31 @@ export function inkPicture(ink: Ink): string {
 export interface Under { key: string; w: number; h: number; page: string }
 
 const WIDE = 720
-// The drawing is kept short enough to stand under the tools in the window.
-const tallest = () => Math.max(240, Math.min(520, window.innerHeight - 400))
+// What was copied with Ctrl+C: kept while the app is open, so it can be pasted into another court drawing too.
+let copied: Annotation[] = []
+// The drawing is kept short enough to stand under the tools in the window; widened, it takes what the window has.
+const tallest = (wide: boolean) => (wide ? Math.max(300, window.innerHeight - 300) : Math.max(240, Math.min(520, window.innerHeight - 400)))
+const widest = (wide: boolean) => (wide ? Math.max(WIDE, window.innerWidth * 0.94 - 48) : WIDE)
 
-export function BoardEditor({ initial, court, under: cell, onClose }: { initial: Annotation[]; court: boolean; under?: Under; onClose: (list: Annotation[]) => void }) {
-  const [TALL] = useState(tallest)
-  const k = cell ? Math.min(WIDE / cell.w, TALL / cell.h) : 1
-  const SIZE = cell ? { w: cell.w * k, h: cell.h * k } : { w: Math.min(WIDE, (TALL * BOARD.w) / BOARD.h), h: Math.min((WIDE * BOARD.h) / BOARD.w, TALL) }
-  const [list, setList] = useState(initial)
+// The court can be seen another way while it is drawn on (view: what it is closed with): the mannequins
+// stand where they stood on the court, and at another zoom everything grows or shrinks with it; seen from
+// elsewhere, the other drawings stay where they are on the picture.
+// dvws: the matches a player's landings can be drawn from (a court only).
+export function BoardEditor({ initial, court: first, under: cell, dvws, onClose }: { initial: Annotation[]; court: CourtView | null; under?: Under; dvws?: ParsedDVW[]; onClose: (list: Annotation[], view: CourtView | null) => void }) {
+  const [wide, setWide] = useState(false)
+  const TALL = tallest(wide), WIDEST = widest(wide)
+  const k = cell ? Math.min(WIDEST / cell.w, TALL / cell.h) : 1
+  const SIZE = cell ? { w: cell.w * k, h: cell.h * k } : { w: Math.min(WIDEST, (TALL * BOARD.w) / BOARD.h), h: Math.min((WIDEST * BOARD.h) / BOARD.w, TALL) }
+  const [court, setCourt] = useState(first)
+  const [list, setList] = useState(() => (first ? shown(initial, first) : initial)) // mannequins stand where they were, seen this way
+  const corners = court ? courtCorners(court) : null // the court's floor, for the shapes laid on it
+  // Each change of view from the one the list is drawn for now (a drag moves it many times before a render).
+  const seen = useRef(first)
+  const see = (v: CourtView) => { const was = seen.current; seen.current = v; setCourt(v); setList(l => (was ? redollAll(toView(fromView(l, was), v), v) : l)) }
+  // Moving the court on the picture: dragged with 手のひら on, or with Space held.
+  const [hand, setHand] = useState(false)
+  const [space, setSpace] = useState(false)
+  const grab = useRef<{ x: number; y: number; pan: [number, number] } | null>(null)
   const [tool, setTool] = useState<Tool>('select')
   // Line widths and text sizes go by the picture's height (720 of it): over a low table they are set larger,
   // so a line is as thick on screen as anywhere.
@@ -47,52 +79,114 @@ export function BoardEditor({ initial, court, under: cell, onClose }: { initial:
   const [extra, setExtra] = useState<string[]>([])
   const [editPoints, setEditPoints] = useState(false)
   const past = useRef<{ list: Annotation[]; at: number }[]>([])
-  const under = court ? courtLines() : []
+  const under = court ? courtLines(court) : []
   // A drag changes the list at every move: it is one step back.
   const change = (next: Annotation[]) => {
     const own = next.filter(a => !a.locked), last = past.current[past.current.length - 1]
     if (!last || Date.now() - last.at > 500) past.current.push({ list, at: Date.now() })
     else last.at = Date.now()
-    setList(own)
+    setList(court ? own.map(a => redoll(a, court)) : own) // a mannequin moved is stood on the floor where it was let go
   }
+  // Copies a step aside from what they were copied from (a mannequin stood on the floor where it lands), picked.
+  const paste = (from: Annotation[]) => {
+    if (!from.length) return
+    const copies = pasteCopies(freshIds(from), list)
+    change([...list, ...copies]); setSelected(copies[0].id); setExtra(copies.slice(1).map(a => a.id))
+  }
+  const picked = () => { const ids = selected ? withGroups(list, [selected, ...extra]) : []; return list.filter(a => ids.includes(a.id)) }
   const select = (id: string | null) => { setSelected(id); setExtra([]); if (!id) setEditPoints(false) }
-  const done = () => onClose(list)
+  const done = () => onClose(court ? fromView(list, court) : list, court)
+  // A player's serves or attacks, where they landed: on the floor, under the lines and everything drawn, and picked.
+  const [spotSkill, setSpotSkill] = useState<SpotSkill>('A')
+  const [heat, setHeat] = useState(true)
+  const [who, setWho] = useState('')
+  const players = useMemo(() => (dvws && court ? spotPlayers(dvws, spotSkill) : []), [dvws, spotSkill, !!court]) // eslint-disable-line react-hooks/exhaustive-deps
+  const teams = [...new Set(players.map(p => p.team))]
+  const putSpots = () => {
+    if (!dvws || !corners || !players.some(p => p.key === who)) return
+    const a = spotsObject(crypto.randomUUID(), corners, spotsOf(dvws, who, spotSkill, heat))
+    change([...list, a]); setTool('select'); select(a.id) // on the floor over those put before (onCourt keeps it under the lines)
+  }
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => box.current?.focus(), [])
   return (
     // Keys stay here: the app's own shortcuts must not act on the video behind.
-    <div className="modal-backdrop board-backdrop" onClick={e => e.stopPropagation()} onKeyDown={e => {
+    <div className="modal-backdrop board-backdrop" onClick={e => e.stopPropagation()} onKeyUp={e => { if (e.key === ' ') setSpace(false) }} onKeyDown={e => {
       e.stopPropagation()
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === ' ' && court) { setSpace(true); e.preventDefault(); return }
       if (e.key === 'Escape') { if (selected) select(null); else done() }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         const ids = withGroups(list, [selected, ...extra])
         change(list.filter(a => !ids.includes(a.id))); select(null)
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        copied = picked()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        paste(copied); e.preventDefault()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        paste(picked()); e.preventDefault()
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         const step = past.current.pop()
         if (step) { setList(step.list); select(null) }
         e.preventDefault()
       }
     }}>
-      <div ref={box} tabIndex={-1} className="modal board-dialog" role="dialog" aria-label={cell ? t('書き込み') : t('コート図')}>
+      <div ref={box} tabIndex={-1} className="modal board-dialog report-board" role="dialog" aria-label={cell ? t('書き込み') : t('コート図')}>
         <div className="row">
           <b className="grow">{cell ? t('書き込み') : t('コート図')}</b>
-          <span className="muted small">{t('Delete で削除・Ctrl+Z で元に戻す')}</span>
+          <span className="muted small">{t('Delete で削除・Ctrl+Z で元に戻す・Ctrl+D で複製')}</span>
+          <button className={wide ? 'on' : ''} aria-pressed={wide} onClick={() => setWide(w => !w)} title={t('描く場所を窓いっぱいに広げる')}>{wide ? t('元の大きさ') : t('広げる')}</button>
           <button className="primary" onClick={done}>{t('完了')}</button>
         </div>
+        {court && <div className="row board-view">
+          <select value={court.range} aria-label={t('コートの範囲')} onChange={e => see({ ...court, range: e.target.value as CourtRange })}>
+            {COURT_RANGES.map(r => <option key={r} value={r}>{rangeNames()[r]}</option>)}
+          </select>
+          <select value={court.turn ?? 'front'} aria-label={t('コートを見る方向')} onChange={e => see({ ...court, turn: e.target.value as CourtTurn })}>
+            {COURT_TURNS.map(x => <option key={x} value={x}>{turnNames()[x]}</option>)}
+          </select>
+          <select value={court.angle} aria-label={t('コートの角度')} onChange={e => see({ ...court, angle: e.target.value as CourtAngle })}>
+            {COURT_ANGLES.map(a => <option key={a} value={a}>{angleNames()[a]}</option>)}
+          </select>
+          <label className="top">{t('図の拡大率')}
+            <input type="range" min={ZOOM.min} max={ZOOM.max} step={5} value={Math.round((court.zoom ?? 1) * 100)} onChange={e => see({ ...court, zoom: e.target.valueAsNumber / 100 })} />
+            <span>{Math.round((court.zoom ?? 1) * 100)}%</span>
+          </label>
+          <button className={hand ? 'on' : ''} aria-pressed={hand} onClick={() => setHand(h => !h)} title={t('ドラッグでコートを動かす（Space を押しながらでも）')}>{t('✋ 動かす')}</button>
+          {court.pan && <button onClick={() => see({ ...court, pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
+          <span className="muted small">{t('マネキンはコート上の位置のまま描き直されます')}</span>
+        </div>}
+        {court && dvws && players.length > 0 && <div className="row board-view" title={t('選手のサーブかアタックの落ちた所を、コートの床に描きます。選手のチームは奥側です')}>
+          <select value={spotSkill} aria-label={t('プレー')} onChange={e => setSpotSkill(e.target.value as SpotSkill)}>
+            <option value="A">{t('アタック')}</option><option value="S">{t('サーブ')}</option>
+          </select>
+          <select value={players.some(p => p.key === who) ? who : ''} aria-label={t('選手')} onChange={e => setWho(e.target.value)}>
+            <option value="">{t('選手を選ぶ')}</option>
+            {teams.map(tm => <optgroup key={tm} label={tm}>{players.filter(p => p.team === tm).map(p => <option key={p.key} value={p.key}>{`${p.name}（${p.n}）`}</option>)}</optgroup>)}
+          </select>
+          <select value={heat ? 'heat' : 'dots'} aria-label={t('描き方')} onChange={e => setHeat(e.target.value === 'heat')}>
+            <option value="heat">{t('ヒートマップ')}</option><option value="dots">{t('落下点')}</option>
+          </select>
+          <button disabled={!players.some(p => p.key === who)} onClick={putSpots}>{t('コートに描く')}</button>
+        </div>}
         <AnnotationTools
           tool={tool} onTool={setTool} style={style} onStyle={setStyle} cardMode noImages
           annotations={list} scopeOf={() => 'clip'} onScope={() => {}} canVideo={false} selectedId={selected}
           editPoints={editPoints} onEditPoints={setEditPoints} cropping={false} onCropping={() => {}} extraIds={extra}
           onSelect={select} onChange={change} onInsertImage={() => {}} clip={{ in: 0, out: 0 }} disabled={false}
+          onCopy={() => paste(picked())}
+          dolls={court ? { redo: (a, c) => redoll(a, court, c) } : undefined} court={corners} frame={SIZE}
         />
         <div className="board-stage" style={{ width: SIZE.w, height: SIZE.h }}>
           {cell && <iframe className="board-under" title="" sandbox="" srcDoc={cell.page} style={{ width: cell.w, height: cell.h, transform: `scale(${k})` }} />}
+          {court && (hand || space) && <div className="board-pan" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = { x: e.clientX, y: e.clientY, pan: court.pan ?? [0, 0] } }}
+            onPointerMove={e => { const g = grab.current; if (g) see({ ...court, pan: [clampPan(g.pan[0] + (e.clientX - g.x) / SIZE.w), clampPan(g.pan[1] + (e.clientY - g.y) / SIZE.h)] }) }}
+            onPointerUp={() => { grab.current = null }} onPointerCancel={() => { grab.current = null }} />}
           <AnnotationLayer onMade={() => setTool('select')}
-            size={SIZE} annotations={[...under, ...list]} clip={{ key: 'card', in: 0, out: 1e9 }} always
+            size={SIZE} annotations={onCourt(under, list)} clip={{ key: 'card', in: 0, out: 1e9 }} always
             editable tool={tool} style={style} selectedId={selected} extraIds={extra}
             onToggleExtra={id => setExtra(x => (x.includes(id) ? x.filter(y => y !== id) : [...x, id]))}
-            editPoints={editPoints} cropping={false} onSelect={select} onChange={change}
+            editPoints={editPoints} cropping={false} onSelect={select} onChange={change} dolls={court ?? undefined} floor={corners}
           />
         </div>
       </div>

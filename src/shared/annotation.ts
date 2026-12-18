@@ -13,6 +13,8 @@
 // software, say) lies on the court with the camera's perspective; x, y, w, h are then its bounds.
 import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell, courtCamera, zoneCellQuad } from './court'
 import type { DiscPart } from './disc'
+import { drawDoll, type Doll } from './courtDoll'
+import { drawSpots, spotsOnPicture, type Spots } from './courtSpots'
 
 // A player silhouette's pose: waiting, receiving (wide and low) or blocking (arms up, off the floor).
 export type Pose = 'player' | 'receive' | 'block'
@@ -102,7 +104,10 @@ export type Annotation = Base & (
   | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart
       // bend: a triangle's two long sides (from its first point) pulled this far aside, as a ball curves.
       // figure: the shape is a player's silhouette in that pose (it keeps its proportions when resized).
-      bend?: Pt; figure?: Pose } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
+      // doll: a mannequin on a report's court drawing (courtDoll.ts): the points are its joints.
+      // round: its corners rounded, each by this share (0..0.5) of its shorter side there.
+      // spots: a player's landings on a court drawing (courtSpots.ts): the points are the court's corners.
+      bend?: Pt; figure?: Pose; doll?: Doll; round?: number; spots?: Spots } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.
@@ -158,6 +163,8 @@ export interface Crop { x: number; y: number; w: number; h: number }
 export type PointsAnnotation = Extract<Annotation, { points: [number, number][] }>
 // The outline a shape of points is drawn with: its points, a bent triangle's sides as curves.
 export function outlineOf(a: PointsAnnotation): Pt[] {
+  if (a.kind === 'polygon' && a.doll) return hull(a.points)
+  if (a.kind === 'polygon' && a.spots) { const on = spotsOnPicture(a.points, a.spots), d = 0.012; return on.length ? hull(on.flatMap(([x, y]) => [[x - d, y - d], [x + d, y - d], [x - d, y + d], [x + d, y + d]] as Pt[])) : a.points }
   if (a.kind !== 'polygon' || !a.bend || a.points.length !== 3) return a.points
   const [tip, b, c] = a.points, [bx, by] = a.bend, n = 24
   const side = (from: Pt, to: Pt): Pt[] => {
@@ -168,6 +175,19 @@ export function outlineOf(a: PointsAnnotation): Pt[] {
     })
   }
   return [...side(tip, b), ...side(c, tip).slice(0, n)]
+}
+// A ring with its corners rounded: at each, an arc as far along both sides as `share` of the shorter one.
+function roundedRing(ctx: Ctx, pts: Pt[], share: number): void {
+  const n = pts.length, len = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1])
+  const r = pts.map((p, i) => Math.min(0.5, Math.max(0, share)) * Math.min(len(p, pts[(i + n - 1) % n]), len(p, pts[(i + 1) % n])))
+  ctx.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
+  for (let k = 1; k <= n; k++) { const p = pts[k % n], q = pts[(k + 1) % n]; ctx.arcTo(p[0], p[1], q[0], q[1], r[k % n]) }
+}
+// The smallest convex ring around the points (a mannequin's joints: what a click on it lands in).
+function hull(pts: Pt[]): Pt[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list: Pt[]) => { const out: Pt[] = []; for (const q of list) { while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop(); out.push(q) } return out.slice(0, -1) }
+  return p.length < 3 ? p : [...half(p), ...half([...p].reverse())]
 }
 export const isPoints = (a: Annotation): a is PointsAnnotation => a.kind === 'freehand' || a.kind === 'polyline' || a.kind === 'polygon'
 
@@ -211,6 +231,22 @@ export interface Rect { x: number; y: number; w: number; h: number } // normaliz
 export function withGroups(list: Annotation[], ids: string[]): string[] {
   const groups = new Set(list.filter(a => ids.includes(a.id) && a.groupId).map(a => a.groupId))
   return list.filter(a => ids.includes(a.id) || (a.groupId && groups.has(a.groupId))).map(a => a.id)
+}
+
+// The picked objects drawn later or earlier: last of all (front), first of all (back), or a step past the
+// next object above (forward) or below (backward) them. They keep their order among themselves; the list
+// is drawn first to last. The background a slide starts with (its locked objects first in the list) stays
+// at the back.
+export type Stack = 'front' | 'forward' | 'backward' | 'back'
+export function restack(list: Annotation[], ids: string[], how: Stack): Annotation[] {
+  const on = (a: Annotation) => ids.includes(a.id)
+  if (how === 'front') return [...list.filter(a => !on(a)), ...list.filter(on)]
+  if (how === 'back') { const rest = list.filter(a => !on(a)); let i = 0; while (i < rest.length && rest[i].locked) i++; return [...rest.slice(0, i), ...list.filter(on), ...rest.slice(i)] }
+  const out = [...list]
+  const step = (i: number, j: number) => { if (on(out[i]) && !on(out[j]) && !(j < i && out[j].locked)) [out[i], out[j]] = [out[j], out[i]] }
+  if (how === 'forward') for (let i = out.length - 2; i >= 0; i--) step(i, i + 1)
+  else for (let i = 1; i < out.length; i++) step(i, i - 1)
+  return out
 }
 
 // Zone paint (cells painted from the zone panel) is one object: its cells share a group, and what is set
@@ -382,6 +418,22 @@ export function translate(a: Annotation, dx: number, dy: number, floor?: { corne
     case 'image': return a.quad ? { ...withQuad(a, a.quad.map(([x, y]) => [x + dx, y + dy]) as Quad), ...flat } : { ...a, x: a.x + dx, y: a.y + dy }
     case 'circle': case 'rect': return { ...a, x: a.x + dx, y: a.y + dy }
     default: return { ...a, points: a.points.map(([x, y]) => [x + dx, y + dy] as [number, number]) }
+  }
+}
+
+// The object k times as large about the picture's middle, its lines and text too: as a court drawing's
+// court is when its zoom changes, so what was drawn on the court stays where it was on it.
+export function zoomAbout(a: Annotation, k: number): Annotation {
+  if (k === 1) return a
+  const p = ([x, y]: Pt): Pt => [0.5 + (x - 0.5) * k, 0.5 + (y - 0.5) * k]
+  const box = <B extends { x: number; y: number; w: number; h: number }>(b: B): B => ({ ...b, x: 0.5 + (b.x - 0.5) * k, y: 0.5 + (b.y - 0.5) * k, w: b.w * k, h: b.h * k })
+  switch (a.kind) {
+    case 'text': { const [x, y] = p([a.x, a.y]); return { ...a, x, y, size: a.size * k, ...(a.quad ? { quad: a.quad.map(p) as Quad } : {}) } }
+    case 'arrow': { const [x1, y1] = p([a.x1, a.y1]), [x2, y2] = p([a.x2, a.y2]); return { ...a, x1, y1, x2, y2, width: a.width * k, ...(a.c1 && a.c2 ? { c1: p(a.c1), c2: p(a.c2) } : {}) } }
+    case 'image': { const flat = a.flat ? { flat: box(a.flat) } : {}; return a.quad ? { ...withQuad(a, a.quad.map(p) as Quad), ...flat } : { ...box(a), ...flat } }
+    case 'circle': case 'rect': return { ...box(a), width: a.width * k }
+    case 'polygon': return { ...a, points: a.points.map(p), width: a.width * k, ...(a.bend ? { bend: [a.bend[0] * k, a.bend[1] * k] as Pt } : {}) }
+    default: return { ...a, points: a.points.map(p), width: a.width * k }
   }
 }
 
@@ -677,6 +729,9 @@ function drawKind(ctx: Ctx, a: Annotation, W: number, H: number, s: number, imag
     }
     default: {
       if (a.points.length < 2) break
+      if (a.kind === 'polygon' && a.spots) { drawSpots(ctx, a.points, a.spots, a.fill ?? a.color, a.fillOpacity ?? 1, a.color, a.width, W, H, s); break }
+      if (a.kind === 'polygon' && a.doll) { drawDoll(ctx, a.points, a.doll, a.fill ?? '#D9B98C', a.color, W, H); break }
+      if (a.kind === 'polygon' && a.round && !a.bend && a.points.length >= 3) { ctx.beginPath(); roundedRing(ctx, a.points.map(([x, y]) => [x * W, y * H] as Pt), a.round); ctx.closePath(); fillAndStroke(ctx, a, a.width * s); break }
       ctx.beginPath()
       const line = outlineOf(a)
       ctx.moveTo(line[0][0] * W, line[0][1] * H)

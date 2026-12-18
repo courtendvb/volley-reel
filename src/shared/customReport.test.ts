@@ -81,6 +81,15 @@ describe('a chart part\'s own look', () => {
   })
 })
 
+describe('a court drawing part\'s zoom', () => {
+  it('is kept for court drawing parts only, within its range', () => {
+    const [t] = readTemplates([{ id: 'x', name: 'x', pages: [[
+      { id: 'a', type: 'board', width: 2, zoom: 150 }, { id: 'b', type: 'board', width: 2, zoom: 999 }, { id: 'c', type: 'attack', width: 4, zoom: 150 }, { id: 'd', type: 'board', width: 2, zoom: 100 },
+    ]] }])
+    expect(t.pages[0].map(b => b.zoom)).toEqual([150, undefined, undefined, undefined])
+  })
+})
+
 describe('saved reports', () => {
   it('reads back what it was saved with, and drops what is not one', () => {
     const one = { id: 'abc', name: 'IRI', savedAt: '2026-12-18', template: { ...DEFAULT_TEMPLATE, id: 'abc', name: 'IRI' }, content: { setter: 'note' }, team: 'IRI', matches: ['m1'], calls: ['K1', '', ''], roles: { IRI5: 'OH' }, view: { look: { grid: false }, attackView: 'fan', photos: false } }

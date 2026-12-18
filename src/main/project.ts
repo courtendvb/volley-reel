@@ -3,6 +3,7 @@
 // its own matches/) is migrated on open: its matches move into the library under the same ids.
 import { readTeamRuns } from '../shared/rotationRuns'
 import { readLayouts } from '../shared/sheetSlots'
+import { readContents, readSavedReports } from '../shared/customReport'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
@@ -48,6 +49,8 @@ interface ProjectFile {
   strikeHeights?: StrikeHeights
   rotationRuns?: ProjectSettings['rotationRuns']
   sheetLayouts?: ProjectSettings['sheetLayouts']
+  reportContent?: ProjectSettings['reportContent']
+  reportSaved?: ProjectSettings['reportSaved']
   roles?: Record<string, PlayerRole> // only in projects from before positions were kept in the library: moved there on open
   overlay?: OverlayPatch
   range?: Partial<RangeDefaults>
@@ -96,6 +99,8 @@ export class Project {
       strikeHeights: cleanStrikeHeights(saved.strikeHeights),
       rotationRuns: readTeamRuns(saved.rotationRuns),
       sheetLayouts: readLayouts(saved.sheetLayouts),
+      reportContent: readContents(saved.reportContent),
+      reportSaved: readSavedReports(saved.reportSaved),
       roles: cleanRoles(saved.roles),
       ...(saved.overlay && typeof saved.overlay === 'object' ? { overlay: overlaySettings(saved.overlay) } : {}),
       ...(Object.keys(cleanRange(saved.range)).length ? { range: cleanRange(saved.range) } : {}),
@@ -240,7 +245,7 @@ export class Project {
       .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
     return {
       path: this.dir, name: this.file.name, matches, matchIds: [...this.file.matchIds],
-      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
+      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
         ...resolveShared(cleanShared(this.file as unknown as Record<string, unknown>), this.file.projectOnly, this.library.sharedSettings()), projectOnly: [...this.file.projectOnly] },
       shared: this.library.sharedSettings(),
       missing: this.library.missing(matches),
@@ -288,6 +293,9 @@ export class Project {
     this.file.strikeHeights = cleanStrikeHeights(s.strikeHeights)
     this.file.rotationRuns = readTeamRuns(s.rotationRuns)
     this.file.sheetLayouts = readLayouts(s.sheetLayouts)
+    this.file.reportContent = readContents(s.reportContent)
+    this.file.reportSaved = readSavedReports(s.reportSaved)
+    if (s.reportTemplates && JSON.stringify(s.reportTemplates) !== JSON.stringify(this.library.reportTemplates())) await this.library.setReportTemplates(s.reportTemplates)
     const roles = cleanRoles(s.roles) ?? {}
     if (JSON.stringify(roles) !== JSON.stringify(this.library.roles())) await this.library.setRoles(roles)
     const range = cleanRange(s.range)

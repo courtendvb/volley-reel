@@ -31,6 +31,7 @@ import { cleanMatchShift } from '../shared/skillShift'
 import { SKILL_CODES } from '../shared/labels'
 import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
+import { readTemplates, type ReportTemplate } from '../shared/customReport'
 import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterOutCount, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
 import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
 import { matchResult, sameResult } from '../shared/matchResult'
@@ -88,6 +89,15 @@ export class Library {
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
     this.roleMap = cleanRoles(roles) ?? {}
     await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
+  }
+
+  // The custom report's forms (report-templates.json), for every project.
+  private templateList: ReportTemplate[] = []
+  reportTemplates(): ReportTemplate[] { return this.templateList }
+
+  async setReportTemplates(list: ReportTemplate[]): Promise<void> {
+    this.templateList = readTemplates(list)
+    await writeJSON(join(this.dir, 'report-templates.json'), this.templateList)
   }
 
   // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
@@ -432,6 +442,14 @@ export class Library {
         lib.roleMap = cleanRoles((await readJSON<unknown>(rolesFile)).data) ?? {}
       } catch {
         lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
+      }
+    }
+    const templatesFile = join(dir, 'report-templates.json')
+    if (existsSync(templatesFile) || existsSync(`${templatesFile}.bak`)) {
+      try {
+        lib.templateList = readTemplates((await readJSON<unknown>(templatesFile)).data)
+      } catch {
+        lib.notices.push(t('レポートのひな形のファイルが読めませんでした'))
       }
     }
     const rosterFile = join(dir, 'roster-edits.json')

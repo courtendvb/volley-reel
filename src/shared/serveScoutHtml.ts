@@ -80,8 +80,9 @@ export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
 // spread as a soft blob), from pale yellow where few did to deep red where most did. Cells with next to
-// none stay clear.
-const HEAT_N = 14, HEAT_SIGMA = 0.085
+// none stay clear. Cells about 30 cm across, each landing spread about 55 cm, so close groups of
+// landings stay apart.
+const HEAT_N = 30, HEAT_SIGMA = 0.06
 export function heatCells(lines: ServeLine[]): { x: number; d: number; v: number }[] {
   if (!lines.length) return []
   const cells: { x: number; d: number; v: number }[] = []

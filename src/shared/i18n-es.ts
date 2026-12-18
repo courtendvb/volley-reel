@@ -528,7 +528,7 @@ export const ES: Record<string, string> = {
   "条件を入力": "Escribe una condición",
   "{0}をマニュアルで見る": "Ver {0} en el manual",
   "条件の書き方": "cómo escribir condiciones",
-  "例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）。書き方は横の ? から": "p. ej. *5A (ataque del n.º 5 del equipo objetivo), a17R# (n.º 17 del rival, R#). El ? de al lado explica cómo escribirlos",
+  "例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）、*KA;aZ165（相手が Z1・6・5 のときの対象チームの KA）。書き方は横の ? から": "p. ej. *5A (ataque del n.º 5 del equipo objetivo), a17R# (n.º 17 del rival, R#), *KA;aZ165 (KA del equipo objetivo con el rival en Z1, 6 o 5). El ? de al lado explica cómo escribirlos",
   "一つ前の": "anterior: ",
   "一つ後の": "siguiente: ",
   "（同じチーム）": " (mismo equipo)",

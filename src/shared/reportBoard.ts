@@ -17,7 +17,16 @@ export type CourtTurn = typeof COURT_TURNS[number]
 // zoom: times the usual size, about the middle; turn: none is straight down the court
 // aspect: the picture's width over its height (a data slide's 16:9); missing: the report's 4:3.
 // pan: how far the court is moved on the picture, as shares of its width and height; missing: in the middle.
-export interface CourtView { angle: CourtAngle; range: CourtRange; zoom?: number; turn?: CourtTurn; aspect?: number; pan?: [number, number] }
+// tall: a court part's picture as tall as this over its width (the report's is 0.75): the court and what is
+// drawn keep their size on the page, a taller picture shows more above and below them (frameOf).
+export interface CourtView { angle: CourtAngle; range: CourtRange; zoom?: number; turn?: CourtTurn; aspect?: number; pan?: [number, number]; tall?: number }
+// A picture's width and height (its height always BOARD.h, what line widths and text sizes go by), and how
+// much smaller everything is drawn on it than on the report's 4:3 for the same size on the page.
+export function frameOf(tall?: number): { w: number; h: number; k: number } {
+  if (!tall || Math.abs(tall - BOARD.h / BOARD.w) < 1e-9) return { w: BOARD.w, h: BOARD.h, k: 1 }
+  const w = BOARD.h / tall
+  return { w, h: BOARD.h, k: w / BOARD.w }
+}
 export const PAN_MOST = 0.6
 export const COURT_VIEW: CourtView = { angle: 'tilt', range: 'full' }
 const TURN: Record<CourtTurn, number> = { front: 0, left: 45, right: -45 } // degrees the camera is taken round the court's middle
@@ -60,8 +69,10 @@ function camera(view: CourtView) {
     th += Math.atan(mid(1)); ps += Math.atan(mid(0))
   }
   const b = basis(th, ps), raw = look(b), pts = fit.map(raw)
-  const W = BOARD.h * (view.aspect ?? BOARD.w / BOARD.h), H = BOARD.h
-  const k = Math.min((W * 0.47) / Math.max(...pts.map(q => Math.abs(q[0]))), (H * 0.46) / Math.max(...pts.map(q => Math.abs(q[1])))) * (view.zoom ?? 1)
+  // A taller or shorter court part: the court fitted as on the report's 4:3, then drawn as big on the page.
+  const frame = frameOf(view.tall), fitW = view.tall ? BOARD.w : BOARD.h * (view.aspect ?? BOARD.w / BOARD.h)
+  const W = view.tall ? frame.w : fitW, H = BOARD.h
+  const k = Math.min((fitW * 0.47) / Math.max(...pts.map(q => Math.abs(q[0]))), (H * 0.46) / Math.max(...pts.map(q => Math.abs(q[1])))) * (view.zoom ?? 1) * (view.tall ? frame.k : 1)
   const [px, py] = view.pan ?? [0, 0]
   const at = (p: P3): [number, number] => { const [x, y] = raw(p); return [(W / 2 + x * k) / W + px, (H / 2 + y * k) / H + py] }
   // The spot on the floor under a point of the picture (metres across, along); null above the horizon.
@@ -111,7 +122,8 @@ export function courtLines(view: CourtView = COURT_VIEW): Annotation[] {
     line('antenna-l', [[0, NET.top - NET.depth, 9], [0, NET.top + NET.antenna, 9]], 3, '#DC2626'), line('antenna-r', [[9, NET.top - NET.depth, 9], [9, NET.top + NET.antenna, 9]], 3, '#DC2626'),
   ]
   // Far to near, so the net stands over the far court and the near court's lines over the net's feet.
-  return [...floor(true), ...across('centre', 9, 6), ...net, ...floor(false)]
+  const all = [...floor(true), ...across('centre', 9, 6), ...net, ...floor(false)], { k } = frameOf(view.tall)
+  return k === 1 ? all : all.map(a => (a.kind === 'text' || a.kind === 'image' ? a : { ...a, width: a.width * k })) // as thick on the page
 }
 // A view as a court part keeps it: only what is not the usual.
 export const courtViewPart = (v: CourtView) => ({ turn: v.turn && v.turn !== 'front' ? v.turn : undefined, angle: v.angle === COURT_VIEW.angle ? undefined : v.angle, range: v.range === COURT_VIEW.range ? undefined : v.range, zoom: v.zoom && Math.round(v.zoom * 100) !== 100 ? Math.round(v.zoom * 100) : undefined, pan: panPart(v.pan) })
@@ -119,7 +131,7 @@ const panPart = (p: [number, number] | undefined): [number, number] | undefined 
   const r = (x: number) => Math.round(Math.max(-PAN_MOST, Math.min(PAN_MOST, x)) * 1000) / 1000
   return p && (r(p[0]) || r(p[1])) ? [r(p[0]), r(p[1])] : undefined
 }
-export const courtViewOf = (b: { angle?: CourtAngle; range?: CourtRange; zoom?: number; turn?: CourtTurn; pan?: [number, number] }): CourtView => ({ angle: b.angle ?? COURT_VIEW.angle, range: b.range ?? COURT_VIEW.range, ...(b.zoom ? { zoom: b.zoom / 100 } : {}), ...(b.turn && b.turn !== 'front' ? { turn: b.turn } : {}), ...(panPart(b.pan) ? { pan: panPart(b.pan) } : {}) })
+export const courtViewOf = (b: { angle?: CourtAngle; range?: CourtRange; zoom?: number; turn?: CourtTurn; pan?: [number, number]; tall?: number }): CourtView => ({ angle: b.angle ?? COURT_VIEW.angle, range: b.range ?? COURT_VIEW.range, ...(b.zoom ? { zoom: b.zoom / 100 } : {}), ...(b.turn && b.turn !== 'front' ? { turn: b.turn } : {}), ...(panPart(b.pan) ? { pan: panPart(b.pan) } : {}), ...(b.tall ? { tall: b.tall / 100 } : {}) })
 
 const KINDS = ['text', 'arrow', 'circle', 'rect', 'freehand', 'polyline', 'polygon']
 // What a part has drawn on it, read back; anything unreadable is left out.

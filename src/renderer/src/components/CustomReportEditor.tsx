@@ -6,7 +6,7 @@ import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -191,6 +191,10 @@ export function CustomReportEditor({ templates, template, content, players, code
         </select>}
         {(b.type === 'text' || b.type === 'memo') && box(b.id, t('本文'))}
         {b.type === 'board' && <button className="primary" onClick={() => onDraw(b)}>{t('図を描く')}</button>}
+        {b.type === 'board' && <label className="top" title={t('コートと描いたものの大きさはそのままで、上下に見える範囲が変わります')}>{t('図の高さ')}
+          <input className="grow" type="range" min={TALL.min} max={TALL.max} step={5} defaultValue={b.tall ?? TALL.base} key={`${template.id}:${b.id}:tall`} onChange={e => putBlock({ tall: e.target.valueAsNumber === TALL.base ? undefined : e.target.valueAsNumber })} />
+          <span>{t('幅の {0}%', b.tall ?? TALL.base)}</span>
+        </label>}
         {b.type === 'photo' && <select value={content[b.id] ?? ''} aria-label={t('選手')} onChange={e => write(b.id, e.target.value)}>
           <option value="">{t('選手を選ぶ')}</option>
           {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}

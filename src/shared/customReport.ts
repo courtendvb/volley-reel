@@ -28,6 +28,8 @@ export const FONTS = { '': '', meiryo: 'Meiryo', yugothic: "'Yu Gothic UI', 'Yu 
 export type FontId = keyof typeof FONTS
 export const FONT_PX = { min: 6, max: 40, heading: 12, text: 10 }
 export const IMAGE_SCALE = { min: 10, max: 100 }
+// A court part's height, % of its width (none: TALL.base, the 4:3 it always had).
+export const TALL = { min: 40, max: 150, base: 75 }
 // A memo's height on the page, mm (none: as tall as what is written, at least MEMO_MM.base).
 export const MEMO_MM = { min: 10, max: 250, base: 25 }
 // How large a court drawing part draws its court inside its frame, %: more cuts the margin off, less shows what lies beyond.
@@ -131,6 +133,7 @@ export interface Block {
   ruled?: boolean; align?: 'center' | 'right' // text, memo: lines to write on; the words centred or to the right (none: to the left)
   scale?: number // image: its share of the part's width, %
   height?: number // memo: MEMO_MM
+  tall?: number // board: TALL
   passes?: SetPass[] // rotationSets: the passes counted; none: every one
   hide?: Column[] // the tables: the columns turned off
   top?: number // the tables: this many players, those with most; none: defaultTop
@@ -210,6 +213,7 @@ function readBlock(v: unknown): Block | null {
   const fontSize = isWritten(b.type!) ? within(b.fontSize, FONT_PX) : undefined
   const scale = b.type === 'image' ? within(b.scale, IMAGE_SCALE) : undefined
   const height = b.type === 'memo' && b.height !== MEMO_MM.base ? within(b.height, MEMO_MM) : undefined
+  const tall = b.type === 'board' && b.tall !== TALL.base ? within(b.tall, TALL) : undefined
   const zoom = b.type === 'board' && b.zoom !== 100 ? within(b.zoom, ZOOM) : undefined
   const groups: Partial<Record<GroupRole, Group>> = {}
   if (attack) for (const role of GROUP_ROLES) {
@@ -222,7 +226,7 @@ function readBlock(v: unknown): Block | null {
   return {
     ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...((b.type === 'board' || b.type === 'basic') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(lines.length && lines.join() !== DEFAULT_LINES.join() ? { lines } : {}), ...pie,
     ...((b.type === 'text' || b.type === 'memo') && b.ruled === true ? { ruled: true } : {}), ...((b.type === 'text' || b.type === 'memo') && (b.align === 'center' || b.align === 'right') ? { align: b.align } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),

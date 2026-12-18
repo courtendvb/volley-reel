@@ -7,7 +7,7 @@
 // Pure: no files, no DOM. attackScoutHtml draws it.
 import { clamp, type ServeLine, zoneLanding } from './serveScout'
 import { EVERY_ATTACK } from './customReport'
-import { CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
+import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
 // The attack as the code has it: its tempo (the fifth character; H a high ball), its combination
@@ -182,20 +182,38 @@ export function attackCodes(book: AttackBook): { code: string; name: string; n: 
 // One player's chart for a place on their sheet (sheetSlots.ts). null: the place has nothing of
 // theirs to name (fewer combinations than asked for, or not an attack's place).
 export function slotChart(book: AttackBook, key: string, slot: ChartSlot): AttackChart | null {
+  const x = slotPlays(book, key, slot)
+  return x && chart(slot, x.label, x.plays)
+}
+// The attacks of one player that a chart of that place draws, and its name (a court drawing's landings too).
+export function slotPlays(book: AttackBook, key: string, slot: ChartSlot): { label: string; plays: Play[] } | null {
   const h = book.hitters.get(key)
   if (!h) return null
   const kind = ATTACK_KINDS.get(slot)
-  if (kind) return chart(slot, kind.label, h.plays.filter(p => kind.has(p, book.blockOf.get(p) ?? null, book.ownRec.has(p))))
-  if (slot === EVERY_ATTACK) return chart(slot, 'Attacks', h.plays)
+  if (kind) return { label: kind.label, plays: h.plays.filter(p => kind.has(p, book.blockOf.get(p) ?? null, book.ownRec.has(p))) }
+  if (slot === EVERY_ATTACK) return { label: 'Attacks', plays: h.plays }
   const top = TOP_SLOTS.indexOf(slot)
   if (top >= 0) {
     const hit = byCombo(h.plays)[top]
-    return hit ? chart(slot, h.names[hit[0]] ?? hit[0], hit[1]) : null
+    return hit ? { label: h.names[hit[0]] ?? hit[0], plays: hit[1] } : null
   }
   if (!slot.startsWith(CODE_SLOT)) return null
   const code = slot.slice(CODE_SLOT.length)
   const names = Object.assign({}, ...[...book.hitters.values()].map(x => x.names)) as Record<string, string>
-  return chart(slot, names[code] ?? code, h.plays.filter(p => comboKey(p) === code))
+  return { label: names[code] ?? code, plays: h.plays.filter(p => comboKey(p) === code) }
+}
+// Every chart of one player's attacks there is something in, with how many: as the attack part offers them.
+export function playerSlots(book: AttackBook, key: string): { slot: ChartSlot; label: string; n: number }[] {
+  const h = book.hitters.get(key)
+  if (!h) return []
+  // The combinations by code, the most hit first (which stand for the most-hit places too).
+  const codes = byCombo(h.plays).map(([code]) => code)
+  return [EVERY_ATTACK, ...ATTACK_SLOTS, ...codes.map(c => CODE_SLOT + c)].flatMap(slot => {
+    const x = slotPlays(book, key, slot)
+    if (!x || !x.plays.length) return []
+    const code = slot.startsWith(CODE_SLOT) ? slot.slice(CODE_SLOT.length) : ''
+    return [{ slot, label: code && x.label !== code ? `${code} ${x.label}` : x.label, n: x.plays.length }]
+  })
 }
 
 // The team's attackers over these matches (the team by its code). roles: as in attackBook.

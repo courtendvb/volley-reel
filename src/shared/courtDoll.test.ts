@@ -81,6 +81,20 @@ describe('a mannequin beyond the net, stacked', () => {
   })
 })
 
+describe('a drawing beyond the net', () => {
+  it('is drawn behind the net when it lies wholly on the floor beyond it, in front otherwise', () => {
+    for (const v of [{ angle: 'tilt', range: 'full' }, { angle: 'low', range: 'full', turn: 'left' }] as CourtView[]) {
+      const cam = courtCamera(v), line = (id: string, z1: number, z2: number): Annotation => ({ id, kind: 'polyline', color: '#f00', width: 4, points: [cam.at([2, 0, z1]), cam.at([7, 0, z2])] })
+      const order = onCourt(courtLines(v), [line('far', 12, 16), line('near', 2, 5), line('over', 4, 14)], v).map(a => a.id)
+      const net = order.indexOf('court-net')
+      expect(order.indexOf('far')).toBeLessThan(net)
+      expect(order.indexOf('near')).toBeGreaterThan(net)
+      expect(order.indexOf('over')).toBeGreaterThan(net)
+      expect(onCourt(courtLines(v), [line('far', 12, 16)]).map(a => a.id).indexOf('far')).toBeGreaterThan(net) // no view given: as before
+    }
+  })
+})
+
 describe('a mannequin zoomed, turned and lifted', () => {
   const height = (a: Annotation) => (a.kind === 'polygon' ? a.points[15][1] - a.points[0][1] : 0)
   it('grows and shrinks with the court when it is zoomed', () => {

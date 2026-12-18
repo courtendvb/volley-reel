@@ -121,8 +121,10 @@ export const redollAll = (list: Annotation[], view: CourtView) => {
 // floor's lines, then what was drawn in the order it was stacked in (重なり), the net among it just above
 // the topmost mannequin beyond it (the net stands in front of them; what was put behind one of them is
 // behind the net too). The mannequins keep the places they were stacked in, the farther drawn first.
+// view: the court's, when known: then a drawing lying wholly on the floor beyond the net (a line, an arrow,
+// a shape drawn there) is behind the net as well, as it would be seen.
 const NET_PART = /^court-(net|mesh|post|cable|antenna)/
-export function onCourt(lines: Annotation[], list: Annotation[]): Annotation[] {
+export function onCourt(lines: Annotation[], list: Annotation[], view?: DollStage): Annotation[] {
   const along = (a: Annotation) => (a.kind === 'polygon' && a.doll ? a.doll.at[1] : null)
   const net = lines.filter(a => NET_PART.test(a.id)), floorLines = lines.filter(a => !net.includes(a))
   const spots = list.filter(a => a.kind === 'polygon' && !!a.spots), rest = list.filter(a => !spots.includes(a))
@@ -130,7 +132,20 @@ export function onCourt(lines: Annotation[], list: Annotation[]): Annotation[] {
   let k = 0
   const stacked = rest.map(a => (along(a) !== null ? dolls[k++] : a))
   const cut = net.length ? stacked.reduce((at, a, i) => (along(a)! > 9 ? i + 1 : at), 0) : 0
-  return [...spots, ...floorLines, ...stacked.slice(0, cut), ...net, ...stacked.slice(cut)]
+  const far = net.length && view ? beyondNet(cameraOf(view)) : () => false
+  const front = stacked.slice(cut).filter(a => along(a) === null && far(a))
+  return [...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...stacked.slice(cut).filter(a => !front.includes(a))]
+}
+// Whether a drawing lies on the floor on the far side of the net, every point of it: the side away from the
+// camera. Text by where it stands.
+function beyondNet(cam: CourtCamera): (a: Annotation) => boolean {
+  const awayFar = cam.depth([4.5, 0, 18]) > cam.depth([4.5, 0, 0])
+  return a => {
+    const box = (b: { x: number; y: number; w: number; h: number }): [number, number][] => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]]
+    const pts: [number, number][] = a.kind === 'text' ? [[a.x, a.y]] : a.kind === 'arrow' ? [[a.x1, a.y1], [a.x2, a.y2]]
+      : a.kind === 'circle' || a.kind === 'rect' || a.kind === 'image' ? box(a) : 'points' in a ? a.points : []
+    return pts.length > 0 && pts.every(p => { const f = cam.floor(p); return !!f && (awayFar ? f[1] > 9 : f[1] < 9) })
+  }
 }
 export const isDoll = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.doll
 

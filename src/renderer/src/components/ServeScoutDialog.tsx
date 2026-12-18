@@ -627,7 +627,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         </details>
         {kind === 'custom' ? <div className="report-custom">
           <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} codes={codes}
-            onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
+            look={look} attackLook={attackView === 'fan' ? fanLook : look} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
             saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {

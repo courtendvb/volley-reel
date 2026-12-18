@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
 import { DEFAULT_TEMPLATE, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
-import { blockPlayers, customReportHtml } from './customReportHtml'
+import { blockPlayers, customReportHtml, partLook } from './customReportHtml'
+import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
 import { teamSummary } from './teamSummary'
@@ -55,6 +56,28 @@ describe('where a coded ball is drawn', () => {
     expect(Math.sign(at('C')[0] - x)).toBe(-1)
     expect(Math.sign(at('C')[1] - depth)).toBe(-1)
     for (const sub of ['A', 'B', 'C', 'D', null]) for (const v of at(sub)) expect(Math.abs(v - 0.5)).toBeLessThan(1 / 6)
+  })
+})
+
+describe('a chart part\'s own look', () => {
+  it('keeps only known choices, and a fan only on an attack part', () => {
+    const [t] = readTemplates([{ id: 'x', name: 'x', pages: [[
+      { id: 'a', type: 'attack', width: 4, look: { fan: true, cone: 'none', heat: 'yes', odd: 1 } },
+      { id: 's', type: 'serve', width: 1, look: { fan: true, cone: 'triangle' } },
+      { id: 't', type: 'text', width: 2, look: { cone: 'none' } },
+      { id: 'u', type: 'serve', width: 1, look: { cone: 'square' } },
+    ]] }])
+    expect(t.pages[0].map(b => b.look)).toEqual([{ fan: true, cone: 'none' }, { cone: 'triangle' }, undefined, undefined])
+  })
+  it('lays what was changed over the report\'s look', () => {
+    const fanLook = { ...COURT_LOOK, fan: true, lines: false, dots: false, heat: false, cone: 'none' as const }
+    const attack: Block = { id: 'a', type: 'attack', width: 4, look: { cone: 'none' } }
+    const serve: Block = { id: 's', type: 'serve', width: 1 }
+    expect(partLook(attack, COURT_LOOK).cone).toBe('none')
+    expect(partLook(serve, COURT_LOOK).cone).toBe('polygon')
+    expect(partLook({ ...attack, look: { fan: false } }, COURT_LOOK, fanLook)).toMatchObject({ fan: false, lines: true, cone: 'polygon' })
+    expect(partLook({ ...attack, look: { fan: true, lines: true } }, COURT_LOOK)).toMatchObject({ fan: true, lines: false, cone: 'none' })
+    expect(partLook(serve, COURT_LOOK, fanLook).fan).toBeUndefined()
   })
 })
 

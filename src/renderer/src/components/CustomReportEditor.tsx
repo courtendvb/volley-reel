@@ -5,8 +5,9 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport } from '../../../shared/customReport'
-import { blockPlayers, drawnPlayers, hasRoles } from '../../../shared/customReportHtml'
+import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
+import type { CourtLook } from '../../../shared/serveScoutHtml'
 import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
 import { t } from '../../../shared/i18n'
@@ -46,7 +47,8 @@ const titled = (type: BlockType) => type === 'heading' || type === 'text' || typ
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
   : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' ? 'figure' : 'data')
 
-export function CustomReportEditor({ templates, template, content, players, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent }: {
+export function CustomReportEditor({ templates, template, content, players, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, look, attackLook }: {
+  look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
   saved: SavedReports
   onDraw: (block: Block) => void // open a court part's drawing window
   mode: EditMode; onMode: (mode: EditMode) => void
@@ -270,6 +272,32 @@ export function CustomReportEditor({ templates, template, content, players, code
               </details>}
             </div>
           })}
+          {chart && (() => {
+            // The part's own look: each choice shows what the part draws, and one set back to the
+            // report's is no longer kept for the part.
+            const now = partLook(b, look, attackLook), base = partLook({ ...b, look: undefined }, look, attackLook)
+            const putLook = (part: PartLook) => {
+              const next: PartLook = { ...b.look, ...part }
+              for (const k of Object.keys(part) as (keyof PartLook)[]) if (part[k] === (k === 'fan' ? !!base.fan : base[k])) delete next[k]
+              if (part.fan !== undefined) for (const k of [...LOOK_SWITCHES.filter(x => x !== 'grid'), 'cone'] as const) delete next[k]
+              putBlock({ look: Object.keys(next).length ? next : undefined })
+            }
+            const switchName = { grid: t('コートの線'), lines: b.type === 'attack' ? t('打球の線') : t('サーブの線'), heat: t('ヒートマップ'), dots: t('落下点') }
+            return <details>
+              <summary>{t('図の見た目')}{b.look ? ` · ${t('この部品だけ変更')}` : ` · ${t('レポート全体と同じ')}`}</summary>
+              {b.type === 'attack' && <select value={now.fan ? 'fan' : 'coords'} aria-label={t('図の表示')} onChange={e => putLook({ fan: e.target.value === 'fan' })}>
+                <option value="coords">{t('表示: 座標')}</option>
+                <option value="fan">{t('表示: コーン配分')}</option>
+              </select>}
+              <div className="columns">
+                {LOOK_SWITCHES.filter(k => k === 'grid' || !now.fan).map(k => <label key={k} className="check"><input type="checkbox" checked={now[k]} onChange={e => putLook({ [k]: e.target.checked })} /> {switchName[k]}</label>)}
+              </div>
+              {!now.fan && <select value={now.cone} aria-label={t('コーン')} onChange={e => putLook({ cone: e.target.value as PartCone })}>
+                {PART_CONES.map(c => <option key={c} value={c}>{c === 'polygon' ? t('コーン: 多角形') : c === 'triangle' ? t('コーン: 三角形') : t('コーン: なし')}</option>)}
+              </select>}
+              {b.look && <button onClick={() => putBlock({ look: undefined })}>{t('レポート全体と同じに戻す')}</button>}
+            </details>
+          })()}
           {chart && b.who !== PICKED && named.length > 0 && <details>
             <summary>{t('表示する選手（{0}/{1}）', String(shown.length), String(named.length))}</summary>
             <div className="columns">

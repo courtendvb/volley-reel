@@ -63,6 +63,20 @@ export const styleValue = ({ font, size, bold, color, align }: RowStyle) =>
 // A chart's comment in the content: one per player, and per attack when the row draws a kind of attack.
 export const commentKey = (block: string, player: string, slot: ChartSlot = EVERY_ATTACK) => (slot === EVERY_ATTACK ? `${block}:${player}` : `${block}:${player}:${slot}`)
 
+// A chart part's own look, where it is not the report's: only what was changed for it. fan: an attack
+// part drawn as each fifth of the court's share (true) or as each attack's line (false).
+export const PART_CONES = ['polygon', 'triangle', 'none'] as const
+export type PartCone = typeof PART_CONES[number]
+export interface PartLook { fan?: boolean; grid?: boolean; lines?: boolean; dots?: boolean; heat?: boolean; cone?: PartCone }
+export const LOOK_SWITCHES = ['grid', 'lines', 'heat', 'dots'] as const
+function readLook(v: unknown, attack: boolean): PartLook | undefined {
+  const l = (v ?? {}) as Record<string, unknown>, out: PartLook = {}
+  if (attack && typeof l.fan === 'boolean') out.fan = l.fan
+  for (const k of LOOK_SWITCHES) if (typeof l[k] === 'boolean') out[k] = l[k] as boolean
+  if (PART_CONES.includes(l.cone as PartCone)) out.cone = l.cone as PartCone
+  return Object.keys(out).length ? out : undefined
+}
+
 // The reception table's columns, in its order; each can be turned off.
 export const RECEPTION_COLUMNS = ['n', 'share', 'floatN', 'floatGood', 'floatBad', 'jumpN', 'jumpGood', 'jumpBad', 'good', 'error', 'score', 'own', 'other', 'so', 'fbso'] as const
 export type ReceptionColumn = typeof RECEPTION_COLUMNS[number]
@@ -86,6 +100,7 @@ export interface Block {
   keys?: string[] // attack: the players, with who = PICKED
   slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
   groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
+  look?: PartLook // attack, serve: how its charts are drawn, where not as the report's
   plain?: boolean // board: drawn on nothing, not on a court
   table?: 'setPass' | 'setCall' // sets
   font?: FontId; fontSize?: number // heading, text, memo
@@ -168,7 +183,9 @@ function readBlock(v: unknown): Block | null {
     const own = Array.isArray(g?.slots) ? g!.slots.filter(known).slice(0, 40) : []
     if (top !== undefined || own.length) groups[role] = { ...(top !== undefined ? { top } : {}), ...(own.length ? { slots: own } : {}) }
   }
+  const look = attack || b.type === 'serve' ? readLook(b.look, attack) : undefined
   return {
+    ...(look ? { look } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(b.type === 'board' && b.plain === true ? { plain: true } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),

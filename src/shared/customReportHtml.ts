@@ -212,8 +212,18 @@ const inked = (html: string, inks: Record<string, string> = {}) => html.replace(
   const picture = Object.entries(inks).find(([cell]) => esc(cell) === key)?.[1]
   return picture ? `${open}<img class="ink" src="${esc(picture)}" alt="">` : open
 })
+// How a chart part is drawn: the report's look (look; an attack part's attackLook, a fan or not), with
+// what was changed for the part laid over it. A part drawn as a fan has no lines, dots, heat or cone.
+const FAN: Partial<CourtLook> = { fan: true, lines: false, dots: false, heat: false, cone: 'none' }
+export function partLook(b: Block, look: CourtLook, attackLook: CourtLook = look): CourtLook {
+  const { fan, ...own } = b.look ?? {}
+  if (b.type !== 'attack') return { ...look, ...own }
+  if (fan ?? !!attackLook.fan) return { ...look, ...(own.grid !== undefined ? { grid: own.grid } : {}), ...FAN }
+  return { ...look, fan: false, ...own }
+}
 function cells(b: Block, x: CustomReportInput): string {
-  const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
+  const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, withIdx = false } = x
+  const look = partLook(b, x.look ?? COURT_LOOK, x.attackLook)
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
   if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
@@ -245,7 +255,7 @@ function cells(b: Block, x: CustomReportInput): string {
   return charts.map(({ p, slot, drawn, at, only }, i) => {
     const first = byPosition ? at === 0 : i === 0
     const again = byPosition ? at % 4 !== 0 : i % 4 !== 0 && charts[i - 1].p === p
-    return cell(b, (again ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(drawn, attackLook) + written(content[commentKey(b.id, p.key, slot)], content[styleKey(b.id, p.key)]),
+    return cell(b, (again ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(drawn, look) + written(content[commentKey(b.id, p.key, slot)], content[styleKey(b.id, p.key)]),
       slot === EVERY_ATTACK && only ? 'attack every' : 'attack', first ? '1 / span 1' : 'span 1', `${b.id}:${p.key}:${slot}`)
   }).join('')
 }

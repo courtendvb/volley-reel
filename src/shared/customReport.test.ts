@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
-import { DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
 import { blockPlayers, customReportHtml, partLook } from './customReportHtml'
 import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
@@ -201,6 +201,11 @@ describe('custom report', () => {
   it('reads an attack part saved as one chart a player as a row', () => {
     const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'attack', width: 1, who: 'key:IRI5', slot: 'pipe' }]] }])
     expect(t.pages[0][0]).toMatchObject({ width: 4, who: 'picked', keys: ['IRI5'], slots: ['pipe'] })
+  })
+
+  it('lists every kind of part once under a heading', () => {
+    const listed = PART_GROUPS.flatMap(g => [...g.types])
+    expect([...listed].sort()).toEqual([...BLOCK_TYPES].sort())
   })
 
   it('draws the analysis parts from the team\'s matches, each at its own width', () => {

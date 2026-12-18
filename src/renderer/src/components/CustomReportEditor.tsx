@@ -6,7 +6,7 @@ import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { HEAD_COLOR, BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -20,6 +20,7 @@ const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト率'), bp: t('ブレイク率'), fbso: t('1 本目で得点（FBSO）'), kill: t('アタック決定率'), recGood: t('レセプション #+ 率'), ace: t('サーブエース率'), serveErr: t('サーブミス率') })
 const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
 const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
+const groupNames = (): Record<PartGroup, string> => ({ words: t('文字・画像・区切り'), team: t('チーム'), tables: t('選手の表'), charts: t('図'), sets: t('セット配分'), analysis: t('分析の表'), graphs: t('グラフ') })
 const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
@@ -440,7 +441,7 @@ export function CustomReportEditor({ templates, template, content, players, code
                   putPage(page, [...blocks, b]); onFocus(b.id)
                 }}>
                   <option value="" disabled>{t('＋ 部品')}</option>
-                  {BLOCK_TYPES.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}
+                  {PART_GROUPS.map(g => <optgroup key={g.id} label={groupNames()[g.id]}>{g.types.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}</optgroup>)}
                 </select>
               </div>
             </div>

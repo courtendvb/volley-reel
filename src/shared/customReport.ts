@@ -11,6 +11,17 @@ import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, 
 
 export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
+// The parts as the 「＋ 部品」 list shows them, under headings: every type once.
+export const PART_GROUPS = [
+  { id: 'words', types: ['heading', 'text', 'memo', 'image', 'divider'] },
+  { id: 'team', types: ['basic', 'roster'] },
+  { id: 'tables', types: ['reception', 'attackTable', 'serveTable'] },
+  { id: 'charts', types: ['attack', 'serve', 'board'] },
+  { id: 'sets', types: ['sets', 'rotationSets'] },
+  { id: 'analysis', types: ['rotationTable', 'recAttack', 'sideOut'] },
+  { id: 'graphs', types: ['trend', 'attackPie'] },
+] as const satisfies readonly { id: string; types: readonly BlockType[] }[]
+export type PartGroup = typeof PART_GROUPS[number]['id']
 export const WIDTHS = [1, 2, 3, 4] as const // of four columns
 // The typefaces on offer (all come with Windows); '' is the sheet's own.
 export const FONTS = { '': '', meiryo: 'Meiryo', yugothic: "'Yu Gothic UI', 'Yu Gothic'", mincho: "'Yu Mincho', serif", biz: "'BIZ UDPGothic'", arial: 'Arial, sans-serif', georgia: 'Georgia, serif' } as const

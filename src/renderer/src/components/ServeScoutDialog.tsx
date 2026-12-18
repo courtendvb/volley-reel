@@ -357,7 +357,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   }
   const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // The player sheet: who is on it (not kept), and what each position's page has (kept in the project).
-  const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles) : null), [kind, chosen, team, roles])
+  const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles, codeNames) : null), [kind, chosen, team, roles, codeNames, season])
   const sets = useMemo(() => (book ? setCounts(chosen, team, roles) : []), [book, chosen, team, roles])
   const everyone = useMemo(() => (book ? sheetPlayers(r, [...book.hitters.values()].map(h => h.a), sets) : []), [book, r, sets])
   const codes = useMemo(() => (book ? attackCodes(book) : []), [book])
@@ -555,7 +555,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          {kind === 'attack' && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（MB の図の見出しに使います）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
+          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
             <option value="">{t('シーズン: なし')}</option>
             {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
           </select>}
@@ -688,7 +688,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
-        {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={drawing.plain ? null : courtViewOf(drawing)} tall={drawing.tall ? drawing.tall / 100 : undefined} roles={roles} dvws={matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : []))} onClose={(list, view) => closeBoard(drawing, list, view)} />}
+        {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={drawing.plain ? null : courtViewOf(drawing)} tall={drawing.tall ? drawing.tall / 100 : undefined} roles={roles} codeNames={codeNames} dvws={matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : []))} onClose={(list, view) => closeBoard(drawing, list, view)} />}
         {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={null} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list)) }} />}
         <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')

@@ -62,7 +62,7 @@ const widest = (wide: boolean) => (wide ? Math.max(WIDE, window.innerWidth * 0.9
 // stand where they stood on the court, and at another zoom everything grows or shrinks with it; seen from
 // elsewhere, the other drawings stay where they are on the picture.
 // dvws: the matches a player's landings can be drawn from (a court only).
-export function BoardEditor({ initial, court: first, under: cell, dvws, roles, tall, onClose }: { initial: Annotation[]; court: CourtView | null; under?: Under; dvws?: ParsedDVW[]; roles?: Record<string, PlayerRole>; tall?: number; onClose: (list: Annotation[], view: CourtView | null) => void }) {
+export function BoardEditor({ initial, court: first, under: cell, dvws, roles, codeNames, tall, onClose }: { initial: Annotation[]; court: CourtView | null; under?: Under; dvws?: ParsedDVW[]; roles?: Record<string, PlayerRole>; codeNames?: Record<string, string>; tall?: number; onClose: (list: Annotation[], view: CourtView | null) => void }) {
   const [wide, setWide] = useState(false)
   const TALL = tallest(wide), WIDEST = widest(wide)
   const k = cell ? Math.min(WIDEST / cell.w, TALL / cell.h) : 1
@@ -116,7 +116,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, t
   // by combination...): only the kinds with landings of theirs, with how many.
   const [slot, setSlot] = useState(EVERY_ATTACK)
   const team = spotSkill === 'A' ? players.find(p => p.key === who)?.team ?? '' : ''
-  const book = useMemo(() => (dvws && team ? attackBook(dvws, team, roles) : null), [dvws, team, roles])
+  const book = useMemo(() => (dvws && team ? attackBook(dvws, team, roles, codeNames) : null), [dvws, team, roles, codeNames])
   const kinds = useMemo(() => (book ? playerSlots(book, who).map(k => ({ ...k, n: slotPlays(book, who, k.slot)!.plays.filter(p => playClicks(p).end).length })).filter(k => k.n > 0) : []), [book, who])
   const kind = kinds.some(k => k.slot === slot) ? slot : EVERY_ATTACK
   const putSpots = () => {

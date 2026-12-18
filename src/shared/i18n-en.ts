@@ -2984,7 +2984,7 @@ export const EN: Record<string, string> = {
   "このプロジェクトのシーズン": "This project's season",
   "シーズンの名前": "Season name",
   "新しいシーズン": "New season",
-  "アタックコードの表示名を決めるシーズンです（MB の図の見出しに使います）。設定の「シーズン」で作ります": "The season whose names the attack codes take (the headings of the middles' charts). Seasons are made under Settings → Season",
+  "アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります": "The season whose names the attack codes take (the headings of charts by code; codes it names the same count as one attack). Seasons are made under Settings → Season",
   "シーズン: なし": "Season: none",
   "シーズン: {0}": "Season: {0}",
   "F（前・レフト）": "F (front, left)",

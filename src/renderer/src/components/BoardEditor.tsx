@@ -1,15 +1,18 @@
 // The report's drawing window: the video's drawing tools over a court (a court part) or over a figure or
 // table of the sheet, kept when it is closed.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { drawAnnotation, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
-import { BOARD, PAN_MOST, boardObjects, courtCorners, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
+import { drawAnnotation, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
+import { PAN_MOST, frameOf, boardObjects, courtCorners, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
 import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
 import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
 import { chartCamera, type ChartCourt } from '../../../shared/chartDoll'
 import { freshIds, pasteCopies } from '../../../shared/annotation'
-import { spotPlayers, spotsObject, spotsOf, type SpotSkill } from '../../../shared/courtSpots'
-import type { ParsedDVW } from '../../../shared/types'
+import { spotPlayers, spotsFrom, spotsObject, spotsOf, type SpotSkill } from '../../../shared/courtSpots'
+import { attackBook, playerSlots, slotPlays } from '../../../shared/attackScout'
+import { playClicks } from '../../../shared/court'
+import { EVERY_ATTACK } from '../../../shared/customReport'
+import type { ParsedDVW, PlayerRole } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { AnnotationLayer, type AnnStyle, type Tool } from './AnnotationLayer'
 import { AnnotationTools } from './AnnotationTools'
@@ -18,18 +21,20 @@ import { AnnotationTools } from './AnnotationTools'
 // what was drawn grows, shrinks and moves with the court (the mannequins and landings are drawn again
 // from where they are on it).
 const own = (a: Annotation) => !(a.kind === 'polygon' && (a.doll || a.spots))
-const toView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0]; return list.map(a => (own(a) ? translate(zoomAbout(a, v.zoom ?? 1), x, y) : a)) }
-const fromView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0]; return list.map(a => (own(a) ? zoomAbout(translate(a, -x, -y), 1 / (v.zoom ?? 1)) : a)) }
+// (Kept as drawn on the report's 4:3 picture: on a taller or shorter one, reframed to be as big on the page.)
+const toView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0], k = frameOf(v.tall).k; return list.map(a => (own(a) ? translate(reframe(zoomAbout(a, v.zoom ?? 1), k), x, y) : a)) }
+const fromView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0], k = frameOf(v.tall).k; return list.map(a => (own(a) ? zoomAbout(reframe(translate(a, -x, -y), 1 / k), 1 / (v.zoom ?? 1)) : a)) }
+const framed = (list: Annotation[], k: number) => (k === 1 ? list : list.map(a => reframe(a, k))) // drawn on nothing
 const shown = (list: Annotation[], court: CourtView) => redollAll(toView(list, court), court)
 const clampPan = (p: number) => Math.max(-PAN_MOST, Math.min(PAN_MOST, p))
 
-// The drawing as a picture, for the sheet and its PDF.
-export function boardPicture(value: string | undefined, court: CourtView | null): string {
-  const c = document.createElement('canvas')
-  c.width = BOARD.w; c.height = BOARD.h
+// The drawing as a picture, for the sheet and its PDF; tall: its height over its width (CourtView.tall).
+export function boardPicture(value: string | undefined, court: CourtView | null, tall?: number): string {
+  const c = document.createElement('canvas'), frame = frameOf(court?.tall ?? tall)
+  c.width = Math.round(frame.w); c.height = frame.h
   const g = c.getContext('2d')!
   g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height)
-  for (const a of court ? onCourt(courtLines(court), shown(boardObjects(value), court)) : boardObjects(value)) drawAnnotation(g, a, c.width, c.height)
+  for (const a of court ? onCourt(courtLines(court), shown(boardObjects(value), court), court) : framed(boardObjects(value), frame.k)) drawAnnotation(g, a, c.width, c.height)
   return c.toDataURL('image/png')
 }
 
@@ -57,13 +62,14 @@ const widest = (wide: boolean) => (wide ? Math.max(WIDE, window.innerWidth * 0.9
 // stand where they stood on the court, and at another zoom everything grows or shrinks with it; seen from
 // elsewhere, the other drawings stay where they are on the picture.
 // dvws: the matches a player's landings can be drawn from (a court only).
-export function BoardEditor({ initial, court: first, under: cell, dvws, onClose }: { initial: Annotation[]; court: CourtView | null; under?: Under; dvws?: ParsedDVW[]; onClose: (list: Annotation[], view: CourtView | null) => void }) {
+export function BoardEditor({ initial, court: first, under: cell, dvws, roles, tall, onClose }: { initial: Annotation[]; court: CourtView | null; under?: Under; dvws?: ParsedDVW[]; roles?: Record<string, PlayerRole>; tall?: number; onClose: (list: Annotation[], view: CourtView | null) => void }) {
   const [wide, setWide] = useState(false)
   const TALL = tallest(wide), WIDEST = widest(wide)
   const k = cell ? Math.min(WIDEST / cell.w, TALL / cell.h) : 1
-  const SIZE = cell ? { w: cell.w * k, h: cell.h * k } : { w: Math.min(WIDEST, (TALL * BOARD.w) / BOARD.h), h: Math.min((WIDEST * BOARD.h) / BOARD.w, TALL) }
+  const frame = frameOf(first?.tall ?? tall), plainK = cell || first ? 1 : frame.k
+  const SIZE = cell ? { w: cell.w * k, h: cell.h * k } : { w: Math.min(WIDEST, (TALL * frame.w) / frame.h), h: Math.min((WIDEST * frame.h) / frame.w, TALL) }
   const [court, setCourt] = useState(first)
-  const [list, setList] = useState(() => (first ? shown(initial, first) : initial)) // mannequins stand where they were, seen this way
+  const [list, setList] = useState(() => (first ? shown(initial, first) : framed(initial, plainK))) // mannequins stand where they were, seen this way
   const corners = court ? courtCorners(court) : null // the court's floor, for the shapes laid on it
   // Where mannequins stand: the court drawing's court, or the court of the chart written over.
   const stage = useMemo(() => court ?? (cell?.court ? chartCamera(cell.court, cell.w, cell.h) : null), [court, cell])
@@ -99,16 +105,24 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
   }
   const picked = () => { const ids = selected ? withGroups(list, [selected, ...extra]) : []; return list.filter(a => ids.includes(a.id)) }
   const select = (id: string | null) => { setSelected(id); setExtra([]); if (!id) setEditPoints(false) }
-  const done = () => onClose(court ? fromView(list, court) : list, court)
+  const done = () => onClose(court ? fromView(list, court) : framed(list, 1 / plainK), court)
   // A player's serves or attacks, where they landed: on the floor, under the lines and everything drawn, and picked.
   const [spotSkill, setSpotSkill] = useState<SpotSkill>('A')
   const [heat, setHeat] = useState(true)
   const [who, setWho] = useState('')
   const players = useMemo(() => (dvws && court ? spotPlayers(dvws, spotSkill) : []), [dvws, spotSkill, !!court]) // eslint-disable-line react-hooks/exhaustive-deps
   const teams = [...new Set(players.map(p => p.team))]
+  // An attacker's attacks of one kind, as the attack part's charts split them (by the pass, by who blocks,
+  // by combination...): only the kinds with landings of theirs, with how many.
+  const [slot, setSlot] = useState(EVERY_ATTACK)
+  const team = spotSkill === 'A' ? players.find(p => p.key === who)?.team ?? '' : ''
+  const book = useMemo(() => (dvws && team ? attackBook(dvws, team, roles) : null), [dvws, team, roles])
+  const kinds = useMemo(() => (book ? playerSlots(book, who).map(k => ({ ...k, n: slotPlays(book, who, k.slot)!.plays.filter(p => playClicks(p).end).length })).filter(k => k.n > 0) : []), [book, who])
+  const kind = kinds.some(k => k.slot === slot) ? slot : EVERY_ATTACK
   const putSpots = () => {
     if (!dvws || !corners || !players.some(p => p.key === who)) return
-    const a = spotsObject(crypto.randomUUID(), corners, spotsOf(dvws, who, spotSkill, heat))
+    const plays = book && kind !== EVERY_ATTACK ? slotPlays(book, who, kind)?.plays ?? [] : null
+    const a = spotsObject(crypto.randomUUID(), corners, plays ? spotsFrom(plays, heat) : spotsOf(dvws, who, spotSkill, heat))
     change([...list, a]); setTool('select'); select(a.id) // on the floor over those put before (onCourt keeps it under the lines)
   }
   const box = useRef<HTMLDivElement>(null)
@@ -168,6 +182,9 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
             <option value="">{t('選手を選ぶ')}</option>
             {teams.map(tm => <optgroup key={tm} label={tm}>{players.filter(p => p.team === tm).map(p => <option key={p.key} value={p.key}>{`${p.name}（${p.n}）`}</option>)}</optgroup>)}
           </select>
+          {kinds.length > 1 && <select value={kind} aria-label={t('アタックの種類')} onChange={e => setSlot(e.target.value)}>
+            {kinds.map(k => <option key={k.slot} value={k.slot}>{`${k.slot === EVERY_ATTACK ? t('全アタック') : k.label}（${k.n}）`}</option>)}
+          </select>}
           <select value={heat ? 'heat' : 'dots'} aria-label={t('描き方')} onChange={e => setHeat(e.target.value === 'heat')}>
             <option value="heat">{t('ヒートマップ')}</option><option value="dots">{t('落下点')}</option>
           </select>
@@ -187,7 +204,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
             onPointerMove={e => { const g = grab.current; if (g) see({ ...court, pan: [clampPan(g.pan[0] + (e.clientX - g.x) / SIZE.w), clampPan(g.pan[1] + (e.clientY - g.y) / SIZE.h)] }) }}
             onPointerUp={() => { grab.current = null }} onPointerCancel={() => { grab.current = null }} />}
           <AnnotationLayer onMade={() => setTool('select')}
-            size={SIZE} annotations={onCourt(under, list)} clip={{ key: 'card', in: 0, out: 1e9 }} always
+            size={SIZE} annotations={court ? onCourt(under, list, court) : list} clip={{ key: 'card', in: 0, out: 1e9 }} always
             editable tool={tool} style={style} selectedId={selected} extraIds={extra}
             onToggleExtra={id => setExtra(x => (x.includes(id) ? x.filter(y => y !== id) : [...x, id]))}
             editPoints={editPoints} cropping={false} onSelect={select} onChange={change} dolls={stage ?? undefined} floor={corners}

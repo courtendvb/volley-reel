@@ -8,7 +8,8 @@ import { respot } from './courtSpots'
 import { courtCamera, courtCorners, type CourtCamera, type CourtView, type P3 } from './reportBoard'
 
 export const DOLL_POSES = ['stand', 'receive', 'set', 'spike', 'ready', 'block', 'serve'] as const
-export type DollPose = typeof DOLL_POSES[number]
+// ball: a ball in the same metres as the mannequins, its height off the floor set as a jump's is.
+export type DollPose = typeof DOLL_POSES[number] | 'ball'
 // pose; face: the way it looks, degrees turned from facing the far end (90: facing right); at: metres
 // across and along from the near end line; m: a metre at its spot, as a share of the picture's height;
 // sq: how much a circle on the floor there is squashed; order: its parts, far first; lift: metres off the
@@ -23,7 +24,7 @@ const GROUND = 15
 type Side = [P3, P3, P3] // shoulder, elbow, hand / hip, knee, foot
 interface Shape { head: P3; neck: P3; pelvis: P3; right: Side; left?: Side; legR: Side; legL?: Side; lift?: number }
 const mirror = (s: Side): Side => s.map(([x, y, z]) => [-x, y, z]) as Side
-const SHAPES: Record<DollPose, Shape> = {
+const SHAPES: Record<Exclude<DollPose, 'ball'>, Shape> = {
   stand: { head: [0, 1.78, 0], neck: [0, 1.58, 0], pelvis: [0, 1, 0], right: [[0.21, 1.5, 0], [0.26, 1.2, 0], [0.28, 0.92, 0.06]], legR: [[0.12, 0.98, 0], [0.13, 0.53, 0.03], [0.14, 0.06, 0]] },
   receive: { head: [0, 1.33, 0.32], neck: [0, 1.2, 0.2], pelvis: [0, 0.74, -0.12], right: [[0.2, 1.15, 0.15], [0.14, 0.9, 0.42], [0.04, 0.74, 0.58]], legR: [[0.14, 0.74, -0.12], [0.32, 0.44, 0.18], [0.4, 0.06, 0.02]] },
   set: { head: [0, 1.72, 0.04], neck: [0, 1.53, 0], pelvis: [0, 0.95, -0.03], right: [[0.21, 1.46, 0], [0.33, 1.62, 0.14], [0.1, 1.92, 0.14]],
@@ -40,9 +41,13 @@ const SHAPES: Record<DollPose, Shape> = {
 }
 // The poses that jump, and how high they can be set to (metres).
 export const LIFT_MOST = 1.2
-export const jumps = (pose: DollPose) => SHAPES[pose].lift !== undefined
-export const liftOf = (d: { pose: DollPose; lift?: number }) => (jumps(d.pose) ? d.lift ?? SHAPES[d.pose].lift! : 0)
+// A ball: 21 cm across, at first 2 m up (its bottom), up to 4 m.
+export const BALL = { r: 0.105, lift: 2, most: 4 }
+export const liftMost = (pose: DollPose) => (pose === 'ball' ? BALL.most : LIFT_MOST)
+export const jumps = (pose: DollPose) => pose === 'ball' || SHAPES[pose].lift !== undefined
+export const liftOf = (d: { pose: DollPose; lift?: number }) => (d.pose === 'ball' ? d.lift ?? BALL.lift : jumps(d.pose) ? d.lift ?? SHAPES[d.pose].lift! : 0)
 function joints(pose: DollPose, lift?: number): P3[] {
+  if (pose === 'ball') { const c: P3 = [0, (lift ?? BALL.lift) + BALL.r, 0]; return [...Array.from({ length: GROUND }, () => c), [0, 0, 0]] } // every joint the ball's middle
   const s = SHAPES[pose], up = s.lift === undefined ? 0 : lift ?? s.lift
   const list: P3[] = [s.head, s.neck, s.pelvis, ...s.right, ...(s.left ?? mirror(s.right)), ...s.legR, ...(s.legL ?? mirror(s.legR))]
   return [...list.map(([x, y, z]) => [x, y + up, z] as P3), [0, 0, 0]]
@@ -61,21 +66,26 @@ const WOOD = '#D9B98C', EDGE = '#5B4632'
 export const facingNet = (along: number) => (along < 9 ? 0 : 180)
 
 // The doll as it is drawn by this camera: its joints on the picture and what drawing them needs. It is
-// drawn the size it would be at 100%: zoomed, the court grows or shrinks about it, the doll keeps its size.
-const SHADE_M = 0.38
+// drawn as big as the court there: zoomed, it grows or shrinks with the court, as everything drawn does.
+const SHADE_M = 0.38, BALL_SHADE_M = 0.15 // a ball's shadow is its own size
 function placed(cam: CourtCamera, pose: DollPose, face: number, at: [number, number], lift?: number) {
   const r = (face * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r)
   const world = joints(pose, lift).map(([x, y, z]): P3 => [at[0] + x * c + z * s, y, at[1] - x * s + z * c])
-  const g = cam.at([at[0], 0, at[1]]), k = 1 / (cam.zoom || 1)
+  const g = cam.at([at[0], 0, at[1]]), k = 1
   const pts = world.map(p => { const q = cam.at(p); return [g[0] + (q[0] - g[0]) * k, g[1] + (q[1] - g[1]) * k] as [number, number] })
-  const a = cam.at([at[0] - 0.5, 0, at[1]]), b = cam.at([at[0] + 0.5, 0, at[1]]), f = cam.at([at[0], 0, at[1] - 0.5]), n = cam.at([at[0], 0, at[1] + 0.5])
-  const m = ((Math.hypot(b[0] - a[0], b[1] - a[1]) * cam.w) / cam.h) * k
-  const sq = Math.min(1, (Math.hypot(n[0] - f[0], n[1] - f[1]) * cam.h * k) / (m * cam.h || 1))
+  // A metre on the floor there, every way round: longest across the look (as a body's thickness is seen,
+  // whichever way the court is turned), shortest along it (how flat a circle on the floor is).
+  const lens = Array.from({ length: 12 }, (_, i) => {
+    const r = (i * Math.PI) / 12, a = cam.at([at[0] - 0.5 * Math.cos(r), 0, at[1] - 0.5 * Math.sin(r)]), b = cam.at([at[0] + 0.5 * Math.cos(r), 0, at[1] + 0.5 * Math.sin(r)])
+    return Math.hypot((b[0] - a[0]) * cam.w, (b[1] - a[1]) * cam.h)
+  })
+  const m = (Math.max(...lens) / cam.h) * k
+  const sq = Math.min(1, Math.min(...lens) / (Math.max(...lens) || 1))
   // The shadow: a circle on the floor round its spot, as two half-axes on the picture (across and along).
-  const ax = cam.at([at[0] + SHADE_M, 0, at[1]]), al = cam.at([at[0], 0, at[1] + SHADE_M])
+  const sm = pose === 'ball' ? BALL_SHADE_M : SHADE_M, ax = cam.at([at[0] + sm, 0, at[1]]), al = cam.at([at[0], 0, at[1] + sm])
   const shade: [number, number, number, number] = [(ax[0] - g[0]) * k, (ax[1] - g[1]) * k, (al[0] - g[0]) * k, (al[1] - g[1]) * k]
   const mid = (js: number[]): P3 => [0, 1, 2].map(i => js.reduce((t, j) => t + world[j][i], 0) / js.length) as P3
-  const order = PARTS.map((p, i) => ({ i, d: cam.depth(mid(p.joints)) + (i === 2 ? -0.05 : 0) })).sort((x, y) => y.d - x.d).map(x => x.i)
+  const order = pose === 'ball' ? [] : PARTS.map((p, i) => ({ i, d: cam.depth(mid(p.joints)) + (i === 2 ? -0.05 : 0) })).sort((x, y) => y.d - x.d).map(x => x.i)
   const up = jumps(pose) && lift !== undefined ? { lift } : {}
   return { points: pts, doll: { pose, face, at, m, sq, order, shade, ...up } }
 }
@@ -98,7 +108,7 @@ export function redoll(a: Annotation, view: DollStage, change: { pose?: DollPose
   const was = placed(cam, a.doll.pose, a.doll.face, a.doll.at, a.doll.lift).points[GROUND], now = a.points[GROUND]
   const moved = now && Math.hypot(now[0] - was[0], now[1] - was[1]) > 1e-6 ? cam.floor(now) : null
   const face = ((change.face ?? a.doll.face) % 360 + 360) % 360
-  const lift = change.lift !== undefined ? Math.max(0, Math.min(LIFT_MOST, change.lift)) : a.doll.lift
+  const lift = change.lift !== undefined ? Math.max(0, Math.min(liftMost(change.pose ?? a.doll.pose), change.lift)) : a.doll.lift
   return { ...a, ...placed(cam, change.pose ?? a.doll.pose, face, moved ?? a.doll.at, lift) }
 }
 // The dolls seen by another camera: each stands where it stood on the court (its points, drawn by the
@@ -111,8 +121,10 @@ export const redollAll = (list: Annotation[], view: CourtView) => {
 // floor's lines, then what was drawn in the order it was stacked in (重なり), the net among it just above
 // the topmost mannequin beyond it (the net stands in front of them; what was put behind one of them is
 // behind the net too). The mannequins keep the places they were stacked in, the farther drawn first.
+// view: the court's, when known: then a drawing lying wholly on the floor beyond the net (a line, an arrow,
+// a shape drawn there) is behind the net as well, as it would be seen.
 const NET_PART = /^court-(net|mesh|post|cable|antenna)/
-export function onCourt(lines: Annotation[], list: Annotation[]): Annotation[] {
+export function onCourt(lines: Annotation[], list: Annotation[], view?: DollStage): Annotation[] {
   const along = (a: Annotation) => (a.kind === 'polygon' && a.doll ? a.doll.at[1] : null)
   const net = lines.filter(a => NET_PART.test(a.id)), floorLines = lines.filter(a => !net.includes(a))
   const spots = list.filter(a => a.kind === 'polygon' && !!a.spots), rest = list.filter(a => !spots.includes(a))
@@ -120,7 +132,20 @@ export function onCourt(lines: Annotation[], list: Annotation[]): Annotation[] {
   let k = 0
   const stacked = rest.map(a => (along(a) !== null ? dolls[k++] : a))
   const cut = net.length ? stacked.reduce((at, a, i) => (along(a)! > 9 ? i + 1 : at), 0) : 0
-  return [...spots, ...floorLines, ...stacked.slice(0, cut), ...net, ...stacked.slice(cut)]
+  const far = net.length && view ? beyondNet(cameraOf(view)) : () => false
+  const front = stacked.slice(cut).filter(a => along(a) === null && far(a))
+  return [...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...stacked.slice(cut).filter(a => !front.includes(a))]
+}
+// Whether a drawing lies on the floor on the far side of the net, every point of it: the side away from the
+// camera. Text by where it stands.
+function beyondNet(cam: CourtCamera): (a: Annotation) => boolean {
+  const awayFar = cam.depth([4.5, 0, 18]) > cam.depth([4.5, 0, 0])
+  return a => {
+    const box = (b: { x: number; y: number; w: number; h: number }): [number, number][] => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]]
+    const pts: [number, number][] = a.kind === 'text' ? [[a.x, a.y]] : a.kind === 'arrow' ? [[a.x1, a.y1], [a.x2, a.y2]]
+      : a.kind === 'circle' || a.kind === 'rect' || a.kind === 'image' ? box(a) : 'points' in a ? a.points : []
+    return pts.length > 0 && pts.every(p => { const f = cam.floor(p); return !!f && (awayFar ? f[1] > 9 : f[1] < 9) })
+  }
 }
 export const isDoll = (a: Annotation | undefined): boolean => a?.kind === 'polygon' && !!a.doll
 
@@ -135,9 +160,10 @@ export function drawDoll(ctx: Ctx, pts: [number, number][], d: Doll, fill: strin
   ctx.globalAlpha *= 0.22; ctx.fillStyle = '#0F172A'
   ctx.beginPath()
   if (d.shade) { const [ux, uy, vx, vy] = d.shade; ctx.transform(ux * W, uy * H, vx * W, vy * H, gx, gy); ctx.arc(0, 0, 1, 0, Math.PI * 2) }
-  else ctx.ellipse(gx, gy, SHADE_M * px, Math.max(1, SHADE_M * px * d.sq), 0, 0, Math.PI * 2)
+  else { const sm = d.pose === 'ball' ? BALL_SHADE_M : SHADE_M; ctx.ellipse(gx, gy, sm * px, Math.max(1, sm * px * d.sq), 0, 0, Math.PI * 2) }
   ctx.fill()
   ctx.restore()
+  if (d.pose === 'ball') { drawBall(ctx, P(0), BALL.r * px); return }
   const rim = Math.max(1.5, 0.022 * px)
   ctx.lineCap = 'round'; ctx.lineJoin = 'round'
   for (const i of d.order) {
@@ -160,4 +186,30 @@ export function drawDoll(ctx: Ctx, pts: [number, number][], d: Doll, fill: strin
       ctx.lineWidth = part.width * px; ctx.strokeStyle = fill; ctx.stroke()
     }
   }
+}
+
+// A volleyball in Mikasa's colours (the V200W's yellow and royal blue): a yellow ball with two curved
+// blue bands across it, lit from the upper left, a thin navy edge. Never smaller than can be seen.
+const BALL_YELLOW = '#FFD200', BALL_BLUE = '#0057B8', BALL_EDGE = '#14306B'
+function drawBall(ctx: Ctx, [x, y]: [number, number], r: number): void {
+  r = Math.max(3.5, r)
+  ctx.save()
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = BALL_YELLOW; ctx.fill()
+  ctx.clip()
+  ctx.fillStyle = BALL_BLUE
+  // Two bands curving the same way, as the panels wrap round the ball.
+  for (const k of [-1, 1]) {
+    const o = k * r * 0.55
+    ctx.beginPath()
+    ctx.moveTo(x - r * 1.1, y + o - r * 0.55)
+    ctx.bezierCurveTo(x - r * 0.4, y + o - r * 0.05, x + r * 0.4, y + o - r * 0.75, x + r * 1.1, y + o - r * 0.25)
+    ctx.lineTo(x + r * 1.1, y + o + r * 0.12)
+    ctx.bezierCurveTo(x + r * 0.4, y + o - r * 0.38, x - r * 0.4, y + o + r * 0.32, x - r * 1.1, y + o - r * 0.18)
+    ctx.closePath(); ctx.fill()
+  }
+  const shine = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r)
+  shine.addColorStop(0, 'rgba(255,255,255,0.6)'); shine.addColorStop(0.45, 'rgba(255,255,255,0)'); shine.addColorStop(1, 'rgba(0,0,40,0.18)')
+  ctx.fillStyle = shine; ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
+  ctx.restore()
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(0.8, r * 0.08); ctx.strokeStyle = BALL_EDGE; ctx.stroke()
 }

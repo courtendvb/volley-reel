@@ -29,7 +29,7 @@ function editColors(color: string): { color: string; background: string; caretCo
   return light ? { color, background: 'rgba(15, 23, 42, 0.85)', caretColor: '#FACC15' } : { color, background: 'rgba(255, 255, 255, 0.95)', caretColor: '#DC2626' }
 }
 
-export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'figure' | 'doll' | 'number' | 'floorRect' | 'floorDisc'
+export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'figure' | 'doll' | 'ball' | 'number' | 'floorRect' | 'floorDisc'
 // The style for the next shape; also what the format panel shows when nothing is selected.
 // textColor: new text is white by default while shapes are red, so text has its own color.
 export type AnnStyle = StylePatch & { color: string; width: number; size: number; textColor?: string; discHeight?: number; pose?: Pose; doll?: DollPose } // discHeight: metres, for new discs on the court; pose: of new silhouettes
@@ -265,9 +265,9 @@ export function AnnotationLayer(p: Props) {
   const onDown = (e: PointerEvent) => {
     if (!p.editable || textEdit) return
     const pt = at(e)
-    if (p.tool === 'doll') {
+    if (p.tool === 'doll' || p.tool === 'ball') {
       e.preventDefault()
-      const d = p.dolls && makeDoll(p.dolls, pt, p.style.doll ?? 'receive', uid())
+      const d = p.dolls && makeDoll(p.dolls, pt, p.tool === 'ball' ? 'ball' : p.style.doll ?? 'receive', uid())
       if (!d) return
       p.onChange([...p.annotations, d])
       p.onSelect(d.id)

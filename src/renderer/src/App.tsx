@@ -1257,7 +1257,7 @@ export function App() {
   const courtSlideChange = (list: Annotation[]) => {
     if (!slideView) return
     const own = list.filter(a => !a.locked).map(a => redoll(a, slideView))
-    setCardAnns(onCourt(list.filter(a => a.locked), own))
+    setCardAnns(onCourt(list.filter(a => a.locked), own, slideView))
   }
   // While a card is edited its photo frame shows the photo it will have.
   const cardImages = useMemo((): ImageLookup => {

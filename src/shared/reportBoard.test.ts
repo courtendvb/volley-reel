@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { boardObjects, boardValue, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, inkValue, readInk } from './reportBoard'
+import { boardObjects, boardValue, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, frameOf, inkValue, readInk } from './reportBoard'
+import { reframe, type Annotation } from './annotation'
 
 describe('writing over a figure', () => {
   it('keeps the objects with the size of the cell, and nothing when there are none', () => {
@@ -84,5 +85,27 @@ describe('the court moved on the picture', () => {
   it('keeps the pan in a part, within reach', () => {
     expect(courtViewOf(courtViewPart({ angle: 'tilt', range: 'full', pan: [0.1234, 2] }))).toMatchObject({ pan: [0.123, 0.6] })
     expect(courtViewPart({ angle: 'tilt', range: 'full', pan: [0, 0] }).pan).toBeUndefined()
+  })
+})
+
+describe('a court part taller or shorter than 4:3', () => {
+  it('keeps the court as big on the page, showing more or less above and below it', () => {
+    const base = courtCamera({ angle: 'tilt', range: 'full' })
+    for (const tall of [0.5, 1, 1.4]) {
+      const cam = courtCamera({ angle: 'tilt', range: 'full', tall }), { w, h } = frameOf(tall)
+      expect(h / w).toBeCloseTo(tall, 9)
+      // On the page the picture is as wide as the part: a point's place across, and its height from the middle, as a share of the width.
+      for (const p of [[0, 0, 0], [9, 0, 18], [4.5, 2.43, 9]] as const) {
+        const [u0, v0] = base.at([...p]), [u, v] = cam.at([...p])
+        expect(u).toBeCloseTo(u0, 9)
+        expect(((v - 0.5) * h) / w).toBeCloseTo(((v0 - 0.5) * 720) / 960, 9)
+      }
+    }
+  })
+  it('puts a drawing back where it was when reframed and back', () => {
+    const a: Annotation = { id: 'c', kind: 'circle', x: 0.2, y: 0.3, w: 0.1, h: 0.2, color: '#000', width: 4 }
+    const there = reframe(a, 0.6)
+    expect(there.kind === 'circle' && [there.x, there.y, there.h, there.width]).toEqual([expect.closeTo(0.2, 9), expect.closeTo(0.5 + (0.3 - 0.5) * 0.6, 9), expect.closeTo(0.12, 9), expect.closeTo(2.4, 9)])
+    expect(reframe(there, 1 / 0.6)).toMatchObject({ x: expect.closeTo(0.2, 9), y: expect.closeTo(0.3, 9), w: expect.closeTo(0.1, 9), h: expect.closeTo(0.2, 9), width: expect.closeTo(4, 9) })
   })
 })

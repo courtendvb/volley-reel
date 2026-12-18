@@ -3,9 +3,10 @@
 // The parts show as a small map of each page, laid out as on the sheet; the one picked there (or on the
 // sheet) has its settings under the map, and only it.
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
+import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { HEAD_COLOR, BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -16,7 +17,10 @@ import { errorText } from '../format'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
+const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト率'), bp: t('ブレイク率'), fbso: t('1 本目で得点（FBSO）'), kill: t('アタック決定率'), recGood: t('レセプション #+ 率'), ace: t('サーブエース率'), serveErr: t('サーブミス率') })
+const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
+const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
@@ -209,7 +213,7 @@ export function CustomReportEditor({ templates, template, content, players, code
             })}
           </div>)}
         </details>}
-        {(chart || columnsOf(b.type).length > 0 || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board') && <details className="more">
+        {(chart || columnsOf(b.type).length > 0 || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board' || b.type === 'trend' || b.type === 'attackPie') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
           {b.type === 'board' && <label className="top">{t('図の拡大率')}
             <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
@@ -256,6 +260,20 @@ export function CustomReportEditor({ templates, template, content, players, code
               }} /></label>)}
             </div>}
           </>}
+          {b.type === 'trend' && <div className="columns">
+            {TREND_LINES.map(l => <label key={l} className="check"><input type="checkbox" checked={(b.lines ?? DEFAULT_LINES).includes(l)} onChange={e => {
+              const lines = TREND_LINES.filter(x => (x === l ? e.target.checked : (b.lines ?? DEFAULT_LINES).includes(x)))
+              putBlock({ lines: lines.length && lines.join() !== DEFAULT_LINES.join() ? lines : undefined })
+            }} /> {trendNames()[l]}</label>)}
+          </div>}
+          {b.type === 'attackPie' && <div className="row">
+            <select className="grow" value={b.split ?? 'player'} aria-label={t('分け方')} onChange={e => putBlock({ split: e.target.value === 'player' ? undefined : e.target.value as PieSplit })}>
+              {PIE_SPLITS.map(x => <option key={x} value={x}>{splitNames()[x]}</option>)}
+            </select>
+            <select className="grow" value={b.phase ?? 'all'} aria-label={t('数えるアタック')} onChange={e => putBlock({ phase: e.target.value === 'all' ? undefined : e.target.value as PiePhase })}>
+              {PIE_PHASES.map(x => <option key={x} value={x}>{phaseNames()[x]}</option>)}
+            </select>
+          </div>}
           {b.type === 'rotationSets' && <div className="row">
             <span>{t('数えるパス')}</span>
             {SET_PASSES.map(g => <label key={g} className="check"><input type="checkbox" checked={!b.passes || b.passes.includes(g)} onChange={e => {
@@ -380,6 +398,12 @@ export function CustomReportEditor({ templates, template, content, players, code
                 {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
               </select>
             </label>
+            <div className="field">{t('表の見出しの色')}
+              <span className="row">
+                <input type="color" aria-label={t('表の見出しの色')} value={(template.head ?? HEAD_COLOR).toLowerCase()} onChange={e => put({ ...template, head: e.target.value.toUpperCase() })} />
+                {template.head && <button onClick={() => { const { head: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
+              </span>
+            </div>
             {!isSaved && <>
               <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
               <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>

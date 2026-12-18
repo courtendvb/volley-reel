@@ -23,8 +23,10 @@ import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
 import { lineupCourt } from '../../../shared/lineupCourt'
 import { teamSummary } from '../../../shared/teamSummary'
+import type { ReportMatch } from '../../../shared/report'
 import { askYes } from './AskDialog'
 import { BoardEditor, boardPicture, inkPicture, type Under } from './BoardEditor'
+import type { ChartCourt } from '../../../shared/chartDoll'
 import type { Annotation } from '../../../shared/annotation'
 import { boardObjects, boardValue, courtViewOf, courtViewPart, inkKey, inkValue, readInk, type CourtView } from '../../../shared/reportBoard'
 import { CustomReportEditor, type EditMode } from './CustomReportEditor'
@@ -123,6 +125,21 @@ async function courtPng(svg: string): Promise<Pic> {
 // A click on it picks a part (its settings show) or, while writing, a figure or table to write over; the
 // part picked is outlined. Those marks are the screen's own: the PDF is written without them.
 const UI_STYLE = 'vr-ui'
+// The court of the one attack or serve chart in a cell, as it is drawn there (the cell's shares), for
+// mannequins to stand on: its shape read back from the drawing (how much narrower the net is than the
+// end line), the drawing fitted into its box as an <svg> is.
+function chartCourtIn(el: Element): ChartCourt | undefined {
+  const svgs = el.querySelectorAll<SVGSVGElement>('svg.court')
+  if (svgs.length !== 1) return undefined
+  const svg = svgs[0], vb = svg.viewBox.baseVal, ground = svg.querySelectorAll('polygon')[1]
+  const pts = ground?.getAttribute('points')?.trim().split(/\s+/).map(q => q.split(',').map(Number))
+  if (!vb?.width || !pts || pts.length !== 4) return undefined
+  const net = pts[1][0] - pts[0][0], end = pts[2][0] - pts[3][0]
+  if (!(net > 0 && end >= net)) return undefined
+  const cell = el.getBoundingClientRect(), r = svg.getBoundingClientRect(), aspect = vb.width / vb.height
+  const w = Math.min(r.width, r.height * aspect), h = w / aspect, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2
+  return { shape: { persp: 2 * (end / net - 1), height: vb.height }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
+}
 function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (html: string) => void
   mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Under) => void
 }) {
@@ -152,7 +169,7 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
     const head = el.ownerDocument.head.innerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
     const w = el.offsetWidth, h = el.offsetHeight
     // The cell alone, at its size on the page.
-    picking.current.onPick({ key: el.dataset.ink!, w, h, page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
+    picking.current.onPick({ key: el.dataset.ink!, w, h, court: chartCourtIn(el), page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
   }
   const clicked = useRef(click)
   clicked.current = click
@@ -290,6 +307,11 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     return (some.length ? some : played).map(m => dvws[m.id])
   }, [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
+  // The team's side in each chosen match, oldest first, for the custom report's analysis parts.
+  const sides = useMemo(() => chosen.flatMap((d): ReportMatch[] => {
+    const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
+    return i < 0 ? [] : [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
+  }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [chosen, team])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
   const [attackView, setAttackView] = useState<'coords' | 'fan'>('coords')
@@ -450,10 +472,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const drawn = useRef('') // the custom report as laid out on its pages

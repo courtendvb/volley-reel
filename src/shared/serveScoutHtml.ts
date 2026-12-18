@@ -46,6 +46,25 @@ export const COURT_VIEW = courtView()
 const scale = (u: number) => 1 / (1 + G.persp * u)
 const up = (u: number) => { const k = (G.height - 5) * (1 + G.persp * BEYOND) / BEYOND; return k * u * scale(u) }
 const place = (x: number, u: number): [number, number] => [W / 2 + (x - 0.5) * 2 * END_HALF * scale(u), G.height - 2 - up(u)]
+
+// The court of a drawing of this shape, for what stands on it (chartDoll.ts): where a spot of the floor
+// is on the drawing (x across 0–1, u along 0–1 from the receivers' end line, in the viewBox's units), how
+// many of them a metre across is there, and the spot under a point of the drawing (null above the far
+// distance). Off the court too.
+export function chartFloor(g: CourtShape) {
+  const k = (g.height - 5) * (1 + g.persp * BEYOND) / BEYOND
+  {
+    const on = (x: number, u: number) => withShape(g, () => place(x, u))
+    const metre = (u: number) => (2 * END_HALF * (1 / (1 + g.persp * u))) / 9
+    const under = (sx: number, sy: number): [number, number] | null => {
+      const rise = g.height - 2 - sy, d = k - g.persp * rise
+      if (d <= 1e-6) return null
+      const u = rise / d
+      return [0.5 + (sx - W / 2) / (2 * END_HALF / (1 + g.persp * u)), u]
+    }
+    return { w: W, h: g.height, on, metre, under }
+  }
+}
 const at = (x: number, depth: number): [number, number] => place(x, 0.5 - depth / 2)
 const serverAt = (x: number, depth: number): [number, number] => place(x, 0.5 + depth / 2)
 const NET_Y = () => at(0, 0)[1]

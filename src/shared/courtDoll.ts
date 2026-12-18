@@ -81,17 +81,20 @@ function placed(cam: CourtCamera, pose: DollPose, face: number, at: [number, num
 }
 
 // A new doll where the picture was clicked; null off the floor.
-export function makeDoll(view: CourtView, pt: [number, number], pose: DollPose, id: string): Annotation | null {
-  const cam = courtCamera(view), at = cam.floor(pt)
+// Where a doll stands: a court drawing seen some way, or a camera of its own (a chart's court, chartDoll.ts).
+export type DollStage = CourtView | CourtCamera
+const cameraOf = (s: DollStage): CourtCamera => ('at' in s ? s : courtCamera(s))
+export function makeDoll(view: DollStage, pt: [number, number], pose: DollPose, id: string): Annotation | null {
+  const cam = cameraOf(view), at = cam.floor(pt)
   if (!at) return null
   return { id, kind: 'polygon', color: EDGE, width: 2, fill: WOOD, fillOpacity: 1, ...placed(cam, pose, facingNet(at[1]), at) }
 }
 // A doll drawn again by this camera (the one its points were drawn by), posed or turned another way, or
 // moved: its floor point is where it was dragged to. Anything else is as it was.
-export function redoll(a: Annotation, view: CourtView, change: { pose?: DollPose; face?: number; lift?: number } = {}): Annotation {
-  if (a.kind === 'polygon' && a.spots) return respot(a, courtCorners(view))
+export function redoll(a: Annotation, view: DollStage, change: { pose?: DollPose; face?: number; lift?: number } = {}): Annotation {
+  if (a.kind === 'polygon' && a.spots) return 'at' in view ? a : respot(a, courtCorners(view))
   if (a.kind !== 'polygon' || !a.doll) return a
-  const cam = courtCamera(view)
+  const cam = cameraOf(view)
   const was = placed(cam, a.doll.pose, a.doll.face, a.doll.at, a.doll.lift).points[GROUND], now = a.points[GROUND]
   const moved = now && Math.hypot(now[0] - was[0], now[1] - was[1]) > 1e-6 ? cam.floor(now) : null
   const face = ((change.face ?? a.doll.face) % 360 + 360) % 360

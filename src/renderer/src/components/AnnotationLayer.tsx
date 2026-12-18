@@ -5,8 +5,7 @@ import {
   type Annotation, type AnnotationKind, type ImageAnnotation, type ImageLookup, type Rect, type StylePatch, type Pose, nextNumber, numberCircle, refloorTexts } from '../../../shared/annotation'
 import { snapMove, unionBox, type Guide } from '../../../shared/annotationAlign'
 import { setAnnFrame } from '../annFrame'
-import { makeDoll, type DollPose } from '../../../shared/courtDoll'
-import type { CourtView } from '../../../shared/reportBoard'
+import { makeDoll, type DollPose, type DollStage } from '../../../shared/courtDoll'
 import { axisLock, cropHandle, dragHandle, fullRect, handlesOf, panCrop, removeVertex, snapToNeighbors, trianglePoints, figurePoints, zoomCrop, type BoxHandle, type Handle } from '../../../shared/annotationEdit'
 import { assetImage, subscribeAssets } from '../assets'
 import { prepareCanvas } from '../canvas'
@@ -53,7 +52,7 @@ interface Props {
   cropping: boolean // the selected picture is being cropped: handles move the frame, dragging moves the picture
   always?: boolean // a title card's objects: shown whatever the video is doing
   floor?: CourtFit['corners'] | null // the court fitted to the video: shapes can be laid on its floor
-  dolls?: CourtView // a report's court drawing seen this way: mannequins can be stood on it
+  dolls?: DollStage // a report's court drawing seen this way, or a chart's court: mannequins can be stood on it
   onSelect: (id: string | null) => void
   onChange: (list: Annotation[]) => void
 }

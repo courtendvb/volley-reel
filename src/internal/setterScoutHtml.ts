@@ -3,11 +3,12 @@
 // set distribution after the reception: a table per pass (#, +, M.pass), one per middle's call (A, B),
 // and the option area: the setter's court seen across the net, each area by how often the setter set
 // from it and where those sets went. The place set to most in each is outlined in red.
+import { zeroDist } from '../shared/setScout'
 import { areaName, CALLS, distance, mostSet, NARROW_AT, OPTION_AREAS, PASSES, PLACE_NAMES, setterPages, share, type OptionArea, type SetDist, type SetPlace, type Setter, type SetterScout } from './setterScout'
+import { PLACE_FILL, SET_TABLE_CSS, setTable } from '../shared/setScoutHtml'
 import { CSS, dateOf, esc, pc, ROLE_FILL } from '../shared/serveScoutHtml'
 
-// The places' colours (as set distribution has them, the pipe black as on the paper sheets).
-export const PLACE_FILL: Record<SetPlace, string> = { pipe: '#0F172A', right: '#DC2626', middle: '#16A34A', left: '#2563EB' }
+export { PLACE_FILL }
 // The tables' headings: the passes light, the calls strong.
 export const CAPTION: Record<string, { fill: string; color: string }> = {
   '#': { fill: '#DBEAFE', color: '#0F172A' }, '+': { fill: '#DCFCE7', color: '#0F172A' }, '!': { fill: '#FFEDD5', color: '#0F172A' },
@@ -22,17 +23,6 @@ export function areaFill(d: SetDist, a: OptionArea = 'option'): { fill: string; 
   const k = distance(a, d)
   if (k) { const opacity = 0.45 + 0.55 * k.clear; return { fill: DISTANCE_FILL[k.kind], opacity, ink: opacity < 0.55 ? '#0F172A' : '#FFFFFF' } }
   return d.n ? { fill: '#94A3B8', opacity: 0.6, ink: '#0F172A' } : { fill: '#CBD5E1', opacity: 0.5, ink: '#64748B' }
-}
-
-const cell = (d: SetDist, p: SetPlace) => `<td class="v${mostSet(d) === p ? ' hot' : ''}" style="color:${PLACE_FILL[p]}">${d.n ? pc(share(d, p)) : '–'}</td>`
-
-// A table of where the sets went: N and the pipe over Zone2/1, Quick and Zone4.
-function table(label: string, id: string, d: SetDist): string {
-  const c = CAPTION[id]
-  const h = (p: SetPlace) => `<td class="h" style="background:${PLACE_FILL[p]}">${PLACE_NAMES[p]}</td>`
-  return `<table class="dist"><tr><th colspan="3" style="background:${c.fill};color:${c.color}">${esc(label)}</th></tr>`
-    + `<tr><td class="k">N</td>${h('pipe')}<td class="blank"></td></tr><tr><td class="n">${d.n}</td>${cell(d, 'pipe')}<td class="blank"></td></tr>`
-    + `<tr>${h('right')}${h('middle')}${h('left')}</tr><tr>${cell(d, 'right')}${cell(d, 'middle')}${cell(d, 'left')}</tr></table>`
 }
 
 // The setter's court seen across the net (the net at the bottom, their end line at the top, narrower
@@ -90,9 +80,9 @@ function block(s: Setter, photo?: string): string {
   const totals = (['pipe', 'right', 'middle', 'left'] as SetPlace[]).map(p => `<span>${PLACE_NAMES[p]} <b style="color:${PLACE_FILL[p]}">${pc(share(t, p))}</b></span>`).join('')
   return `<section class="setter"><div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
     + `<div class="head-text"><span class="name">${esc(s.name)}</span></div><div class="sstats"><span class="att">${t.n} <em>sets after reception</em></span>${totals}</div></div>`
-    + `<div class="passes">${PASSES.map(p => table(p.label, p.id, s.passes[p.id] ?? { n: 0, by: { pipe: 0, right: 0, middle: 0, left: 0 } })).join('')}</div>`
+    + `<div class="passes">${PASSES.map(p => setTable(p.label, CAPTION[p.id], s.passes[p.id] ?? zeroDist())).join('')}</div>`
     + `<div class="lower"><div class="area"><div class="ctitle"><b>OPTION AREA</b> <span>where the setter set from · sets (share) · Pipe · Z2/1 · Quick · Z4 % · colour: sides red SHORT / blue LONG${s.narrow ? ` · <b class="narrow">+ pass Quick ${pc(share(s.passes['+']!, 'middle'))} ≤ ${pc(NARROW_AT)}: option zone halved</b>` : ''}</span></div>${optionCourt(s)}</div>`
-    + `<div class="calls">${CALLS.map(c => table(c.label, c.id, s.calls[c.id] ?? { n: 0, by: { pipe: 0, right: 0, middle: 0, left: 0 } })).join('')}</div></div>`
+    + `<div class="calls">${CALLS.map(c => setTable(c.label, CAPTION[c.id], s.calls[c.id] ?? zeroDist())).join('')}</div></div>`
     + '<div class="note"></div><div class="note"></div></section>'
 }
 
@@ -106,7 +96,7 @@ export function setterScoutHtml(r: SetterScout, photos: Record<string, string> =
   const page = (ss: Setter[], k: number) => `<div class="page">${header(k)}${ss.map(s => block(s, photos[s.key])).join('')}<div class="spring"></div>`
     + '<footer>Sets after the team\'s reception, by where the attack after them came from (Pipe; Zone2/1: zones 2, 1 and 9; Quick: the middle; Zone4: zones 4 and 7); the setter\'s own attacks count in N only · M.pass: reception ! · CALL A / B: setter call KA / KB · Option area: where the set was given (the zone the set is coded with), the sides SHORT (red) when more of their sets went to the attacker on their own side than across, else LONG (blue), stronger the clearer, the quick and the pipe not counting; the option zone grey: option zone 3, the sides zones 2 and 9, 4 and 7; with the quick off a + pass at 28% or less, the option zone is half as deep (sets from the half of zone 3 away from the net, sub-zones A and D, are in no area) · Red outline: the place set to most</footer></div>'
   const body = pages.length ? pages.map(page).join('') : `<div class="page">${header(0)}<p class="empty-note">No sets after reception.</p></div>`
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Setter scouting</title><style>${CSS}${SETTER_CSS}</style></head><body>${body}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Setter scouting</title><style>${CSS}${SET_TABLE_CSS}${SETTER_CSS}</style></head><body>${body}</body></html>`
 }
 
 const SETTER_CSS = `
@@ -118,12 +108,6 @@ const SETTER_CSS = `
 .sstats { margin-left: auto; display: flex; gap: 9px; align-items: baseline; font-size: 9px; white-space: nowrap; }
 .sstats b { font-size: 12px; } .sstats .att { font-size: 15px; font-weight: 700; } .sstats .att em { font-style: normal; font-weight: 400; font-size: 8px; color: #64748B; }
 .passes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 2mm; }
-.dist { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; text-align: center; }
-.dist th { font-size: 11.5px; padding: 2px; border: 1px solid #94A3B8; }
-.dist td { border: 1px solid #CBD5E1; padding: 2px 1px; height: 17px; }
-.dist td.h { color: #FFFFFF; font-weight: 700; } .dist td.k { color: #475569; } .dist td.n { font-weight: 700; color: #334155; }
-.dist td.v { font-size: 13px; font-weight: 700; } .dist td.hot { box-shadow: inset 0 0 0 2px #DC2626; }
-.dist td.blank { border-color: transparent transparent #CBD5E1 #CBD5E1; }
 .lower { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 4mm; margin-top: 2mm; align-items: start; }
 .area .ctitle { font-size: 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 1px; line-height: 1.25; }
 .area .ctitle span { color: #64748B; font-size: 7.5px; } .area .ctitle .narrow { color: #DC2626; }

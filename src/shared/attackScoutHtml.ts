@@ -6,7 +6,7 @@
 import { attackEff, attackPages, CONE_COLOR, RESULT_COLOR, type AttackChart, type AttackCounts, type Attacker, type AttackScout } from './attackScout'
 import { court, COURT_LOOK, CSS, dateOf, esc, pc, rate, ROLE_FILL, type CourtLook } from './serveScoutHtml'
 
-const stats = (c: AttackCounts) => `<span>Kill <b class="${c.kill ? 'ace' : ''}">${rate(c.kill, c.n)}</b></span><span>Err <b>${rate(c.err, c.n)}</b></span><span>Blk <b>${rate(c.blocked, c.n)}</b></span><span>Eff. <b class="${attackEff(c) < 0 ? 'neg' : ''}">${c.n ? pc(attackEff(c)) : '–'}</b></span>`
+export const stats = (c: AttackCounts) => `<span>Kill <b class="${c.kill ? 'ace' : ''}">${rate(c.kill, c.n)}</b></span><span>Err <b>${rate(c.err, c.n)}</b></span><span>Blk <b>${rate(c.blocked, c.n)}</b></span><span>Eff. <b class="${attackEff(c) < 0 ? 'neg' : ''}">${c.n ? pc(attackEff(c)) : '–'}</b></span>`
 
 // An attacker's heading: photo, position over number, name, and all their attacks' numbers.
 function head(a: Attacker, span: number, photo?: string): string {
@@ -16,7 +16,7 @@ function head(a: Attacker, span: number, photo?: string): string {
 }
 
 // A kind of attack's chart; null: an empty place (room for notes).
-function chart(c: AttackChart | null, look: CourtLook): string {
+export function chart(c: AttackChart | null, look: CourtLook): string {
   if (!c) return '<div class="chart"><div class="ctitle">&nbsp;</div><div class="memo"></div></div>'
   return `<div class="chart"><div class="ctitle"><b>${esc(c.label)}</b></div>`
     + `<div class="court-box">${court(c.lines, c.label, look, true, CONE_COLOR, true)}<span class="n">${c.counts.n}<em>attacks</em></span></div>`
@@ -47,7 +47,7 @@ export function attackScoutHtml(r: AttackScout, photos: Record<string, string> =
   return `<!doctype html><html><head><meta charset="utf-8"><title>Attack scouting</title><style>${CSS}${ATTACK_CSS}</style></head><body>${body}</body></html>`
 }
 
-const ATTACK_CSS = `
+export const ATTACK_CSS = `
 .legend { flex: none; grid-template-columns: auto auto; white-space: nowrap; }
 .arow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 5mm; padding: 1.5mm 0; border-bottom: 1px solid #E2E8F0; }
 .ahead { border-bottom: 1px solid #CBD5E1; margin-bottom: 1mm; }

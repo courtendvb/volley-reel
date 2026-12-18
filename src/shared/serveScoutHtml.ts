@@ -223,7 +223,8 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
 
 // photo: the player's photo as a data: URL, beside their name (none: the name and numbers only).
 // null: an empty place on the page.
-function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
+// bare: without the photo and name (the player sheet has them over all its parts).
+export function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false, bare = false): string {
   if (!s) return '<div class="card empty"></div>'
   const c = s.counts, notes = cardNotes(s)
   const role = s.role ? `<span class="role" style="background:${ROLE_FILL[s.role]};color:${s.role === 'S' ? '#0F172A' : '#FFFFFF'}">${s.role}</span>` : '<span class="role none">–</span>'
@@ -236,8 +237,9 @@ function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, wi
   while (lines.length < 4) lines.push('<div class="note"></div>') // room to write by hand
   const stats = `<div class="stats">${withIdx ? `<span>Idx <b>${serveIdx(c)}</b></span>` : ''}<span>BP% <b>${rate(c.brk, c.n)}</b></span><span>S= <b>${rate(c.err, c.n)}</b></span><span>Ace <b class="${aceHot(c) ? 'ace' : ''}">${rate(c.ace, c.n)}</b></span></div>`
   // The photo, the position over the number, the name; the numbers on a line of their own below.
-  return `<div class="card"><div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
-    + `<div class="head-text"><span class="name">${esc(s.name)}</span></div></div>${stats}`
+  const head = bare ? '' : `<div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
+    + `<div class="head-text"><span class="name">${esc(s.name)}</span></div></div>`
+  return `<div class="card">${head}${stats}`
     + `<div class="court-box">${court(s.lines, `${s.jersey} ${s.name}`, look)}<span class="n">${c.n}<em>serves</em></span></div>`
     + `<div class="types">${types.join('')}</div><div class="courses">${courses}</div>${lines.join('')}</div>`
 }

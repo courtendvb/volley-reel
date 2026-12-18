@@ -2198,7 +2198,7 @@ export function installSmoke(h: SmokeHost): void {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, kind)
       select.dispatchEvent(new Event('change', { bubbles: true }))
       // 選手別 has no page until a player is ticked.
-      if (kind === 'player') (await waitFor(() => document.querySelector<HTMLInputElement>('.player-parts input'), 10000, 'player list')).click()
+      if (kind === 'player') (await waitFor(() => document.querySelector<HTMLInputElement>('.preset-role.check input'), 10000, 'player list')).click()
       const frame = await waitFor(() => { const f = document.querySelector<HTMLIFrameElement>('iframe.report-page'); return select.value === kind && f?.srcdoc ? f : null }, 20000, `sheet ${kind}`)
       await sleep(800)
       await api.smokeShot!(`sheet-${kind}.png`)

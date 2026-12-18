@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
-import { DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
 import { blockPlayers, customReportHtml, partLook } from './customReportHtml'
 import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
@@ -203,6 +203,50 @@ describe('custom report', () => {
     expect(t.pages[0][0]).toMatchObject({ width: 4, who: 'picked', keys: ['IRI5'], slots: ['pipe'] })
   })
 
+  it('draws the lineup on its own, the others beside it only at half the page; the basics without it when asked', () => {
+    const lineup = [{ key: 'IRI5', jersey: 5, name: 'Mobin Nasri', role: 'OH' as const, zone: 4, rate: 1, sets: 1, setsOf: 1, libero: false }, { key: 'IRI6', jersey: 6, name: 'Amin Kazemi', role: 'OH' as const, zone: null, rate: 0.2, sets: 1, setsOf: 1, libero: false }]
+    const draw = (pages: Block[][]) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages }, players, book, receivers, attackers, servers, sets: [], lineup: lineup as never, summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(newBlock('lineup').width).toBe(2)
+    const half = draw([[{ id: 'l', type: 'lineup', width: 2 }]]), quarter = draw([[{ id: 'l', type: 'lineup', width: 1 }]])
+    expect(half).toContain('class="bench"'); expect(half).toContain('Kazemi')
+    expect(quarter).not.toContain('class="bench"'); expect(quarter).toContain('lineup alone'); expect(quarter).toContain('Nasri')
+    const basics = draw([[{ id: 'b', type: 'basic', width: 4, plain: true }]])
+    expect(basics).toContain('class="facts"'); expect(basics).not.toContain('class="floor"')
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'basic', width: 4, plain: true }, { id: 'l', type: 'lineup', width: 4 }]] }])[0].pages[0]).toMatchObject([{ plain: true }, { width: 2 }])
+  })
+
+  it('staggers a narrow lineup when a name is too long for its room, else keeps the rows level', () => {
+    const six = (name: string) => [1, 2, 3, 4, 5, 6].map(z => ({ key: `k${z}`, jersey: z, name: z === 3 ? name : `A B${z}`, role: null, zone: z, rate: 1, sets: 1, setsOf: 1, libero: false }))
+    const draw = (lineup: unknown) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'l', type: 'lineup', width: 1 }]] }, players, book, receivers, attackers, servers, sets: [], lineup: lineup as never, summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    const ys = (html: string) => [...html.matchAll(/<circle cx="[\d.]+" cy="([\d.]+)" r="20" fill="#(?!000000)/g)].map(m => Number(m[1]))
+    expect(new Set(ys(draw(six('Ito')))).size).toBe(2) // two rows
+    expect(new Set(ys(draw(six('Kazemizadehfar')))).size).toBe(4) // the middle and the edges apart
+    expect(draw(six('Kazemizadehfar'))).not.toContain('textLength') // room enough once staggered
+  })
+
+  it("shows the picked player's photo, or their number when there is none, at a quarter of the page only", () => {
+    const one = players[0]
+    const draw = (content: Record<string, string>, faces?: Record<string, string>) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'f', type: 'photo', width: 1 }]] }, content, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''], faces })
+    expect(draw({})).toContain('class="face none"')
+    expect(draw({ f: one.key }, { [one.key]: 'data:image/png;base64,AA' })).toContain('<img src="data:image/png;base64,AA"')
+    expect(draw({ f: one.key })).toContain(`>${one.jersey}</b></div>`)
+    expect(newBlock('photo').width).toBe(1)
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'f', type: 'photo', width: 4 }]] }])[0].pages[0][0].width).toBe(1)
+  })
+
+  it('writes on lines, centred or to the right, when asked', () => {
+    const draw = (b: Partial<Block>) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, ...b } as Block]] }, content: { m: 'Note' }, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(draw({ height: 60 })).toContain('<div class="memo" style="min-height: 60mm">')
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, height: 999 }, { id: 'n', type: 'memo', width: 2, height: 25 }, { id: 'o', type: 'memo', width: 2, height: 60 }]] }])[0].pages[0].map(b => b.height)).toEqual([undefined, undefined, 60])
+    expect(draw({})).not.toContain(' ruled'); expect(draw({ ruled: true, align: 'center' })).toContain('class="cell  ruled align-center"')
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'm', type: 'memo', width: 2, ruled: true, align: 'right' }, { id: 'h', type: 'heading', width: 4, ruled: true, align: 'center' }]] }])[0].pages[0]).toMatchObject([{ ruled: true, align: 'right' }, { id: 'h' }])
+  })
+
+  it('lists every kind of part once under a heading', () => {
+    const listed = PART_GROUPS.flatMap(g => [...g.types])
+    expect([...listed].sort()).toEqual([...BLOCK_TYPES].sort())
+  })
+
   it('draws the analysis parts from the team\'s matches, each at its own width', () => {
     const i = d.teams.findIndex(x => x.code.toUpperCase() === 'IRI'), matches = [{ d, side: (i === 0 ? '*' : 'a') as '*' | 'a', label: 'vs X' }]
     const parts = (['rotationTable', 'recAttack', 'sideOut'] as const).map(type => ({ ...newBlock(type), id: type }))
@@ -251,13 +295,17 @@ describe('custom report', () => {
     expect(readTemplates([template])[0]).toEqual(template)
   })
 
-  it('goes position by position, each player on a line of their own, with one player’s own charts', () => {
+  it('goes position by position, a player on a new line unless they fit beside the one before, with one player’s own charts', () => {
     const block = { id: 'p', type: 'attack' as const, width: 4 as const, who: 'positions', slots: ['every'], groups: { OH: { top: 2, slots: ['every', 'pipe'] } } }
     const template = { id: 't', name: 'x', pages: [[block]] }
     const draw = (content: Record<string, string>) => customReportHtml({ team: book, template, content, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(draw({}).match(/class="pname/g)).toHaveLength(4)
-    expect(draw({}).match(/grid-column: 1 \/ span 1/g)).toHaveLength(2)
+    expect(draw({}).match(/grid-column: 1 \/ span 1/g)).toHaveLength(1) // two charts each: both players on one line
+    expect(draw({}).match(/class="pname again"/g)).toHaveLength(2) // each player's name once
     expect(draw({ 'p:slots:IRI5': 'every' }).match(/class="pname/g)).toHaveLength(3)
+    // Another position starts a line of its own.
+    const apart = customReportHtml({ team: book, template, content: {}, players: players.map(p => (p.key === 'IRI6' ? { ...p, role: 'OP' as const } : p)), book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(apart.match(/grid-column: 1 \/ span 1/g)).toHaveLength(2)
     expect(readTemplates([template])[0]).toEqual(template)
   })
 

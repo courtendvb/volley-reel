@@ -6,7 +6,7 @@ import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
-import { HEAD_COLOR, BLOCK_TYPES, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import type { CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -20,7 +20,8 @@ const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト率'), bp: t('ブレイク率'), fbso: t('1 本目で得点（FBSO）'), kill: t('アタック決定率'), recGood: t('レセプション #+ 率'), ace: t('サーブエース率'), serveErr: t('サーブミス率') })
 const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
 const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
+const groupNames = (): Record<PartGroup, string> => ({ words: t('文字・画像・区切り'), team: t('チーム'), tables: t('選手の表'), charts: t('図'), sets: t('セット配分'), analysis: t('分析の表'), graphs: t('グラフ') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
@@ -161,7 +162,7 @@ export function CustomReportEditor({ templates, template, content, players, code
           <button className="icon" aria-label={t('下へ')} title={t('下へ')} disabled={last} onClick={() => move(page, i, 1)}>↓</button>
           <button onClick={() => { putPage(page, blocks.filter((_, k) => k !== i)); onFocus(null) }}>{t('削除')}</button>
         </div>
-        {widthsOf(b.type).length > 0 && <div className="row">
+        {widthsOf(b.type).length > 1 && <div className="row">
           <span className="muted">{t('幅')}</span>
           <div className="segmented" role="radiogroup" aria-label={t('幅')}>
             {widthsOf(b.type).map(w => <button key={w} role="radio" aria-checked={b.width === w} className={b.width === w ? 'on' : ''} onClick={() => putBlock({ width: w as Width })}>{w}/4</button>)}
@@ -190,6 +191,15 @@ export function CustomReportEditor({ templates, template, content, players, code
         </select>}
         {(b.type === 'text' || b.type === 'memo') && box(b.id, t('本文'))}
         {b.type === 'board' && <button className="primary" onClick={() => onDraw(b)}>{t('図を描く')}</button>}
+        {b.type === 'board' && <label className="top" title={t('コートと描いたものの大きさはそのままで、上下に見える範囲が変わります')}>{t('図の高さ')}
+          <input className="grow" type="range" min={TALL.min} max={TALL.max} step={5} defaultValue={b.tall ?? TALL.base} key={`${template.id}:${b.id}:tall`} onChange={e => putBlock({ tall: e.target.valueAsNumber === TALL.base ? undefined : e.target.valueAsNumber })} />
+          <span>{t('幅の {0}%', b.tall ?? TALL.base)}</span>
+        </label>}
+        {b.type === 'photo' && <select value={content[b.id] ?? ''} aria-label={t('選手')} onChange={e => write(b.id, e.target.value)}>
+          <option value="">{t('選手を選ぶ')}</option>
+          {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}
+        </select>}
+        {b.type === 'photo' && <p className="small muted">{t('写真は選手パックのものを使います。選手はこの相手ごとに選べます')}</p>}
         {b.type === 'image' && <div className="row">
           <input className="grow" type="file" accept="image/*" aria-label={t('画像')} onChange={e => {
             const file = e.target.files?.[0]
@@ -213,7 +223,7 @@ export function CustomReportEditor({ templates, template, content, players, code
             })}
           </div>)}
         </details>}
-        {(chart || columnsOf(b.type).length > 0 || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board' || b.type === 'trend' || b.type === 'attackPie') && <details className="more">
+        {(chart || columnsOf(b.type).length > 0 || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
           {b.type === 'board' && <label className="top">{t('図の拡大率')}
             <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
@@ -260,6 +270,7 @@ export function CustomReportEditor({ templates, template, content, players, code
               }} /></label>)}
             </div>}
           </>}
+          {b.type === 'basic' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('ラインナップも載せる')}</label>}
           {b.type === 'trend' && <div className="columns">
             {TREND_LINES.map(l => <label key={l} className="check"><input type="checkbox" checked={(b.lines ?? DEFAULT_LINES).includes(l)} onChange={e => {
               const lines = TREND_LINES.filter(x => (x === l ? e.target.checked : (b.lines ?? DEFAULT_LINES).includes(x)))
@@ -364,6 +375,16 @@ export function CustomReportEditor({ templates, template, content, players, code
               }} />
             </label>
           </div>}
+          {b.type === 'memo' && <label className="top">{t('欄の高さ')}
+            <input className="grow" type="range" min={MEMO_MM.min} max={MEMO_MM.max} step={5} defaultValue={b.height ?? MEMO_MM.base} key={`${template.id}:${b.id}:height`} onChange={e => putBlock({ height: e.target.valueAsNumber === MEMO_MM.base ? undefined : e.target.valueAsNumber })} />
+            <span>{b.height ?? MEMO_MM.base} mm</span>
+          </label>}
+          {(b.type === 'text' || b.type === 'memo') && <div className="row">
+            <label className="check"><input type="checkbox" checked={!!b.ruled} onChange={e => putBlock({ ruled: e.target.checked || undefined })} /> {t('罫線を引く')}</label>
+            <div className="segmented" role="radiogroup" aria-label={t('文字の揃え')}>
+              {([[undefined, t('左')], ['center', t('中央')], ['right', t('右')]] as const).map(([v, label]) => <button key={label} role="radio" aria-checked={b.align === v} className={b.align === v ? 'on' : ''} onClick={() => putBlock({ align: v })}>{label}</button>)}
+            </div>
+          </div>}
         </details>}
       </section>
     )
@@ -440,7 +461,7 @@ export function CustomReportEditor({ templates, template, content, players, code
                   putPage(page, [...blocks, b]); onFocus(b.id)
                 }}>
                   <option value="" disabled>{t('＋ 部品')}</option>
-                  {BLOCK_TYPES.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}
+                  {PART_GROUPS.map(g => <optgroup key={g.id} label={groupNames()[g.id]}>{g.types.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}</optgroup>)}
                 </select>
               </div>
             </div>

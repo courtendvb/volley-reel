@@ -423,6 +423,22 @@ export function translate(a: Annotation, dx: number, dy: number, floor?: { corne
 
 // The object k times as large about the picture's middle, its lines and text too: as a court drawing's
 // court is when its zoom changes, so what was drawn on the court stays where it was on it.
+// Onto a picture whose width is k of the one it was drawn on, the same height (frameOf in reportBoard.ts):
+// as big on the page, about the middle. Across it stays where it was; up and down, and every size, go by k.
+export function reframe(a: Annotation, k: number): Annotation {
+  if (k === 1) return a
+  const z = zoomAbout(a, k), x = (v: number) => 0.5 + (v - 0.5) / k, p = ([u, v]: Pt): Pt => [x(u), v]
+  const box = <B extends { x: number; w: number }>(b: B): B => ({ ...b, x: x(b.x), w: b.w / k })
+  switch (z.kind) {
+    case 'text': return { ...z, x: x(z.x), ...(z.quad ? { quad: z.quad.map(p) as Quad } : {}) }
+    case 'arrow': return { ...z, x1: x(z.x1), x2: x(z.x2), ...(z.c1 && z.c2 ? { c1: p(z.c1), c2: p(z.c2) } : {}) }
+    case 'image': { const flat = z.flat ? { flat: box(z.flat) } : {}; return z.quad ? { ...withQuad(z, z.quad.map(p) as Quad), ...flat } : { ...box(z), ...flat } }
+    case 'circle': case 'rect': return box(z)
+    case 'polygon': return { ...z, points: z.points.map(p), ...(z.bend ? { bend: [z.bend[0] / k, z.bend[1]] as Pt } : {}) }
+    default: return { ...z, points: z.points.map(p) }
+  }
+}
+
 export function zoomAbout(a: Annotation, k: number): Annotation {
   if (k === 1) return a
   const p = ([x, y]: Pt): Pt => [0.5 + (x - 0.5) * k, 0.5 + (y - 0.5) * k]

@@ -18,7 +18,7 @@ import type { AnnScope } from '../../../shared/annotationScope'
 import { courtQuad, type CourtFit, type CourtPart } from '../../../shared/court'
 import { textStyle, type AnnStyle, type Tool } from './AnnotationLayer'
 import { getLang, t } from '../../../shared/i18n'
-import { DOLL_POSES, LIFT_MOST, facingNet, isDoll, jumps, liftOf, type DollPose } from '../../../shared/courtDoll'
+import { BALL, DOLL_POSES, LIFT_MOST, facingNet, isDoll, jumps, liftOf, type DollPose } from '../../../shared/courtDoll'
 import { DOT_SIZE, isSpots } from '../../../shared/courtSpots'
 import { restack, type Stack } from '../../../shared/annotation'
 
@@ -61,7 +61,7 @@ const measure = () => (measureCtx ??= document.createElement('canvas').getContex
 
 const TOOLS: [Tool, string, string, string][] = [
   ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', '↗', 'A', t('矢印')], ['curve', '⤴', 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
-  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', '🤸', '', t('マネキン（コートの上をクリックで置く。コートの角度と奥行きに合わせて描かれる）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
+  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', '🤸', '', t('マネキン（コートの上をクリックで置く。コートの角度と奥行きに合わせて描かれる）')], ['ball', '🏐', '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
   ['number', '①', '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
   ['polygon', '⬠', 'P', t('多角形（クリックで頂点）')], ['freehand', '✎', '', t('フリーハンド')], // no key: F and D step through the scene's clips
 ]
@@ -104,7 +104,7 @@ export function AnnotationTools(p: Props) {
 
   // What the controls show: the selection's values with the old-look defaults filled in.
   const scope = sel ? p.scopeOf(sel.id) ?? 'clip' : 'clip'
-  const kind = sel?.kind ?? (p.tool === 'select' ? null : p.tool === 'triangle' || p.tool === 'figure' || p.tool === 'doll' || p.tool === 'floorRect' || p.tool === 'floorDisc' ? 'polygon' : p.tool === 'number' ? 'text' : p.tool === 'curve' ? 'arrow' : p.tool)
+  const kind = sel?.kind ?? (p.tool === 'select' ? null : p.tool === 'triangle' || p.tool === 'figure' || p.tool === 'doll' || p.tool === 'ball' || p.tool === 'floorRect' || p.tool === 'floorDisc' ? 'polygon' : p.tool === 'number' ? 'text' : p.tool === 'curve' ? 'arrow' : p.tool)
   const v = {
     color: sel?.color ?? p.style.color,
     width: sel && 'width' in sel ? sel.width : p.style.width,
@@ -132,7 +132,7 @@ export function AnnotationTools(p: Props) {
     <div className={`ann-tools${p.disabled ? ' disabled' : ''}`}>
       <div className="ann-row">
         <div className="segmented" role="radiogroup" aria-label={t('注釈ツール')}>
-          {TOOLS.filter(([t]) => (t === 'figure' ? p.cardMode : t === 'doll' ? !!p.dolls : (t !== 'floorRect' && t !== 'floorDisc') || p.court)).map(([t, label, key, title]) => (
+          {TOOLS.filter(([t]) => (t === 'figure' ? p.cardMode : t === 'doll' || t === 'ball' ? !!p.dolls : (t !== 'floorRect' && t !== 'floorDisc') || p.court)).map(([t, label, key, title]) => (
             <button key={t} role="radio" aria-checked={p.tool === t} className={p.tool === t ? 'on' : ''} title={key ? `${title} (${key})` : title}
               onClick={() => p.onTool(t)} disabled={p.disabled}>{label}</button>
           ))}
@@ -383,9 +383,13 @@ export function AnnotationTools(p: Props) {
           // (and the next ones take its pose too).
           const doll = sel?.kind === 'polygon' ? sel.doll : undefined
           if (!p.dolls || (!doll && p.tool !== 'doll')) return null
+          if (doll?.pose === 'ball') return <Group title={t('ボール')}>
+            <Pct label={t('高さ')} value={liftOf(doll) / BALL.most} disabled={p.disabled} cm={BALL.most * 100}
+              onChange={v => { if (sel) update(p.dolls!.redo(sel, { lift: Math.round(v * BALL.most * 100) / 100 })) }} />
+          </Group>
           const now: DollPose = doll?.pose ?? p.style.doll ?? 'receive'
           const redo = (change: { pose?: DollPose; face?: number; lift?: number }) => { if (sel && doll) update(p.dolls!.redo(sel, change)) }
-          const names: Record<DollPose, string> = { stand: t('立ち'), receive: t('レシーブ'), set: t('トス'), spike: t('スパイク'), ready: t('ブロック構え'), block: t('ブロック'), serve: t('サーブ') }
+          const names: Record<Exclude<DollPose, 'ball'>, string> = { stand: t('立ち'), receive: t('レシーブ'), set: t('トス'), spike: t('スパイク'), ready: t('ブロック構え'), block: t('ブロック'), serve: t('サーブ') }
           return <Group title={t('マネキン')}>
             <div className="segmented" role="radiogroup" aria-label={t('姿勢')}>
               {DOLL_POSES.map(pose => <button key={pose} role="radio" aria-checked={now === pose} className={now === pose ? 'on' : ''} disabled={p.disabled}

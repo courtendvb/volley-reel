@@ -1147,8 +1147,13 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 /* The analysis tabs use the tab look (.stage-tabs) in the dialog head; the head draws no second line. */
 .analysis-tabs { flex: 1; min-width: 0; align-self: stretch; align-items: flex-end; border-bottom: 0; }
 .analysis-tabs > button { padding: var(--space-3) var(--space-5); }
+.analysis-tabs + .spacer { display: none; } /* the tabs take the free width; a dialog with no tabs (ローテーション) keeps its spacer */
 .analysis-dialog .report-bar > :not(.analysis-tabs):not(.spacer) { flex: none; white-space: nowrap; } /* the title and 閉じる never break; the tabs wrap instead */
 .analysis-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-6); padding-bottom: var(--space-4); }
+/* The stats tables (分析, ローテーション) in BIZ UDPGothic, which Windows 10 and later carry: its figures read
+   clearly at table sizes. Only here, where cells never wrap and the table scrolls: it is wider than the UI's
+   face, broke the dense lists and cut more names in the block tables' fixed columns. A Mac keeps the UI's face. */
+.analysis-table { font-family: "BIZ UDPGothic", "Segoe UI", "Yu Gothic UI", "Helvetica Neue", "Hiragino Sans", sans-serif; line-height: 1.3; } /* its own line height is short: rows kept as tall as before */
 .analysis-table { border-collapse: collapse; font-size: var(--fs-body); font-variant-numeric: tabular-nums; align-self: flex-start; }
 .analysis-table caption { text-align: center; font-weight: 600; padding: var(--space-2); border: 1px solid var(--border-strong); border-bottom: 0; }
 .analysis-table th, .analysis-table td { border: 1px solid var(--border); padding: var(--space-1) var(--space-4); text-align: right; white-space: nowrap; }

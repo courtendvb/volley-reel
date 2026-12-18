@@ -4,6 +4,7 @@ import type { LibraryInfo, Match, MissingPart, RecentProject } from '../../../sh
 import { MatchCells } from './MatchPicker'
 import { AccountButton, AccountNote } from './AccountDialog'
 import { RowIcon } from './RowIcons'
+import { RowMenu } from './RowMenu'
 import { t } from '../../../shared/i18n'
 import { FirstSteps, firstStepsLeft } from './FirstSteps'
 
@@ -161,14 +162,16 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
           <button key={code} className="small icon-text" disabled={busy} onClick={() => onOpen(code)} aria-label={t('{0} で開く', code)}
             title={`${t('{0} で開く', code)}\n${t('この試合だけのプロジェクトを、{0} を対象チームにして開く（2 回目からは同じものを開く）', code)}`}><RowIcon name="open" />{code}</button>
         ))}
-        {!missing?.includes('dvw') && <ReplaceScoutButton busy={busy} onClick={onReplaceScout} icon />}
-        {!missing?.includes('dvw') && <button className="small icon-only" disabled={busy} onClick={onExport} aria-label={t('書き出す…')}
-          title={`${t('書き出す…')}\n${t('スカウトの修正と選手表の編集を入れたファイルを、元とは別に書き出します（VolleyStation の試合は .vsm か .dvw を選べます）')}`}><RowIcon name="export" /></button>}
-        {/* A full video whose files are there: a rallies-only video of it. */}
-        {!m.rallyCut && !missing && <button className="small icon-only" disabled={busy} onClick={onRallyCut} aria-label={t('ラリーだけの試合動画を作る')}
-          title={`${t('ラリーだけの試合動画を作る')}\n${t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）')}`}><RowIcon name="cut" /></button>}
-        <button className="small icon-only danger-hover" disabled={busy} onClick={onDelete} aria-label={t('削除')}
-          title={`${t('削除')}\n${t('この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）')}`}><RowIcon name="delete" /></button>
+        {/* The rest, used now and then, under "…": the row shows the two ways in and one menu. */}
+        <RowMenu busy={busy} items={[
+          ...(missing?.includes('dvw') ? [] : [
+            { label: t('スカウトを差し替え…'), note: REPLACE_NOTE(), icon: 'replace' as const, onClick: onReplaceScout },
+            { label: t('書き出す…'), note: t('スカウトの修正と選手表の編集を入れたファイルを、元とは別に書き出します（VolleyStation の試合は .vsm か .dvw を選べます）'), icon: 'export' as const, onClick: onExport },
+          ]),
+          // A full video whose files are there: a rallies-only video of it.
+          ...(m.rallyCut || missing ? [] : [{ label: t('ラリーだけの試合動画を作る'), note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), icon: 'cut' as const, onClick: onRallyCut }]),
+          { label: t('削除'), note: t('この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）'), icon: 'delete' as const, onClick: onDelete, danger: true },
+        ]} />
       </span>
     </div>
   )
@@ -176,13 +179,12 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
 
 // Another scout file of the match in place of its own (the staff's corrections merged into a new file):
 // the scenes' clips find their plays in it, so work in progress stays. Shown on a library row and in a project.
-// icon: the sign alone (the library's rows), the words in the tooltip.
-export function ReplaceScoutButton({ busy, onClick, icon = false }: { busy: boolean; onClick: () => void; icon?: boolean }) {
-  const what = t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')
+// On a library row it is an item of the row's "…" menu instead.
+const REPLACE_NOTE = () => t('修正されたスカウトファイルに差し替える。作りかけのシーンはそのまま使えます')
+export function ReplaceScoutButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
-    <button className={icon ? 'small icon-only' : 'small'} disabled={busy} onClick={e => { e.stopPropagation(); onClick() }}
-      aria-label={icon ? t('スカウトを差し替え…') : undefined} title={icon ? `${t('スカウトを差し替え…')}\n${what}` : what}>
-      {icon ? <RowIcon name="replace" /> : t('スカウトを差し替え…')}</button>
+    <button className="small" disabled={busy} onClick={e => { e.stopPropagation(); onClick() }} title={REPLACE_NOTE()}>
+      {t('スカウトを差し替え…')}</button>
   )
 }
 

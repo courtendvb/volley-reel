@@ -122,13 +122,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </table></div>
 
 <h3 id="query-comma">After a comma: rotation and reception</h3>
-<p>A comma adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in).</p>
+<p>A comma (or a semicolon, <kbd>;</kbd>) adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in). Several digits are any of those rotations (<kbd>Z165</kbd> is Z1, Z6 or Z5).</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><kbd>a17PV,Z1</kbd></td><td>The opponent's number 17, PV, with the hitting team (here the opponent) in Z1</td></tr>
     <tr><td><kbd>a17PV,*Z1</kbd></td><td>The same, with the target team in Z1</td></tr>
     <tr><td><kbd>aZ1</kbd></td><td>Plays of both teams while the opponent is in Z1</td></tr>
+    <tr><td><kbd>*KA;aZ165</kbd></td><td>The target team's setter call KA while the opponent is in Z1, Z6 or Z5</td></tr>
+    <tr><td><kbd>*Z12345</kbd></td><td>Plays while the target team is in any rotation but Z6</td></tr>
     <tr><td><kbd>*80A,R#+</kbd></td><td>Attacks by the target team's number 80 off a # or + reception</td></tr>
     <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combined: the opponent's KBF off a - reception, with the target team in Z4</td></tr>
   </tbody>

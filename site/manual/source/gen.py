@@ -376,13 +376,15 @@ BODY['04-find.html'] = '''
 </table></div>
 
 <h3 id="query-comma">カンマで足す：ローテーションとレセプション</h3>
-<p>カンマ（<kbd>,</kbd> または <kbd>、</kbd>）で区切ると、ローテーションとレセプションの条件を足せます。ローテーションは <kbd>Z1</kbd>〜<kbd>Z6</kbd>（セッターのいるゾーン）です。</p>
+<p>カンマ（<kbd>,</kbd> または <kbd>、</kbd>）かセミコロン（<kbd>;</kbd>）で区切ると、ローテーションとレセプションの条件を足せます。ローテーションは <kbd>Z1</kbd>〜<kbd>Z6</kbd>（セッターのいるゾーン）です。数字を続けると、そのどれか（<kbd>Z165</kbd> は Z1・Z6・Z5）になります。</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>入力</th><th>意味</th></tr></thead>
   <tbody>
     <tr><td><kbd>a17PV,Z1</kbd></td><td>打ったチーム（ここでは相手）が Z1 のときの、相手 17 番の PV</td></tr>
     <tr><td><kbd>a17PV,*Z1</kbd></td><td>対象チームが Z1 のときの、相手 17 番の PV</td></tr>
     <tr><td><kbd>aZ1</kbd></td><td>相手が Z1 のときのプレー（両チーム）</td></tr>
+    <tr><td><kbd>*KA;aZ165</kbd></td><td>相手が Z1・Z6・Z5 のときの、対象チームのセッターコール KA</td></tr>
+    <tr><td><kbd>*Z12345</kbd></td><td>対象チームが Z6 以外のときのプレー</td></tr>
     <tr><td><kbd>*80A,R#+</kbd></td><td>レセプションが # か + のときの、対象チーム 80 番のアタック</td></tr>
     <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>組み合わせた例。レセプションが - で、対象チームが Z4 のときの、相手の KBF</td></tr>
   </tbody>

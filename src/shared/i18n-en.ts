@@ -533,7 +533,7 @@ export const EN: Record<string, string> = {
   "条件を入力": "Type a condition",
   "{0}をマニュアルで見る": "See {0} in the manual",
   "条件の書き方": "how to write conditions",
-  "例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）。書き方は横の ? から": "e.g. *5A (the target team's #5 attacking), a17R# (the opponent's #17, R#). The ? beside it explains how to write them",
+  "例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）、*KA;aZ165（相手が Z1・6・5 のときの対象チームの KA）。書き方は横の ? から": "e.g. *5A (the target team's #5 attacking), a17R# (the opponent's #17, R#), *KA;aZ165 (the target team's KA while the opponent is in Z1, 6 or 5). The ? beside it explains how to write them",
   "一つ前の": "previous ",
   "一つ後の": "next ",
   "（同じチーム）": " (same team)",

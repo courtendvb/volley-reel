@@ -24,7 +24,9 @@ export function handlesOf(a: Annotation, editPoints = false): Handle[] {
     case 'rect': case 'circle': return boxHandles(a)
     case 'text': return a.quad ? a.quad.map(([x, y], i) => ({ id: `q${i}`, kind: 'vertex' as const, x, y })) : []
     default: {
-      if (!editPoints) return boxHandles(pointsBox(a.points))
+      // A plain triangle has a handle on its middle: dragged aside, its long sides curve.
+      const bend: Handle[] = a.kind === 'polygon' && a.points.length === 3 && !a.disc && !a.cell && !a.curtain ? [{ id: 'bend', kind: 'ctrl', ...bendAt(a.points, a.bend) }] : []
+      if (!editPoints) return [...bend, ...boxHandles(pointsBox(a.points))]
       if (a.points.length > MAX_EDIT_POINTS) return []
       const pts = a.points, closed = a.kind === 'polygon'
       const out: Handle[] = pts.map((p, i) => ({ id: `v${i}`, kind: 'vertex' as const, x: p[0], y: p[1] }))
@@ -33,7 +35,7 @@ export function handlesOf(a: Annotation, editPoints = false): Handle[] {
         const p = pts[i], q = pts[(i + 1) % pts.length]
         out.push({ id: `m${i}`, kind: 'mid', x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 })
       }
-      return out
+      return [...bend, ...out]
     }
   }
 }
@@ -44,6 +46,30 @@ function boxHandles({ x, y, w, h }: { x: number; y: number; w: number; h: number
     se: [x + w, y + h], s: [x + w / 2, y + h], sw: [x, y + h], w: [x, y + h / 2],
   }
   return BOX_HANDLES.map(id => ({ id, kind: 'resize' as const, x: at[id][0], y: at[id][1] }))
+}
+
+// Where a triangle's bend handle sits: the middle of the line from its tip to its base, carried along
+// half the bend (the sides' curves pass that far aside).
+function bendAt([tip, b, c]: [number, number][], bend: [number, number] = [0, 0]): { x: number; y: number } {
+  return { x: (tip[0] + (b[0] + c[0]) / 2) / 2 + bend[0] / 2, y: (tip[1] + (b[1] + c[1]) / 2) / 2 + bend[1] / 2 }
+}
+
+// A player waiting to receive, as a ring of points in a box 1 × 1: the right half, mirrored.
+const HALF_FIGURE: [number, number][] = [[0.5, 0], [0.57, 0.015], [0.61, 0.06], [0.605, 0.12], [0.565, 0.165], [0.56, 0.19], [0.68, 0.215], [0.76, 0.25], [0.83, 0.34], [0.9, 0.45],
+  [0.97, 0.56], [1, 0.62], [0.97, 0.655], [0.92, 0.63], [0.88, 0.57], [0.8, 0.47], [0.72, 0.37], [0.68, 0.46], [0.7, 0.55], [0.82, 0.66], [0.88, 0.73], [0.85, 0.84], [0.86, 0.94],
+  [0.93, 0.985], [0.92, 1], [0.73, 1], [0.74, 0.93], [0.73, 0.84], [0.72, 0.75], [0.62, 0.67], [0.5, 0.61]]
+const FIGURE: [number, number][] = [...HALF_FIGURE, ...HALF_FIGURE.slice(1, -1).reverse().map(([x, y]): [number, number] => [1 - x, y])]
+const FIGURE_SHAPE = 0.72 // its width over its height, in pixels
+const FIGURE_HEIGHT = 0.25 // of the picture, when only clicked
+
+// The silhouette dragged from `from` to `to`: as tall as the drag, feet and head at its ends. A click
+// puts one of the usual size there. ratio: the picture's height over its width.
+export function figurePoints(from: [number, number], to: [number, number], ratio: number): [number, number][] {
+  const dragged = Math.abs(to[1] - from[1])
+  const h = dragged > 0.02 ? dragged : FIGURE_HEIGHT, w = h * FIGURE_SHAPE * ratio
+  const x = (from[0] + (dragged > 0.02 ? to[0] : from[0])) / 2 - w / 2
+  const y = dragged > 0.02 ? Math.min(from[1], to[1]) : from[1] - h / 2
+  return FIGURE.map(([px, py]) => [x + px * w, y + py * h])
 }
 
 // A straight arrow bent into a curve, or a curve made straight again.
@@ -103,7 +129,20 @@ export function dragHandle(a: Annotation, id: string, x: number, y: number,
   // Pictures keep their proportions at the corners unless Shift is held (Office does the same).
   if (a.kind === 'image') return { a: { ...a, ...resizeBox(a, id as BoxHandle, x, y, !opts.keepAspect) }, id }
   if (!isPoints(a)) return { a, id }
-  if ((BOX_HANDLES as readonly string[]).includes(id)) return { a: withPoints(a, resizePoints(a.points, id as BoxHandle, x, y, !!opts.keepAspect)), id }
+  if (id === 'bend' && a.kind === 'polygon') {
+    const middle = bendAt(a.points)
+    const bend: [number, number] = [(x - middle.x) * 2, (y - middle.y) * 2]
+    const { bend: _old, ...straight } = a
+    return { a: Math.hypot(...bend) < 0.015 ? straight : { ...a, bend }, id } // near the middle: straight again
+  }
+  if ((BOX_HANDLES as readonly string[]).includes(id)) {
+    // A silhouette keeps its proportions unless Shift is held, as a picture does.
+    const keep = a.kind === 'polygon' && a.figure ? !opts.keepAspect : !!opts.keepAspect
+    const points = resizePoints(a.points, id as BoxHandle, x, y, keep)
+    if (a.kind !== 'polygon' || !a.bend) return { a: withPoints(a, points), id }
+    const was = pointsBox(a.points), now = pointsBox(points)
+    return { a: { ...a, points, bend: [was.w ? a.bend[0] * (now.w / was.w) : a.bend[0], was.h ? a.bend[1] * (now.h / was.h) : a.bend[1]] }, id }
+  }
   const i = Number(id.slice(1))
   if (id[0] === 'v' && a.points[i]) return { a: withPoints(a, a.points.map((p, j) => (j === i ? [x, y] : p))), id }
   if (id[0] === 'm') {

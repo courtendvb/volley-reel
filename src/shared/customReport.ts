@@ -2,10 +2,12 @@
 // the form (which parts, in what order, how wide), kept in the library for every project and opponent;
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
+import type { PlayerRole } from './types'
+import { cleanRoles } from './roles'
 import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'divider'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 export const WIDTHS = [1, 2, 3, 4] as const // of four columns
 // The typefaces on offer (all come with Windows); '' is the sheet's own.
@@ -84,6 +86,7 @@ export interface Block {
   keys?: string[] // attack: the players, with who = PICKED
   slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
   groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
+  plain?: boolean // board: drawn on nothing, not on a court
   table?: 'setPass' | 'setCall' // sets
   font?: FontId; fontSize?: number // heading, text, memo
   scale?: number // image: its share of the part's width, %
@@ -104,7 +107,7 @@ export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : 6)
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' ? 2 : 4,
+  width: type === 'serve' ? 1 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
@@ -167,7 +170,7 @@ function readBlock(v: unknown): Block | null {
   }
   return {
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(b.type === 'board' && b.plain === true ? { plain: true } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }
@@ -192,4 +195,35 @@ export function readContents(v: unknown): ReportContents | undefined {
     if (kept.length) out[k] = Object.fromEntries(kept)
   }
   return Object.keys(out).length ? out : undefined
+}
+
+// A report kept as it was made, in the project: its own copy of the form and of what was written, and
+// what its numbers are worked out from. Later changes to the forms leave it alone.
+export interface SavedReport {
+  id: string; name: string; savedAt: string // YYYY-MM-DD
+  template: ReportTemplate // its id is the report's
+  content: ReportContent
+  team: string; matches: string[]; calls: [string, string, string]
+  roles: Record<string, PlayerRole> // the team's positions as they were
+  view: { look: Record<string, unknown>; attackView: 'coords' | 'fan'; photos: boolean } // how the courts are drawn
+}
+export const MAX_SAVED = 200
+
+export function readSavedReports(v: unknown): SavedReport[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out = v.slice(0, MAX_SAVED).flatMap(x => {
+    const r = (x ?? {}) as Partial<SavedReport>
+    const template = readTemplates([{ ...r.template, id: r.id }])[0]
+    const team = text(r.team, 40), name = text(r.name, 80)
+    if (!template || !team || !name) return []
+    return [{
+      id: template.id, name, savedAt: text(r.savedAt, 10) ?? '', template, team,
+      content: readContents({ c: r.content })?.c ?? {},
+      matches: Array.isArray(r.matches) ? r.matches.filter(m => typeof m === 'string') : [],
+      calls: [0, 1, 2].map(i => text(r.calls?.[i], 20) ?? '') as [string, string, string],
+      roles: cleanRoles(r.roles) ?? {},
+      view: { look: r.view?.look && typeof r.view.look === 'object' ? r.view.look : {}, attackView: r.view?.attackView === 'fan' ? 'fan' as const : 'coords' as const, photos: r.view?.photos !== false },
+    }]
+  })
+  return out.length ? out : undefined
 }

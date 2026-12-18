@@ -16,14 +16,17 @@ import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
 import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
-import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate } from '../../../shared/customReport'
+import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
 import { serveTable } from '../../../shared/serveTable'
 import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
 import { lineupCourt } from '../../../shared/lineupCourt'
 import { teamSummary } from '../../../shared/teamSummary'
-import { CustomReportEditor } from './CustomReportEditor'
+import { askYes } from './AskDialog'
+import { BoardEditor, boardPicture, inkPicture, type Under } from './BoardEditor'
+import { boardObjects, boardValue, inkKey, inkValue, readInk } from '../../../shared/reportBoard'
+import { CustomReportEditor, type EditMode } from './CustomReportEditor'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
@@ -34,7 +37,7 @@ import { errorText } from '../format'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' | 'player' | 'custom' // which sheet
-export interface ReportState { templates: ReportTemplate[]; content: ReportContents }
+export interface ReportState { templates: ReportTemplate[]; content: ReportContents; saved: SavedReport[] }
 const tableNames = (): Record<TableSlot, string> => ({ none: t('なし（メモ）'), setPass: t('セット配分: レセプション別'), setCall: t('セット配分: コール別') })
 // The rotation sheet's chart and its eight tables' places, kept on this PC.
 const ROTATION_KEY = 'vr.rotationSheet'
@@ -116,10 +119,42 @@ async function courtPng(svg: string): Promise<Pic> {
 
 // The custom report's sheet. It is loaded once and then changed in place: loading it again for every edit
 // would blank it and go back to the top.
-function ReportFrame({ html, zoom, onDrawn }: { html: string; zoom: number; onDrawn: (html: string) => void }) {
+// A click on it picks a part (its settings show) or, while writing, a figure or table to write over; the
+// part picked is outlined. Those marks are the screen's own: the PDF is written without them.
+const UI_STYLE = 'vr-ui'
+function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (html: string) => void
+  mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Under) => void
+}) {
   const [over, setOver] = useState<number[]>([])
   const frame = useRef<HTMLIFrameElement>(null)
   const page = html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)
+  const sel = focus ? `[data-ink="${focus}"], [data-ink^="${focus}:"]` : ''
+  const marks = mode === 'write'
+    ? '.cell { cursor: crosshair; } .cell:hover { outline: 2px dashed #4B61D1; outline-offset: 2px; }'
+    : `.cell { cursor: pointer; } .cell:hover { outline: 1px solid #A5B4FC; outline-offset: 2px; }${sel ? ` ${sel} { outline: 2px solid #4B61D1 !important; outline-offset: 2px; }` : ''}`
+  const marksRef = useRef(marks)
+  marksRef.current = marks
+  const putMarks = (doc: Document) => {
+    let el = doc.getElementById(UI_STYLE)
+    if (!el) { el = doc.createElement('style'); el.id = UI_STYLE; doc.head.append(el) }
+    el.textContent = marksRef.current
+  }
+  const picking = useRef({ mode, onFocus, onPick })
+  picking.current = { mode, onFocus, onPick }
+  const listening = useRef<Document | null>(null)
+  const click = (e: Event) => {
+    const el = (e.target as Element | null)?.closest?.('[data-ink]') as HTMLElement | null
+    if (!el) return
+    if (picking.current.mode === 'build') { picking.current.onFocus(el.dataset.ink!.split(':')[0]); return }
+    const copy = el.cloneNode(true) as HTMLElement
+    copy.querySelector(':scope > .ink')?.remove()
+    const head = el.ownerDocument.head.innerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
+    const w = el.offsetWidth, h = el.offsetHeight
+    // The cell alone, at its size on the page.
+    picking.current.onPick({ key: el.dataset.ink!, w, h, page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
+  }
+  const clicked = useRef(click)
+  clicked.current = click
   const [first] = useState(page)
   const latest = useRef(page)
   latest.current = page
@@ -127,20 +162,29 @@ function ReportFrame({ html, zoom, onDrawn }: { html: string; zoom: number; onDr
   const draw = () => {
     const doc = frame.current?.contentDocument
     if (!doc?.querySelector('.page')) return // still loading: onLoad draws
+    if (listening.current !== doc) { listening.current = doc; doc.addEventListener('click', e => clicked.current(e)) }
     if (shown.current !== latest.current) {
       doc.head.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').head.innerHTML
       shown.current = latest.current
     }
+    putMarks(doc)
     const lay = () => {
       doc.body.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').body.innerHTML
       setOver(paginate(doc))
-      onDrawn('<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>/, ''))
+      onDrawn('<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, ''))
     }
     lay()
     const late = [...doc.images].filter(i => !i.complete) // pictures take their room late
     if (late.length) void Promise.all(late.map(i => i.decode().catch(() => {}))).then(lay)
   }
   useEffect(draw, [page])
+  // The marks change without the sheet being laid out again; the part picked comes into view.
+  useEffect(() => {
+    const doc = frame.current?.contentDocument
+    if (!doc?.querySelector('.page')) return
+    putMarks(doc)
+    if (sel) doc.querySelector(sel)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [marks]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="report-frame">
       {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、表の人数を減らしてください', over.join(', '))}</p>}
@@ -168,7 +212,14 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   report: ReportState; onReport: (report: ReportState) => void // the custom report's forms and what is written in them
   onClose: () => void
 }) {
-  const matches = useSame(givenMatches), ourCodes = useSame(givenCodes), roles = useSame(givenRoles)
+  const matches = useSame(givenMatches), ourCodes = useSame(givenCodes)
+  const [report, setReport] = useState(savedReport)
+  const [openId, setOpenId] = useState<string | null>(null) // the saved report being worked on
+  const [picked, setKind] = useState<Kind>('serve')
+  const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
+  const open = kind === 'custom' ? report.saved.find(x => x.id === openId) : undefined
+  // A saved report keeps the positions it was made with.
+  const roles = useSame(open ? { ...givenRoles, ...open.roles } : givenRoles)
   // Every team in the project's matches: the target team first, then by how many matches they played.
   const teams = useMemo(() => {
     const ours = ourCodes.map(c => c.toUpperCase()), by = new Map<string, { code: string; name: string; n: number }>()
@@ -179,9 +230,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     return [...by.values()].sort((a, b) => Number(ours.includes(b.code)) - Number(ours.includes(a.code)) || b.n - a.n || a.name.localeCompare(b.name))
   }, [matches, dvws, ourCodes])
   const [team, setTeam] = useState(() => teams[0]?.code ?? '')
-  const [picked, setKind] = useState<Kind>('serve')
-  const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
-  const [scope, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
+  const [ticked, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
   const pickBox = useRef<HTMLDetailsElement>(null)
   useEffect(() => { // the list closes on a click anywhere else, and on Esc (before Esc closes the window)
     const away = (e: MouseEvent) => { const d = pickBox.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
@@ -223,11 +272,22 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     }
     return [...by.values()].sort((a, b) => a.jersey - b.jersey)
   }, [played, dvws, team])
+  const keepReport = (next: ReportState) => { setReport(next); setSaved(null); onReport(next) }
+  const putOpen = (part: Partial<SavedReport>) => keepReport({ ...report, saved: report.saved.map(x => (x.id === openId ? { ...x, ...part } : x)) })
   const setRole = (key: string, role: PlayerRole | '') => {
-    const { [key]: _old, ...rest } = roles
+    const { [key]: _old, ...rest } = givenRoles
     onRoles(role ? { ...rest, [key]: role } : rest); setSaved(null)
+    if (!open) return
+    const { [key]: _kept, ...kept } = open.roles
+    putOpen({ roles: role ? { ...kept, [key]: role } : kept })
   }
-  const chosen = useMemo(() => (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => dvws[m.id]), [played, scope, dvws])
+  // The matches counted: a saved report's own (all of the team's if none of them is here any more).
+  const scope = open ? (played.every(m => open.matches.includes(m.id)) ? null : open.matches) : ticked
+  const pickScope = (next: string[] | null) => { if (open) putOpen({ matches: next ?? played.map(m => m.id) }); else { setScope(next); setSaved(null) } }
+  const chosen = useMemo(() => {
+    const some = scope ? played.filter(m => scope.includes(m.id)) : played
+    return (some.length ? some : played).map(m => dvws[m.id])
+  }, [played, scope, dvws])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
@@ -257,7 +317,11 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   // another team or other matches start from their own most used again).
   const [pickedCalls, setPickedCalls] = useState<Calls | null>(null)
   useEffect(() => setPickedCalls(null), [callChoices])
-  const calls = useMemo((): Calls => pickedCalls ?? topCalls(callChoices), [pickedCalls, callChoices])
+  const calls = useMemo((): Calls => open?.calls ?? pickedCalls ?? topCalls(callChoices), [open?.calls, pickedCalls, callChoices])
+  const pickCall = (i: number, call: string) => {
+    const next = calls.map((c, k) => (k === i ? call : c)) as Calls
+    if (open) putOpen({ calls: next }); else { setPickedCalls(next); setSaved(null) }
+  }
   const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
   // The player sheet: who is on it (not kept), and what each position's page has (kept in the project).
   const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles) : null), [kind, chosen, team, roles])
@@ -289,12 +353,39 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const servers = useMemo(() => (kind === 'custom' ? serveTable(chosen, team) : []), [kind, chosen, team])
   const lineup = useMemo(() => (kind === 'custom' ? lineupCourt(chosen, team, roles) : []), [kind, chosen, team, roles])
   const summary = useMemo(() => teamSummary(kind === 'custom' ? chosen : [], team), [kind, chosen, team])
-  const [report, setReport] = useState(savedReport)
-  const templates = useMemo(() => (report.templates.length ? report.templates : [DEFAULT_TEMPLATE]), [report.templates])
-  const [templateId, setTemplateId] = useState(templates[0].id)
-  const template = templates.find(x => x.id === templateId) ?? templates[0]
-  const written = report.content[contentKey(template.id, team)]
-  const keepReport = (next: ReportState) => { setReport(next); setSaved(null); onReport(next) }
+  const forms = useMemo(() => (report.templates.length ? report.templates : [DEFAULT_TEMPLATE]), [report.templates])
+  const [templateId, setTemplateId] = useState(forms[0].id)
+  const template = open?.template ?? forms.find(x => x.id === templateId) ?? forms[0]
+  const written = open ? open.content : report.content[contentKey(template.id, team)]
+  // How the courts are drawn goes with a saved report.
+  useEffect(() => {
+    if (!open) return
+    const view = { look: { ...look }, attackView, photos: withPhotos }
+    if (JSON.stringify(view) !== JSON.stringify(open.view)) putOpen({ view })
+  }, [look, attackView, withPhotos]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveReport = () => {
+    const id = newId(), day = new Date().toLocaleDateString('sv')
+    const base = `${r?.name ?? team} ${day}`
+    let name = base
+    for (let n = 2; report.saved.some(x => x.name === name); n++) name = `${base} (${n})`
+    const theirs = Object.fromEntries(roster.flatMap(p => { const role = roles[p.key] ?? p.role; return role ? [[p.key, role]] : [] }))
+    const made: SavedReport = { id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => m.id), calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
+    keepReport({ ...report, saved: [made, ...report.saved] }); setOpenId(id)
+  }
+  const openReport = (id: string) => {
+    const x = report.saved.find(y => y.id === id)
+    if (!x) return
+    setTeam(x.team); setOpenId(id); setSaved(null)
+    setLook({ ...COURT_LOOK, ...x.view.look }); setAttackView(x.view.attackView); setWithPhotos(x.view.photos)
+  }
+  const deleteReport = async (id: string) => {
+    const x = report.saved.find(y => y.id === id)
+    if (!x) return
+    if (full) await document.exitFullscreen().catch(() => { /* already left */ }) // the question is outside the full-screen box
+    if (!await askYes({ title: t('保存したレポート「{0}」を削除します', x.name), body: t('元に戻せません'), yes: t('削除'), danger: true })) return
+    if (id === openId) setOpenId(null)
+    keepReport({ ...report, saved: report.saved.filter(y => y.id !== id) })
+  }
   // A table's name in the lists: a call table by its place and call.
   const tableName = (id: TableId) => (id.startsWith('call') ? `${TABLE_TITLES[id]} (${calls[Number(id.slice(4)) - 1]})` : TABLE_TITLES[id])
   // The servers' photos from the packs, made small, by player key.
@@ -331,14 +422,28 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const logoPic = logo?.for === logoCode ? logo.pic : null
   const loading = logo?.for !== logoCode || (withPhotos && photos?.for !== people)
   const shown = useMemo(() => (withPhotos && photos ? photos.pics : {}), [withPhotos, photos])
+  const [drawing, setDrawing] = useState<Block | null>(null) // the court part being drawn on
+  const [mode, setMode] = useState<EditMode>('build')
+  const [focus, setFocus] = useState<string | null>(null) // the part whose settings show
+  const [over, setOver] = useState<Under | null>(null)
+  const inks = useMemo(() => Object.fromEntries(Object.entries(kind === 'custom' ? written ?? {} : {}).flatMap(([key, value]) => {
+    const ink = key.endsWith(':ink') ? readInk(value) : null
+    return ink ? [[key.slice(0, -4), inkPicture(ink)]] : []
+  })), [kind, written])
+  const writeContent = (key: string, value: string) => {
+    const { [key]: _old, ...rest } = written ?? {}
+    const next = value ? { ...rest, [key]: value } : rest
+    if (open) putOpen({ content: next }); else keepReport({ ...report, templates: forms, content: { ...report.content, [contentKey(template.id, team)]: next } })
+  }
+  const boards = useMemo(() => Object.fromEntries(kind === 'custom' ? template.pages.flat().filter(b => b.type === 'board').map(b => [b.id, boardPicture(written?.[b.id], !b.plain)]) : []), [kind, template, written])
   const html = useMemo(() => {
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const drawn = useRef('') // the custom report as laid out on its pages
@@ -393,14 +498,14 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               {(Object.keys(PRESETS) as PresetId[]).map(x => <option key={x} value={x}>{presetNames()[x]}</option>)}
             </select>
             {calls.map((call, i) => (
-              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { setPickedCalls(calls.map((c, k) => (k === i ? e.target.value : c)) as Calls); setSaved(null) }}>
+              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
                 {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
               </select>
             ))}
             {(rotation.look.formation || rotation.look.runs) && <button aria-pressed={editRuns} onClick={() => setEditRuns(v => !v)} title={t('図の選手の位置と助走の矢印を、ドラッグして直します')}>{editRuns ? t('紙面に戻る') : t('配置・矢印を直す')}</button>}
           </>}
           {(kind === 'player' || kind === 'custom') && calls.map((call, i) => (
-            <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('セットのコール別の表で数えるセッターコール')} onChange={e => { setPickedCalls(calls.map((c, k) => (k === i ? e.target.value : c)) as Calls); setSaved(null) }}>
+            <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('セットのコール別の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
               {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
             </select>
           ))}
@@ -408,17 +513,17 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          <select value={team} aria-label={t('チーム')} onChange={e => { setTeam(e.target.value); setScope(null); setSaved(null) }}>
+          <select value={team} aria-label={t('チーム')} onChange={e => { setOpenId(null); setTeam(e.target.value); setScope(null); setSaved(null) }}>
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
           </select>
           <details ref={pickBox} className="match-pick">
             <summary aria-label={t('試合')} title={t('試合にチェックを入れて、いくつでも選べます')}>{chosen.length === played.length ? t('全試合（{0}）', String(played.length)) : chosen.length === 1 ? played.find(m => scope?.includes(m.id))?.name : t('{0} 試合を選択中', String(chosen.length))}</summary>
             <div className="match-pick-list">
-              <label className="check"><input type="checkbox" checked={!scope} onChange={() => { setScope(null); setSaved(null) }} /> {t('全試合（{0}）', String(played.length))}</label>
+              <label className="check"><input type="checkbox" checked={!scope} onChange={() => pickScope(null)} /> {t('全試合（{0}）', String(played.length))}</label>
               {played.map(m => <label key={m.id} className="check"><input type="checkbox" checked={!scope || scope.includes(m.id)} onChange={() => {
                 const was = scope ?? played.map(x => x.id), now = was.includes(m.id) ? was.filter(id => id !== m.id) : [...was, m.id]
                 if (!now.length) return // at least one match stays ticked
-                setScope(now.length === played.length ? null : now); setSaved(null)
+                pickScope(now.length === played.length ? null : now)
               }} /> {m.name}</label>)}
             </div>
           </details>
@@ -521,19 +626,24 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           </div>
         </details>
         {kind === 'custom' ? <div className="report-custom">
-          <CustomReportEditor templates={templates} template={template} content={written ?? {}} players={everyone} codes={codes}
+          <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} codes={codes}
+            onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
+            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {
-              keepReport({ templates: next, content: pick && carry ? { ...report.content, [contentKey(pick, team)]: carry } : report.content })
+              if (open) { putOpen({ template: next[0], name: next[0].name }); return }
+              keepReport({ ...report, templates: next, content: pick && carry ? { ...report.content, [contentKey(pick, team)]: carry } : report.content })
               if (pick) setTemplateId(pick)
             }}
-            onContent={next => keepReport({ templates, content: { ...report.content, [contentKey(template.id, team)]: next } })} />
-          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={h => { drawn.current = h }} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+            onContent={next => (open ? putOpen({ content: next }) : keepReport({ ...report, templates: forms, content: { ...report.content, [contentKey(template.id, team)]: next } }))} />
+          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={h => { drawn.current = h }} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
+        {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={!drawing.plain} onClose={list => { setDrawing(null); writeContent(drawing.id, boardValue(list)) }} />}
+        {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={false} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list)) }} />}
         <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
           : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>

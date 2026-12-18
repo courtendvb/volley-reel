@@ -1,6 +1,8 @@
+import type { PointsAnnotation } from './annotation'
+import { outlineOf } from './annotation'
 import { describe, expect, it } from 'vitest'
 import { applyStyle, arrowPath, bounds, cubicAt, fadeAlpha, hitTest, pointInPolygon, roundCoords, subCubic, translate, type Annotation } from './annotation'
-import { axisLock, snapTime, snapToNeighbors, cropHandle, fullRect, panCrop, zoomCrop, dragHandle, handlesOf, removeVertex, resizeBox, setClosed, setCurved, simplify, simplifyPoints, toPolygon, trianglePoints } from './annotationEdit'
+import { figurePoints, axisLock, snapTime, snapToNeighbors, cropHandle, fullRect, panCrop, zoomCrop, dragHandle, handlesOf, removeVertex, resizeBox, setClosed, setCurved, simplify, simplifyPoints, toPolygon, trianglePoints } from './annotationEdit'
 
 const rect: Annotation = { id: 'r', kind: 'rect', color: '#FFF', x: 0.2, y: 0.2, w: 0.4, h: 0.2, width: 6 }
 const poly: Annotation = { id: 'p', kind: 'polygon', color: '#FFF', width: 4, points: [[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]] }
@@ -11,9 +13,9 @@ describe('handles', () => {
   it('gives arrows two ends, boxes eight, and point shapes vertices plus midpoints', () => {
     expect(handlesOf({ id: 'a', kind: 'arrow', color: '#FFF', x1: 0, y1: 0, x2: 1, y2: 1, width: 3 }).map(h => h.id)).toEqual(['p1', 'p2'])
     expect(handlesOf(rect)).toHaveLength(8)
-    expect(handlesOf(poly, true).map(h => h.id)).toEqual(['v0', 'v1', 'v2', 'm0', 'm1', 'm2']) // closed: 3 midpoints
+    expect(handlesOf(poly, true).map(h => h.id)).toEqual(['bend', 'v0', 'v1', 'v2', 'm0', 'm1', 'm2']) // closed: 3 midpoints
     expect(handlesOf(line, true).map(h => h.id)).toEqual(['v0', 'v1', 'm0'])
-    expect(handlesOf(poly).map(h => h.id)).toEqual(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) // not editing points
+    expect(handlesOf(poly).map(h => h.id)).toEqual(['bend', 'nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) // not editing points
   })
 
   it('resizes a point shape as a box, scaling every point', () => {
@@ -217,5 +219,27 @@ describe('axisLock', () => {
     expect(axisLock([0.5, 0.5], 0.8, 0.47, 1000, 1000)).toEqual([0.8, 0.5])
     // On a wide picture 0.1 across is more pixels than 0.15 down.
     expect(axisLock([0.5, 0.5], 0.6, 0.65, 1920, 1080)).toEqual([0.6, 0.5])
+  })
+})
+
+describe('bent triangles and silhouettes', () => {
+  const triangle: Annotation = { id: 'a', kind: 'polygon', color: '#FF0000', width: 2, points: [[0.5, 0.2], [0.7, 0.8], [0.3, 0.8]] }
+
+  it('curves the long sides when the middle handle is dragged aside, and straightens back', () => {
+    const handle = handlesOf(triangle).find(h => h.id === 'bend')!
+    expect([handle.x, handle.y]).toEqual([0.5, 0.5])
+    const bent = dragHandle(triangle, 'bend', 0.4, 0.5).a
+    expect(bent).toMatchObject({ bend: [expect.closeTo(-0.2), 0] })
+    const line = outlineOf(bent as PointsAnnotation)
+    expect(line.length).toBeGreaterThan(3)
+    expect(Math.min(...line.map(p => p[0]))).toBeLessThanOrEqual(0.3)
+    expect(Math.max(...line.map(p => p[0]))).toBeCloseTo(0.7)
+    expect(dragHandle(bent, 'bend', 0.501, 0.5).a).not.toHaveProperty('bend')
+  })
+
+  it('puts a silhouette of the dragged height, or the usual one for a click', () => {
+    const tall = (pts: [number, number][]) => Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]))
+    expect(tall(figurePoints([0.5, 0.2], [0.6, 0.6], 9 / 16))).toBeCloseTo(0.4)
+    expect(tall(figurePoints([0.5, 0.5], [0.5, 0.5], 9 / 16))).toBeCloseTo(0.25)
   })
 })

@@ -96,7 +96,10 @@ export type Annotation = Base & (
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; width: number; heads?: Heads; c1?: [number, number]; c2?: [number, number] }
   | ({ kind: 'circle' | 'rect'; x: number; y: number; w: number; h: number; width: number } & Fillable)
   | { kind: 'freehand' | 'polyline'; points: [number, number][]; width: number }
-  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
+  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart
+      // bend: a triangle's two long sides (from its first point) pulled this far aside, as a ball curves.
+      // figure: the shape is a player's silhouette (it keeps its proportions when resized).
+      bend?: Pt; figure?: 'player' } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.
@@ -150,6 +153,19 @@ export type ImageLookup = (assetId: string) => CanvasImageSource | null
 export interface Crop { x: number; y: number; w: number; h: number }
 
 export type PointsAnnotation = Extract<Annotation, { points: [number, number][] }>
+// The outline a shape of points is drawn with: its points, a bent triangle's sides as curves.
+export function outlineOf(a: PointsAnnotation): Pt[] {
+  if (a.kind !== 'polygon' || !a.bend || a.points.length !== 3) return a.points
+  const [tip, b, c] = a.points, [bx, by] = a.bend, n = 24
+  const side = (from: Pt, to: Pt): Pt[] => {
+    const q: Pt = [(from[0] + to[0]) / 2 + bx, (from[1] + to[1]) / 2 + by]
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n, u = 1 - t
+      return [u * u * from[0] + 2 * u * t * q[0] + t * t * to[0], u * u * from[1] + 2 * u * t * q[1] + t * t * to[1]] as Pt
+    })
+  }
+  return [...side(tip, b), ...side(c, tip).slice(0, n)]
+}
 export const isPoints = (a: Annotation): a is PointsAnnotation => a.kind === 'freehand' || a.kind === 'polyline' || a.kind === 'polygon'
 
 const REF_HEIGHT = 720
@@ -533,7 +549,7 @@ export function bounds(ctx: Ctx, a: Annotation, W: number, H: number): Rect {
     }
     case 'arrow': return pointsBox(arrowPath(a))
     case 'circle': case 'rect': case 'image': return { x: a.x, y: a.y, w: a.w, h: a.h }
-    default: return pointsBox(a.points)
+    default: return pointsBox(outlineOf(a))
   }
 }
 
@@ -554,7 +570,7 @@ export function hitTest(ctx: Ctx, list: Annotation[], x: number, y: number, W: n
     if (a.locked) continue
     if (a.kind === 'arrow') { if (nearPath(arrowPath(a), false, a.width)) return a; continue }
     if (a.kind === 'freehand' || a.kind === 'polyline') { if (nearPath(a.points, false, a.width)) return a; continue }
-    if (a.kind === 'polygon') { if (nearPath(a.points, true, a.width) || (a.fill && pointInPolygon(x, y, a.points))) return a; continue }
+    if (a.kind === 'polygon') { const ring = outlineOf(a); if (nearPath(ring, true, a.width) || (a.fill && pointInPolygon(x, y, ring))) return a; continue }
     if ((a.kind === 'image' || a.kind === 'text') && a.quad) { if (nearPath(quadRing(a.quad), true, 0) || pointInPolygon(x, y, quadRing(a.quad))) return a; continue }
     const b = bounds(ctx, a, W, H)
     if (x >= b.x - tx && x <= b.x + b.w + tx && y >= b.y - ty && y <= b.y + b.h + ty) return a
@@ -582,7 +598,7 @@ export function drawAnnotation(ctx: Ctx, a: Annotation, W: number, H: number, im
       // A triangle is almost always a direction cone: it opens out from its tip (the hit point; the
       // triangle tool's first point) as it fades in, rather than having its outline traced.
       const e = 1 - (1 - reveal) ** 3, [tx, ty] = a.points[0]
-      a = { ...a, points: a.points.map(([x, y]) => [tx + (x - tx) * e, ty + (y - ty) * e] as Pt) }
+      a = { ...a, points: a.points.map(([x, y]) => [tx + (x - tx) * e, ty + (y - ty) * e] as Pt), ...(a.bend ? { bend: [a.bend[0] * e, a.bend[1] * e] as Pt } : {}) }
       ctx.globalAlpha *= Math.min(1, reveal * 1.5)
     } else if (a.kind === 'rect' || a.kind === 'circle' || a.kind === 'polygon') {
       drawOutlineIn(ctx, a, reveal, W, H, s)
@@ -659,8 +675,9 @@ function drawKind(ctx: Ctx, a: Annotation, W: number, H: number, s: number, imag
     default: {
       if (a.points.length < 2) break
       ctx.beginPath()
-      ctx.moveTo(a.points[0][0] * W, a.points[0][1] * H)
-      for (const [x, y] of a.points.slice(1)) ctx.lineTo(x * W, y * H)
+      const line = outlineOf(a)
+      ctx.moveTo(line[0][0] * W, line[0][1] * H)
+      for (const [x, y] of line.slice(1)) ctx.lineTo(x * W, y * H)
       if (a.kind === 'polygon' && a.curtain) { drawDarkCurtain(ctx, a.points, a.curtain, a.fill ?? a.color, a.fillOpacity ?? 1, W, H); break }
       if (a.kind === 'polygon') { ctx.closePath(); fillAndStroke(ctx, a, a.width * s) }
       else { ctx.globalAlpha *= a.lineOpacity ?? 1; ctx.lineWidth = a.width * s; setDash(ctx, a.dash, a.width * s); ctx.stroke() }
@@ -728,7 +745,7 @@ export function cutPoints(pts: Pt[], share: number, W: number, H: number): Pt[] 
 // A closed shape's outline as points, back to where it starts: a box from its top left, an ellipse
 // from its top, both clockwise.
 function ringOf(a: Extract<Annotation, { kind: 'rect' | 'circle' | 'polygon' }>): Pt[] {
-  if (a.kind === 'polygon') return a.points.length ? [...a.points, a.points[0]] : []
+  if (a.kind === 'polygon') return a.points.length ? [...outlineOf(a), a.points[0]] : []
   if (a.kind === 'rect') return [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.h], [a.x, a.y + a.h], [a.x, a.y]]
   return Array.from({ length: 73 }, (_, i) => {
     const ang = -Math.PI / 2 + (i / 72) * Math.PI * 2

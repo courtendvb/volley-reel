@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { FONTS } from '../fonts'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ZonePainter } from './ZonePainter'
 import { Help } from './CourtControls'
 import { reshapeDisc, syncDiscSides } from '../../../shared/disc'
@@ -31,6 +31,7 @@ interface Props {
   canVideo: boolean // a video is open, so objects can be put on all of it
   marker?: number | null // the marker group the clip is open in (objects can be put on all of its clips)
   cardMode?: boolean // objects on a title card: no clip timing, no display scope
+  noImages?: boolean // no picture can be put here (a report's court drawing)
   // On a title card: whether an object is on this card only or on every card of its kind (kindName:
   // 「マーカーの」…), and leaving one of every card off this card.
   cardScope?: { of: (id: string) => 'card' | 'all'; set: (id: string, to: 'card' | 'all') => void; kindName: string; hide: (id: string) => void
@@ -55,7 +56,7 @@ const measure = () => (measureCtx ??= document.createElement('canvas').getContex
 
 const TOOLS: [Tool, string, string, string][] = [
   ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', '↗', 'A', t('矢印')], ['curve', '⤴', 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
-  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
+  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
   ['number', '①', '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
   ['polygon', '⬠', 'P', t('多角形（クリックで頂点）')], ['freehand', '✎', '', t('フリーハンド')], // no key: F and D step through the scene's clips
 ]
@@ -69,6 +70,8 @@ export function AnnotationTools(p: Props) {
   const [zonesOpen, setZonesOpen] = useState(false) // the zone painter under the tools
   const [zoneColor, setZoneColor] = useState('#EF4444')
   const [darkOpen, setDarkOpen] = useState(false) // the same panel, darkening zones
+  // Silhouettes are put on slides only: the tool doesn't follow onto a video.
+  useEffect(() => { if (!p.cardMode && p.tool === 'figure') p.onTool('select') }, [p.cardMode, p.tool]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = p.annotations.find(a => a.id === p.selectedId) ?? null
   // On a painted zone the change goes to the whole zone paint (asOneObject); otherwise to the one object.
   // A text on the floor whose words or look change is laid again for its new shape.
@@ -96,7 +99,7 @@ export function AnnotationTools(p: Props) {
 
   // What the controls show: the selection's values with the old-look defaults filled in.
   const scope = sel ? p.scopeOf(sel.id) ?? 'clip' : 'clip'
-  const kind = sel?.kind ?? (p.tool === 'select' ? null : p.tool === 'triangle' || p.tool === 'floorRect' || p.tool === 'floorDisc' ? 'polygon' : p.tool === 'number' ? 'text' : p.tool === 'curve' ? 'arrow' : p.tool)
+  const kind = sel?.kind ?? (p.tool === 'select' ? null : p.tool === 'triangle' || p.tool === 'figure' || p.tool === 'floorRect' || p.tool === 'floorDisc' ? 'polygon' : p.tool === 'number' ? 'text' : p.tool === 'curve' ? 'arrow' : p.tool)
   const v = {
     color: sel?.color ?? p.style.color,
     width: sel && 'width' in sel ? sel.width : p.style.width,
@@ -124,12 +127,12 @@ export function AnnotationTools(p: Props) {
     <div className={`ann-tools${p.disabled ? ' disabled' : ''}`}>
       <div className="ann-row">
         <div className="segmented" role="radiogroup" aria-label={t('注釈ツール')}>
-          {TOOLS.filter(([t]) => (t !== 'floorRect' && t !== 'floorDisc') || p.court).map(([t, label, key, title]) => (
+          {TOOLS.filter(([t]) => (t === 'figure' ? p.cardMode : (t !== 'floorRect' && t !== 'floorDisc') || p.court)).map(([t, label, key, title]) => (
             <button key={t} role="radio" aria-checked={p.tool === t} className={p.tool === t ? 'on' : ''} title={key ? `${title} (${key})` : title}
               onClick={() => p.onTool(t)} disabled={p.disabled}>{label}</button>
           ))}
         </div>
-        <button onClick={p.onInsertImage} disabled={p.disabled} title={t('画像ファイルか PDF（1ページ目）を動画の上に置く')}>{t('画像・PDF…')}</button>
+        {!p.noImages && <button onClick={p.onInsertImage} disabled={p.disabled} title={t('画像ファイルか PDF（1ページ目）を動画の上に置く')}>{t('画像・PDF…')}</button>}
         {p.court && (
           <button className={zonesOpen ? 'on' : ''} aria-pressed={zonesOpen} disabled={p.disabled} onClick={() => setZonesOpen(o => !o)}
             title={t('コートのゾーン（9 分割・81 分割）を、略式のコートで選んで塗る')}>{t('ゾーンを塗る')}</button>
@@ -414,7 +417,7 @@ export function AnnotationTools(p: Props) {
                   <button onClick={() => p.cardScope!.hide(sel.id)} title={t('この図形を、このカードでだけ出さない（ほかのカードには出る）')}>{t('このカードでは出さない')}</button>
                 )}
               </>
-            ) : <span className="muted">{t('タイトルカードの上の図形です')}</span>}
+            ) : !p.noImages && <span className="muted">{t('タイトルカードの上の図形です')}</span>}
             <span className="spacer" />
             {deleteButton}
           </>

@@ -44,6 +44,8 @@ export interface CustomReportInput {
   lineup: CourtPlayer[]
   summary: TeamSummary
   calls: Calls
+  boards?: Record<string, string> // the court parts' drawings as pictures, by block id
+  inks?: Record<string, string> // what is written over figures and tables, as pictures, by cell
   photos?: Record<string, string>; logo?: string
   look?: CourtLook; attackLook?: CourtLook
   withIdx?: boolean
@@ -53,7 +55,7 @@ const PASS_TABLES = [{ id: '#', label: '# pass', fill: '#DBEAFE' }, { id: '+', l
 const CALL_FILLS = ['#4F63C9', '#E11D48', '#7C3AED']
 const family = (name: string) => name.split(' ').slice(-1)[0]
 
-const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`) => `<div class="cell ${kind}${b.fontSize ? ' sized' : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
+const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, key = b.id) => `<div data-ink="${esc(key)}" class="cell ${kind}${b.fontSize ? ' sized' : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
 // A comment as written, in its row's look.
 const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
@@ -205,6 +207,11 @@ function setsByRotation(b: Block, sets: SetCounts[]): string {
     + `<div class="tables${b.width < 4 ? ' half' : ''}">${dists.map((d, i) => setTable(`P${ROTATIONS[i]}`, { fill: '#E2E8F0', color: '#0F172A' }, d)).join('')}</div>`
 }
 
+// The cells with what was written over them laid on top.
+const inked = (html: string, inks: Record<string, string> = {}) => html.replace(/<div data-ink="([^"]*)"[^>]*>/g, (open, key: string) => {
+  const picture = Object.entries(inks).find(([cell]) => esc(cell) === key)?.[1]
+  return picture ? `${open}<img class="ink" src="${esc(picture)}" alt="">` : open
+})
 function cells(b: Block, x: CustomReportInput): string {
   const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, look = COURT_LOOK, attackLook = look, withIdx = false } = x
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
@@ -219,11 +226,12 @@ function cells(b: Block, x: CustomReportInput): string {
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
   }
   if (b.type === 'text') return cell(b, title(b.title) + written(content[b.id]), 'box')
+  if (b.type === 'board') return cell(b, title(b.title) + (x.boards?.[b.id] ? `<img class="board" src="${esc(x.boards[b.id])}" alt="">` : ''))
   if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo">${written(content[b.id])}</div>`)
   if (b.type === 'divider') return cell(b, '', 'rule')
   if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
   const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
-  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve')).join('')
+  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve', undefined, `${b.id}:${p.key}`)).join('')
   // An attack part is a row of its own: every player's charts, each attack asked for, four across.
   // A player's further charts on the same line leave out their photo and name (the room kept, so the
   // courts stay level); with several kinds asked for, the chart of all attacks says so too. By
@@ -238,7 +246,7 @@ function cells(b: Block, x: CustomReportInput): string {
     const first = byPosition ? at === 0 : i === 0
     const again = byPosition ? at % 4 !== 0 : i % 4 !== 0 && charts[i - 1].p === p
     return cell(b, (again ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(drawn, attackLook) + written(content[commentKey(b.id, p.key, slot)], content[styleKey(b.id, p.key)]),
-      slot === EVERY_ATTACK && only ? 'attack every' : 'attack', first ? '1 / span 1' : 'span 1')
+      slot === EVERY_ATTACK && only ? 'attack every' : 'attack', first ? '1 / span 1' : 'span 1', `${b.id}:${p.key}:${slot}`)
   }).join('')
 }
 
@@ -260,20 +268,22 @@ export function customReportHtml(x: CustomReportInput): string {
       shows('so') ? 'Team SO%: receptions whose rally the team won' : '',
       shows('fbso') ? 'Team FBSO: receptions where the team’s first attack was a kill' : '',
     ].filter(Boolean).join(' · ')
-    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => cells(b, x)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
+    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => inked(cells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
   })
   return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}</style></head><body>${pages.join('')}</body></html>`
 }
 
 export const REPORT_CSS = `
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
-.cell { min-width: 0; }
+.cell { min-width: 0; position: relative; }
+.cell > .ink { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .cell.sized .words, .cell.sized .ctitle b { font-size: inherit; }
 .tables.half { gap: 2mm; } .tables.half .dist, .tables.half .dist th { font-size: 8.5px; } .tables.half .dist td { padding: 1px 0; height: 13px; } .tables.half .dist td.v { font-size: 10px; }
 .pname.again { visibility: hidden; }
 .cell.rule { border-top: 1.5px solid #0F172A; margin: 1mm 0; }
 .cell.heading { font-size: 12px; font-weight: 700; letter-spacing: 1px; border-bottom: 1.5px solid #0F172A; }
 .cell.box { border: 1px solid #94A3B8; border-radius: 6px; padding: 2mm 3mm; min-height: 28mm; }
+.board { display: block; width: 100%; height: auto; }
 .words { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; line-height: 1.45; margin-top: 1mm; }
 .basic { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5mm; align-items: start; }
 .facts { min-width: 0; }

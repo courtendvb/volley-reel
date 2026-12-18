@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attackBook } from './attackScout'
-import { DEFAULT_TEMPLATE, readContents, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { attackBook, slotChart } from './attackScout'
+import { DEFAULT_TEMPLATE, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
 import { blockPlayers, customReportHtml } from './customReportHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
@@ -55,6 +55,16 @@ describe('where a coded ball is drawn', () => {
     expect(Math.sign(at('C')[0] - x)).toBe(-1)
     expect(Math.sign(at('C')[1] - depth)).toBe(-1)
     for (const sub of ['A', 'B', 'C', 'D', null]) for (const v of at(sub)) expect(Math.abs(v - 0.5)).toBeLessThan(1 / 6)
+  })
+})
+
+describe('saved reports', () => {
+  it('reads back what it was saved with, and drops what is not one', () => {
+    const one = { id: 'abc', name: 'IRI', savedAt: '2026-12-18', template: { ...DEFAULT_TEMPLATE, id: 'abc', name: 'IRI' }, content: { setter: 'note' }, team: 'IRI', matches: ['m1'], calls: ['K1', '', ''], roles: { IRI5: 'OH' }, view: { look: { grid: false }, attackView: 'fan', photos: false } }
+    const [back] = readSavedReports([one, { id: 'x' }, null])!
+    expect(back).toMatchObject({ id: 'abc', content: { setter: 'note' }, matches: ['m1'], roles: { IRI5: 'OH' }, view: { attackView: 'fan', photos: false } })
+    expect(back.template.pages).toHaveLength(DEFAULT_TEMPLATE.pages.length)
+    expect(readSavedReports([])).toBeUndefined()
   })
 })
 
@@ -196,6 +206,13 @@ describe('custom report', () => {
     expect(draw({}).match(/grid-column: 1 \/ span 1/g)).toHaveLength(2)
     expect(draw({ 'p:slots:IRI5': 'every' }).match(/class="pname/g)).toHaveLength(3)
     expect(readTemplates([template])[0]).toEqual(template)
+  })
+
+  it('cuts out the attacks a player made after receiving, high balls left out', () => {
+    const own = slotChart(book, 'IRI5', 'ownrec')!
+    const expected = receivers.find(r => r.key === 'IRI5')!.own
+    expect(own.counts.n).toBeGreaterThan(0)
+    expect(own.counts.n).toBeLessThanOrEqual(expected.n)
   })
 
   it('writes a row’s comments in that row’s own look', () => {

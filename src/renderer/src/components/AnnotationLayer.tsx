@@ -5,7 +5,7 @@ import {
   type Annotation, type AnnotationKind, type ImageAnnotation, type ImageLookup, type Rect, type StylePatch, nextNumber, numberCircle, refloorTexts } from '../../../shared/annotation'
 import { snapMove, unionBox, type Guide } from '../../../shared/annotationAlign'
 import { setAnnFrame } from '../annFrame'
-import { axisLock, cropHandle, dragHandle, fullRect, handlesOf, panCrop, removeVertex, snapToNeighbors, trianglePoints, zoomCrop, type BoxHandle, type Handle } from '../../../shared/annotationEdit'
+import { axisLock, cropHandle, dragHandle, fullRect, handlesOf, panCrop, removeVertex, snapToNeighbors, trianglePoints, figurePoints, zoomCrop, type BoxHandle, type Handle } from '../../../shared/annotationEdit'
 import { assetImage, subscribeAssets } from '../assets'
 import { prepareCanvas } from '../canvas'
 import { playback } from '../playback'
@@ -28,7 +28,7 @@ function editColors(color: string): { color: string; background: string; caretCo
   return light ? { color, background: 'rgba(15, 23, 42, 0.85)', caretColor: '#FACC15' } : { color, background: 'rgba(255, 255, 255, 0.95)', caretColor: '#DC2626' }
 }
 
-export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'number' | 'floorRect' | 'floorDisc'
+export type Tool = 'select' | AnnotationKind | 'curve' | 'triangle' | 'figure' | 'number' | 'floorRect' | 'floorDisc'
 // The style for the next shape; also what the format panel shows when nothing is selected.
 // textColor: new text is white by default while shapes are red, so text has its own color.
 export type AnnStyle = StylePatch & { color: string; width: number; size: number; textColor?: string; discHeight?: number } // discHeight: metres, for new discs on the court
@@ -317,6 +317,11 @@ export function AnnotationLayer(p: Props) {
     }
     playback.pause()
     const base = { id: uid(), color: p.style.color }
+    // A silhouette is black with a thin white edge (seen on light and dark), whatever the drawing colour is.
+    if (p.tool === 'figure') {
+      setDrag({ mode: 'draw', from: pt, draft: { id: base.id, kind: 'polygon', figure: 'player', color: '#FFFFFF', fill: '#111827', fillOpacity: 1, width: 1.5, points: figurePoints(pt, pt, p.size.h / p.size.w) } })
+      return
+    }
     const draft: Annotation = p.tool === 'arrow' ? { ...base, kind: 'arrow', x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1], width: p.style.width }
       : p.tool === 'curve' ? { ...base, kind: 'arrow', x1: pt[0], y1: pt[1], x2: pt[0], y2: pt[1], width: p.style.width, ...curveControls(pt[0], pt[1], pt[0], pt[1]) }
       : p.tool === 'freehand' ? { ...base, kind: 'freehand', points: [pt], width: p.style.width }
@@ -376,6 +381,7 @@ export function AnnotationLayer(p: Props) {
       : d.kind === 'freehand' ? { ...d, points: [...d.points, [x, y]] }
       : d.kind === 'rect' || d.kind === 'circle' ? { ...d, w: x - drag.from[0], h: y - drag.from[1] }
       : d.kind === 'polygon' && p.tool === 'floorDisc' ? (() => { const dc = discAt(drag.from, [x, y]); return dc && p.floor ? { ...d, points: discOutline(p.floor, dc).side, disc: { ...dc, part: 'top' as const } } : d })()
+      : d.kind === 'polygon' && d.figure ? { ...d, points: figurePoints(drag.from, [x, y], p.size.h / p.size.w) }
       : d.kind === 'polygon' ? { ...d, points: p.tool === 'floorRect' ? onFloor(drag.from, [x, y]) : trianglePoints(drag.from, [x, y]) }
       : d
     setDrag({ ...drag, draft: next })

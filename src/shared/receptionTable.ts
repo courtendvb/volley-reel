@@ -1,5 +1,6 @@
 // How each receiver of a team passed, by the kind of serve, and what their first attack did when they
 // had received the serve and when someone else had. Pure: no files, no DOM.
+import { firstAttackAfter } from './attackScout'
 import { serveTypeOf, type ServeType } from './serveScout'
 import type { ParsedDVW, Play, PlayerRole } from './types'
 
@@ -63,13 +64,10 @@ export function receptionTable(dvws: ParsedDVW[], code: string, roles: Record<st
         else if (p.effect === '/' || p.effect === '=') c.bad++
       }
       // The team's first attack of the rally: its contacts after this one, before the ball went over.
-      for (let j = k + 1; j < d.plays.length; j++) {
-        const q = d.plays[j]
-        if (q.rallyId !== p.rallyId || q.setNum !== p.setNum || q.side !== side) break
-        if (q.skill !== 'A') continue
+      const q = firstAttackAfter(d.plays, k)
+      if (q) {
         first.push({ receiver: key, attacker: keyOf(q), effect: q.effect })
         if (q.effect === '#') r.fbso++
-        break
       }
     })
   }

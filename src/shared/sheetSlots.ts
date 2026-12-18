@@ -8,7 +8,7 @@ export type Position = PlayerRole | 'other' // 'other': no position known
 export const POSITIONS: Position[] = [...ROLES, 'other']
 
 // The attack charts by kind (attackScout.ts ATTACK_KINDS), in the menu's order.
-export const ATTACK_SLOTS = ['z4r', 'z4m', 'z4t', 'z4h', 'z4op', 'z4s', 'pipe', 'z2r', 'z2m', 'z2t', 'z2h', 'z2', 'z9r', 'z9m', 'z9t', 'z1', 'z1h']
+export const ATTACK_SLOTS = ['z4r', 'z4m', 'z4t', 'z4h', 'z4op', 'z4s', 'pipe', 'z2r', 'z2m', 'z2t', 'z2h', 'z2', 'z9r', 'z9m', 'z9t', 'z1', 'z1h', 'ownrec']
 export const TOP_SLOTS = ['top1', 'top2', 'top3', 'top4'] // the player's most-hit combinations, the most first
 // A chart's place: 'empty' (room for notes), 'serve', one of ATTACK_SLOTS or TOP_SLOTS, or 'code:X5'.
 export type ChartSlot = string
@@ -29,7 +29,7 @@ const layout = (charts: ChartSlot[], tables: TableSlot[] = []): SheetLayout => (
 })
 const MOST_HIT = layout(['serve', 'top1', 'top2', 'top3'])
 export const DEFAULT_LAYOUTS: Record<Position, SheetLayout> = {
-  OH: layout(['serve', 'z4r', 'z4m', 'z4t', 'z4h', 'pipe']),
+  OH: layout(['serve', 'z4r', 'z4m', 'z4t', 'z4h', 'pipe', 'ownrec']),
   OP: layout(['serve', 'z2r', 'z2m', 'z2t', 'z2h', 'z1', 'z1h']),
   MB: MOST_HIT,
   S: layout(['serve'], ['setPass', 'setCall']),

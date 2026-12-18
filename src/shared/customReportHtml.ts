@@ -16,6 +16,7 @@ import { RECENT, type TeamSummary } from './teamSummary'
 import type { PlayerRole } from './types'
 import { GRADES, percent, recAttackReport, rotationReport, sideOutReport, type AttackCount, type Grade } from './analysis'
 import type { ReportMatch } from './report'
+import { DEFAULT_LINES, pieSlices, pieSvg, trendPoints, trendSvg } from './reportCharts'
 
 // Who a chart block shows: of the players with any of its kind, the most first. By position, an
 // opponent with no positions known still gets its most used attackers.
@@ -282,6 +283,12 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'rotationTable') return cell(b, rotationTable(b, x.matches ?? []))
   if (b.type === 'recAttack') return cell(b, recAttack(b, x.matches ?? []))
   if (b.type === 'sideOut') return cell(b, sideOut(b, x.matches ?? []))
+  if (b.type === 'trend') return cell(b, title(b.title ?? 'Match by match') + trendSvg(trendPoints(x.matches ?? []), b.lines ?? DEFAULT_LINES, b.width >= 4))
+  if (b.type === 'attackPie') {
+    const roles = new Map(players.map(p => [p.key, p.role]))
+    const what = `${{ player: 'by player', position: 'by position', place: 'by set place' }[b.split ?? 'player']}${b.phase === 'rec' ? ' · after reception' : b.phase === 'trans' ? ' · transition' : ''}`
+    return cell(b, title(b.title ?? 'Attack distribution') + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null), b.width >= 2))
+  }
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
@@ -370,6 +377,11 @@ export const REPORT_CSS = `
 .rec { width: 100%; border-collapse: collapse; font-size: 10px; text-align: center; }
 .rec th { background: #E2E8F0; font-size: 8.5px; } .rec th, .rec td { border: 1px solid #CBD5E1; padding: 1.5px 3px; }
 .rec td.name { text-align: left; font-weight: 700; } .rec td.bad { color: #DC2626; }
+.graph { display: block; width: 100%; height: auto; } .graph-what { font-size: 8.5px; color: #64748B; margin: -1mm 0 1mm; }
+.trend-one { display: flex; flex-wrap: wrap; gap: 2mm 5mm; font-size: 10px; padding: 2mm 0; } .trend-one i, .ring-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+.pie { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; } .pie.wide { flex-direction: row; align-items: center; gap: 4mm; }
+.pie .ring { width: 100%; max-width: 40mm; height: auto; flex: none; } .pie.wide .ring { width: 40mm; }
+.ring-key { border-collapse: collapse; font-size: 9px; width: 100%; } .ring-key td { padding: 0.6px 2px; white-space: nowrap; } .ring-key td + td { text-align: right; color: #475569; } .ring-key b { color: #0F172A; }
 .rec small { font-size: 7.5px; color: #64748B; } .rec + .rec { margin-top: 2mm; }
 .rec tr.total td { font-weight: 700; border-top: 2px solid #94A3B8; } .rec tr.opp td { color: #475569; background: #F8FAFC; }
 .pname { display: flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; overflow: hidden; }

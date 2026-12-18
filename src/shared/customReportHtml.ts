@@ -59,7 +59,7 @@ const PASS_TABLES = [{ id: '#', label: '# pass', fill: '#DBEAFE' }, { id: '+', l
 const CALL_FILLS = ['#4F63C9', '#E11D48', '#7C3AED']
 const family = (name: string) => name.split(' ').slice(-1)[0]
 
-const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, key = b.id) => `<div data-ink="${esc(key)}" class="cell ${kind}${b.fontSize ? ' sized' : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
+const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, key = b.id) => `<div data-ink="${esc(key)}" class="cell ${kind}${b.fontSize ? ' sized' : ''}${b.ruled ? ' ruled' : ''}${b.align ? ` align-${b.align}` : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
 // A comment as written, in its row's look.
 const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
@@ -94,23 +94,47 @@ const CIRCLE = { s: '#DC2626', l: '#2563EB', other: '#1E293B' }
 const share = (p: CourtPlayer) => (p.libero ? `${p.sets}/${p.setsOf} sets` : pc(p.rate))
 const colorOf = (p: CourtPlayer) => (p.role === 'S' ? CIRCLE.s : p.libero ? CIRCLE.l : CIRCLE.other)
 
-function spot(p: CourtPlayer, [x, y]: [number, number]): string {
-  const name = family(p.name), squeeze = name.length > 12 ? ' textLength="88" lengthAdjust="spacingAndGlyphs"' : ''
+// room: how wide a name may be drawn (a longer one is squeezed into it); tx: where its middle is, if not
+// under the circle (a name at the court's edge drawn inward).
+const tooLong = (name: string, room: number) => name.length * 7.3 > room
+function spot(p: CourtPlayer, [x, y]: [number, number], room = 88, tx = x): string {
+  const name = family(p.name), squeeze = tooLong(name, room) ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : ''
   return `<g class="spot"><circle cx="${x}" cy="${y + 2}" r="20" fill="#000000" opacity="0.18"/><circle cx="${x}" cy="${y}" r="20" fill="${colorOf(p)}" stroke="#FFFFFF" stroke-width="2.5"/>`
     + `<text x="${x}" y="${y + 7}" font-size="20" font-weight="800" fill="#FFFFFF">${p.jersey}</text>`
-    + `<text x="${x}" y="${y + 34}" font-size="12" font-weight="700" fill="#0F172A"${squeeze}>${esc(name)}</text>`
-    + `<text x="${x}" y="${y + 47}" font-size="12" fill="#7C2D12">${share(p)}</text></g>`
+    + `<text x="${tx}" y="${y + 34}" font-size="12" font-weight="700" fill="#0F172A"${squeeze}>${esc(name)}</text>`
+    + `<text x="${tx}" y="${y + 47}" font-size="12" fill="#7C2D12">${share(p)}</text></g>`
 }
 
-function lineupOnCourt(list: CourtPlayer[]): string {
-  const six = Object.entries(SPOTS).map(([z, at]) => { const p = list.find(x => x.zone === Number(z)); return p ? spot(p, at) : '' })
+// bench: the others beside it (a part of half the page). None (a quarter of the page): the court alone,
+// narrower and taller, the players closer together so they are drawn bigger.
+const NARROW_SPOTS: Record<number, [number, number]> = { 1: [38, 38], 6: [110, 38], 5: [182, 38], 2: [38, 148], 3: [110, 148], 4: [182, 148] }
+// Staggered, a name has none beside it at its height but the one at the other edge: the middle ones
+// may be wide, the edge ones as wide as half the court, drawn in from the edge.
+const NARROW_ROOM = 68, DROP = 24, MID_ROOM = 132, EDGE_ROOM = 100
+const STAGGERED_SPOTS: Record<number, [number, number]> = { 1: [38, 38 + DROP], 6: [110, 30], 5: [182, 38 + DROP], 2: [38, 140], 3: [110, 140 + DROP], 4: [182, 140] }
+function lineupOnCourt(list: CourtPlayer[], bench = true): string {
+  // Narrow, a name too long for its room: Zone1 and Zone5 a little lower than Zone6, and Zone3 than
+  // Zone2 and Zone4, so no name has one beside it at its height and each can be drawn wider.
+  const long = !bench && list.some(p => p.zone && tooLong(family(p.name), NARROW_ROOM))
+  const spots = bench ? SPOTS : long ? STAGGERED_SPOTS : NARROW_SPOTS
+  const six = Object.entries(spots).map(([z, at]) => {
+    const p = list.find(x => x.zone === Number(z))
+    if (!p) return ''
+    if (bench) return spot(p, at)
+    if (!long) return spot(p, at, NARROW_ROOM)
+    const edge = at[0] < 100 ? 4 + EDGE_ROOM / 2 : at[0] > 120 ? 216 - EDGE_ROOM / 2 : null
+    if (edge === null) return spot(p, at, MID_ROOM)
+    return tooLong(family(p.name), 2 * Math.min(at[0], 220 - at[0]) - 4) ? spot(p, at, EDGE_ROOM, edge) : spot(p, at, EDGE_ROOM) // under the circle when it fits there
+  })
   const rest = list.filter(p => !p.zone && !p.libero).sort((a, b) => b.rate - a.rate)
   const liberos = list.filter(p => !p.zone && p.libero).sort((a, b) => b.sets - a.sets)
   const sub = (p: CourtPlayer) => `<div class="sub-man"><b style="background:${colorOf(p)}">${p.jersey}</b><span>${esc(family(p.name))}</span><em>${share(p)}</em></div>`
-  return `<div class="lineup"><div class="bench">${rest.map(sub).join('')}</div><div><div class="liberos">${liberos.map(sub).join('')}</div>` + '<svg class="floor" viewBox="0 0 300 190" text-anchor="middle">'
-    + '<rect x="3" y="3" width="294" height="177" fill="#FBD5A5"/><rect x="3" y="102" width="294" height="78" fill="#F6B978"/>'
-    + '<path d="M3 180V3H297V180M3 102H297" fill="none" stroke="#FFFFFF" stroke-width="3"/>'
-    + '<path d="M0 182H300" stroke="#0F172A" stroke-width="5"/><path d="M2 172V190M298 172V190" stroke="#0F172A" stroke-width="4"/>'
+  // The court: its back half above (lighter), the front half by the net at the bottom.
+  const [w, h, front] = bench ? [300, 190, 102] : [220, 232, 118]
+  return `<div class="lineup${bench ? '' : ' alone'}">${bench ? `<div class="bench">${rest.map(sub).join('')}</div>` : ''}<div><div class="liberos">${liberos.map(sub).join('')}</div>` + `<svg class="floor" viewBox="0 0 ${w} ${h}" text-anchor="middle">`
+    + `<rect x="3" y="3" width="${w - 6}" height="${h - 13}" fill="#FBD5A5"/><rect x="3" y="${front}" width="${w - 6}" height="${h - 10 - front}" fill="#F6B978"/>`
+    + `<path d="M3 ${h - 10}V3H${w - 3}V${h - 10}M3 ${front}H${w - 3}" fill="none" stroke="#FFFFFF" stroke-width="3"/>`
+    + `<path d="M0 ${h - 8}H${w}" stroke="#0F172A" stroke-width="5"/><path d="M2 ${h - 18}V${h}M${w - 2} ${h - 18}V${h}" stroke="#0F172A" stroke-width="4"/>`
     + `${six.join('')}</svg></div></div>`
 }
 
@@ -274,7 +298,8 @@ function cells(b: Block, x: CustomReportInput): string {
   const { content = {}, players, book, receivers, attackers, servers, sets, lineup, summary, calls, photos = {}, withIdx = false } = x
   const look = partLook(b, x.look ?? COURT_LOOK, x.attackLook)
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
-  if (b.type === 'basic') return cell(b, title(b.title) + `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`)
+  if (b.type === 'basic') return cell(b, title(b.title) + (b.plain ? basics(summary) : `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`))
+  if (b.type === 'lineup') return cell(b, title(b.title ?? 'Starting lineup') + lineupOnCourt(lineup, b.width >= 2))
   if (b.type === 'roster') return cell(b, title(b.title) + roster(players, receivers))
   if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
   if (b.type === 'serveTable') return cell(b, title(b.title ?? 'Serve') + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
@@ -375,6 +400,7 @@ export const REPORT_CSS = `
 .tile span { display: block; font-size: 7px; color: #475569; } .tile b { font-size: 14px; }
 .lineup { display: flex; justify-content: flex-end; gap: 3mm; align-items: flex-start; }
 .floor { flex: none; width: 62mm; display: block; }
+.cell > .lineup { justify-content: center; } .cell > .lineup .floor { width: 66mm; } .lineup.alone > div { width: 100%; } .lineup.alone .floor { width: 100%; max-width: 44mm; margin: 0 auto; }
 .bench { display: flex; flex-direction: column; gap: 1.2mm; }
 .liberos { display: flex; justify-content: center; gap: 6mm; margin-bottom: 1.5mm; }
 .sub-man { display: grid; grid-template-columns: 6mm auto; column-gap: 1.5mm; align-items: center; line-height: 1.15; }
@@ -403,4 +429,8 @@ export const REPORT_CSS = `
 .tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }
 .pic { display: block; max-width: 100%; max-height: 90mm; margin: 1mm auto 0; }
 .cell > .memo { min-height: 25mm; height: auto; }
+.cell.align-center .words { text-align: center; } .cell.align-right .words { text-align: right; }
+.cell.ruled .words { margin-top: 0; padding: 0 1mm; } .cell.ruled > .memo, .cell.ruled.box .words { min-height: 25mm; }
+.cell.ruled > .memo, .cell.ruled.box .words { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.45em - 1px), #CBD5E1 calc(1.45em - 1px), #CBD5E1 1.45em); background-origin: content-box; font-size: 10px; line-height: 1.45; }
+.cell.ruled.sized > .memo, .cell.ruled.sized.box .words { font-size: inherit; }
 `

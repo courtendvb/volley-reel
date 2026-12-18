@@ -9,12 +9,12 @@ import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 // The parts as the 「＋ 部品」 list shows them, under headings: every type once.
 export const PART_GROUPS = [
   { id: 'words', types: ['heading', 'text', 'memo', 'image', 'divider'] },
-  { id: 'team', types: ['basic', 'roster'] },
+  { id: 'team', types: ['basic', 'lineup', 'roster'] },
   { id: 'tables', types: ['reception', 'attackTable', 'serveTable'] },
   { id: 'charts', types: ['attack', 'serve', 'board'] },
   { id: 'sets', types: ['sets', 'rotationSets'] },
@@ -108,7 +108,7 @@ export type SetPass = typeof SET_PASSES[number]
 export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut'
 // The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
 // The graphs: the trend reads at half the page and across it, the ring at a quarter and a half.
-export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' ? [2, 4] : type === 'attackPie' ? [1, 2] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
+export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' ? [2, 4] : type === 'attackPie' || type === 'lineup' ? [1, 2] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : [])
 
 export interface Block {
@@ -119,13 +119,14 @@ export interface Block {
   slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
   groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
   look?: PartLook // attack, serve: how its charts are drawn, where not as the report's
-  plain?: boolean // board: drawn on nothing, not on a court
+  plain?: boolean // board: drawn on nothing, not on a court; basic: without the starting six (a lineup part shows them)
   zoom?: number // board: ZOOM; none: 100
   pan?: [number, number] // board: its court moved on the picture (reportBoard.ts CourtView); none: in the middle
   turn?: CourtTurn // board: from behind a corner; none: straight down the court
   angle?: CourtAngle; range?: CourtRange // board: how its court is seen, and how much of it; none: the usual
   table?: 'setPass' | 'setCall' // sets
   font?: FontId; fontSize?: number // heading, text, memo
+  ruled?: boolean; align?: 'center' | 'right' // text, memo: lines to write on; the words centred or to the right (none: to the left)
   scale?: number // image: its share of the part's width, %
   passes?: SetPass[] // rotationSets: the passes counted; none: every one
   hide?: Column[] // the tables: the columns turned off
@@ -149,7 +150,7 @@ export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : 6)
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' ? 1 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
+  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' ? 2 : 4,
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
@@ -217,8 +218,9 @@ function readBlock(v: unknown): Block | null {
   return {
     ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(b.type === 'board' && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...((b.type === 'board' || b.type === 'basic') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(lines.length && lines.join() !== DEFAULT_LINES.join() ? { lines } : {}), ...pie,
+    ...((b.type === 'text' || b.type === 'memo') && b.ruled === true ? { ruled: true } : {}), ...((b.type === 'text' || b.type === 'memo') && (b.align === 'center' || b.align === 'right') ? { align: b.align } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),
   }
 }

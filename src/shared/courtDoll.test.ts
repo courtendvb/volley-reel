@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DOLL_POSES, makeDoll, onCourt, redoll, redollAll } from './courtDoll'
+import { BALL, DOLL_POSES, jumps, makeDoll, onCourt, redoll, redollAll } from './courtDoll'
 import { courtCamera, courtLines, type CourtView } from './reportBoard'
 import type { Annotation } from './annotation'
 
@@ -83,11 +83,16 @@ describe('a mannequin beyond the net, stacked', () => {
 
 describe('a mannequin zoomed, turned and lifted', () => {
   const height = (a: Annotation) => (a.kind === 'polygon' ? a.points[15][1] - a.points[0][1] : 0)
-  it('keeps its size on the picture when the court is zoomed', () => {
+  it('grows and shrinks with the court when it is zoomed', () => {
     const cam = courtCamera(view), a = makeDoll(view, cam.at([4.5, 0, 5]), 'stand', 'a')!
     const [big] = redollAll([a], { ...view, zoom: 2 }), [small] = redollAll([a], { ...view, zoom: 0.6 })
-    expect(height(big)).toBeCloseTo(height(a), 6)
-    expect(height(small)).toBeCloseTo(height(a), 6)
+    expect(height(big)).toBeCloseTo(height(a) * 2, 6)
+    expect(height(small)).toBeCloseTo(height(a) * 0.6, 6)
+    for (const angle of ['tilt', 'top'] as const) { // as tall against the court at any zoom
+      const v: CourtView = { angle, range: 'full', zoom: 1.5 }, c = courtCamera(v), d = makeDoll(v, c.at([4.5, 0, 5]), 'stand', 'd')!
+      const court = c.at([4.5, 0, 0])[1] - c.at([4.5, 0, 18])[1], plain = courtCamera({ angle, range: 'full' }), e = makeDoll({ angle, range: 'full' }, plain.at([4.5, 0, 5]), 'stand', 'e')!
+      expect(height(d) / court).toBeCloseTo(height(e) / (plain.at([4.5, 0, 0])[1] - plain.at([4.5, 0, 18])[1]), 6)
+    }
     expect(big.kind === 'polygon' && big.doll!.at).toEqual([expect.closeTo(4.5, 5), expect.closeTo(5, 5)])
   })
   it('casts a shadow that leans with the court seen from behind a corner', () => {
@@ -105,5 +110,26 @@ describe('a mannequin zoomed, turned and lifted', () => {
     expect(high.kind === 'polygon' && high.doll!.lift).toBe(1)
     const stood = redoll(high, view, { pose: 'stand' })
     expect(stood.kind === 'polygon' && stood.doll!.lift).toBeUndefined()
+  })
+
+  it('keeps a mannequin as thick turned as seen straight down the court', () => {
+    const thick = (turn: 'front' | 'right', angle: 'tilt' | 'low') => {
+      const v = { angle, range: 'full' as const, turn }, cam = courtCamera(v), d = makeDoll(v, cam.at([4.5, 0, 6]), 'stand', 'x')!
+      const up = cam.at([4.5, 1.78, 6]), g = cam.at([4.5, 0, 6])
+      return d.kind === 'polygon' ? (d.doll!.m * cam.h) / (Math.hypot((up[0] - g[0]) * cam.w, (up[1] - g[1]) * cam.h) / 1.78) : 0
+    }
+    for (const angle of ['tilt', 'low'] as const) expect(Math.abs(thick('right', angle) / thick('front', angle) - 1)).toBeLessThan(0.06) // was a fifth thinner
+  })
+
+  it('puts a ball up in the air in the mannequins\' metres, its height set as a jump\'s', () => {
+    const v = { angle: 'low' as const, range: 'full' as const }, cam = courtCamera(v)
+    const ball = makeDoll(v, cam.at([3, 0, 5]), 'ball', 'b')!
+    if (ball.kind !== 'polygon') throw new Error('not a ball')
+    const mid = cam.at([3, BALL.lift + BALL.r, 5])
+    expect(ball.points[0][0]).toBeCloseTo(mid[0], 5); expect(ball.points[0][1]).toBeCloseTo(mid[1], 5)
+    expect(ball.doll!.order).toEqual([])
+    const higher = redoll(ball, v, { lift: 9 })
+    expect(higher.kind === 'polygon' && higher.doll!.lift).toBe(BALL.most) // no higher than 4 m
+    expect(jumps('ball')).toBe(true)
   })
 })

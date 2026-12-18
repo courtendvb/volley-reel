@@ -470,6 +470,7 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .reel-defaults { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; font-size: var(--fs-label); color: var(--sub); }
 .reel-defaults input[type=number] { width: 46px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .extract-sec { gap: var(--space-3); font-size: var(--fs-label); color: var(--sub); }
+.extract-sec > .field-label { margin-right: calc(var(--space-4) - var(--space-3)); } /* the seconds start where the switches above do */
 .extract-sec input[type=number], .skill-secs input[type=number] { width: 46px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 
 .trim { flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
@@ -1550,6 +1551,10 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 
 /* ローテーション: the numbers are there to be clicked, so they are big and answer at once (no transitions). */
 .rotation-dialog .analysis-table { font-size: 1.35rem; }
+/* The window is as wide and tall as its four tables, not the analysis window's full size; the note under them
+   wraps to that width rather than widen the window. */
+.modal.report-dialog.rotation-dialog { width: fit-content; max-width: 96vw; height: auto; }
+.rotation-dialog .analysis-body > .hint { width: 0; min-width: 100%; }
 .rotation-dialog .analysis-table caption { font-size: 1.25rem; padding: var(--space-3); }
 .rotation-dialog .analysis-table th, .rotation-dialog .analysis-table td { padding: var(--space-2) var(--space-5); }
 .rotation-dialog .analysis-table td.jump { text-decoration: none; font-weight: 600; }

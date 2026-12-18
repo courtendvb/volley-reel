@@ -6,6 +6,7 @@ import { BOARD, PAN_MOST, boardObjects, courtCorners, COURT_ANGLES, COURT_RANGES
 import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
 import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
+import { chartCamera, type ChartCourt } from '../../../shared/chartDoll'
 import { freshIds, pasteCopies } from '../../../shared/annotation'
 import { spotPlayers, spotsObject, spotsOf, type SpotSkill } from '../../../shared/courtSpots'
 import type { ParsedDVW } from '../../../shared/types'
@@ -41,8 +42,9 @@ export function inkPicture(ink: Ink): string {
   return c.toDataURL('image/png')
 }
 
-// A cell of the sheet to write over: its size there, and a page that shows it alone.
-export interface Under { key: string; w: number; h: number; page: string }
+// A cell of the sheet to write over: its size there, and a page that shows it alone; court: an attack or
+// serve chart's court in it, for mannequins to stand on.
+export interface Under { key: string; w: number; h: number; page: string; court?: ChartCourt }
 
 const WIDE = 720
 // What was copied with Ctrl+C: kept while the app is open, so it can be pasted into another court drawing too.
@@ -63,6 +65,8 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
   const [court, setCourt] = useState(first)
   const [list, setList] = useState(() => (first ? shown(initial, first) : initial)) // mannequins stand where they were, seen this way
   const corners = court ? courtCorners(court) : null // the court's floor, for the shapes laid on it
+  // Where mannequins stand: the court drawing's court, or the court of the chart written over.
+  const stage = useMemo(() => court ?? (cell?.court ? chartCamera(cell.court, cell.w, cell.h) : null), [court, cell])
   // Each change of view from the one the list is drawn for now (a drag moves it many times before a render).
   const seen = useRef(first)
   const see = (v: CourtView) => { const was = seen.current; seen.current = v; setCourt(v); setList(l => (was ? redollAll(toView(fromView(l, was), v), v) : l)) }
@@ -85,7 +89,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
     const own = next.filter(a => !a.locked), last = past.current[past.current.length - 1]
     if (!last || Date.now() - last.at > 500) past.current.push({ list, at: Date.now() })
     else last.at = Date.now()
-    setList(court ? own.map(a => redoll(a, court)) : own) // a mannequin moved is stood on the floor where it was let go
+    setList(stage ? own.map(a => redoll(a, stage)) : own) // a mannequin moved is stood on the floor where it was let go
   }
   // Copies a step aside from what they were copied from (a mannequin stood on the floor where it lands), picked.
   const paste = (from: Annotation[]) => {
@@ -175,7 +179,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
           editPoints={editPoints} onEditPoints={setEditPoints} cropping={false} onCropping={() => {}} extraIds={extra}
           onSelect={select} onChange={change} onInsertImage={() => {}} clip={{ in: 0, out: 0 }} disabled={false}
           onCopy={() => paste(picked())}
-          dolls={court ? { redo: (a, c) => redoll(a, court, c) } : undefined} court={corners} frame={SIZE}
+          dolls={stage ? { redo: (a, c) => redoll(a, stage, c) } : undefined} court={corners} frame={SIZE}
         />
         <div className="board-stage" style={{ width: SIZE.w, height: SIZE.h }}>
           {cell && <iframe className="board-under" title="" sandbox="" srcDoc={cell.page} style={{ width: cell.w, height: cell.h, transform: `scale(${k})` }} />}
@@ -186,7 +190,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, onClose 
             size={SIZE} annotations={onCourt(under, list)} clip={{ key: 'card', in: 0, out: 1e9 }} always
             editable tool={tool} style={style} selectedId={selected} extraIds={extra}
             onToggleExtra={id => setExtra(x => (x.includes(id) ? x.filter(y => y !== id) : [...x, id]))}
-            editPoints={editPoints} cropping={false} onSelect={select} onChange={change} dolls={court ?? undefined} floor={corners}
+            editPoints={editPoints} cropping={false} onSelect={select} onChange={change} dolls={stage ?? undefined} floor={corners}
           />
         </div>
       </div>

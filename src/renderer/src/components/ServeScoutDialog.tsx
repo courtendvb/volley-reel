@@ -26,6 +26,7 @@ import { teamSummary } from '../../../shared/teamSummary'
 import type { ReportMatch } from '../../../shared/report'
 import { askYes } from './AskDialog'
 import { BoardEditor, boardPicture, inkPicture, type Under } from './BoardEditor'
+import type { ChartCourt } from '../../../shared/chartDoll'
 import type { Annotation } from '../../../shared/annotation'
 import { boardObjects, boardValue, courtViewOf, courtViewPart, inkKey, inkValue, readInk, type CourtView } from '../../../shared/reportBoard'
 import { CustomReportEditor, type EditMode } from './CustomReportEditor'
@@ -124,6 +125,21 @@ async function courtPng(svg: string): Promise<Pic> {
 // A click on it picks a part (its settings show) or, while writing, a figure or table to write over; the
 // part picked is outlined. Those marks are the screen's own: the PDF is written without them.
 const UI_STYLE = 'vr-ui'
+// The court of the one attack or serve chart in a cell, as it is drawn there (the cell's shares), for
+// mannequins to stand on: its shape read back from the drawing (how much narrower the net is than the
+// end line), the drawing fitted into its box as an <svg> is.
+function chartCourtIn(el: Element): ChartCourt | undefined {
+  const svgs = el.querySelectorAll<SVGSVGElement>('svg.court')
+  if (svgs.length !== 1) return undefined
+  const svg = svgs[0], vb = svg.viewBox.baseVal, ground = svg.querySelectorAll('polygon')[1]
+  const pts = ground?.getAttribute('points')?.trim().split(/\s+/).map(q => q.split(',').map(Number))
+  if (!vb?.width || !pts || pts.length !== 4) return undefined
+  const net = pts[1][0] - pts[0][0], end = pts[2][0] - pts[3][0]
+  if (!(net > 0 && end >= net)) return undefined
+  const cell = el.getBoundingClientRect(), r = svg.getBoundingClientRect(), aspect = vb.width / vb.height
+  const w = Math.min(r.width, r.height * aspect), h = w / aspect, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2
+  return { shape: { persp: 2 * (end / net - 1), height: vb.height }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
+}
 function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (html: string) => void
   mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Under) => void
 }) {
@@ -153,7 +169,7 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
     const head = el.ownerDocument.head.innerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
     const w = el.offsetWidth, h = el.offsetHeight
     // The cell alone, at its size on the page.
-    picking.current.onPick({ key: el.dataset.ink!, w, h, page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
+    picking.current.onPick({ key: el.dataset.ink!, w, h, court: chartCourtIn(el), page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
   }
   const clicked = useRef(click)
   clicked.current = click

@@ -82,7 +82,9 @@ import { RotationDialog } from './components/RotationDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
 import { setterCall } from '../../shared/setChart'
 import { BoardDialog } from './components/BoardDialog'
-import { canMake } from '../../shared/board'
+import { canMake, slideCourt } from '../../shared/board'
+import { onCourt, redoll, type DollPose } from '../../shared/courtDoll'
+import { courtCorners } from '../../shared/reportBoard'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
@@ -1249,6 +1251,14 @@ export function App() {
   }, [cardEditCard, reels, dvws, targetDvws, cardStatsNow?.shareBy, cardStatsNow?.scope])
   const cardEditStats = cardStatsNow ? shownStats(cardStatsNow, cardCounted) : null
   const editingTitleCard = !!cardEditCard && !cardEdit?.slideId
+  // A court drawing slide: its court, for the mannequins and the shapes laid on its floor. A change stands a
+  // moved mannequin on the floor where it was let go, and keeps those beyond the net behind it.
+  const slideView = editingSlide?.board?.config.skill === 'K' ? slideCourt(editingSlide.board.config.drawing) : null
+  const courtSlideChange = (list: Annotation[]) => {
+    if (!slideView) return
+    const own = list.filter(a => !a.locked).map(a => redoll(a, slideView))
+    setCardAnns(onCourt(list.filter(a => a.locked), own))
+  }
   // While a card is edited its photo frame shows the photo it will have.
   const cardImages = useMemo((): ImageLookup => {
     const photo = editingTitleCard && cardEditCard ? cardFramePhoto(cardEditCard) : null
@@ -1651,7 +1661,8 @@ export function App() {
                       <AnnotationLayer onMade={() => setAnnTool('select')}
                         size={size} annotations={cardEditCard.annotations ?? []} clip={{ key: 'card', in: 0, out: 1e9 }} always images={cardImages}
                         editable={cardTool === 'objects'} tool={annTool} style={annStyle}
-                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={selectAnn} onChange={setCardAnns}
+                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={selectAnn}
+                        {...(slideView ? { dolls: slideView, floor: courtCorners(slideView), onChange: courtSlideChange } : { onChange: setCardAnns })}
                       />
                     </>
                   )
@@ -1745,7 +1756,8 @@ export function App() {
                 {...(editingTitleCard && !cardEditCard.video ? { cardScope: { of: cardScopeOf, set: setCardScope, both: (id: string) => shareOnBothKinds(id), hide: (id: string) => { hideOnCard([id], true); setSelectedAnn(null) },
                   kindName: cardEditCard.marker === null ? t('シーンの') : t('マーカーの') } } : {})}
                 editPoints={editPoints} onEditPoints={setEditPoints} cropping={cropping} onCropping={setCropping} extraIds={extraSel}
-                onSelect={selectAnn} onChange={setCardAnns} onInsertImage={() => void insertImage()} clip={{ in: 0, out: 0 }} disabled={false}
+                onSelect={selectAnn} onInsertImage={() => void insertImage()} clip={{ in: 0, out: 0 }} disabled={false}
+                {...(slideView ? { onChange: courtSlideChange, court: courtCorners(slideView), frame: stageBox.current, dolls: { redo: (a: Annotation, c: { pose?: DollPose; face?: number }) => redoll(a, slideView, c) } } : { onChange: setCardAnns })}
               />
               </div>
             )}
@@ -1981,7 +1993,7 @@ export function App() {
         <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={x => { if (settings) void saveSettings({ ...settings, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
         <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {

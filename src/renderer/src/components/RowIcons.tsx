@@ -12,6 +12,8 @@ const paths = {
   // Scissors: a video of the rallies only.
   cut: 'M5 5.5a1.75 1.75 0 1 0 0-3.5a1.75 1.75 0 1 0 0 3.5zM5 14a1.75 1.75 0 1 0 0-3.5a1.75 1.75 0 1 0 0 3.5zM6.4 4.9L13.5 11.5M6.4 11.1L13.5 4.5',
   // A bin: take it off.
+  // Three dots: the row's other actions, in a menu.
+  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   delete: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.1A1.5 1.5 0 0 0 6.6 14h2.8a1.5 1.5 0 0 0 1.5-1.4l.6-8.1M7 7v4.5M9 7v4.5',
 } as const
 

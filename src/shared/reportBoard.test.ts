@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { boardObjects, boardValue, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, inkValue, readInk } from './reportBoard'
+
+describe('writing over a figure', () => {
+  it('keeps the objects with the size of the cell, and nothing when there are none', () => {
+    const mark = { id: 'a', kind: 'circle' as const, color: '#f00', x: 0.1, y: 0.1, w: 0.2, h: 0.2, width: 4 }
+    expect(readInk(inkValue(300, 200, [mark]))).toEqual({ w: 300, h: 200, list: [mark] })
+    expect(inkValue(300, 200, [])).toBe('')
+    expect(readInk('{"w":0,"h":1,"list":[]}')).toBeNull()
+  })
+})
+
+describe('a report’s court drawing', () => {
+  it('keeps what was drawn and not the court under it', () => {
+    const drawn = { id: 'a', kind: 'arrow' as const, color: '#f00', x1: 0, y1: 0, x2: 1, y2: 1, width: 4 }
+    const value = boardValue([...courtLines(), drawn])
+    expect(boardObjects(value)).toEqual([drawn])
+    expect(boardValue(courtLines())).toBe('')
+    expect(boardObjects('{broken')).toEqual([])
+    expect(boardObjects('[null,{"id":"x","kind":"video"}]')).toEqual([])
+  })
+})
+
+describe('the court seen from each angle, as much of it as asked for', () => {
+  const ids = (l: ReturnType<typeof courtLines>) => l.map(a => a.id)
+  it('stays inside the picture, with the net standing on the centre line', () => {
+    for (const angle of COURT_ANGLES) for (const range of COURT_RANGES) for (const turn of COURT_TURNS) {
+      const lines = courtLines({ angle, range, turn })
+      for (const a of lines) for (const [x, y] of 'points' in a ? a.points : []) {
+        expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(1)
+        expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(1)
+      }
+      expect(ids(lines)).toContain('court-net-top')
+    }
+  })
+  it('draws only the end lines of the part shown', () => {
+    expect(ids(courtLines({ angle: 'tilt', range: 'near' }))).not.toContain('court-end-far')
+    expect(ids(courtLines({ angle: 'tilt', range: 'far' }))).not.toContain('court-end-near')
+    expect(ids(courtLines({ angle: 'tilt', range: 'near3' }))).toEqual(expect.arrayContaining(['court-end-near', 'court-attack-far']))
+    expect(ids(courtLines({ angle: 'tilt', range: 'near3' }))).not.toContain('court-end-far')
+  })
+  it('draws the court larger with a zoom, about the middle', () => {
+    const width = (zoom?: number) => { const l = courtLines({ angle: 'tilt', range: 'near', zoom }).find(a => a.id === 'court-end-near')!; const [[x0], [x1]] = 'points' in l ? l.points : []; return x1 - x0 }
+    expect(width(1.5) / width()).toBeCloseTo(1.5, 5)
+  })
+  it('gives the court\'s corners where its lines meet', () => {
+    const v = { angle: 'low' as const, range: 'full' as const }, [fl, fr, nl, nr] = courtCorners(v)
+    const end = (id: string) => { const l = courtLines(v).find(a => a.id === id)!; return 'points' in l ? l.points : [] }
+    expect([fl.x, fl.y]).toEqual(end('court-end-far')[0]); expect([fr.x, fr.y]).toEqual(end('court-end-far')[1])
+    expect([nl.x, nl.y]).toEqual(end('court-end-near')[0]); expect([nr.x, nr.y]).toEqual(end('court-end-near')[1])
+  })
+  it('turned from behind a corner, puts that corner nearer the camera', () => {
+    const [, , nl, nr] = courtCorners({ angle: 'tilt', range: 'full', turn: 'left' })
+    expect(nl.y).toBeGreaterThan(nr.y) // the near left corner is lower in the picture: nearer
+    const [, , l2, r2] = courtCorners({ angle: 'tilt', range: 'full', turn: 'right' })
+    expect(r2.y).toBeGreaterThan(l2.y)
+  })
+  it('stands the net taller the lower the camera', () => {
+    const height = (angle: 'top' | 'tilt' | 'low') => {
+      const l = courtLines({ angle, range: 'full' }), post = l.find(a => a.id === 'court-post-l')!
+      const [[, y0], [, y1]] = 'points' in post ? post.points : []
+      return y0 - y1
+    }
+    expect(height('top')).toBeLessThan(height('tilt'))
+    expect(height('tilt')).toBeLessThan(height('low'))
+  })
+})
+
+describe('the zoom', () => {
+  it('grows the court about the middle of the picture, as a drawing grown with it', () => {
+    const at1 = courtCorners({ angle: 'low', range: 'near3', turn: 'right' }), at2 = courtCorners({ angle: 'low', range: 'near3', turn: 'right', zoom: 1.6 })
+    for (const [i, c] of at1.entries()) { expect(0.5 + (c.x - 0.5) * 1.6).toBeCloseTo(at2[i].x, 9); expect(0.5 + (c.y - 0.5) * 1.6).toBeCloseTo(at2[i].y, 9) }
+  })
+})
+
+describe('the court moved on the picture', () => {
+  it('moves every point by the pan, and a click finds the same floor spot', () => {
+    const v = { angle: 'tilt', range: 'full', zoom: 1.5 } as const, moved = { ...v, pan: [0.1, -0.2] as [number, number] }
+    const a = courtCorners(v), b = courtCorners(moved)
+    for (const [i, c] of a.entries()) { expect(b[i].x).toBeCloseTo(c.x + 0.1, 9); expect(b[i].y).toBeCloseTo(c.y - 0.2, 9) }
+    const cam = courtCamera(moved), f = cam.floor(cam.at([3, 0, 5]))!
+    expect(f[0]).toBeCloseTo(3, 6); expect(f[1]).toBeCloseTo(5, 6)
+  })
+  it('keeps the pan in a part, within reach', () => {
+    expect(courtViewOf(courtViewPart({ angle: 'tilt', range: 'full', pan: [0.1234, 2] }))).toMatchObject({ pan: [0.123, 0.6] })
+    expect(courtViewPart({ angle: 'tilt', range: 'full', pan: [0, 0] }).pan).toBeUndefined()
+  })
+})

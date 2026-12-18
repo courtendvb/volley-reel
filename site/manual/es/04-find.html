@@ -122,13 +122,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </table></div>
 
 <h3 id="query-comma">Tras una coma: rotación y recepción</h3>
-<p>Una coma agrega una condición de rotación o de recepción. La rotación va de <kbd>Z1</kbd> a <kbd>Z6</kbd> (la zona donde está el colocador).</p>
+<p>Una coma (o un punto y coma, <kbd>;</kbd>) agrega una condición de rotación o de recepción. La rotación va de <kbd>Z1</kbd> a <kbd>Z6</kbd> (la zona donde está el colocador). Varios dígitos son cualquiera de esas rotaciones (<kbd>Z165</kbd> es Z1, Z6 o Z5).</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Escribe</th><th>Significado</th></tr></thead>
   <tbody>
     <tr><td><kbd>a17PV,Z1</kbd></td><td>El 17 rival, PV, con el equipo que golpea (aquí el rival) en Z1</td></tr>
     <tr><td><kbd>a17PV,*Z1</kbd></td><td>Lo mismo, con el equipo analizado en Z1</td></tr>
     <tr><td><kbd>aZ1</kbd></td><td>Jugadas de ambos equipos mientras el rival está en Z1</td></tr>
+    <tr><td><kbd>*KA;aZ165</kbd></td><td>La llamada del colocador KA del equipo analizado mientras el rival está en Z1, Z6 o Z5</td></tr>
+    <tr><td><kbd>*Z12345</kbd></td><td>Jugadas mientras el equipo analizado está en cualquier rotación menos Z6</td></tr>
     <tr><td><kbd>*80A,R#+</kbd></td><td>Ataques del 80 del equipo analizado tras una recepción # o +</td></tr>
     <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combinado: el KBF rival tras una recepción -, con el equipo analizado en Z4</td></tr>
   </tbody>

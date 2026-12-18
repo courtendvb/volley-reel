@@ -6,12 +6,8 @@
 // setter's own attacks count in the sets but in no place. Pure: no files, no DOM. setterScoutHtml draws it.
 import { attackOfContact, setTarget, setterCall, type SetTarget } from '../shared/setChart'
 import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
-
-// The places on the sheet, in its order (the setter's own attacks are counted, not shown).
-export type SetPlace = 'pipe' | 'right' | 'middle' | 'left'
-export const SET_PLACES: SetPlace[] = ['pipe', 'right', 'middle', 'left']
-export const PLACE_NAMES: Record<SetPlace, string> = { pipe: 'Pipe', right: 'Zone2/1', middle: 'Quick', left: 'Zone4' }
-export interface SetDist { n: number; by: Record<SetPlace, number> }
+import { addSet as add, share, zeroDist as zero, type SetDist, type SetPlace } from '../shared/setScout'
+export { mostSet, PLACE_NAMES, SET_PLACES, share, type SetDist, type SetPlace } from '../shared/setScout'
 
 // The passes the sheet splits by: perfect, good, and the middling one (!).
 export const PASSES = [{ id: '#', label: '# pass' }, { id: '+', label: '+ pass' }, { id: '!', label: 'M.pass' }] as const
@@ -61,13 +57,7 @@ export interface Setter {
 }
 export interface SetterScout { code: string; name: string; matches: number; dates: string[]; setters: Setter[] }
 
-const zero = (): SetDist => ({ n: 0, by: { pipe: 0, right: 0, middle: 0, left: 0 } })
 const noAreas = (): Record<OptionArea, SetDist> => ({ option: zero(), short1: zero(), long1: zero(), short2: zero(), long2: zero() })
-const add = (d: SetDist, t: SetTarget) => { d.n++; if (t !== 'dump') d.by[t]++ }
-// A place's share of the sets; and the place set to most (null: none yet).
-export const share = (d: SetDist, p: SetPlace) => (d.n ? d.by[p] / d.n : 0)
-export const mostSet = (d: SetDist): SetPlace | null => (d.n ? SET_PLACES.reduce((a, b) => (d.by[b] > d.by[a] ? b : a)) : null)
-
 // The team's setters over these matches (the team by its code): everyone who set in the reception
 // phase, the setters (by position) first, most sets first. roles: positions set by hand, by player key.
 export function setterScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}): SetterScout | null {

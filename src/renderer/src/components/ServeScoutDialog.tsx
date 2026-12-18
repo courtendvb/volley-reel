@@ -11,6 +11,9 @@ import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
 import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
+import { attackNames } from '../../../shared/codeTable'
+import { setSeason } from '../../../shared/seasonColors'
+import { useSeasons } from '../seasons'
 import { RotationRunEditor } from './RotationRunEditor'
 import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
@@ -221,13 +224,14 @@ function useSame<T>(value: T): T {
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, onClose }: {
+export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   runs: Record<string, TeamRuns>; onRuns: (runs: Record<string, TeamRuns>) => void
   layouts: SheetLayouts; onLayouts: (layouts: SheetLayouts) => void // the player sheet's, kept in the project
   report: ReportState; onReport: (report: ReportState) => void // the custom report's forms and what is written in them
+  codeTable: string; onCodeTable: (id: string) => void // the attack code table the project reads with ('': none)
   onClose: () => void
 }) {
   const matches = useSame(givenMatches), ourCodes = useSame(givenCodes)
@@ -306,19 +310,25 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const some = scope ? played.filter(m => scope.includes(m.id)) : played
     return (some.length ? some : played).map(m => dvws[m.id])
   }, [played, scope, dvws])
-  const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles])
   // The team's side in each chosen match, oldest first, for the custom report's analysis parts.
   const sides = useMemo(() => chosen.flatMap((d): ReportMatch[] => {
     const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
     return i < 0 ? [] : [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
   }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [chosen, team])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
+  // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
+  const tables = useSeasons()
+  const [tableId, setTableId] = useState(projectTable)
+  const season = tables.find(x => x.id === tableId)
+  setSeason(season) // the sheets' colours (App hands over the same once the settings are saved)
+  const codeNames = useMemo(() => attackNames(season), [season])
+  const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles, season])
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
   const [attackView, setAttackView] = useState<'coords' | 'fan'>('coords')
   const fan = kind === 'attack' && attackView === 'fan'
   const fanLook = useMemo((): CourtLook => ({ ...look, fan: true, lines: false, dots: false, heat: false, cone: 'none' }), [look])
   const courtLook = fan ? fanLook : look
-  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split) : null), [kind, chosen, team, roles, split])
+  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames) : null), [kind, chosen, team, roles, split, codeNames, season])
   const rs = useMemo(() => (kind === 'setter' ? setterScout(chosen, team, roles) : null), [kind, chosen, team, roles])
   const [rotation, setRotation] = useState(savedRotation)
   const setRotationLook = (part: Partial<RotationLook>) => {
@@ -475,7 +485,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, faces: Object.fromEntries(Object.entries(photos?.pics ?? {}).map(([k, p]) => [k, p.url])), logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, photos])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const drawn = useRef('') // the custom report as laid out on its pages
@@ -544,6 +554,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { setSplit(e.target.value as AttackSplit); setSaved(null) }}>
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
+          </select>}
+          {kind === 'attack' && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（MB の図の見出しに使います）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
+            <option value="">{t('シーズン: なし')}</option>
+            {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
           </select>}
           <select value={team} aria-label={t('チーム')} onChange={e => { setOpenId(null); setTeam(e.target.value); setScope(null); setSaved(null) }}>
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}

@@ -2,6 +2,8 @@
 // PDF alike: the team at the top, then the six rotations in two columns (P1, P6, P5 down the left,
 // P4, P3, P2 down the right). Each: its name with N / SO / FBSO, a court chart on the left (the team on
 // the far half, the net across the middle, so their left is on the right) and eight small tables.
+import { mix } from './overlayDraw'
+import { codeColor, hasPlaceColor, placeColor } from './seasonColors'
 import { formationOf, runsOf, type RunEdits, type TeamRuns } from './rotationRuns'
 import { PLACES, type Place, type Rotation, type RotationScout, type TableData } from './rotationScout'
 import { CSS, dateOf, esc, pc, ROLE_FILL } from './serveScoutHtml'
@@ -13,12 +15,16 @@ export const OPP_KINDS = ['course', 'cone', 'lines', 'none'] as const
 export type OppKind = typeof OPP_KINDS[number]
 export interface ChartLook { formation: boolean; runs: boolean; share: boolean; opp: OppKind }
 export const DEFAULT_CHART: ChartLook = { formation: true, runs: true, share: false, opp: 'course' }
-export const PLACE_COLOR: Record<Place, string> = { left: '#2563EB', middle: '#16A34A', right: '#DC2626', pipe: '#7C3AED' }
+const USUAL_COLOR: Record<Place, string> = { left: '#2563EB', middle: '#16A34A', right: '#DC2626', pipe: '#7C3AED' }
+export const colorOf = (p: Place) => placeColor(p, USUAL_COLOR[p])
+// A usual course or its cone: the season's colour of the code, else the place's.
+const courseColor = (s: { place: Place; code?: string }) => (s.code ? codeColor(s.code) : undefined) ?? colorOf(s.place)
 const NO_ROLE = '#94A3B8'
 // The positions in the lines' legend, in the app's colours.
 const ROLES_SHOWN = ['OH', 'MB', 'OP', 'S'] as const
 // A court table's places, lightly in their colours.
-export const PLACE_TINT: Record<Place, string> = { left: '#DBEAFE', middle: '#DCFCE7', right: '#FEE2E2', pipe: '#EDE9FE' }
+const USUAL_TINT: Record<Place, string> = { left: '#DBEAFE', middle: '#DCFCE7', right: '#FEE2E2', pipe: '#EDE9FE' }
+export const tintOf = (p: Place) => (hasPlaceColor(p) ? mix(colorOf(p), '#FFFFFF', 0.84) : USUAL_TINT[p])
 
 // The court is 100 wide and 200 long; a point of the team's frame on it.
 const W = 100, L = 200
@@ -39,14 +45,14 @@ const players = (r: Rotation, edits?: RunEdits) => formationOf(r, edits).map(s =
 }).join('')
 
 // Each usual spiker's run in (rotationRuns.ts: drawn by shape, or by hand).
-const runIns = (r: Rotation, edits?: RunEdits) => runsOf(r, edits).map(x => arrow(`M ${xy(x.start)} C ${xy(x.c1)}, ${xy(x.c2)}, ${xy(x.end)}`, PLACE_COLOR[x.place])).join('')
+const runIns = (r: Rotation, edits?: RunEdits) => runsOf(r, edits).map(x => arrow(`M ${xy(x.start)} C ${xy(x.c1)}, ${xy(x.c2)}, ${xy(x.end)}`, colorOf(x.place))).join('')
 
 // The share of the sets where they are hit from; the hitters' numbers too when the six aren't drawn.
 const SHARE_AT: Record<Place, TeamPt> = { left: { u: 0.17, v: 0.43 }, middle: { u: 0.5, v: 0.43 }, right: { u: 0.83, v: 0.43 }, pipe: { u: 0.5, v: 0.28 } }
 function shares(r: Rotation, numbers: boolean): string {
   const values = PLACES.map(p => {
     const [x, y] = at(SHARE_AT[p])
-    return text(x, y, r.shareN ? `${Math.round((r.shares[p] ?? 0) * 100)}%` : '–', 12, PLACE_COLOR[p])
+    return text(x, y, r.shareN ? `${Math.round((r.shares[p] ?? 0) * 100)}%` : '–', 12, colorOf(p))
   }).join('')
   const nos = numbers ? r.spikers.map(s => { const [x, y] = at(SHARE_AT[s.place]); return text(x, y - 12, `#${s.jersey}`, 8, '#475569') }).join('') : ''
   return values + nos + text(W - 10, 9, `n ${r.shareN}`, 7, '#475569')
@@ -59,7 +65,7 @@ const courses = (r: Rotation) => r.spikers.map(s => {
   const { apex } = s.course, end = out(apex, (s.course.from + s.course.to) / 2, s.course.reach)
   if (end.v <= PAST_NET) return ''
   const k = Math.max(0, (PAST_NET - apex.v) / (end.v - apex.v))
-  return arrow(`M ${xy({ u: apex.u + (end.u - apex.u) * k, v: apex.v + (end.v - apex.v) * k })} L ${xy(end)}`, PLACE_COLOR[s.place])
+  return arrow(`M ${xy({ u: apex.u + (end.u - apex.u) * k, v: apex.v + (end.v - apex.v) * k })} L ${xy(end)}`, courseColor(s))
 }).join('')
 
 // Each usual course as a cone, with whose it is.
@@ -68,8 +74,8 @@ const cones = (r: Rotation) => r.spikers.map(s => {
   if (!c) return ''
   const rim = Array.from({ length: 9 }, (_, i) => out(c.apex, c.from + ((c.to - c.from) * i) / 8, c.reach))
   const [x, y] = at(rim[4])
-  return `<polygon points="${[c.apex, ...rim].map(p => at(p).join(',')).join(' ')}" fill="${PLACE_COLOR[s.place]}" fill-opacity="0.35" stroke="${PLACE_COLOR[s.place]}" stroke-width="0.8"/>`
-    + text(within(x, 8, 92), within(y, 110, 198), `#${s.jersey}`, 9, PLACE_COLOR[s.place])
+  return `<polygon points="${[c.apex, ...rim].map(p => at(p).join(',')).join(' ')}" fill="${courseColor(s)}" fill-opacity="0.35" stroke="${courseColor(s)}" stroke-width="0.8"/>`
+    + text(within(x, 8, 92), within(y, 110, 198), `#${s.jersey}`, 9, courseColor(s))
 }).join('')
 
 // Every attack's course in the latest matches, in the colour of the attacker's position.
@@ -102,7 +108,7 @@ function table(t: TableData): string {
   // four rows.
   if (t.kind === 'grid') {
     const cell = (c: typeof t.cells[number]) => (c.hidden ? '<td class="out"></td>'
-      : `<td${c.hot ? ' class="hot"' : ''} style="background:${PLACE_TINT[c.place]}"><s style="color:${PLACE_COLOR[c.place]}">${c.zone}</s>${c.value}${c.sub ? `<i>${c.sub}</i>` : ''}</td>`)
+      : `<td${c.hot ? ' class="hot"' : ''} style="background:${tintOf(c.place)}"><s style="color:${colorOf(c.place)}">${c.zone}</s>${c.value}${c.sub ? `<i>${c.sub}</i>` : ''}</td>`)
     const row = (from: number) => `<tr class="zone">${t.cells.slice(from, from + 3).map(cell).join('')}</tr>`
     return `<table>${caption}<tbody>${row(0)}${row(3)}<tr><td class="foot" colspan="3">${t.foot ? esc(t.foot) : '&nbsp;'}</td></tr></tbody></table>`
   }

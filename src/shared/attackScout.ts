@@ -3,8 +3,10 @@
 // hitters by Zone4 attacks that weren't high balls (against the other team's opposite blocking on
 // their right, then against their setter), Zone4 high balls and the pipe; opposites by
 // Zone2 attacks that weren't high balls, Zone2 high balls, then the same from Zone1 (start zone 9);
-// middles by the two attacks (combinations) they hit most, two middles to a row.
+// middles by the two attacks (combinations) they hit most, two middles to a row. With a code table
+// (codeTable.ts), its names are used, and codes it names the same count as one attack.
 // Pure: no files, no DOM. attackScoutHtml draws it.
+import { seasonMarks } from './seasonColors'
 import { clamp, type ServeLine, zoneLanding } from './serveScout'
 import { EVERY_ATTACK } from './customReport'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
@@ -48,7 +50,7 @@ export function attackLine(p: Play): ServeLine | null {
   const from = clicked ? 1 - clicked.u : hit ? hit[0] : 0.5
   const fromDepth = clicked ? 1 - clicked.v * 2 : hit ? hit[1] : 0.2
   const color = p.effect === '#' ? RESULT_COLOR.kill : p.effect === '=' || p.effect === '/' ? RESULT_COLOR.out : RESULT_COLOR.play
-  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color }
+  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color, ...seasonMarks('A', p.effect) }
 }
 
 const zero = (): AttackCounts => ({ n: 0, kill: 0, err: 0, blocked: 0 })
@@ -216,15 +218,25 @@ export function playerSlots(book: AttackBook, key: string): { slot: ChartSlot; l
   })
 }
 
-// The team's attackers over these matches (the team by its code). roles: as in attackBook.
-export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block'): AttackScout | null {
+// The team's attackers over these matches (the team by its code). roles: as in attackBook. tableNames:
+// the season's names for attack codes, by code (codeTable.ts).
+export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}): AttackScout | null {
   const { hitters, blockOf, ownRec, name, matches, dates, total } = attackBook(dvws, code, roles)
   if (!matches) return null
   for (const { a, plays, names } of hitters.values()) {
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
     if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null, ownRec.has(p)))))
-    // A middle's (and anyone else's) two attacks hit most, by combination (its name from the file when it has one).
-    else a.charts = byCombo(plays).slice(0, 2).map(([c, ps]) => chart(c, names[c] ?? c, ps))
+    else {
+      // A middle's (and anyone else's) two attacks hit most, by combination, named by the code table,
+      // else by the file. Codes the table names the same count as one attack.
+      const named = new Map<string, { id: string; label: string; plays: Play[] }>()
+      for (const p of plays) {
+        const c = comboKey(p), own = tableNames[c.toUpperCase()]
+        const key = own ?? c, x = named.get(key) ?? { id: c, label: own ?? names[c] ?? c, plays: [] }
+        x.plays.push(p); named.set(key, x)
+      }
+      a.charts = [...named.values()].sort((x, y) => y.plays.length - x.plays.length).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
+    }
   }
   return { code: code.toUpperCase(), name, matches, dates, total, attackers: [...hitters.values()].map(x => x.a) }
 }

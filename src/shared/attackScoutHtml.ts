@@ -3,6 +3,7 @@
 // middles share one) with a chart per kind of attack: the court with where each was hit from and
 // where it went (red a kill, grey an error or a blocked attack, blue the rest), a cone over where most
 // went, and how they came off. Lines under each chart are left for notes by hand.
+import { lineOn } from './seasonColors'
 import { attackEff, attackPages, CONE_COLOR, RESULT_COLOR, type AttackChart, type AttackCounts, type Attacker, type AttackScout } from './attackScout'
 import { court, COURT_LOOK, CSS, dateOf, esc, pc, rate, ROLE_FILL, type CourtLook } from './serveScoutHtml'
 
@@ -37,7 +38,7 @@ export const FAN_NOTE = '%: the share of the attacks in each of five equal angle
 export function attackScoutHtml(r: AttackScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK): string {
   const t = r.total, pages = attackPages(r.attackers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
-  const legend = look.fan ? '<span><i class="cone"></i>Course share</span>' : `<span><i style="background:${RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
+  const legend = look.fan ? '<span><i class="cone"></i>Course share</span>' : `<span><i style="background:${lineOn('A', '#') ?? RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${lineOn('A', '=') ?? RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${lineOn('A', '+') ?? RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Attack scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
     + `<table class="totals"><tr><th>Kill</th><th>Err</th><th>Blk</th><th>Eff.</th><th>TOTAL</th></tr><tr><td class="ace">${rate(t.kill, t.n)}</td><td>${rate(t.err, t.n)}</td><td>${rate(t.blocked, t.n)}</td><td>${pc(attackEff(t))}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}</div></header>`

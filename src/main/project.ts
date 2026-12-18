@@ -55,6 +55,7 @@ interface ProjectFile {
   overlay?: OverlayPatch
   range?: Partial<RangeDefaults>
   projectOnly: SharedGroup[] // the shared settings' groups kept here; the others are the library's
+  codeTable?: string // the attack code table's id (this computer's, shared/codeTable.ts)
   matchIds: string[]
   scenesVersion?: number // 1 = videos exist (v3 step 2); older projects get one video per reel
 }
@@ -98,6 +99,7 @@ export class Project {
       gridOpacity: cleanGridOpacity(saved.gridOpacity),
       strikeHeights: cleanStrikeHeights(saved.strikeHeights),
       rotationRuns: readTeamRuns(saved.rotationRuns),
+      ...(typeof saved.codeTable === 'string' && saved.codeTable ? { codeTable: saved.codeTable } : {}),
       sheetLayouts: readLayouts(saved.sheetLayouts),
       reportContent: readContents(saved.reportContent),
       reportSaved: readSavedReports(saved.reportSaved),
@@ -245,7 +247,7 @@ export class Project {
       .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
     return {
       path: this.dir, name: this.file.name, matches, matchIds: [...this.file.matchIds],
-      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
+      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.codeTable ? { codeTable: this.file.codeTable } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
         ...resolveShared(cleanShared(this.file as unknown as Record<string, unknown>), this.file.projectOnly, this.library.sharedSettings()), projectOnly: [...this.file.projectOnly] },
       shared: this.library.sharedSettings(),
       missing: this.library.missing(matches),
@@ -292,6 +294,7 @@ export class Project {
     this.file.gridOpacity = cleanGridOpacity(s.gridOpacity)
     this.file.strikeHeights = cleanStrikeHeights(s.strikeHeights)
     this.file.rotationRuns = readTeamRuns(s.rotationRuns)
+    this.file.codeTable = typeof s.codeTable === 'string' && s.codeTable ? s.codeTable : undefined
     this.file.sheetLayouts = readLayouts(s.sheetLayouts)
     this.file.reportContent = readContents(s.reportContent)
     this.file.reportSaved = readSavedReports(s.reportSaved)

@@ -232,7 +232,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
   const marks = SERVE_ORDER.flatMap(t => lines.filter(l => l.type === t)).concat(lines.filter(l => !l.type)).map(l => {
     const c = l.color ?? (l.type ? TYPE_COLOR[l.type] : NO_TYPE), [x2, y2] = at(l.x, l.depth), [x1, y1] = start(l)
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
-      + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
+      + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
   const shares = look.fan ? fan(lines) : { under: '', over: '' }
   return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}" aria-label="${esc(id)}">`

@@ -74,6 +74,10 @@ describe('attack scouting sheet', () => {
     expect(line(att(5, 'H', '=', 'V5', 4, null))).toBeNull()
     expect(attackEff({ n: 4, kill: 2, err: 1, blocked: 0 })).toBeCloseTo(0.25)
   })
+  it('names a middle\'s attacks by the code table, codes of one name as one', () => {
+    const named = attackScout([d], 'IRI', {}, 'block', { X1: 'Quick', X7: 'Quick' })!
+    expect(named.attackers.find(a => a.jersey === 20)!.charts.map(c => [c.label, c.counts.n])).toEqual([['Quick', 3], ['XS', 1]])
+  })
   it('lays out the rows: outside hitters, opposites, then middles two to a row, four rows to a page', () => {
     const mk = (role: Attacker['role'], n: number, k: number): Attacker => ({ key: `k${k}`, jersey: k, name: '', role, player: null, counts: { n, kill: 0, err: 0, blocked: 0 }, charts: [] })
     const list = [mk('OH', 10, 1), mk('OH', 50, 2), mk('OP', 30, 3), mk('MB', 20, 4), mk('MB', 40, 5), mk('MB', 5, 6), mk('S', 9, 7)]

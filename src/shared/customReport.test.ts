@@ -256,13 +256,17 @@ describe('custom report', () => {
     expect(readTemplates([template])[0]).toEqual(template)
   })
 
-  it('goes position by position, each player on a line of their own, with one player’s own charts', () => {
+  it('goes position by position, a player on a new line unless they fit beside the one before, with one player’s own charts', () => {
     const block = { id: 'p', type: 'attack' as const, width: 4 as const, who: 'positions', slots: ['every'], groups: { OH: { top: 2, slots: ['every', 'pipe'] } } }
     const template = { id: 't', name: 'x', pages: [[block]] }
     const draw = (content: Record<string, string>) => customReportHtml({ team: book, template, content, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
     expect(draw({}).match(/class="pname/g)).toHaveLength(4)
-    expect(draw({}).match(/grid-column: 1 \/ span 1/g)).toHaveLength(2)
+    expect(draw({}).match(/grid-column: 1 \/ span 1/g)).toHaveLength(1) // two charts each: both players on one line
+    expect(draw({}).match(/class="pname again"/g)).toHaveLength(2) // each player's name once
     expect(draw({ 'p:slots:IRI5': 'every' }).match(/class="pname/g)).toHaveLength(3)
+    // Another position starts a line of its own.
+    const apart = customReportHtml({ team: book, template, content: {}, players: players.map(p => (p.key === 'IRI6' ? { ...p, role: 'OP' as const } : p)), book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(apart.match(/grid-column: 1 \/ span 1/g)).toHaveLength(2)
     expect(readTemplates([template])[0]).toEqual(template)
   })
 

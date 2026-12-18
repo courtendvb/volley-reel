@@ -303,16 +303,26 @@ function cells(b: Block, x: CustomReportInput): string {
   // An attack part is a row of its own: every player's charts, each attack asked for, four across.
   // A player's further charts on the same line leave out their photo and name (the room kept, so the
   // courts stay level); with several kinds asked for, the chart of all attacks says so too. By
-  // position, every player starts a line, and a most-hit code they don't have is left out.
+  // position, a player starts a line unless they fit beside the one before, and a most-hit code they
+  // don't have is left out.
   const drawnFor = drawnPlayers(b, players, content), byPosition = b.who === BY_POSITION && hasRoles(drawnFor)
   const charts = drawnFor.flatMap(p => {
     const list = playerSlots(b, p, content).map(slot => ({ p, slot, drawn: slotChart(book, p.key, slot), only: false }))
     const kept = byPosition ? list.filter(c => c.drawn) : list
     return kept.map((c, at) => ({ ...c, at, only: kept.length === 1 }))
   })
+  // By position, a player starts a line unless all their charts fit beside the one before them, of
+  // the same position (two players of two charts each share a line).
+  const startAt: number[] = [] // the column each chart is in, 0–3
+  charts.forEach((c, i) => {
+    const prev = charts[i - 1], col = prev ? (startAt[i - 1] + 1) % 4 : 0
+    if (!byPosition || c.at > 0) { startAt.push(col); return }
+    const count = charts.filter(x => x.p === c.p).length
+    startAt.push(prev && prev.p.role === c.p.role && col > 0 && col + count <= 4 ? col : 0)
+  })
   return charts.map(({ p, slot, drawn, at, only }, i) => {
-    const first = byPosition ? at === 0 : i === 0
-    const again = byPosition ? at % 4 !== 0 : i % 4 !== 0 && charts[i - 1].p === p
+    const first = byPosition ? at === 0 && startAt[i] === 0 : i === 0
+    const again = byPosition ? at > 0 && startAt[i] !== 0 : i % 4 !== 0 && charts[i - 1].p === p
     return cell(b, (again ? head(p).replace('class="pname"', 'class="pname again"') : head(p)) + chart(drawn, look) + written(content[commentKey(b.id, p.key, slot)], content[styleKey(b.id, p.key)]),
       slot === EVERY_ATTACK && only ? 'attack every' : 'attack', first ? '1 / span 1' : 'span 1', `${b.id}:${p.key}:${slot}`)
   }).join('')

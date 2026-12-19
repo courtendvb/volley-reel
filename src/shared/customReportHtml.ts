@@ -17,6 +17,7 @@ import type { PlayerRole } from './types'
 import { GRADES, percent, recAttackReport, rotationReport, sideOutReport, type AttackCount, type Grade } from './analysis'
 import type { ReportMatch } from './report'
 import { DEFAULT_LINES, pieSlices, pieSvg, trendPoints, trendSvg } from './reportCharts'
+import { comboTable, insightList, lateTable, PARTS_CSS, pickedMatch, playerCard, pointBars, qrPart, scoreFlow, setPlaces, versusTable, videoPart, webLink } from './reportParts'
 
 // Who a chart block shows: of the players with any of its kind, the most first. By position, an
 // opponent with no positions known still gets its most used attackers.
@@ -319,6 +320,20 @@ function cells(b: Block, x: CustomReportInput): string {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
   }
+  if (b.type === 'attackCombos') return cell(b, title(b.title ?? 'Attack by combination') + comboTable(x.matches ?? [], b.top ?? defaultTop(b.type)))
+  if (b.type === 'insights') return cell(b, title(b.title ?? 'Insights') + insightList(x.matches ?? [], b.top ?? defaultTop(b.type)))
+  if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets); return cell(b, `<div class="ctitle"><b>${esc(b.title ?? 'Set places by rotation')}</b>${s.head}</div>${s.body}`) }
+  if (b.type === 'versus') return cell(b, title(b.title ?? 'Team vs opponents') + versusTable(x.matches ?? [], x.team.name))
+  if (b.type === 'pointShare') return cell(b, title(b.title ?? 'Points won and lost') + pointBars(x.matches ?? []))
+  if (b.type === 'scoreFlow') return cell(b, title(b.title ?? 'Score by set') + scoreFlow(pickedMatch(x.matches ?? [], content[b.id]), b.id))
+  if (b.type === 'lateGame') return cell(b, title(b.title ?? 'From 20 points') + lateTable(x.matches ?? []))
+  if (b.type === 'playerCard') {
+    const p = players.find(y => y.key === content[b.id])
+    const drawn = p?.attack?.counts.n ? chart(slotChart(book, p.key, EVERY_ATTACK), look) : ''
+    return cell(b, title(b.title) + playerCard(p, { attackers, servers, receivers, face: p ? faces[p.key] : undefined, chart: drawn ? `<div class="pcard-chart">${drawn}</div>` : '' }), 'attack every')
+  }
+  if (b.type === 'qr') return cell(b, title(b.title) + qrPart(webLink(content[b.id])))
+  if (b.type === 'video') return cell(b, videoPart(webLink(content[b.id]), b.title ?? 'Watch the video', !b.plain))
   if (b.type === 'text') return cell(b, title(b.title) + written(content[b.id]), 'box')
   if (b.type === 'board') return cell(b, title(b.title) + (x.boards?.[b.id] ? `<img class="board" src="${esc(x.boards[b.id])}" alt="">` : ''))
   if (b.type === 'memo') return cell(b, title(b.title) + `<div class="memo"${b.height ? ` style="min-height: ${b.height}mm"` : ''}>${written(content[b.id])}</div>`)
@@ -378,10 +393,14 @@ export function customReportHtml(x: CustomReportInput): string {
         .map(b => `Score: average of ${PASS_GRADES.map(g => `${g} ${b.points?.[g] ?? GRADE_POINTS[g]}`).join(', ')}`),
       shows('so') ? 'Team SO%: receptions whose rally the team won' : '',
       shows('fbso') ? 'Team FBSO: receptions where the team’s first attack was a kill' : '',
+      has('attackCombos') ? 'Combination: the attack code’s combination (7th and 8th characters) · Eff. = (# − = − /) ÷ attacks' : '',
+      has('pointShare') ? 'Points: a rally won by the team’s attack, block or ace, else by the other team’s error or fault' : '',
+      has('lateGame') ? 'From 20 points: rallies with either team on 20 or more before them (fifth set: 10)' : '',
+      has('versus') ? 'Team vs opponents: both teams over the same matches' : '',
     ].filter(Boolean).join(' · ')
     return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => inked(cells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
   })
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}${template.head ? headColor(template.head) : ''}</style></head><body>${pages.join('')}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${PARTS_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}${template.head ? headColor(template.head) : ''}</style></head><body>${pages.join('')}</body></html>`
 }
 
 export const REPORT_CSS = `
@@ -433,7 +452,8 @@ export const REPORT_CSS = `
 .cell.attack .court-box, .cell.serve .court-box { max-width: 62mm; margin-left: auto; margin-right: auto; }
 .cell.attack .chart .note, .cell.serve .note { display: none; } .cell.serve .note.warn { display: block; }
 .cell.serve .card { border: 0; padding: 0; }
-.cell.every .ctitle { display: none; }
+.cell.every .ctitle { display: none; } .cell.every > .ctitle { display: block; }
+.pcard-chart { margin-top: 1.5mm; } .pcard-chart .court-box { max-width: 62mm; margin: 0 auto; }
 .tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }
 .pic { display: block; max-width: 100%; max-height: 90mm; margin: 1mm auto 0; }
 .face { aspect-ratio: 3 / 4; border-radius: 2mm; overflow: hidden; background: #F1F5F9; display: flex; align-items: center; justify-content: center; }

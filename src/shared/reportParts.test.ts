@@ -57,7 +57,7 @@ describe('more report parts', () => {
     expect(pointCounts(away).won).toEqual(pointCounts(home).lost)
   })
   it('follows the score through each set, from the team\'s side', () => {
-    expect(setFlows(home[0])).toEqual([{ set: 1, diffs: [0, -1, 0, 1, 2, 3, 4], us: 5, them: 1 }])
+    expect(setFlows(home[0])).toEqual([{ set: 1, diffs: [0, -1, 0, 1, 2, 3, 4], ours: [0, 0, 1, 2, 3, 4, 5], theirs: [0, 1, 1, 1, 1, 1, 1], us: 5, them: 1 }])
     expect(scoreFlow(home[0], 'b')).toContain('5-1')
     expect(pickedMatch(home, 'nope')).toBe(home[0])
     expect(pickedMatch([], undefined)).toBeNull()

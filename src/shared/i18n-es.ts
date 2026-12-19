@@ -3006,7 +3006,6 @@ export const ES: Record<string, string> = {
   "載せる選手（{0} 人）": "Jugadores en la hoja ({0})",
   "載せる選手にチェックを入れてください": "Marca los jugadores que quieras incluir en la hoja",
   "カスタム": "Personalizado",
-  "選手一覧": "Lista de jugadores",
   "レセプション表": "Tabla de recepción",
   "アタックの図": "Gráficos de ataque",
   "サーブの図": "Gráficos de saque",

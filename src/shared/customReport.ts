@@ -9,17 +9,17 @@ import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'roster', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 // The parts as the 「＋ 部品」 list shows them, under headings: every type once.
 export const PART_GROUPS = [
   { id: 'words', types: ['heading', 'text', 'memo', 'image', 'divider'] },
-  { id: 'team', types: ['basic', 'lineup', 'photo', 'playerCard', 'roster'] },
+  { id: 'team', types: ['basic', 'lineup', 'photo', 'playerCard'] },
   { id: 'tables', types: ['reception', 'attackTable', 'serveTable'] },
   { id: 'charts', types: ['attack', 'serve', 'board'] },
-  { id: 'sets', types: ['sets', 'rotationSets', 'setPlaces'] },
+  { id: 'sets', types: ['sets', 'rotationSets', 'setPlaces', 'attackPie'] },
   { id: 'analysis', types: ['rotationTable', 'recAttack', 'sideOut', 'attackCombos', 'lateGame', 'versus', 'insights'] },
-  { id: 'graphs', types: ['trend', 'attackPie', 'pointShare', 'scoreFlow'] },
+  { id: 'graphs', types: ['trend', 'pointShare', 'scoreFlow'] },
   { id: 'links', types: ['video', 'qr'] },
 ] as const satisfies readonly { id: string; types: readonly BlockType[] }[]
 export type PartGroup = typeof PART_GROUPS[number]['id']

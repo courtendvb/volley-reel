@@ -873,7 +873,7 @@ export const EN: Record<string, string> = {
   "この案内を閉じる（もう出しません）": "Close this guide (it won't show again)",
   "まず倉庫のフォルダを選んでください": "First, choose a folder for the library",
   "試合（動画と DVW の組）を登録しておく場所です。動画と DVW はコピーせず、元の場所を参照します。": "Where matches (a video and its DVW) are registered. Videos and DVW files aren't copied; their original locations are used.",
-  "チームコードや日付で絞り込み（例: HTH SMT 2026-10）": "Filter by team code or date (e.g. HTH SMT 2026-10)",
+  "チームコードや日付で絞り込み（例: ABC XYZ 2026-10）": "Filter by team code or date (e.g. ABC XYZ 2026-10)",
   "試合の絞り込み": "Filter matches",
   "フォルダを選ぶと、動画と DVW を日付とチームコードで組にします": "Choose folders and videos are paired with DVW files by date and team codes",
   "フォルダから一括取り込み": "Import from folders",

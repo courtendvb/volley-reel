@@ -23,7 +23,7 @@ import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
-import { prepare, prepareReason, probe } from './media'
+import { needsPrepare, prepare, probe } from './media'
 import { fmt, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
@@ -610,7 +610,7 @@ export class Library {
     } else {
       progress({ stage: 'probe', message: t('{0} を確認しています', basename(path)) })
       const info = await probe(path)
-      const reason = prepareReason(info)
+      const reason = await needsPrepare(path, info)
       let playable = path
       if (reason) {
         playable = join(this.dir, 'cache', `${safeId(id)}.mp4`)
@@ -929,7 +929,7 @@ export class Library {
     progress({ stage: 'probe', message: t('{0} を確認しています', basename(videoPath)) })
     const info = await probe(videoPath)
     const id = randomUUID()
-    const reason = prepareReason(info)
+    const reason = await needsPrepare(videoPath, info)
     let playable = videoPath
     if (reason) {
       playable = join(this.dir, 'cache', `${id}.mp4`)

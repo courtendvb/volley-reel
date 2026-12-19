@@ -37,7 +37,8 @@ import { readSettings, recentForHome, recentProjects, rememberProject, saveSetti
 import { readCodeFiles } from './codeTables'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
-import { grabFrame, probe, rawFrame } from './media'
+import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
+import { makePlayCheck } from './playCheck'
 import { setMacMenu } from './macMenu'
 import { DETECT_H, DETECT_W, detectCourt } from '../shared/courtDetect'
 import { getLang, setLang, t, type Lang } from '../shared/i18n'
@@ -951,6 +952,8 @@ const MEDIA_CORS = { 'Access-Control-Allow-Origin': '*' }
 // Files shown once in a preview and not in the library (a rally cut not taken in), by a token of their own.
 const previews = new Map<string, string>()
 const previewToken = (file: string) => { const id = `p${randomUUID().replace(/-/g, '')}`; previews.set(id, file); return id }
+// Before a video is copied to make it play, the player is asked whether it shows the file as it is.
+setPlayCheck(makePlayCheck(file => { const id = previewToken(file); return { url: `media://${id}/`, release: () => previews.delete(id) } }))
 
 async function serveMedia(req: Request): Promise<Response> {
   const id = new URL(req.url).hostname

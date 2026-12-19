@@ -7,7 +7,7 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanCompare, type CompareFile, type CompareSession } from '../shared/videoCompare'
 import type { ImportProgress } from '../shared/types'
-import { prepare, prepareReason, probe } from './media'
+import { needsPrepare, prepare, probe } from './media'
 import { readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 
@@ -23,7 +23,7 @@ export class CompareStore {
     const token = `f${createHash('sha1').update(path).digest('hex').slice(0, 32)}`
     progress({ stage: 'probe', message: t('{0} を確認しています', basename(path)) })
     const info = await probe(path)
-    const reason = prepareReason(info)
+    const reason = await needsPrepare(path, info)
     let file = path
     if (reason) {
       await mkdir(join(this.dir, 'cache'), { recursive: true })

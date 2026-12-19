@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { follow, formation, markLibero, settle, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import type { ParsedDVW, Play, Player } from '../shared/types'
+import { follow, formation, liberoOn, markLibero, settle, swapping, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -178,6 +179,22 @@ describe('レセプション位置', () => {
     expect(formation(list.map(k => ({ k, three: three.get(k.fp)! })))!.at.B).toEqual({ x: 7, d: 7.3 })
   })
 
+  it('takes the libero and the back outside standing very close for a pair that may have swapped', () => {
+    const at = (x: number): Three => ({ F: dot(1.5, 7), L: dot(x, 7), B: dot(5, 7) })
+    expect(swapping(at(4))).toBe(true)
+    expect(swapping(at(7))).toBe(false)
+    expect(swapping({ ...at(4), B: { ...dot(4, 7), guess: true } })).toBe(false) // nothing seen to be close to
+  })
+
+  it('takes the leftmost passer for the front outside, not someone nearer in who stands as deep', () => {
+    // 1.1 and 2.6 both stand at receiving depth; the front outside is the leftmost.
+    const crowd = [dot(1.1, 7.2), dot(2.6, 7.2), dot(3.6, 7.8), dot(6.4, 7.1, true), dot(5.8, 1.4), dot(6.2, 0.6)]
+    // The scout's balls for the front outside came to 2.6, which pulls the other way.
+    const list = [1, 2, 3].map(n => serve(n, { rotation: 4, receiver: 'F', ball: { x: 2.6, d: 7 } }))
+    const three = settle(list, list.map(k => ({ fp: k.fp, at: k.at, near: true, six: crowd })))
+    expect(three.get('s1')!.F.x).toBe(1.1)
+  })
+
   it('picks the libero by where one stands when no shirt shows which', () => {
     const list = [serve(1), serve(2), serve(3)]
     const shown = [dot(1.5, 7.5), dot(4.5, 7.8, true), dot(7, 7.3), dot(3, 1), dot(5, 1), dot(6, 1)]
@@ -199,5 +216,25 @@ describe('レセプション位置', () => {
     expect(paths.B.at(-1)!.x).toBeCloseTo(6.5)
     expect(spotAt(paths.B, track, 10.05).x).toBeCloseTo(4.75)
     expect(spotAt(paths.B, track, 99).x).toBeCloseTo(6.5)
+  })
+
+  it('tells which of two liberos is on from the balls they played', () => {
+    const player = (jersey: number, libero: boolean): Player => ({ key: `a${jersey}`, side: 'a', jersey, ...(libero ? { libero: true } : {}) } as Player)
+    let id = 0
+    const play = (rallyId: number, side: '*' | 'a', skill: string, jersey: number, over: Partial<Play> = {}): Play => ({ id: ++id, rallyId, side, skill, jersey, setNum: 1, homeRot: 1, awayRot: 1 } as Play)
+    const plays = [
+      play(1, '*', 'S', 1), play(1, 'a', 'R', 5), // rally 1: libero 5 passes
+      play(2, '*', 'S', 1), play(2, 'a', 'R', 7), play(2, 'a', 'D', 9), // rally 2: an outside passes, libero 9 digs
+      play(3, '*', 'S', 1), play(3, 'a', 'R', 7), // rally 3: no libero plays a ball
+      play(4, 'a', 'S', 7), play(4, '*', 'R', 2), play(4, 'a', 'D', 5), // rally 4: the team serves, libero 5 digs
+    ]
+    const dvw = { players: { a5: player(5, true), a9: player(9, true), a7: player(7, false) }, plays } as unknown as ParsedDVW
+    const on = (s: Play) => liberoOn(dvw, s, 'a', p => !!p.libero)
+    expect(on(plays[0])).toBe(5)
+    expect(on(plays[2])).toBe(9)
+    expect(on(plays[5])).toBe(9) // the nearest rally the team received in, not the one it served in
+    const one = { ...dvw, players: { a5: player(5, true), a7: player(7, false) } } as unknown as ParsedDVW
+    expect(liberoOn(one, plays[5], 'a', p => !!p.libero)).toBe(5)
+    expect(liberoOn({ ...dvw, players: { a7: player(7, false) } } as unknown as ParsedDVW, plays[5], 'a', p => !!p.libero)).toBeUndefined()
   })
 })

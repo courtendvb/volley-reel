@@ -3,7 +3,8 @@
 // slides open for editing right away. Also saving the cards and slides as a picture, a PDF, or a
 // PowerPoint file of the ones picked.
 import { useMemo, useState, type RefObject } from 'react'
-import { boardSlide, keptByHand, type BoardPhoto } from '../../../shared/board'
+import { boardSlide, keptByHand, slideCourt, type BoardPhoto } from '../../../shared/board'
+import { onCourt, redollAll } from '../../../shared/courtDoll'
 import { logoKey } from '../../../shared/logo'
 import { markStyle, type GridStyle } from '../../../shared/court'
 import type { OverlaySettings } from '../../../shared/overlay'
@@ -105,7 +106,7 @@ export function useSlides({ latest, dvws, settings, packs, gridStyle, overlay, a
   const [boardOpen, setBoardOpen] = useState(false)
   const [boardEdit, setBoardEdit] = useState<Slide | null>(null) // the card whose make-up is being changed
   const makeBoard = async (c: BoardChoice) => {
-    const { setView, setLayout, rotations, display, skill, columns, split, notes, noteSize, noteFills, photos: withPhotos, background, marker, team, searched, teamColor, discLine, cones, tables, court, attackers, callGroups, callGroupSize, recs, compare, compareProject, compareMatch, compareRows, stat, statTop, statLook, attack } = c, perSlide = columns.length
+    const { setView, setLayout, rotations, display, skill, columns, split, notes, noteSize, noteFills, photos: withPhotos, background, marker, team, searched, teamColor, discLine, cones, tables, court, attackers, callGroups, callGroupSize, recs, compare, compareProject, compareMatch, compareRows, stat, statTop, statLook, attack, drawing } = c, perSlide = columns.length
     const old = boardEdit
     setBoardOpen(false); setBoardEdit(null)
     try {
@@ -125,14 +126,17 @@ export function useSlides({ latest, dvws, settings, packs, gridStyle, overlay, a
         if (logo) photos[logoKey(code)] = logo
       }
       const list: Slide[] = []
-      const kept = old ? keptByHand(old) : { hand: [], noteTexts: [] }
+      const kept0 = old ? keptByHand(old) : { hand: [], noteTexts: [] }
+      // A court drawing seen another way: its mannequins stand where they stood on the court.
+      const kept = skill === 'K' ? { ...kept0, hand: redollAll(kept0.hand, slideCourt(drawing)) } : kept0
       // A rotation: one slide per rotation picked, of the one setter; the rest: the columns, perSlide a slide.
-      const runs = skill === 'C' ? [{ part: [], rotation: undefined }] : skill === 'R' ? rotations.map(rotation => ({ part: columns.slice(0, 1), rotation })) : Array.from({ length: Math.ceil(columns.length / perSlide) }, (_, k) => ({ part: columns.slice(k * perSlide, (k + 1) * perSlide), rotation: undefined as number | undefined }))
+      const runs = skill === 'C' || skill === 'K' ? [{ part: columns.slice(0, 1), rotation: undefined }] : skill === 'R' ? rotations.map(rotation => ({ part: columns.slice(0, 1), rotation })) : Array.from({ length: Math.ceil(columns.length / perSlide) }, (_, k) => ({ part: columns.slice(k * perSlide, (k + 1) * perSlide), rotation: undefined as number | undefined }))
       for (const [i, { part, rotation }] of runs.entries()) {
         const s = newSlide({ kind: 'blank', color: background }, old?.durationSec ?? BOARD_SEC)
-        const { annotations, charts, noteIds, setCharts } = boardSlide(part, skill, { setView, ...(skill === 'E' ? { setLayout } : {}), ...(rotation ? { rotation, teamColor, discLine, ...(cones ? {} : { cones: false }), ...(tables !== 'all' ? { tables } : {}), ...(tables === 'attackers' ? { attackers } : {}), ...(court === '2d' ? { court } : {}), ...(recs && recs !== '#+!' ? { recs } : {}), ...(callGroups ? { callGroups, callGroupSize } : {}) } : {}), split, notes, noteSize, noteFills, background, display, ...(skill === 'D' ? { attack } : {}), ...(compare ? { compare, compareRows } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), ...(skill !== 'C' && markStyle(gridStyle, skill).chart ? { style: markStyle(gridStyle, skill).chart } : {}), ...(i ? {} : { noteTexts: kept.noteTexts }) }, photos)
-        const config = { setView, ...(skill === 'E' ? { setLayout } : {}), ...(rotation ? { rotation, teamColor, discLine, ...(cones ? {} : { cones: false }), ...(tables !== 'all' ? { tables } : {}), ...(tables === 'attackers' ? { attackers } : {}), ...(court === '2d' ? { court } : {}), ...(recs && recs !== '#+!' ? { recs } : {}), ...(callGroups !== undefined ? { callGroups, ...(callGroups && callGroupSize !== 1 ? { callGroupSize } : {}) } : {}) } : {}), display, skill, team, ...(compareProject ? { compareProject } : {}), ...(compareMatch !== undefined ? { compareMatch } : {}), ...(skill === 'D' ? { attack } : {}), ...(skill === 'C' ? { compareRows } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), split, notes, noteSize, noteFills, photos: withPhotos, background, searched, columns: part.map(x => ({ key: x.key, code: x.code ?? null, ...(x.attention ? { attention: true } : {}) })) }
-        list.push({ ...s, annotations: i ? annotations : [...annotations, ...kept.hand], charts, ...(setCharts ? { setCharts } : {}), board: { config, made: annotations.map(a => a.id), noteIds } })
+        const { annotations, charts, noteIds, setCharts } = boardSlide(part, skill, { setView, ...(skill === 'E' ? { setLayout } : {}), ...(rotation ? { rotation, teamColor, discLine, ...(cones ? {} : { cones: false }), ...(tables !== 'all' ? { tables } : {}), ...(tables === 'attackers' ? { attackers } : {}), ...(court === '2d' ? { court } : {}), ...(recs && recs !== '#+!' ? { recs } : {}), ...(callGroups ? { callGroups, callGroupSize } : {}) } : {}), split, notes, noteSize, noteFills, background, display, ...(skill === 'D' ? { attack } : {}), ...(compare ? { compare, compareRows } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), ...(skill === 'K' ? { drawing } : {}), ...(skill !== 'C' && markStyle(gridStyle, skill).chart ? { style: markStyle(gridStyle, skill).chart } : {}), ...(i ? {} : { noteTexts: kept.noteTexts }) }, photos)
+        const config = { setView, ...(skill === 'E' ? { setLayout } : {}), ...(rotation ? { rotation, teamColor, discLine, ...(cones ? {} : { cones: false }), ...(tables !== 'all' ? { tables } : {}), ...(tables === 'attackers' ? { attackers } : {}), ...(court === '2d' ? { court } : {}), ...(recs && recs !== '#+!' ? { recs } : {}), ...(callGroups !== undefined ? { callGroups, ...(callGroups && callGroupSize !== 1 ? { callGroupSize } : {}) } : {}) } : {}), display, skill, team, ...(compareProject ? { compareProject } : {}), ...(compareMatch !== undefined ? { compareMatch } : {}), ...(skill === 'D' ? { attack } : {}), ...(skill === 'C' ? { compareRows } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), ...(skill === 'K' && drawing ? { drawing } : {}), split, notes, noteSize, noteFills, photos: withPhotos, background, searched, columns: part.map(x => ({ key: x.key, code: x.code ?? null, ...(x.attention ? { attention: true } : {}) })) }
+        const all = i ? annotations : [...annotations, ...kept.hand]
+        list.push({ ...s, annotations: skill === 'K' ? onCourt(all.filter(a => a.locked), all.filter(a => !a.locked), slideCourt(drawing)) : all, charts, ...(setCharts ? { setCharts } : {}), board: { config, made: annotations.map(a => a.id), noteIds } })
       }
       if (old && cardEdit?.sceneId) {
         // In place of the card; if it no longer fits on one, the rest right after it.

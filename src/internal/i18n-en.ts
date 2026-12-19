@@ -82,6 +82,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "ブロックを読み取り中": "Reading blocks",
   "ブロック位置を読み取り中: {0}": "Reading block positions: {0}",
   "完了 {0}/{1}試合": "{0}/{1} matches done",
+  "追尾を読み取り中": "Reading movement",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Dashed circles with a ? on the video are spots not detected, estimated from the rotation's other serves.",
   "{0}本": "{0} serves",
   "間隔": "Spacing",

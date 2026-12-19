@@ -3,7 +3,7 @@
 import { clearHeadline } from '../../shared/headline'
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
-import { exportHeight, lookTheme, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { drawCard, drawParts, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
@@ -28,7 +28,7 @@ const EMPHASIS_STEPS = 12 // moments of one swell or ring, each its own layer sh
 
 export interface Deps {
   range: (c: Clip, sceneId: string) => { in: number; out: number } | null // a scene's own length defaults apply
-  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null } | null
+  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null } | null
   matches: Record<string, Match>
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
@@ -182,6 +182,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
+const PULSE_FPS = 20 // the scoreboard's pulse layers per second
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
   png: Png, assetImage: ImageLookup, count: ClipCount | null = null, part: LayerPart = 'all'): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null; strobe: ExportStrobe | null }> {
   const data = d.overlayData(c)
@@ -316,6 +317,19 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
       const from = playedOf(land + st.from), to = playedOf(land + st.to)
       if (st.from >= landingFxEnd(courtStyle!.rippleKind ?? 'ripple') || land + st.from >= r.out || to - from < 0.001) continue
       layers.push({ from, to, png: await png(ctx => drawRipple(ctx, W, H, court!.fit, courtStyle!, court!.zones!, st.at)) })
+    }
+  }
+  // The scoreboard's pulse up to a serve's contact, in steps (each its own layer, only the board, over the one in the clip's layer).
+  const hit = data?.contactSec
+  if (showSb && overlay.scoreboard.pulse && hit !== null && hit !== undefined && hit > r.in && hit - PULSE_LEAD_SEC < r.out) {
+    const n = Math.ceil(PULSE_LEAD_SEC * PULSE_FPS), board = { scoreboard: data!.scoreboard }
+    for (let i = 0; i < n; i++) {
+      const t0 = hit - PULSE_LEAD_SEC + (PULSE_LEAD_SEC * i) / n, t1 = t0 + PULSE_LEAD_SEC / n
+      const level = pulseAt(hit, (t0 + t1) / 2)
+      if (level < 0.04 || t1 <= r.in || t0 >= r.out) continue
+      const from = playedAt(ps, Math.max(r.in, Math.min(r.out, t0)), 'start'), to = playedAt(ps, Math.max(r.in, Math.min(r.out, t1)), 'end')
+      if (to - from < 0.001) continue
+      layers.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...board, pulse: level }, overlay, lookTheme(overlay), 'rest')) })
     }
   }
   // A serve's speed plate, from the reception's touch to the end of the clip.

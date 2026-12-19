@@ -36,9 +36,11 @@ import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, saveSettings } from './appSettings'
+import { readCodeFiles } from './codeTables'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
-import { grabFrame, probe, rawFrame } from './media'
+import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
+import { makePlayCheck } from './playCheck'
 import { setMacMenu } from './macMenu'
 import { DETECT_H, DETECT_W, detectCourt } from '../shared/courtDetect'
 import { getLang, setLang, t, type Lang } from '../shared/i18n'
@@ -74,12 +76,12 @@ let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
-// ブロック位置 (チーム専用): not shipped yet, so only a development build looks for the model and runtime.
-// Reading in the background steps aside while the user's own heavy work runs.
+// The model and runtime that find people in the video ship in resources/detector; a development build reads them from a folder.
+const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detector') : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots')
+// ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
-const blockJob = new BlockJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
-// レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
-const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
+const blockJob = new BlockJob(detectorDir, () => lib().dir)
+const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -217,7 +219,9 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => app.quit())
 
 function registerIpc(): void {
-  ipcMain.handle('project:get', () => project?.info() ?? null)
+  // The library shows the open project's season: its logos, colours, positions and rosters.
+  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); return p.info() }
+  ipcMain.handle('project:get', () => (project ? inSeason(project) : null))
   ipcMain.handle('library:get', () => library?.info() ?? null)
 
   ipcMain.handle('library:choose', async () => {
@@ -278,7 +282,7 @@ function registerIpc(): void {
     }
     project = await Project.create(dir, l, { ...init, name })
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
   // One match on its own, from the library's list: the project made for that match and team before
@@ -294,7 +298,7 @@ function registerIpc(): void {
         if (f.matchIds?.length !== 1 || f.matchIds[0] !== matchId || f.ourTeamCodes?.[0]?.toUpperCase() !== code.toUpperCase()) continue
         project = await Project.open(dir, l)
         rememberProject(project)
-        return project.info()
+        return inSeason(project)
       } catch { /* not a project, or unreadable: look on */ }
     }
     mayCreateProject() // its project made before opens above; a new one is a new project
@@ -304,7 +308,7 @@ function registerIpc(): void {
     await mkdir(dir, { recursive: true })
     project = await Project.create(dir, l, { name, ourTeamCodes: [code], matchIds: [matchId] })
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
   ipcMain.handle('project:open', async (_e, path?: string) => {
@@ -317,10 +321,10 @@ function registerIpc(): void {
     }
     project = await Project.open(dir, l)
     rememberProject(project)
-    return project.info()
+    return inSeason(project)
   })
 
-  ipcMain.handle('project:close', () => { project = null })
+  ipcMain.handle('project:close', async () => { project = null; await library?.useSeason('') })
 
   // Other projects, for comparing their target team with this one's: the name, the team, how many matches.
   ipcMain.handle('project:others', async () => {
@@ -495,10 +499,19 @@ function registerIpc(): void {
   })
   ipcMain.handle('match:setServeMark', (_e, id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => lib().setServeMark(id, fingerprint, patch))
 
+  ipcMain.handle('codes:list', () => library?.seasons() ?? [])
+  ipcMain.handle('codes:save', (_e, tables: unknown) => lib().setSeasons(tables))
+  ipcMain.handle('codes:use', (_e, id: string) => library?.useSeason(id)) // picked in the settings, not yet saved
+  ipcMain.handle('codes:pickFiles', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
+    return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
+  })
+
   ipcMain.handle('project:saveSettings', async (_e, s: ProjectSettings) => {
     const p = proj()
+    await inSeason(p) // what is saved is what the window had, under the project's season so far
     await p.saveSettings(s)
-    return p.info()
+    return inSeason(p) // another season picked: the library shows it from here
   })
 
   ipcMain.handle('export:choosePath', async (_e, name: string) => {
@@ -857,7 +870,8 @@ function registerIpc(): void {
     const send = (ev: ReceptionEvent) => { if (!e.sender.isDestroyed()) e.sender.send('reception:event', ev) }
     void receptionJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
   })
-  ipcMain.handle('reception:track', async (_e, id: string, fp: string) => receptionJob.track(receptionMatch(id), await proj().parse(id), fp))
+  ipcMain.handle('reception:track', async (_e, id: string, fp: string) => receptionJob.track(receptionMatch(id), await lib().parse(id), fp))
+  ipcMain.handle('reception:tracked', async (_e, id: string) => receptionJob.tracked(receptionMatch(id), await lib().parse(id)))
   ipcMain.handle('reception:cancel', () => receptionJob.cancel())
 }
 
@@ -941,6 +955,8 @@ const MEDIA_CORS = { 'Access-Control-Allow-Origin': '*' }
 // Files shown once in a preview and not in the library (a rally cut not taken in), by a token of their own.
 const previews = new Map<string, string>()
 const previewToken = (file: string) => { const id = `p${randomUUID().replace(/-/g, '')}`; previews.set(id, file); return id }
+// Before a video is copied to make it play, the player is asked whether it shows the file as it is.
+setPlayCheck(makePlayCheck(file => { const id = previewToken(file); return { url: `media://${id}/`, release: () => previews.delete(id) } }))
 
 async function serveMedia(req: Request): Promise<Response> {
   const id = new URL(req.url).hostname

@@ -82,6 +82,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "ブロックを読み取り中": "Leyendo bloqueos",
   "ブロック位置を読み取り中: {0}": "Leyendo posiciones de bloqueo: {0}",
   "完了 {0}/{1}試合": "{0}/{1} partidos listos",
+  "追尾を読み取り中": "Leyendo movimientos",
   "映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。": "Los círculos discontinuos con ? del vídeo son posiciones no detectadas, estimadas a partir de los demás saques de la rotación.",
   "{0}本": "{0} saques",
   "間隔": "Separación",

@@ -3,7 +3,7 @@ import { playback } from '../renderer/src/playback'
 import { t } from '../shared/i18n'
 import { homography, project } from '../shared/courtGeometry.ts'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
-import { COURT_W, follow, HALF_L, receptionTargets, settle, SLOTS, spotAt, TRACK_AFTER, TRACK_BEFORE, type Dot, type ReceptionTrack, type Slot, type Spot, type Three } from './receptionSpots.ts'
+import { COURT_W, follow, HALF_L, receptionTargets, settle, SLOTS, spotAt, swapping, TRACK_AFTER, TRACK_BEFORE, type Dot, type ReceptionTrack, type Slot, type Spot, type Three } from './receptionSpots.ts'
 import { usePacks } from '../renderer/src/packs'
 import { HeadPhoto, headPhotoOf, labelAbove } from './HeadMark.tsx'
 import { SLOT_COLORS } from './ReceptionSpotsView.tsx'
@@ -55,6 +55,7 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   if (!k || !match.court || (!stood && !seen?.length)) return null
   const at = (stood && Object.fromEntries(SLOTS.map(s => [s, paths && track && !stood[s].guess ? spotAt(paths[s], track, time) : stood[s]]))) as Record<(typeof SLOTS)[number], Spot> // unused without the three
 
+  const unsure = !!stood && !fixes[match.id]?.[k.fp] && swapping(stood) // one put right by hand is sure
   const h = homography(match.court.corners)
   // The receiving team's own metres back onto the picture.
   const onScreen = (p: Spot) => {
@@ -86,10 +87,9 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const ring = (p: Spot, radius: number) => Array.from({ length: 32 }, (_, i) => onScreen({ x: p.x + radius * Math.cos(i * Math.PI / 16), d: p.d + radius * Math.sin(i * Math.PI / 16) }))
   const points = (list: (readonly [number, number])[]) => list.map(p => p.join(',')).join(' ')
   const person = (s: Slot) => {
-    const jersey = s === 'L' ? undefined : k.outsides.find(o => o.front === (s === 'F'))?.jersey
-    const team = Object.values(dvw.players).filter(p => p.side === k.side)
-    // Which libero is on is not known, so one is named only where the team has one.
-    const who = s === 'L' ? (team.filter(p => p.libero).length === 1 ? team.find(p => p.libero) : undefined) : team.find(p => p.jersey === jersey)
+    // The libero: the one the scout says is on (one of two told by who played the balls; receptionSpots liberoOn).
+    const jersey = s === 'L' ? k.libero : k.outsides.find(o => o.front === (s === 'F'))?.jersey
+    const who = jersey === undefined ? undefined : Object.values(dvw.players).find(p => p.side === k.side && p.jersey === jersey)
     return { jersey, who }
   }
   const whoIs = (s: Slot) => person(s).who?.jersey
@@ -142,7 +142,7 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
         )
       })}
       {SLOTS.map(s => {
-        const outer = ring(at[s], radius), { guess } = stood[s]
+        const outer = ring(at[s], radius), guess = stood[s].guess || (unsure && s !== 'F') // the libero and the back outside, when they stand so close they may be taken for each other
         const [x, y] = onScreen({ x: at[s].x, d: at[s].d })
         const low = Math.max(...outer.map(p => p[1]))
         const text = view.label === 'none' ? '' : name(s)

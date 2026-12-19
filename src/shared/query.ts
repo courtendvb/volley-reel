@@ -10,7 +10,7 @@ export interface QueryTerm {
   rec?: string // played off a reception with one of these evaluations (the reception phase, as the filter has it)
   type?: string // the code's ball type, after the skill (H high, M, Q, T, U, N, O)
   effect?: string // one evaluation or several, any of which will do (#+)
-  rot?: number // a rotation: the zone the setter is in (Z1)
+  rot?: number[] // rotations, any of which will do: the zone the setter is in (Z1, Z165)
   rotSide?: Play['side'] // whose rotation ('*' the target team, 'a' the other); left out: the play's own team's
   combo?: string // attack combination or setter call
   start?: number // start zone
@@ -37,15 +37,16 @@ export interface QueryPlayer { side: Play['side']; jersey: number; names: string
 // offered, the player first; only a jersey some searched match has (`players`) is read as a player.
 // A team alone goes before anything that starts with a letter (aKBF, *PV). Where the whole text is itself a code,
 // or reads as an attack (AX5), that is offered too.
-// After a comma, Z1 to Z6 is a rotation: the play's own team's (a17PV,Z1), or the named team's whoever played
-// (a17PV,*Z1). It can also stand alone (aZ1).
+// After a comma or a semicolon (as DataVolley writes it), Z1 to Z6 is a rotation: the play's own team's (a17PV,Z1),
+// or the named team's whoever played (a17PV,*Z1). Several digits are any of those rotations (aZ165; *Z12345: all
+// but Z6). It can also stand alone (aZ1).
 // After a comma, R with evaluations beside another play is the reception it was played off (*80A,R#+).
 // A setter call with a target attacker after it is that set (KBF); combination codes as they are; else
 // [skill][evaluations][zones or combination], where evaluations may also come last (PV#) and any of several will
 // do (PV#+). A ball type goes right after the skill (AH: a high ball attack, AH#X5): one digit is the end zone, two are start and end, 0 standing for any (A40: attacks from 4; A4: to 4).
 export function parseTerm(text: string, combos: readonly string[], calls: readonly string[] = [], players: readonly QueryPlayer[] = []): QueryTerm[] {
-  const parts = text.normalize('NFKC').replace(/\s+/g, '').toUpperCase().split(/[,、]/).filter(Boolean)
-  const isRot = (p: string) => /^[*A]?Z[1-6]$/.test(p)
+  const parts = text.normalize('NFKC').replace(/\s+/g, '').toUpperCase().split(/[,、;]/).filter(Boolean)
+  const isRot = (p: string) => /^[*A]?Z[1-6]+$/.test(p)
   const rots = parts.filter(isRot), others = parts.filter(p => !isRot(p))
   const isRec = (p: string) => /^R[#+!\-/=]+$/.test(p)
   const rec = others.length > 1 ? others.find(isRec) : undefined
@@ -54,8 +55,8 @@ export function parseTerm(text: string, combos: readonly string[], calls: readon
   const read = plays.length ? readWho(plays[0], combos, calls, players) : []
   const whole = rec ? read.map(t => ({ ...t, rec: rec.slice(1) })) : read
   if (!rots.length) return whole
-  const m = /^([*A])?Z([1-6])$/.exec(rots[0])!
-  const rot = { rot: Number(m[2]), ...(m[1] ? { rotSide: m[1] === '*' ? '*' as const : 'a' as const } : {}) }
+  const m = /^([*A])?Z([1-6]+)$/.exec(rots[0])!
+  const rot = { rot: [...new Set(m[2])].map(Number), ...(m[1] ? { rotSide: m[1] === '*' ? '*' as const : 'a' as const } : {}) }
   // A combination or call may itself be named like a rotation: that is offered first.
   const named = !plays.length && combos.includes(rots[0]) ? [{ combo: rots[0] }] : []
   return plays.length ? whole.map(t => ({ ...t, ...rot })) : [...named, rot]
@@ -124,7 +125,9 @@ export function cleanQuery(x: unknown): QueryRow[] {
     const all = { skill: str(o.skill), type: str(o.type), rec: str(o.rec), effect: str(o.effect), combo: str(o.combo), start: zone(o.start), end: zone(o.end), target: TARGETS.includes(o.target as string) ? (o.target as string) : undefined }
     const jersey = Number.isInteger(o.jersey) && (o.jersey as number) >= 0 ? (o.jersey as number) : undefined
     const side = o.side === '*' || o.side === 'a' ? o.side : undefined
-    const rot = Number.isInteger(o.rot) && (o.rot as number) >= 1 && (o.rot as number) <= 6 ? (o.rot as number) : undefined
+    // One number before several rotations could be asked.
+    const rots = (Array.isArray(o.rot) ? o.rot : [o.rot]).filter(v => Number.isInteger(v) && v >= 1 && v <= 6) as number[]
+    const rot = rots.length ? [...new Set(rots)] : undefined
     const rotSide = rot && (o.rotSide === '*' || o.rotSide === 'a') ? o.rotSide : undefined
     Object.assign(all, side ? { side, jersey } : {}, { rot, rotSide })
     return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as QueryTerm
@@ -148,7 +151,7 @@ export const sideOf = (r: { play: Play; teamRole?: 'our' | 'opp' | null }): Play
   r.teamRole === 'our' ? '*' : r.teamRole === 'opp' ? 'a' : r.play.side
 
 const meets = (r: Ref, t: QueryTerm) =>
-  (!t.side || sideOf(r) === t.side) && (!t.rot || ((t.rotSide ?? sideOf(r)) === '*' ? r.ourRot : r.oppRot) === t.rot) && (t.jersey === undefined || r.play.jersey === t.jersey)
+  (!t.side || sideOf(r) === t.side) && (!t.rot || t.rot.includes(((t.rotSide ?? sideOf(r)) === '*' ? r.ourRot : r.oppRot) ?? 0)) && (t.jersey === undefined || r.play.jersey === t.jersey)
   && (!t.skill || r.play.skill === t.skill) && (!t.rec || (r.play.phase === 'r' && !!r.play.recEffect && t.rec.includes(r.play.recEffect))) && (!t.type || r.play.code.charAt(4).toUpperCase() === t.type) && (!t.effect || (!!r.play.effect && t.effect.includes(r.play.effect))) && (!t.combo || r.combo === t.combo)
   && (!t.target || r.play.code.charAt(8).toUpperCase() === t.target)
   && (!t.start || r.play.startZone === t.start) && (!t.end || r.play.endZone === t.end)

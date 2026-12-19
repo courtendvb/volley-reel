@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asOneObject, sameChange, cleanHeadline, applyStyle, styleMany, drawAnnotation, freshIds, hitTest, normalizeBox, pasteCopies, shiftTimes, translate, visibleAt, type Annotation } from './annotation'
+import { asOneObject, sameChange, cleanHeadline, applyStyle, styleMany, drawAnnotation, freshIds, hitTest, normalizeBox, pasteCopies, restack, shiftTimes, zoomAbout, translate, visibleAt, type Annotation } from './annotation'
 
 // Enough of a 2D context for hit testing: text width = 0.5 * font px per character.
 const fake = { font: '', measureText: (t: string) => ({ width: t.length * 0.5 * parseFloat(/(\d+(\.\d+)?)px/.exec(fake.font)![1]) }) }
@@ -169,5 +169,36 @@ describe('zone paint as one object', () => {
     expect(other.points).toEqual(list[1].kind === 'polygon' ? list[1].points : null)
     const { fadeIn: _f, ...cleared } = { ...list[1], fadeIn: 1 } as Annotation & { fadeIn?: number }
     expect(sameChange({ ...before, fadeIn: 1 } as Annotation, before, { ...list[1], fadeIn: 1 } as Annotation)).toEqual(cleared)
+  })
+})
+
+describe('restack', () => {
+  const box = (id: string, locked = false) => ({ id, kind: 'rect', color: '#000', width: 1, x: 0, y: 0, w: 0.1, h: 0.1, ...(locked ? { locked } : {}) }) as Annotation
+  const ids = (l: Annotation[]) => l.map(a => a.id).join('')
+  const l = [box('a'), box('b'), box('c'), box('d')]
+  it('brings to the front or sends to the back, keeping their own order', () => {
+    expect(ids(restack(l, ['a', 'c'], 'front'))).toBe('bdac')
+    expect(ids(restack(l, ['b', 'd'], 'back'))).toBe('bdac')
+  })
+  it('steps one object forward or backward', () => {
+    expect(ids(restack(l, ['a'], 'forward'))).toBe('bacd')
+    expect(ids(restack(l, ['d'], 'forward'))).toBe('abcd')
+    expect(ids(restack(l, ['c', 'd'], 'backward'))).toBe('acdb')
+  })
+  it('keeps a slide\'s background behind', () => {
+    const s = [box('Z', true), ...l]
+    expect(ids(restack(s, ['c'], 'back'))).toBe('Zcabd')
+    expect(ids(restack(s, ['a'], 'backward'))).toBe('Zabcd')
+  })
+})
+
+describe('zoomAbout', () => {
+  it('grows an object about the middle, its line and text too, and back again', () => {
+    const r = { id: 'r', kind: 'rect', color: '#000', width: 4, x: 0.5, y: 0.25, w: 0.1, h: 0.2 } as Annotation
+    expect(zoomAbout(r, 2)).toMatchObject({ x: 0.5, y: 0, w: 0.2, h: 0.4, width: 8 })
+    const tx = { id: 't', kind: 'text', color: '#000', x: 0.7, y: 0.5, text: 'a', size: 30 } as Annotation
+    expect(zoomAbout(tx, 1.5)).toMatchObject({ x: expect.closeTo(0.8, 9), size: 45 })
+    const back = zoomAbout(zoomAbout(r, 1.7), 1 / 1.7)
+    expect(back.kind === 'rect' && [back.x, back.y, back.w, back.width]).toEqual([expect.closeTo(0.5, 9), expect.closeTo(0.25, 9), expect.closeTo(0.1, 9), expect.closeTo(4, 9)])
   })
 })

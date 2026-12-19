@@ -2187,14 +2187,18 @@ export function installSmoke(h: SmokeHost): void {
   // 資料を作る: the sheets the window offers (serve and attack for everyone; setter and rotation only for
   // an account allowed the team's own), each picked in turn, shot (sheet-serve.png, …) and read back.
   const smokeSheets = async () => {
-    const button = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent === t('資料を作る'))
-    if (!button) throw new Error('no 資料を作る button')
-    button.click()
+    // In the 作る menu at the top.
+    const menu = [...document.querySelectorAll<HTMLButtonElement>('header .top-menu > button')].find(b => b.textContent?.startsWith(t('作る')))
+    if (!menu) throw new Error('no 作る menu')
+    menu.click()
+    ;(await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('.top-menu-pop button')].find(b => b.querySelector('.top-menu-label')?.textContent === t('資料を作る')), 10000, '資料を作る'))!.click()
     const select = await waitFor(() => document.querySelector<HTMLSelectElement>(`select[aria-label="${t('資料')}"]`), 10000, 'sheet select')
     const kinds = [...select.options].map(o => o.value), out: Record<string, unknown> = {}
     for (const kind of kinds) {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, kind)
       select.dispatchEvent(new Event('change', { bubbles: true }))
+      // 選手別 has no page until a player is ticked.
+      if (kind === 'player') (await waitFor(() => document.querySelector<HTMLInputElement>('.preset-role.check input'), 10000, 'player list')).click()
       const frame = await waitFor(() => { const f = document.querySelector<HTMLIFrameElement>('iframe.report-page'); return select.value === kind && f?.srcdoc ? f : null }, 20000, `sheet ${kind}`)
       await sleep(800)
       await api.smokeShot!(`sheet-${kind}.png`)

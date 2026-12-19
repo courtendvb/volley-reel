@@ -24,7 +24,7 @@ function termLabel(q: QueryTerm, combos: Combos, players: QueryPlayer[]): string
     q.target ? `→ ${q.target}（${targetName(q.target)}）` : null,
     q.start && q.end ? t('ゾーン {0} から {1} へ', q.start, q.end) : q.start ? t('ゾーン {0} から', q.start) : q.end ? t('ゾーン {0} へ', q.end) : null,
     q.rec ? `（${t('レセプション {0} から', [...q.rec].join('・'))}）` : null,
-    q.rot ? `（${q.rotSide ? `${q.rotSide === '*' ? t('対象チーム') : t('相手')} ` : ''}${t('ローテZ{0}', q.rot)}）` : null,
+    q.rot ? `（${q.rotSide ? `${q.rotSide === '*' ? t('対象チーム') : t('相手')} ` : ''}${t('ローテZ{0}', q.rot.join('・'))}）` : null,
   ].filter(Boolean).join(' ')
 }
 
@@ -116,13 +116,13 @@ function TermInput({ combos, calls, players, onAdd }: { combos: Combos; calls: s
     .map(c => ({ combo: c.code })).filter(q => !read.some(r => !r.skill && r.combo === q.combo))
   const choices: QueryTerm[] = s ? [...read, ...named, ...targets] : [
     ...[...SKILL_CODES, 'F'].map(skill => ({ skill })), ...named,
-    ...ZONES.map(start => ({ start })), ...ZONES.map(end => ({ end })), ...EFFECT_KEYS.map(effect => ({ effect })), ...[1, 2, 3, 4, 5, 6].map(rot => ({ rot })),
+    ...ZONES.map(start => ({ start })), ...ZONES.map(end => ({ end })), ...EFFECT_KEYS.map(effect => ({ effect })), ...[1, 2, 3, 4, 5, 6].map(rot => ({ rot: [rot] })),
   ]
   const take = (q: QueryTerm) => { onAdd(q); setText(''); setMark(0); setOpen(false) } // closed: a second Enter adds nothing
   return (
     <div className="query-input">
       <input value={text} className={s && !choices.length ? 'bad' : ''} aria-label={t('条件を入力')}
-        title={t('例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）。書き方は横の ? から')}
+        title={t('例: *5A（対象チームの 5 番のアタック）、a17R#（相手の 17 番の R#）、*KA;aZ165（相手が Z1・6・5 のときの対象チームの KA）。書き方は横の ? から')}
         onChange={e => { setText(e.target.value); setMark(0); setOpen(true) }}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}
         onKeyDown={e => {

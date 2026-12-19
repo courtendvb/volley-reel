@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PaletteColor } from './PaletteColor'
-import { MOST_PER_SLIDE, NOTE_FILLS, NOTE_SIZE, attackCodes, readBoardLook, type BoardLook, boardColumn, boardPlayers, type AttackBoard, type BoardConfig, type BoardPlayer, type BoardSkill, type SetLayout, type SetView } from '../../../shared/board'
+import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtView } from '../../../shared/reportBoard'
+import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
+import type { SpotSkill } from '../../../shared/courtSpots'
+import { MOST_PER_SLIDE, NOTE_FILLS, NOTE_SIZE, attackCodes, readBoardLook, type BoardLook, boardColumn, boardPlayers, type AttackBoard, type BoardConfig, type CourtDrawing, type BoardPlayer, type BoardSkill, type SetLayout, type SetView } from '../../../shared/board'
 import { DEFAULT_CHART, LINE_OPACITY, type ChartDisplay, type ChartLook, type ChartStyle } from '../../../shared/chart'
 import { BoardPreview } from './BoardPreview'
 import { AttackOptions, ServeTargetHint } from '../../../internal/BoardDialogParts'
@@ -29,7 +32,7 @@ export function ChartShow({ value, skill, onChange }: { value: ChartDisplay & { 
   )
 }
 
-export interface BoardChoice { setView: SetView; setLayout: SetLayout; rotations: number[]; display: ChartDisplay; skill: BoardSkill; columns: BoardPlayer[]; split: boolean; notes: boolean; noteSize: number; noteFills: [string, string]; photos: boolean; background: string; marker: Marker | 'head'; team: string; searched: boolean; teamColor: string; discLine: string; cones: boolean; tables: RotationTables; court: CourtLook; attackers: number; callGroups?: boolean; callGroupSize: number; recs: string; compare?: { left: CompareSide; right: CompareSide }; compareProject?: string; compareMatch?: number; compareRows: string[]; stat: StatKind; statTop: number; statLook: StatLook; attack?: AttackBoard } // marker 'head': the scene's head, in no marker // marker 'head': the scene's head, in no marker
+export interface BoardChoice { setView: SetView; setLayout: SetLayout; rotations: number[]; display: ChartDisplay; skill: BoardSkill; columns: BoardPlayer[]; split: boolean; notes: boolean; noteSize: number; noteFills: [string, string]; photos: boolean; background: string; marker: Marker | 'head'; team: string; searched: boolean; teamColor: string; discLine: string; cones: boolean; tables: RotationTables; court: CourtLook; attackers: number; callGroups?: boolean; callGroupSize: number; recs: string; compare?: { left: CompareSide; right: CompareSide }; compareProject?: string; compareMatch?: number; compareRows: string[]; stat: StatKind; statTop: number; statLook: StatLook; attack?: AttackBoard; drawing?: CourtDrawing } // marker 'head': the scene's head, in no marker // marker 'head': the scene's head, in no marker
 
 // The choices of tables on a rotation slide.
 const TABLE_NAMES: Record<RotationTables, string> = {
@@ -149,7 +152,11 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
   const [statLook, setStatLook] = useState<StatLook>(initial?.statLook ?? STAT_LOOK) // and its colours
   const [stripeColor, setStripeColor] = useState(initial?.statLook?.stripe ?? STAT_STRIPE) // kept while the stripes are off
   const keep = useMemo(() => { const s = new Set(results); return searched ? (p: Play) => s.has(p) : undefined }, [results, searched])
-  const everyone = useMemo(() => boardPlayers(dvws, skill, keep, stat), [dvws, skill, keep, stat])
+  // A court drawing: how the court is seen, and whose landings go on it ('': no one's), as a heatmap or dots.
+  const [drawView, setDrawView] = useState<CourtView>(initial?.drawing?.view ?? COURT_VIEW)
+  const [spot, setSpot] = useState<SpotSkill | ''>(initial?.drawing?.spot ?? '')
+  const [heat, setHeat] = useState(initial?.drawing?.heat ?? true)
+  const everyone = useMemo(() => boardPlayers(dvws, skill === 'K' ? spot || 'A' : skill, keep, stat), [dvws, skill, spot, keep, stat])
   const teams = useMemo(() => [...new Map(everyone.map(p => [p.team, p.teamName])).entries()].sort(), [everyone])
   const [team, setTeam] = useState(initial?.team ?? '')
   const open = teams.some(([c]) => c === team) ? team : teams.find(([c]) => c === ourTeam.toUpperCase())?.[0] ?? teams[0]?.[0] ?? ''
@@ -159,7 +166,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
   const oneSetter = skill === 'E' || skill === 'R' // a set or rotation slide is one setter's
   const internal = useInternal() // the team's own slides, for an account allowed them
   const isT = internal && skill === 'T', isD = internal && skill === 'D'
-  const single = oneSetter || isD // and an attacker's slide one attacker's
+  const single = oneSetter || isD || skill === 'K' // and an attacker's slide one attacker's, a court drawing one player's
   const count = single ? 1 : count0
   // An attacker's slide (the team's own): what AttackOptions sets out; null while it would be empty.
   const [attack, setAttack] = useState<AttackBoard | null>(initial?.attack ?? { conditions: ['good', 'poor'], defense: true })
@@ -232,7 +239,8 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
   const setSlot = (i: number, s: Slot) => setSlots(shown.map((x, k) => (k === i ? s : x)))
   // A serve target: the team's receivers, all of them (the slide keeps those who received enough).
   // A table of figures: all the team's players (the slide keeps those with the most plays).
-  const columns = skill === 'C' ? [] : isT || skill === 'P' ? inTeam : shown.flatMap(s => {
+  const drawing: CourtDrawing = { view: drawView, ...(spot ? { spot, heat } : {}) }
+  const columns = skill === 'C' || (skill === 'K' && !spot) ? [] : isT || skill === 'P' ? inTeam : shown.flatMap(s => {
     const p = inTeam.find(x => x.key === s.key), c = p ? boardColumn(p, s.code || null, names) : null
     return c ? [s.attention ? { ...c, attention: true } : c] : []
   })
@@ -248,6 +256,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
               ...(internal ? [['T', t('サーブの狙い')]] : []),
               ['C', t('チーム比較')], ['P', t('個人スタッツ')],
               ...(internal ? [['D', t('アタックディレクション')]] : []),
+              ['K', t('コート図')],
             ] as [BoardSkill, string][]).map(([k, label]) => (
               <button key={k} role="radio" aria-checked={skill === k} className={skill === k ? 'on' : ''} onClick={() => setSkill(k)}>{label}</button>
             ))}
@@ -368,7 +377,35 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
         )}
         {skill === 'P' && <p className="hint" title={STAT_COLUMNS[stat].map(c => `${c.group ? `${c.group} ` : ''}${c.label}: ${t(c.title)}`).join('\n')}>{t('このチームの選手の基本の数字を、本数の多い順に表にします。それぞれの全試合の合計です。ここに重ねると各項目の計算式が出ます')}</p>}
         {isT && <ServeTargetHint />}
-        {!isT && skill !== 'C' && skill !== 'P' && <div className="board-slots" title={t('場所ごとに選手を選びます。左から順にカードに並びます')}>
+        {skill === 'K' && <>
+          <div className="filter-row" title={t('レポートのコート図と同じコートです。マネキンやコートに合わせた図形は、作ったあとのスライドの「図形」で描きます')}>
+            <span className="field-label">{t('コート')}</span>
+            <select value={drawView.range} aria-label={t('コートの範囲')} onChange={e => setDrawView({ ...drawView, range: e.target.value as CourtView['range'] })}>
+              {COURT_RANGES.map(r => <option key={r} value={r}>{rangeNames()[r]}</option>)}
+            </select>
+            <select value={drawView.turn ?? 'front'} aria-label={t('コートを見る方向')} onChange={e => setDrawView({ ...drawView, turn: e.target.value as CourtView['turn'] })}>
+              {COURT_TURNS.map(x => <option key={x} value={x}>{turnNames()[x]}</option>)}
+            </select>
+            <select value={drawView.angle} aria-label={t('コートの角度')} onChange={e => setDrawView({ ...drawView, angle: e.target.value as CourtView['angle'] })}>
+              {COURT_ANGLES.map(a => <option key={a} value={a}>{angleNames()[a]}</option>)}
+            </select>
+          </div>
+          <div className="filter-row" title={t('選手のサーブかアタックの落ちた所を、コートの床に描きます。選手のチームは奥側です')}>
+            <span className="field-label">{t('選手のデータ')}</span>
+            <select value={spot} aria-label={t('選手のデータ')} onChange={e => setSpot(e.target.value as SpotSkill | '')}>
+              <option value="">{t('なし')}</option><option value="A">{t('アタック')}</option><option value="S">{t('サーブ')}</option>
+            </select>
+            {spot && <>
+              <select value={shown[0]?.key ?? ''} aria-label={t('選手')} onChange={e => setSlots([{ key: e.target.value, code: '' }])}>
+                {inTeam.map(p => <option key={p.key} value={p.key}>{`#${p.player.jersey} ${p.player.lastName}（${p.plays.length}）`}</option>)}
+              </select>
+              <select value={heat ? 'heat' : 'dots'} aria-label={t('描き方')} onChange={e => setHeat(e.target.value === 'heat')}>
+                <option value="heat">{t('ヒートマップ')}</option><option value="dots">{t('落下点')}</option>
+              </select>
+            </>}
+          </div>
+        </>}
+        {!isT && skill !== 'C' && skill !== 'P' && skill !== 'K' && <div className="board-slots" title={t('場所ごとに選手を選びます。左から順にカードに並びます')}>
           {shown.map((s, i) => {
             const p = inTeam.find(x => x.key === s.key)
             const codes = (skill === 'A' || isD) && p ? attackCodes([p]) : []
@@ -394,10 +431,10 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
         {isD && <AttackOptions attacker={columns[0]} names={names} {...(attack ?? initial?.attack ? { initial: (attack ?? initial?.attack)! } : {})} onChange={setAttack} />}
         {!inTeam.length && <p className="muted">{t('このプレーがありません')}</p>}
         <BoardPreview columns={columns} skill={skill} photos={photos && skill !== 'P'}
-          opts={{ ...(compare ? { compare, compareRows: rowIds } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), setView, setLayout, rotation: rotations[0] ?? 1, teamColor, discLine, cones, tables, court, attackers, callGroups: internal && showCalls, callGroupSize: callSize, recs, ...(isD && attack ? { attack } : {}), split, notes: notes && !single, noteSize, noteFills, background, display, ...(chartStyle?.(skill) ? { style: chartStyle(skill) } : {}) }} />
+          opts={{ ...(skill === 'K' ? { drawing } : {}), ...(compare ? { compare, compareRows: rowIds } : {}), ...(skill === 'P' ? { stat, statTop, statLook } : {}), setView, setLayout, rotation: rotations[0] ?? 1, teamColor, discLine, cones, tables, court, attackers, callGroups: internal && showCalls, callGroupSize: callSize, recs, ...(isD && attack ? { attack } : {}), split, notes: notes && !single, noteSize, noteFills, background, display, ...(chartStyle?.(skill) ? { style: chartStyle(skill) } : {}) }} />
         {!single && !isT && skill !== 'C' && skill !== 'P' && <div className="filter-row"><ChartShow value={display} skill={skill} onChange={p => setDisplay({ ...display, ...p })} /></div>}
         <div className="filter-row">
-          {skill !== 'P' && <label className="check" title={skill === 'C' ? t('倉庫にあるチームのロゴを入れます') : t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={photos} onChange={e => setPhotos(e.target.checked)} /> {skill === 'C' ? t('ロゴ') : t('写真')}</label>}
+          {skill !== 'P' && skill !== 'K' && <label className="check" title={skill === 'C' ? t('倉庫にあるチームのロゴを入れます') : t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={photos} onChange={e => setPhotos(e.target.checked)} /> {skill === 'C' ? t('ロゴ') : t('写真')}</label>}
           {!single && !isT && skill !== 'C' && skill !== 'P' && <label className="check" title={t('スライド下部に選手ごとのメモ欄を入れます')}><input type="checkbox" checked={notes} onChange={e => setNotes(e.target.checked)} /> {t('ノート欄')}</label>}
           {notes && !single && !isT && skill !== 'C' && skill !== 'P' && <>
             <label className="check" title={t('ノート欄の高さ。文字の大きさも一緒に変わります')}>{t('高さ')}
@@ -428,7 +465,7 @@ export function BoardDialog({ dvws, results, ourTeam, scene, initial, chartStyle
         <p className="hint">{t('写真はパックから入れます。文字と写真はあとで動かせて、矢印や図形も足せます。チャートの位置は変えられません。')}</p>
         <div className="modal-actions">
           <button onClick={onClose}>{t('キャンセル')}</button>
-          <button className="primary" disabled={skill === 'C' ? !compare || !rowIds.length : !columns.length || (skill === 'R' && !rotations.length) || (isD && !attack)} onClick={() => { saveLook({ background, notes, noteSize, noteFills }); onCreate({ ...(compare ? (inner ? { compare, ...(matchAt !== null ? { compareMatch: matchAt } : {}) } : { compare, compareProject: ownTeam.path }) : {}), compareRows: rowIds, setView, setLayout, rotations, display, skill, columns, split, notes: notes && !single && skill !== 'P', noteSize, noteFills, photos: photos && skill !== 'P', background, marker, team: open, searched, teamColor, discLine, cones, tables, court, attackers, ...(internal ? { callGroups: showCalls } : {}), callGroupSize: callSize, recs, stat, statTop, statLook, ...(isD && attack ? { attack } : {}) }) }}>{initial ? t('更新') : t('作成')}</button>
+          <button className="primary" disabled={skill === 'K' ? !!spot && !columns.length : skill === 'C' ? !compare || !rowIds.length : !columns.length || (skill === 'R' && !rotations.length) || (isD && !attack)} onClick={() => { saveLook({ background, notes, noteSize, noteFills }); onCreate({ ...(compare ? (inner ? { compare, ...(matchAt !== null ? { compareMatch: matchAt } : {}) } : { compare, compareProject: ownTeam.path }) : {}), compareRows: rowIds, setView, setLayout, rotations, display, skill, columns, split, notes: notes && !single && skill !== 'P', noteSize, noteFills, photos: photos && skill !== 'P', background, marker, team: open, searched, teamColor, discLine, cones, tables, court, attackers, ...(internal ? { callGroups: showCalls } : {}), callGroupSize: callSize, recs, stat, statTop, statLook, ...(isD && attack ? { attack } : {}), ...(skill === 'K' ? { drawing } : {}) }) }}>{initial ? t('更新') : t('作成')}</button>
         </div>
       </div>
     </div>

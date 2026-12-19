@@ -36,7 +36,7 @@ export interface OverlaySettings {
   // Where the telops' colors come from. Missing: the project's 配色, with each team's color (the
   // library's) as the accent of its telops. 'video': this video's own 配色 (theme), for every team.
   palette?: 'video'
-  scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean }
+  scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean; pulse: boolean; pulseFrom: number; pulseGap: number } // pulse: swells before a serve once a team has pulseFrom points and they are within pulseGap
   // photo: the player's photo from the player packs, above a caption at the bottom (below one at the top).
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
   // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
@@ -127,7 +127,7 @@ export function lookTheme(s: OverlaySettings): LookTheme {
 
 export const DEFAULT_OVERLAY: OverlaySettings = {
   theme: THEME_PRESETS[0].theme,
-  scoreboard: { enabled: true, anchor: 'tl', scale: 1, showSets: true }, // top left: the headline sits at the top middle
+  scoreboard: { enabled: true, anchor: 'tl', scale: 1, showSets: true, pulse: true, pulseFrom: 20, pulseGap: 2 }, // top left: the headline sits at the top middle
   playerCaption: { enabled: true, anchor: 'bl', scale: 1, showNumber: true, showName: true, showSkill: true, showEvaluation: true, photo: false },
   figures: { enabled: false, anchor: 'ml', scale: 1, stats: true, types: true },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
@@ -185,6 +185,25 @@ export interface LineupSide { code: string; jerseys: number[]; color?: string } 
 // near: the team by the camera in the video (the grid's 手前, swapped as the teams change ends), drawn
 // below the net; missing (no grid fitted): the left team is.
 export interface LineupData { left: LineupSide; right: LineupSide; near?: 'left' | 'right' }
+
+// A close score, where the scoreboard is worth a look before the serve: `from` points or more by one
+// team (8 fewer in a deciding fifth set, to 15) and no more than `gap` points between them. The score is
+// the one before the rally.
+export function closeScore(d: Pick<ScoreboardData, 'ptsL' | 'ptsR' | 'setsL' | 'setsR'>, from: number, gap: number): boolean {
+  const need = d.setsL + d.setsR >= 4 ? Math.max(1, from - 8) : from
+  return Math.max(d.ptsL, d.ptsR) >= need && Math.abs(d.ptsL - d.ptsR) <= gap
+}
+
+// The scoreboard's pulse before a serve: it swells and glows PULSE_COUNT times in the PULSE_LEAD_SEC up to the
+// contact, to say "the score is this, the serve comes now". Returns 0 to 1 (0: at rest) for video time t.
+export const PULSE_LEAD_SEC = 1.2
+export const PULSE_COUNT = 4
+export function pulseAt(contactSec: number | null | undefined, t: number): number {
+  if (contactSec === null || contactSec === undefined) return 0
+  const u = (t - (contactSec - PULSE_LEAD_SEC)) / PULSE_LEAD_SEC // 0 to 1 over the lead
+  if (u <= 0 || u >= 1) return 0
+  return Math.sin(Math.PI * ((u * PULSE_COUNT) % 1)) ** 2
+}
 
 // The scoreboard data with the teams' colors on its plates and lineup (by team code; a team without one keeps none).
 export function withTeamColors(d: ScoreboardData, colors: Record<string, string>): ScoreboardData {
@@ -289,11 +308,16 @@ export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['play
 // So watching plays in a row, the display moves to each play as it happens. Times are video times.
 export interface FollowWindow { from: number; to: number; playId: number }
 export const FOLLOW_LEAD_SEC = 0.3 // up this long before the contact
-export function followWindows(plays: { id: number; time: number }[], offsetSec: number, holdSec: number): FollowWindow[] {
+// How long before its contact a play's display comes up: a serve at a close score gets the scoreboard's
+// pulse to run (PULSE_LEAD_SEC), the rest the usual lead. And the contact the pulse runs up to (a video time), or null.
+export const pulseOn = (play: Play, s: OverlaySettings['scoreboard']): boolean =>
+  s.pulse && play.skill === 'S' && closeScore({ ptsL: play.score.home, ptsR: play.score.away, setsL: play.setsBefore.home, setsR: play.setsBefore.away }, s.pulseFrom, s.pulseGap)
+export const followLead = (play: Play, s: OverlaySettings['scoreboard']): number => (pulseOn(play, s) ? PULSE_LEAD_SEC : FOLLOW_LEAD_SEC)
+export function followWindows(plays: { id: number; time: number }[], offsetSec: number, holdSec: number, lead: (id: number) => number = () => FOLLOW_LEAD_SEC): FollowWindow[] {
   const sorted = [...plays].sort((a, b) => a.time - b.time || a.id - b.id)
   return sorted.map((p, i) => {
-    const from = p.time + offsetSec - FOLLOW_LEAD_SEC, next = sorted[i + 1]
-    const to = Math.min(p.time + offsetSec + holdSec, next ? next.time + offsetSec - FOLLOW_LEAD_SEC : Infinity)
+    const from = p.time + offsetSec - lead(p.id), next = sorted[i + 1]
+    const to = Math.min(p.time + offsetSec + holdSec, next ? next.time + offsetSec - lead(next.id) : Infinity)
     return { from, to, playId: p.id }
   }).filter(w => w.to > w.from)
 }

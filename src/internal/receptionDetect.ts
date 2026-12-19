@@ -1,8 +1,8 @@
 // レセプション位置 (チーム専用), the main process's part: the people on the receiving half, in the
 // frame as a serve is hit and in those of the seconds round it.
 // People are found with YOLOX (Apache-2.0) on ONNX Runtime, and each is put on the court at the bottom of
-// its box. The libero is taken to be the odd shirt out. The model and the runtime are not part of the app
-// yet: they are read from a folder (receptionJob.ts), and where it is missing the report is not offered.
+// its box. The libero is taken to be the odd shirt out. The installers carry the model and the runtime
+// (scripts/fetch-detector.mjs); where they are missing (Intel Macs) the report is not offered.
 import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
 import { modelFile, openModel } from './modelThread.ts'

@@ -1,4 +1,7 @@
+import type { CodeRows, CodeTable } from './codeTable'
 import type { TeamRuns } from './rotationRuns'
+import type { SheetLayouts } from './sheetSlots'
+import type { ReportContents, ReportTemplate, SavedReport } from './customReport'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
 import type { TeamLogo } from './logo'
@@ -164,6 +167,10 @@ export interface ProjectSettings {
   pointScale?: number // their points' size, 1 = the usual
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
   rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
+  sheetLayouts?: SheetLayouts // what the player sheet puts where, for the positions changed by hand (shared/sheetSlots.ts)
+  reportTemplates?: ReportTemplate[] // the custom report's forms (shared/customReport.ts): the library's, the same in every project
+  reportContent?: ReportContents // what is written into them, by form and opponent
+  reportSaved?: SavedReport[] // reports kept as they were made
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them
@@ -173,6 +180,7 @@ export interface ProjectSettings {
   // library and a change to them changes every project's. theme, headline, the chart's colors and overlay
   // above are the ones the project uses, whichever.
   projectOnly?: SharedGroup[]
+  codeTable?: string // the attack code table the project reads with (shared/codeTable.ts), by id; missing: none
 }
 
 export interface ProjectInfo {
@@ -283,6 +291,11 @@ export interface Api {
   setMatchLook(id: string, look: VideoLook | null): Promise<ProjectInfo | null> // null: the video as it is
   setServeMark(id: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): Promise<void> // null clears that time
   saveSettings(s: ProjectSettings): Promise<ProjectInfo>
+  // This computer's attack code tables, and the codes of scout files picked for one (null: none picked).
+  codeTables(): Promise<CodeTable[]>
+  saveCodeTables(tables: CodeTable[]): Promise<void>
+  useSeason(id: string): Promise<void>
+  pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>
   deleteReel(id: string): Promise<void>
@@ -315,6 +328,7 @@ export interface Api {
   receptionState(matchId: string): Promise<ReceptionState>
   receptionStart(matchId: string): Promise<void> // in the background: onReceptionEvent
   receptionTrack(matchId: string, fp: string): Promise<ReceptionTrack> // the movement round one serve
+  receptionTracked(matchId: string): Promise<string[]> // the serves whose movement is kept
   receptionCancel(): Promise<void>
   onReceptionEvent(cb: (e: ReceptionEvent) => void): () => void
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void

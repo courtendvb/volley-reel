@@ -1,3 +1,5 @@
+import { loadSeasons, setCurrentSeason, useSeasons } from './seasons'
+import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
 import { lookTheme } from '../../shared/overlay'
@@ -32,7 +34,7 @@ import { AnnotationTools, KIND_LABEL } from './components/AnnotationTools'
 import { HeadlineBar } from './components/HeadlineBar'
 import { ObjectTimeline } from './components/ObjectTimeline'
 import { mergeScoped, scopeOf, type ScopedAnnotations } from '../../shared/annotationScope'
-import { captionData, captionWant, followAt, followWindows, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { captionData, captionWant, closeScore, followAt, followLead, followWindows, pulseOn, overlaySettings, playTeamColor, telopTeamColors, scoreboardData, withTeamColors, type FollowWindow, type CaptionData, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { FORECAST_AHEAD_SEC, courtWindows, setFreezes, type CourtWindow } from '../../shared/courtFollow'
 import { OverlayLayer } from './components/OverlayLayer'
 import { OverlayDialog } from './components/OverlayDialog'
@@ -42,7 +44,7 @@ import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
-import { assetImage, packAssetId } from './assets'
+import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
@@ -80,7 +82,9 @@ import { RotationDialog } from './components/RotationDialog'
 import { DEFAULT_CHART, chartName, setChartColors } from '../../shared/chart'
 import { setterCall } from '../../shared/setChart'
 import { BoardDialog } from './components/BoardDialog'
-import { canMake } from '../../shared/board'
+import { canMake, slideCourt } from '../../shared/board'
+import { onCourt, redoll, type DollPose } from '../../shared/courtDoll'
+import { courtCorners } from '../../shared/reportBoard'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
@@ -284,7 +288,18 @@ export function App() {
     undoableNotice(own ? t('動画「{0}」とシーン {1} 個を削除しました', v.name, own) : t('動画「{0}」を削除しました', v.name))
   }
   const cmp = useCompare(setError)
-  useEffect(() => { if (library) void api.listTeamColors().then(setTeamColors).catch(() => undefined) }, [!!library])
+  useEffect(() => { if (library) loadSeasons() }, [library?.path])
+  // The library shows the open project's season (main/index.ts): its logos, colours and rosters are read
+  // again when the project or its season changes.
+  const seen = useRef<{ path?: string; season?: string }>({})
+  useEffect(() => {
+    if (!library) return
+    const now = { path: project?.path, season: project?.settings.codeTable }, was = seen.current
+    seen.current = now
+    forgetLogos()
+    void api.listTeamColors().then(setTeamColors).catch(() => undefined)
+    if (was.path === now.path && was.season !== now.season) void reparseAll()
+  }, [!!library, project?.path, project?.settings.codeTable])
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The 表示 tab (the grid's look, zones, the player's marks) belongs to the open video (Video.court); the
   // corners belong to each match. With no video open, or a video not yet set, it is this computer's.
@@ -573,10 +588,14 @@ export function App() {
       void api.setMatchLook(id, clean).catch(err => setError(String(err))) // the screen already has it: a reply could undo a newer move
     }, 400) }
   }
-  const chartColors = { lines: project?.settings.lineColors, points: project?.settings.pointColors, pointScale: project?.settings.pointScale }
+  const season = useSeasons().find(x => x.id === project?.settings.codeTable)
+  setSeason(season) // the season's colours, over the project's
+  setCurrentSeason(project?.settings.codeTable ?? '') // and its type rules (keys.ts)
+  const chartColors = { lines: overChart(project?.settings.lineColors, 'lines'), points: overChart(project?.settings.pointColors, 'points'), pointScale: season?.colors?.pointScale ?? project?.settings.pointScale }
   setChartColors(chartColors) // before anything below draws a chart
-  setStrikeHeights(project?.settings.strikeHeights) // and the court's flights
-  const lineKey = JSON.stringify([chartColors, project?.settings.strikeHeights]) // charts and flights already drawn are drawn again
+  const strikeHeights = { ...project?.settings.strikeHeights, ...season?.heights } // the season's over the project's
+  setStrikeHeights(strikeHeights) // and the court's flights
+  const lineKey = JSON.stringify([chartColors, strikeHeights, season?.colors]) // charts and flights already drawn are drawn again
   const selectedPlay = match && selected?.matchId === match.id ? dvws[match.id]?.plays[selected.playId] ?? null : null
   // The play the court's marks on the video are drawn for: the selected one, or while 通し plays a
   // rally, the serve, reception or attack on screen (the list staying on the play picked).
@@ -1094,7 +1113,7 @@ export function App() {
 
   // ---- annotations (design §3.6) --------------------------------------------------------------
   // Scoreboard and caption for a clip, from its play in the DVW.
-  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null } | null => {
+  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null; contactSec: number | null } | null => {
     const d = c ? dvws[c.matchId] : null, play = c && d ? d.plays[c.playId] : null
     if (!c || !d || !play) return null
     const tm = playTimes(serveMarkOf(matches[c.matchId], play), c)
@@ -1102,7 +1121,9 @@ export function App() {
     const color = playTeamColor(d, play, telopColors)
     const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
     const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
-    return { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed }
+    const scoreboard = withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors)
+    return { scoreboard, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed,
+      contactSec: play.skill === 'S' && overlay.scoreboard.pulse && closeScore(scoreboard, overlay.scoreboard.pulseFrom, overlay.scoreboard.pulseGap) ? tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0) : null } // a serve's contact at a close score: the scoreboard swells up to it
   }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen, targetDvws]) // settingsOpen: the type rows are read again once the settings close
   const activeOverlay = overlayData(active)
   // No clip on screen: the scoreboard and caption follow the playhead over the left list's plays in
@@ -1117,13 +1138,13 @@ export function App() {
     const defaults = listRange
     const pick = !listThrough && selectedPlay ? defaultRange(d, selectedPlay, match.offsetSec, withKeySec(defaults, soleSec), extract) : null
     const windows = listThrough
-      ? followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), match.offsetSec, defaults.keyAfter)
+      ? followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), match.offsetSec, defaults.keyAfter, id => followLead(d.plays[id], overlay.scoreboard))
       : pick && selectedPlay ? [{ from: pick.in, to: pick.out, playId: selectedPlay.id }] : []
     // The court's marks have windows of their own (a serve stays longer, a good reception's set gets a stop).
     const stop = setStopSec(), recs = setStopRecs()
     const court: CourtWindow[] = listThrough ? courtWindows(d.plays, match.offsetSec, defaults.keyAfter, stop, gridStyle.forecast === false ? 0 : FORECAST_AHEAD_SEC, recs) : windows
     const holds = listThrough ? setFreezes(d.plays, match.offsetSec, stop, recs).map(f => ({ at: f.at, sec: f.sec })) : []
-    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData }>()
+    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData; contactSec: number | null }>()
     return {
       key: match.id, windows, court, holds,
       data: (playId: number) => {
@@ -1133,7 +1154,8 @@ export function App() {
         if (!v) {
           const color = playTeamColor(d, play, telopColors)
           const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
-          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption }
+          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption,
+            contactSec: pulseOn(play, overlay.scoreboard) ? play.time + match.offsetSec : null }
           cache.set(playId, v)
         }
         return v
@@ -1229,6 +1251,14 @@ export function App() {
   }, [cardEditCard, reels, dvws, targetDvws, cardStatsNow?.shareBy, cardStatsNow?.scope])
   const cardEditStats = cardStatsNow ? shownStats(cardStatsNow, cardCounted) : null
   const editingTitleCard = !!cardEditCard && !cardEdit?.slideId
+  // A court drawing slide: its court, for the mannequins and the shapes laid on its floor. A change stands a
+  // moved mannequin on the floor where it was let go, and keeps those beyond the net behind it.
+  const slideView = editingSlide?.board?.config.skill === 'K' ? slideCourt(editingSlide.board.config.drawing) : null
+  const courtSlideChange = (list: Annotation[]) => {
+    if (!slideView) return
+    const own = list.filter(a => !a.locked).map(a => redoll(a, slideView))
+    setCardAnns(onCourt(list.filter(a => a.locked), own, slideView))
+  }
   // While a card is edited its photo frame shows the photo it will have.
   const cardImages = useMemo((): ImageLookup => {
     const photo = editingTitleCard && cardEditCard ? cardFramePhoto(cardEditCard) : null
@@ -1390,7 +1420,7 @@ export function App() {
   const zoomLayout = !!courtStyle.zoom
   const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
     <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} />
+      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} />
   )
   // The clip's objects as shown: a headline keeps clear of the parts on screen (as exported).
   const headlineShown = (size: { w: number; h: number }) => {
@@ -1631,7 +1661,8 @@ export function App() {
                       <AnnotationLayer onMade={() => setAnnTool('select')}
                         size={size} annotations={cardEditCard.annotations ?? []} clip={{ key: 'card', in: 0, out: 1e9 }} always images={cardImages}
                         editable={cardTool === 'objects'} tool={annTool} style={annStyle}
-                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={selectAnn} onChange={setCardAnns}
+                        selectedId={selectedAnn} extraIds={extraSel} onToggleExtra={toggleExtra} editPoints={editPoints} cropping={cropping} onSelect={selectAnn}
+                        {...(slideView ? { dolls: slideView, floor: courtCorners(slideView), onChange: courtSlideChange } : { onChange: setCardAnns })}
                       />
                     </>
                   )
@@ -1725,7 +1756,8 @@ export function App() {
                 {...(editingTitleCard && !cardEditCard.video ? { cardScope: { of: cardScopeOf, set: setCardScope, both: (id: string) => shareOnBothKinds(id), hide: (id: string) => { hideOnCard([id], true); setSelectedAnn(null) },
                   kindName: cardEditCard.marker === null ? t('シーンの') : t('マーカーの') } } : {})}
                 editPoints={editPoints} onEditPoints={setEditPoints} cropping={cropping} onCropping={setCropping} extraIds={extraSel}
-                onSelect={selectAnn} onChange={setCardAnns} onInsertImage={() => void insertImage()} clip={{ in: 0, out: 0 }} disabled={false}
+                onSelect={selectAnn} onInsertImage={() => void insertImage()} clip={{ in: 0, out: 0 }} disabled={false}
+                {...(slideView ? { onChange: courtSlideChange, court: courtCorners(slideView), frame: stageBox.current, dolls: { redo: (a: Annotation, c: { pose?: DollPose; face?: number }) => redoll(a, slideView, c) } } : { onChange: setCardAnns })}
               />
               </div>
             )}
@@ -1801,8 +1833,8 @@ export function App() {
                   if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
                 } } : undefined}
                 onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
-              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('動画を開いていないときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
-                {video ? t('動画全体') : t('動画を開いていないとき')}</p>
+              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
+                {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
               <div className="ann-row clip-overlay">
                 <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                 <span className="spacer" />
@@ -1961,7 +1993,7 @@ export function App() {
         <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={x => { if (settings) void saveSettings({ ...settings, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
         <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {

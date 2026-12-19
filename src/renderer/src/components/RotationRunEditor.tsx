@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { formationOf, keepBend, keepIn, movePlayer, P1_PRESETS, RUN_POINTS, runsOf, type Run, type RunEdits, type RunPoint, type TeamRuns } from '../../../shared/rotationRuns'
-import { PLACE_COLOR, rotationChart } from '../../../shared/rotationScoutHtml'
+import { colorOf, rotationChart } from '../../../shared/rotationScoutHtml'
 import type { Place, RotationScout } from '../../../shared/rotationScout'
 import type { TeamPt } from '../../../shared/rotationBoard'
 import { t } from '../../../shared/i18n'
@@ -40,7 +40,7 @@ export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScou
   const reset = () => { const { [r.rot]: _gone, ...rest } = runs; onRuns(rest) }
   const handle = (run: Run, point: RunPoint) => {
     const p = at(run[point]), bend = point === 'c1' || point === 'c2'
-    return <circle key={`${run.place}-${point}`} data-handle={`${run.place}-${point}`} cx={p.x} cy={p.y} r={bend ? 2.6 : 3.4} fill={bend ? '#FFFFFF' : PLACE_COLOR[run.place]} stroke={PLACE_COLOR[run.place]} strokeWidth={1.2} style={{ cursor: 'grab' }}
+    return <circle key={`${run.place}-${point}`} data-handle={`${run.place}-${point}`} cx={p.x} cy={p.y} r={bend ? 2.6 : 3.4} fill={bend ? '#FFFFFF' : colorOf(run.place)} stroke={colorOf(run.place)} strokeWidth={1.2} style={{ cursor: 'grab' }}
       onPointerDown={e => { e.preventDefault(); over.current?.setPointerCapture(e.pointerId); setDrag({ place: run.place, point, edits }) }} />
   }
   return (
@@ -55,7 +55,7 @@ export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScou
         {r.rot === 1 && <label>{t('P1 のプリセット')} <select value={edits.preset ?? 0} onChange={e => { const preset = Number(e.target.value); const { 1: _old, ...rest } = runs; onRuns(preset ? { ...rest, 1: { preset } } : rest) }}>
           {P1_PRESETS.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
         </select></label>}
-        {moving === 'runs' && list.length > 1 && [null, ...list.map(x => x.place)].map(p => <button key={p ?? 'all'} className={only === p ? 'primary' : ''} aria-pressed={only === p} style={p && only !== p ? { color: PLACE_COLOR[p] } : undefined} onClick={() => setOnly(p)}>{p ? `● ${list.find(x => x.place === p)!.jersey}` : t('全部の矢印')}</button>)}
+        {moving === 'runs' && list.length > 1 && [null, ...list.map(x => x.place)].map(p => <button key={p ?? 'all'} className={only === p ? 'primary' : ''} aria-pressed={only === p} style={p && only !== p ? { color: colorOf(p) } : undefined} onClick={() => setOnly(p)}>{p ? `● ${list.find(x => x.place === p)!.jersey}` : t('全部の矢印')}</button>)}
       </div>}
       <div style={{ position: 'relative', height: '60vh', minHeight: 320, aspectRatio: '168 / 236', background: '#FFFFFF', flex: 'none' }}>
         <div style={{ position: 'absolute', inset: 0 }} dangerouslySetInnerHTML={{ __html: rotationChart(r, undefined, edits).replace(/viewBox="[^"]*"/, `viewBox="${VIEW}" style="width:100%;height:100%"`) }} />
@@ -66,7 +66,7 @@ export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScou
           ))}
           {moving === 'runs' && list.filter(x => !only || !list.some(y => y.place === only) || x.place === only).map(run => (
             <g key={run.place}>
-              {([[run.start, run.c1], [run.end, run.c2]] as const).map(([a, b], i) => <line key={i} x1={at(a).x} y1={at(a).y} x2={at(b).x} y2={at(b).y} stroke={PLACE_COLOR[run.place]} strokeWidth={0.5} strokeDasharray="2 2" />)}
+              {([[run.start, run.c1], [run.end, run.c2]] as const).map(([a, b], i) => <line key={i} x1={at(a).x} y1={at(a).y} x2={at(b).x} y2={at(b).y} stroke={colorOf(run.place)} strokeWidth={0.5} strokeDasharray="2 2" />)}
               {RUN_POINTS.map(p => handle(run, p))}
             </g>
           ))}

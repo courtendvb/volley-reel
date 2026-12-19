@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText, formatTime } from '../format'
 import { t } from '../../../shared/i18n'
-import { hms, RALLY_CUT_DEFAULTS, samePath, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
+import { hms, RALLY_CUT_DEFAULTS, samePath, type Board, type RallyCutEstimate, type RallyCutEvent } from '../../../shared/rallyCut'
 import { clipsOn, type MoveProblem } from '../../../shared/moveToCut'
 import type { Reel } from '../../../shared/reel'
 import type { Match } from '../../../shared/types'
@@ -21,11 +21,12 @@ const stageLabel = (s: Stage) => (s === 'scan' ? t('動画の切れ目を調べ�
 // moved into the cut video's time beside it; and, if wanted, the pair added to the project as a match.
 // When the project has a cut of the chosen match, the scenes' clips on its full video can be moved onto it.
 // where 'library': opened from a library row (no project): that one match, and the cut goes into the library.
-export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, onClose, where = 'project' }: {
+export function RallyCutDialog({ matches, matchId, reels, boards, onMoveClips, onMade, onClose, where = 'project' }: {
   matches: Match[]
   matchId: string | null // the match open now, chosen first
   where?: 'project' | 'library'
   reels: Reel[] // the project's scenes, to count and move the clips on the full video
+  boards: (match: Match, pre: number) => Promise<Board[]> // the scoreboards to burn into the cut (rallyBoards.ts)
   onMoveClips: (fromId: string, toId: string) => Promise<{ moved: number; problems: MoveProblem[] }>
   onMade: (matchId: string) => Promise<void> // the new match, to be added to the project
   onClose: () => void
@@ -34,6 +35,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
   const [pre, setPre] = useState(RALLY_CUT_DEFAULTS.pre)
   const [post, setPost] = useState(RALLY_CUT_DEFAULTS.post)
   const [add, setAdd] = useState(true)
+  const [board, setBoard] = useState(false) // off each time: the video for analysis goes without
   const [est, setEst] = useState<RallyCutEstimate | null>(null)
   const [estError, setEstError] = useState<string | null>(null)
   const [run, setRun] = useState<{ stage: Stage; ratio?: number } | null>(null)
@@ -42,6 +44,7 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
   const addRef = useRef(add)
   addRef.current = add
   const match = matches.find(m => m.id === id) ?? null
+  const burned = !!match?.rallyCut?.scoreboard // already in its picture
   // The project's newest rallies-only cut of this match's video, and the clips still on the full video.
   const cut = match && !match.rallyCut ? [...matches].reverse().find(m => m.rallyCut && samePath(m.rallyCut.sourceVideo, match.sourceVideoPath)) ?? null : null
   const onFull = match ? clipsOn(reels, match.id) : 0
@@ -82,7 +85,8 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
       const out = await api.rallyCutChoosePath(id)
       if (!out) return
       setRun({ stage: 'scan' })
-      await api.rallyCutStart({ matchId: id, pre, post, outPath: out.path, addToProject: add })
+      const drawn = board && !burned && match ? await boards(match, pre) : null
+      await api.rallyCutStart({ matchId: id, pre, post, outPath: out.path, addToProject: add, ...(drawn?.length ? { boards: drawn } : {}) })
     } catch (e) { setRun(null); setError(errorText(e)) }
   }
 
@@ -150,7 +154,8 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
     <div className="modal-backdrop" onClick={() => { if (!busy) onClose() }}>
       <div className="modal rallycut-dialog" role="dialog" aria-label={t('ラリーだけの試合動画を作る')} onClick={e => e.stopPropagation()}>
         <h3>{t('ラリーだけの試合動画を作る')}</h3>
-        <p className="hint">{t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします。画質はそのままで、スカウトの時刻もカット後の動画に合わせて書き換えます。')}</p>
+        <p className="hint">{board && !burned ? t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします。スカウトの時刻もカット後の動画に合わせて書き換えます。')
+          : t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします。画質はそのままで、スカウトの時刻もカット後の動画に合わせて書き換えます。')}</p>
         <p className="hint">{t('スカウトの時刻は実際のプレーと少しずれることがあるため、余白を短くしすぎると、サーブの前やラリーの終わりが切れることがあります。')}</p>
         <AccountNote what="export" />
         {matches.length > 1 && (
@@ -163,6 +168,8 @@ export function RallyCutDialog({ matches, matchId, reels, onMoveClips, onMade, o
         )}
         {margin(t('サーブ前の余白'), pre, setPre)}
         {margin(t('最後のプレー後の余白'), post, setPost)}
+        {!burned && <label className="check"><input type="checkbox" checked={board} disabled={busy} onChange={e => setBoard(e.target.checked)} /> {t('スコアボードを載せる')}</label>}
+        {!burned && board && <p className="hint">{t('映像に焼き込むため、作るのに時間がかかり、後から消せません。画質はわずかに変わり、容量も下の見積もりとは違ってきます。位置と大きさは今のスコアボードの設定を使います。')}</p>}
         <p className="rallycut-estimate" aria-live="polite">
           {estError ? <span className="error">{estError}</span>
             : est ? t('ラリー {0} 本：時間 {1} → {2}、容量 約 {3} → 約 {4}（約 {5} 削減）', est.rallies, hms(est.duration), hms(est.kept), size(est.sizeBytes), size(est.sizeBytes * (1 - est.saved)), pct(est.saved))

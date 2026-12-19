@@ -178,6 +178,7 @@ export interface ScoreboardData {
   winner: 'L' | 'R' | null // who took this rally
   colorL?: string; colorR?: string // each team's color (the library's), #RRGGBB: a stripe on its plate
   lineup?: LineupData | null // who is on court (the lineups at the serve); missing: the file has none
+  burned?: boolean // the video already shows the board (a rally cut made with it): its place is kept, nothing drawn
 }
 
 // Both teams' six on court, left and right as in the scoreboard: jerseys P1 to P6 (liberos are not in them).

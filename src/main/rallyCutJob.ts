@@ -6,10 +6,10 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { ffmpegBin, ffprobeBin } from './ffmpegPath'
-import { cutCopy, measureStarts, planCut, probeCut, startPoints, type Bins } from './rallyCut.ts'
+import { cutCopy, cutEncode, measureStarts, planCut, probeCut, startPoints, type Bins, type Timed } from './rallyCut.ts'
 import type { Library } from './library'
 import { t } from '../shared/i18n'
-import { rallyCutReportPath, rewriteScout, rewriteVsm, samePath, scoutRallies, segments, type RallyCutEstimate, type RallyCutEvent, type RallyCutJob } from '../shared/rallyCut.ts'
+import { rallyCutReportPath, remap, rewriteScout, rewriteVsm, samePath, scoutRallies, segments, type RallyCutEstimate, type RallyCutEvent, type RallyCutJob } from '../shared/rallyCut.ts'
 
 const bins = (): Bins => ({ ffmpeg: ffmpegBin(), ffprobe: ffprobeBin() })
 
@@ -54,22 +54,39 @@ export class RallyCutter {
       const b = bins(), signal = ctl.signal
       emit({ kind: 'progress', stage: 'scan' })
       const info = await probeCut(b, src)
-      const starts = await startPoints(b, src, info.codec, signal)
-      const { iv, sum } = planCut(rs, info.duration, { offset: m.offsetSec, pre: clampMargin(job.pre), post: clampMargin(job.post) }, starts.times)
+      // With a scoreboard to burn in, the picture is encoded again and the cut falls on any second; without
+      // one it is copied as it is, from a keyframe.
+      const boards = job.boards?.length ? [...job.boards].sort((x, y) => x.from - y.from) : null
+      const starts = boards ? null : await startPoints(b, src, info.codec, signal)
+      const { iv, sum } = planCut(rs, info.duration, { offset: m.offsetSec, pre: clampMargin(job.pre), post: clampMargin(job.post) }, starts?.times)
 
       tmp = await mkdtemp(join(tmpdir(), 'vr-rallycut-'))
       writing = true
       emit({ kind: 'progress', stage: 'cut', ratio: 0 })
-      const lengths = await cutCopy(b, src, iv, info, job.outPath, tmp, starts, { signal, onProgress: ratio => emit({ kind: 'progress', stage: 'cut', ratio }) })
+      const onProgress = (ratio: number) => emit({ kind: 'progress', stage: 'cut', ratio })
+      let lengths: number[]
+      if (boards) {
+        const planned = segments(iv)
+        const over: Timed[] = []
+        for (const [i, board] of boards.entries()) {
+          const path = join(tmp, `board${i}.png`)
+          await writeFile(path, board.png)
+          const at = i ? remap(board.from, planned).time : 0
+          // Two that land on the same moment (the one before fell in a cut stretch): the later one stands.
+          if (over.length && at - over[over.length - 1].at < 0.001) over[over.length - 1].path = path
+          else over.push({ at, path })
+        }
+        lengths = await cutEncode(b, src, iv, info, job.outPath, tmp, { vcodec: 'libx264', crf: 20, preset: 'veryfast', gop: Math.round(info.fps * 2), acodec: 'aac', abitrate: '192k' }, { signal, onProgress, over })
+      } else lengths = await cutCopy(b, src, iv, info, job.outPath, tmp, starts!, { signal, onProgress })
 
       emit({ kind: 'progress', stage: 'scout' })
-      const segs = (await measureStarts(b, job.outPath, segments(iv, lengths), signal)).segs
+      const segs = boards ? segments(iv, lengths) : (await measureStarts(b, job.outPath, segments(iv, lengths), signal)).segs
       const rw = scout.kind === 'vsm' ? rewriteVsm(scout.text, segs, m.offsetSec, job.outPath) : rewriteScout(scout.text, segs, m.offsetSec)
       await writeFile(scoutPath, Buffer.from(rw.text, scout.encoding))
       // The report beside it, as the command line writes it: the library reads it to tell the cut from the full video.
       const pre = clampMargin(job.pre), post = clampMargin(job.post)
       await writeFile(rallyCutReportPath(job.outPath), JSON.stringify({
-        source: { video: src, scout: m.dvwPath }, output: { mp4: job.outPath, scout: scoutPath }, mode: 'copy', offset: m.offsetSec, pre, post, mergeGap: 0,
+        source: { video: src, scout: m.dvwPath }, output: { mp4: job.outPath, scout: scoutPath }, mode: boards ? 'encode' : 'copy', scoreboard: !!boards || !!m.rallyCut?.scoreboard, offset: m.offsetSec, pre, post, mergeGap: 0,
         sourceDuration: info.duration, fps: info.fpsStr, summary: sum, note: 'scout times in the output are seconds of the cut video (read with offset 0)',
         segments: segs, scoutWarnings: rw.warnings,
       }, null, 2))

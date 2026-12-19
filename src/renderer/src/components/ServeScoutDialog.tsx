@@ -37,6 +37,7 @@ import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
 import { paginate } from '../reportPages'
+import { matchKey } from '../../../shared/reportParts'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
 import { errorText } from '../format'
@@ -315,6 +316,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
     return i < 0 ? [] : [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
   }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [chosen, team])
+  const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label })), [sides])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const tables = useSeasons()
@@ -672,7 +674,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           </div>
         </details>
         {kind === 'custom' ? <div className="report-custom">
-          <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} codes={codes}
+          <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
             look={look} attackLook={attackView === 'fan' ? fanLook : look} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
             saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}

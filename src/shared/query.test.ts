@@ -105,18 +105,28 @@ describe('a player in the detailed search', () => {
 
   it('reads several evaluations, and a rotation after a comma', () => {
     expect(read('a17PV#+')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', effect: '#+' })
-    expect(read('a17PV,Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: 1 })
-    expect(read('a17PV, *Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: 1, rotSide: '*' })
-    expect(read('aZ4')).toEqual([{ rot: 4, rotSide: 'a' }])
+    expect(read('a17PV,Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: [1] })
+    expect(read('a17PV, *Z1')[0]).toEqual({ side: 'a', jersey: 17, combo: 'PV', rot: [1], rotSide: '*' })
+    expect(read('aZ4')).toEqual([{ rot: [4], rotSide: 'a' }])
     expect(read('a17PVZ1')).toEqual([])
+  })
+
+  it('reads several rotations and parts split by semicolons, as DataVolley writes them', () => {
+    const calls = ['KA', 'KB']
+    expect(parseTerm('*KA;aZ165', calls, calls)[0]).toEqual({ side: '*', combo: 'KA', rot: [1, 6, 5], rotSide: 'a' })
+    expect(parseTerm(';*Z12345', [], [])).toEqual([{ rot: [1, 2, 3, 4, 5], rotSide: '*' }])
+    expect(read('aZ11')).toEqual([{ rot: [1], rotSide: 'a' }])
+    expect(read('Z17')).toEqual([])
+    expect(cleanQuery([{ terms: [{ rot: 3 }, { rot: [6, 6, 9] }] }])[0].terms).toEqual([{ rot: [3] }, { rot: [6] }])
   })
 
   it("asks the rotation of the team named, else of the play's own, and any of the evaluations", () => {
     const base = ref('a', 'A', 1, { effect: '#' })
     const theirs = { ...base, teamRole: 'opp' as const, ourRot: 4, oppRot: 1 }
     const keep = (t: object) => [theirs].filter(queryTest([theirs], [{ ...EMPTY_ROW, unit: 'play', terms: [t] }])).length
-    expect([keep({ rot: 1 }), keep({ rot: 4 }), keep({ rot: 4, rotSide: '*' }), keep({ rot: 1, rotSide: '*' })]).toEqual([1, 0, 1, 0])
+    expect([keep({ rot: [1] }), keep({ rot: [4] }), keep({ rot: [4], rotSide: '*' }), keep({ rot: [1], rotSide: '*' })]).toEqual([1, 0, 1, 0])
     expect([keep({ effect: '#+' }), keep({ effect: '=/' })]).toEqual([1, 0])
+    expect([keep({ rot: [5, 6, 1] }), keep({ rot: [1, 2, 3, 5, 6], rotSide: '*' })]).toEqual([1, 0])
   })
 
   it('reads a ball type after the skill', () => {

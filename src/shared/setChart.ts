@@ -4,6 +4,7 @@
 // court, the share of sets to each place; below it, the kill rate there. The setter's own attacks
 // (second-ball dumps) count as a place of their own. Zone2 and Zone1 are one place (Zone2/1): the
 // opposite hits from both. Pure: no DOM.
+import { placeColor } from './seasonColors'
 import { chartBox, type ChartCorner } from './chart'
 import { getLang } from './i18n'
 import type { ClickPoint, Play } from './types'
@@ -308,7 +309,7 @@ function drawSetDiscs(ctx: Ctx, list: { x: number; y: number; d: SetDot }[], r: 
     for (const p of [a, b]) { p.x = Math.min(court.x + court.w - r, Math.max(court.x + r, p.x)); p.y = Math.min(court.y + court.w - r, Math.max(court.y + r, p.y)) }
   }
   for (const { x, y, d } of ps) {
-    const color = SET_COLORS[d.target], kill = d.result === 'kill'
+    const color = placeColor(d.target, SET_COLORS[d.target]), kill = d.result === 'kill'
     ctx.beginPath(); ctx.arc(x, y + r * 0.14, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(15,23,42,0.25)'; ctx.fill() // its shadow
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fillStyle = kill ? color : '#FFFFFF'; ctx.fill()
@@ -423,7 +424,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
       if (!a || !b.n) continue
       // The team's view (u from its left, v to the net at 0.5) as the chart's (across the net).
       const p1 = at(1 - a.u[1], a.v[0] * 2), p2 = at(1 - a.u[0], a.v[1] * 2)
-      ctx.globalAlpha = 0.18 + 0.6 * (b.n / top); ctx.fillStyle = SET_COLORS[k]
+      ctx.globalAlpha = 0.18 + 0.6 * (b.n / top); ctx.fillStyle = placeColor(k, SET_COLORS[k])
       ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y)); ctx.globalAlpha = 1
     }
   }
@@ -456,7 +457,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     const r = Math.max(2.5, side / 45)
     for (const d of c.dots) {
       if (!d.at) continue
-      const p = at(d.at.x, d.at.y), color = SET_COLORS[d.target]
+      const p = at(d.at.x, d.at.y), color = placeColor(d.target, SET_COLORS[d.target])
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1.2, r * 0.4)
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
       if (d.result === 'kill') ctx.fill(); else ctx.stroke()
@@ -480,7 +481,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(cx - bw / 2, top, bw, bh)
     ctx.strokeStyle = k === most ? '#DC2626' : k === least ? '#2563EB' : '#CBD5E1'; ctx.lineWidth = k === most || k === least ? Math.max(1.5, f / 6) : 1
     ctx.strokeRect(cx - bw / 2, top, bw, bh)
-    ctx.fillStyle = SET_COLORS[k]; ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setPlaceName(c, k), cx, top + bh * 0.3, bw * 0.94)
+    ctx.fillStyle = placeColor(k, SET_COLORS[k]); ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setPlaceName(c, k), cx, top + bh * 0.3, bw * 0.94)
     ctx.fillStyle = TEXT; ctx.font = `${fs * 1.1}px sans-serif`; ctx.fillText(pct(c.by[k].n, c.total), cx, top + bh * 0.72, bw * 0.94)
   }
   ctx.restore()

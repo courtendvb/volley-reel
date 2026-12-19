@@ -45,8 +45,8 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
       <div className="modal report-dialog analysis-dialog" role="dialog" aria-label={t('分析')} onClick={e => e.stopPropagation()}>
         <div className="report-bar">
           <h2>{t('分析')}</h2>
-          <div className="analysis-tabs" role="tablist">
-            {reports.map(id => <button key={id} role="tab" aria-selected={id === report} className={id === report ? 'active' : ''} onClick={() => setReport(id)}>{t(TITLES[id])}</button>)}
+          <div className="stage-tabs analysis-tabs" role="tablist">
+            {reports.map(id => <button key={id} role="tab" aria-selected={id === report} className={id === report ? 'on' : ''} onClick={() => setReport(id)}>{t(TITLES[id])}</button>)}
           </div>
           <span className="spacer" />
           <button onClick={onClose}>{t('閉じる')}</button>

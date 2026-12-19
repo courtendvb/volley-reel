@@ -3,10 +3,11 @@
 // middles share one) with a chart per kind of attack: the court with where each was hit from and
 // where it went (red a kill, grey an error or a blocked attack, blue the rest), a cone over where most
 // went, and how they came off. Lines under each chart are left for notes by hand.
+import { lineOn } from './seasonColors'
 import { attackEff, attackPages, CONE_COLOR, RESULT_COLOR, type AttackChart, type AttackCounts, type Attacker, type AttackScout } from './attackScout'
 import { court, COURT_LOOK, CSS, dateOf, esc, pc, rate, ROLE_FILL, type CourtLook } from './serveScoutHtml'
 
-const stats = (c: AttackCounts) => `<span>Kill <b class="${c.kill ? 'ace' : ''}">${rate(c.kill, c.n)}</b></span><span>Err <b>${rate(c.err, c.n)}</b></span><span>Blk <b>${rate(c.blocked, c.n)}</b></span><span>Eff. <b class="${attackEff(c) < 0 ? 'neg' : ''}">${c.n ? pc(attackEff(c)) : '–'}</b></span>`
+export const stats = (c: AttackCounts) => `<span>Kill <b class="${c.kill ? 'ace' : ''}">${rate(c.kill, c.n)}</b></span><span>Err <b>${rate(c.err, c.n)}</b></span><span>Blk <b>${rate(c.blocked, c.n)}</b></span><span>Eff. <b class="${attackEff(c) < 0 ? 'neg' : ''}">${c.n ? pc(attackEff(c)) : '–'}</b></span>`
 
 // An attacker's heading: photo, position over number, name, and all their attacks' numbers.
 function head(a: Attacker, span: number, photo?: string): string {
@@ -16,7 +17,7 @@ function head(a: Attacker, span: number, photo?: string): string {
 }
 
 // A kind of attack's chart; null: an empty place (room for notes).
-function chart(c: AttackChart | null, look: CourtLook): string {
+export function chart(c: AttackChart | null, look: CourtLook): string {
   if (!c) return '<div class="chart"><div class="ctitle">&nbsp;</div><div class="memo"></div></div>'
   return `<div class="chart"><div class="ctitle"><b>${esc(c.label)}</b></div>`
     + `<div class="court-box">${court(c.lines, c.label, look, true, CONE_COLOR, true)}<span class="n">${c.counts.n}<em>attacks</em></span></div>`
@@ -37,7 +38,7 @@ export const FAN_NOTE = '%: the share of the attacks in each of five equal angle
 export function attackScoutHtml(r: AttackScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK): string {
   const t = r.total, pages = attackPages(r.attackers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
-  const legend = look.fan ? '<span><i class="cone"></i>Course share</span>' : `<span><i style="background:${RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
+  const legend = look.fan ? '<span><i class="cone"></i>Course share</span>' : `<span><i style="background:${lineOn('A', '#') ?? RESULT_COLOR.kill}"></i>Kill</span><span><i style="background:${lineOn('A', '=') ?? RESULT_COLOR.out}"></i>Err / Blk</span><span><i style="background:${lineOn('A', '+') ?? RESULT_COLOR.play}"></i>In play</span><span><i class="cone" style="background:rgba(37,99,235,0.16);border-color:rgba(37,99,235,0.35)"></i>Course</span>`
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Attack scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
     + `<table class="totals"><tr><th>Kill</th><th>Err</th><th>Blk</th><th>Eff.</th><th>TOTAL</th></tr><tr><td class="ace">${rate(t.kill, t.n)}</td><td>${rate(t.err, t.n)}</td><td>${rate(t.blocked, t.n)}</td><td>${pc(attackEff(t))}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}</div></header>`
@@ -47,7 +48,7 @@ export function attackScoutHtml(r: AttackScout, photos: Record<string, string> =
   return `<!doctype html><html><head><meta charset="utf-8"><title>Attack scouting</title><style>${CSS}${ATTACK_CSS}</style></head><body>${body}</body></html>`
 }
 
-const ATTACK_CSS = `
+export const ATTACK_CSS = `
 .legend { flex: none; grid-template-columns: auto auto; white-space: nowrap; }
 .arow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 5mm; padding: 1.5mm 0; border-bottom: 1px solid #E2E8F0; }
 .ahead { border-bottom: 1px solid #CBD5E1; margin-bottom: 1mm; }

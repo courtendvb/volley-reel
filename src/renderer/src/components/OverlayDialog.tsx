@@ -114,7 +114,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
             {def === 'saved' && <span className="muted" role="status">{t('初期値にしました')}</span>}
           </>}
         </div>
-        <div className="segmented ov-tabs" role="tablist" aria-label={t('動画の設定')}>
+        <div className="stage-tabs ov-tabs" role="tablist" aria-label={t('動画の設定')}>
           {TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
         </div>
         <div className="ov-body">

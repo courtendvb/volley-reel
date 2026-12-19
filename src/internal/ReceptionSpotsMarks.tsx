@@ -87,10 +87,9 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const ring = (p: Spot, radius: number) => Array.from({ length: 32 }, (_, i) => onScreen({ x: p.x + radius * Math.cos(i * Math.PI / 16), d: p.d + radius * Math.sin(i * Math.PI / 16) }))
   const points = (list: (readonly [number, number])[]) => list.map(p => p.join(',')).join(' ')
   const person = (s: Slot) => {
-    const jersey = s === 'L' ? undefined : k.outsides.find(o => o.front === (s === 'F'))?.jersey
-    const team = Object.values(dvw.players).filter(p => p.side === k.side)
-    // Which libero is on is not known, so one is named only where the team has one.
-    const who = s === 'L' ? (team.filter(p => p.libero).length === 1 ? team.find(p => p.libero) : undefined) : team.find(p => p.jersey === jersey)
+    // The libero: the one the scout says is on (one of two told by who played the balls; receptionSpots liberoOn).
+    const jersey = s === 'L' ? k.libero : k.outsides.find(o => o.front === (s === 'F'))?.jersey
+    const who = jersey === undefined ? undefined : Object.values(dvw.players).find(p => p.side === k.side && p.jersey === jersey)
     return { jersey, who }
   }
   const whoIs = (s: Slot) => person(s).who?.jersey

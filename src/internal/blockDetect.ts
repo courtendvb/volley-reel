@@ -46,7 +46,7 @@ export async function openDetector(dir: string) {
     const crops = xs.map((x, i) => `[v${i}]crop=${side0}:${side0}:${x}:${viewY},scale=${SIZE}:${SIZE}[c${i}]`)
     const filter = `[0:v]fps=${TRACK_FPS}:round=up,scale=${FRAME_W}:${FRAME_H},split=${xs.length}${xs.map((_, i) => `[v${i}]`).join('')};${crops.join(';')};${xs.map((_, i) => `[c${i}]`).join('')}${xs.length > 1 ? `vstack=inputs=${xs.length}` : 'null'}`
     const all = await runTool(ffmpeg, ['-v', 'error', '-ss', from.toFixed(3), '-i', video, '-frames:v', String(Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1),
-      '-filter_complex', filter, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
+      '-filter_complex', filter, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal, low: !urgent })
     const size = SIZE * SIZE * 3
 
     // The colour of the shirt: each channel's middle value over the upper body.

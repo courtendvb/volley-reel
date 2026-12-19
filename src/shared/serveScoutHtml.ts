@@ -46,6 +46,25 @@ export const COURT_VIEW = courtView()
 const scale = (u: number) => 1 / (1 + G.persp * u)
 const up = (u: number) => { const k = (G.height - 5) * (1 + G.persp * BEYOND) / BEYOND; return k * u * scale(u) }
 const place = (x: number, u: number): [number, number] => [W / 2 + (x - 0.5) * 2 * END_HALF * scale(u), G.height - 2 - up(u)]
+
+// The court of a drawing of this shape, for what stands on it (chartDoll.ts): where a spot of the floor
+// is on the drawing (x across 0–1, u along 0–1 from the receivers' end line, in the viewBox's units), how
+// many of them a metre across is there, and the spot under a point of the drawing (null above the far
+// distance). Off the court too.
+export function chartFloor(g: CourtShape) {
+  const k = (g.height - 5) * (1 + g.persp * BEYOND) / BEYOND
+  {
+    const on = (x: number, u: number) => withShape(g, () => place(x, u))
+    const metre = (u: number) => (2 * END_HALF * (1 / (1 + g.persp * u))) / 9
+    const under = (sx: number, sy: number): [number, number] | null => {
+      const rise = g.height - 2 - sy, d = k - g.persp * rise
+      if (d <= 1e-6) return null
+      const u = rise / d
+      return [0.5 + (sx - W / 2) / (2 * END_HALF / (1 + g.persp * u)), u]
+    }
+    return { w: W, h: g.height, on, metre, under }
+  }
+}
 const at = (x: number, depth: number): [number, number] => place(x, 0.5 - depth / 2)
 const serverAt = (x: number, depth: number): [number, number] => place(x, 0.5 + depth / 2)
 const NET_Y = () => at(0, 0)[1]
@@ -80,8 +99,9 @@ export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
 // spread as a soft blob), from pale yellow where few did to deep red where most did. Cells with next to
-// none stay clear.
-const HEAT_N = 14, HEAT_SIGMA = 0.085
+// none stay clear. Cells about 30 cm across, each landing spread about 55 cm, so close groups of
+// landings stay apart.
+const HEAT_N = 30, HEAT_SIGMA = 0.06
 export function heatCells(lines: ServeLine[]): { x: number; d: number; v: number }[] {
   if (!lines.length) return []
   const cells: { x: number; d: number; v: number }[] = []
@@ -212,7 +232,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
   const marks = SERVE_ORDER.flatMap(t => lines.filter(l => l.type === t)).concat(lines.filter(l => !l.type)).map(l => {
     const c = l.color ?? (l.type ? TYPE_COLOR[l.type] : NO_TYPE), [x2, y2] = at(l.x, l.depth), [x1, y1] = start(l)
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
-      + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
+      + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
   const shares = look.fan ? fan(lines) : { under: '', over: '' }
   return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}" aria-label="${esc(id)}">`
@@ -223,7 +243,8 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
 
 // photo: the player's photo as a data: URL, beside their name (none: the name and numbers only).
 // null: an empty place on the page.
-function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
+// bare: without the photo and name (the player sheet has them over all its parts).
+export function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false, bare = false): string {
   if (!s) return '<div class="card empty"></div>'
   const c = s.counts, notes = cardNotes(s)
   const role = s.role ? `<span class="role" style="background:${ROLE_FILL[s.role]};color:${s.role === 'S' ? '#0F172A' : '#FFFFFF'}">${s.role}</span>` : '<span class="role none">–</span>'
@@ -236,8 +257,9 @@ function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, wi
   while (lines.length < 4) lines.push('<div class="note"></div>') // room to write by hand
   const stats = `<div class="stats">${withIdx ? `<span>Idx <b>${serveIdx(c)}</b></span>` : ''}<span>BP% <b>${rate(c.brk, c.n)}</b></span><span>S= <b>${rate(c.err, c.n)}</b></span><span>Ace <b class="${aceHot(c) ? 'ace' : ''}">${rate(c.ace, c.n)}</b></span></div>`
   // The photo, the position over the number, the name; the numbers on a line of their own below.
-  return `<div class="card"><div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
-    + `<div class="head-text"><span class="name">${esc(s.name)}</span></div></div>${stats}`
+  const head = bare ? '' : `<div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
+    + `<div class="head-text"><span class="name">${esc(s.name)}</span></div></div>`
+  return `<div class="card">${head}${stats}`
     + `<div class="court-box">${court(s.lines, `${s.jersey} ${s.name}`, look)}<span class="n">${c.n}<em>serves</em></span></div>`
     + `<div class="types">${types.join('')}</div><div class="courses">${courses}</div>${lines.join('')}</div>`
 }

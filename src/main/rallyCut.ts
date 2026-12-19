@@ -2,6 +2,7 @@
 // binaries come in as arguments), so scripts/rally-cut.mjs runs the same code; imports name their .ts
 // file for that reason (Node loads them as they are).
 import { spawn } from 'node:child_process'
+import { constants, setPriority } from 'node:os'
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { framesIn, keepIntervals, secondGrid, selectExpr, snapOut, summary, type CutSummary, type Interval, type Rally, type Segment } from '../shared/rallyCut.ts'
@@ -17,7 +18,9 @@ export interface CutInfo {
 // Where a copy may start (see startPoints), with each start's B-frame delay.
 export interface Starts { times: number[]; delay: Map<string, number>; flagged: number; codec: string }
 
-interface RunOpts { binary?: boolean; signal?: AbortSignal; onStdout?: (chunk: string) => void }
+// low: the process runs at the lowest priority, so it only takes the processor when nothing else wants it
+// (reading in the background, which must not slow what the user is doing).
+interface RunOpts { binary?: boolean; signal?: AbortSignal; onStdout?: (chunk: string) => void; low?: boolean }
 
 // Runs a tool and gives its standard output (text, or bytes with binary). Rejects on a non-zero exit, or
 // with an AbortError when the signal fires (the process is killed).
@@ -27,6 +30,7 @@ export function runTool(bin: string, args: string[], o: RunOpts = {}): Promise<s
   return new Promise((res, rej) => {
     if (o.signal?.aborted) { rej(abortError()); return }
     const p = spawn(bin, args, { windowsHide: true })
+    if (o.low && p.pid) { try { setPriority(p.pid, constants.priority.PRIORITY_LOW) } catch { /* it may already have ended */ } }
     const out: Buffer[] = []
     let err = ''
     const onAbort = () => p.kill()

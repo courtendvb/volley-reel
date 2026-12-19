@@ -27,6 +27,8 @@ import { Exporter } from './export'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
+import { holdBackground } from '../internal/modelThread'
+import { asUserWork, userWorkRunning } from './userWork'
 import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
@@ -73,6 +75,8 @@ let compares!: CompareStore // set when the app is ready
 const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
 // ブロック位置 (チーム専用): not shipped yet, so only a development build looks for the model and runtime.
+// Reading in the background steps aside while the user's own heavy work runs.
+holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
 // レセプション位置 (チーム専用): the model and runtime are not shipped yet, so only a development build looks for them.
 const receptionJob = new ReceptionJob(() => (app.isPackaged ? null : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots'), () => lib().dir)
@@ -240,16 +244,16 @@ function registerIpc(): void {
   ipcMain.handle('library:importPairs', async (e, pairs: { dvwPath: string; video: string }[]) => {
     const l = lib()
     mayImport(pairs.length)
-    return importPairs(l, pairs, p => e.sender.send('import:progress', p))
+    return asUserWork(() => importPairs(l, pairs, p => e.sender.send('import:progress', p)))
   })
 
   // Video comparison: files with no DVW, and the saved sessions (shared/videoCompare.ts).
   ipcMain.handle('compare:pickVideo', async e => {
     const r = await dialog.showOpenDialog(win!, { title: t('比べる動画を選択'), properties: ['openFile'], filters: [{ name: t('動画'), extensions: ['mp4', 'mov', 'm4v', 'mts', 'm2ts', 'mkv', 'avi', 'webm'] }] })
     if (r.canceled || !r.filePaths[0]) return null
-    return compares.open(r.filePaths[0], p => e.sender.send('import:progress', p))
+    return asUserWork(() => compares.open(r.filePaths[0], p => e.sender.send('import:progress', p)))
   })
-  ipcMain.handle('compare:openVideo', (e, path: string) => compares.open(path, p => e.sender.send('import:progress', p)))
+  ipcMain.handle('compare:openVideo', (e, path: string) => asUserWork(() => compares.open(path, p => e.sender.send('import:progress', p))))
   ipcMain.handle('compare:parseMatch', (_e, id: string) => lib().parse(id)) // no project is open in a comparison
   ipcMain.handle('compare:list', () => compares.list())
   ipcMain.handle('compare:save', (_e, s: CompareSession) => compares.save(s))
@@ -363,7 +367,7 @@ function registerIpc(): void {
     const d = await dialog.showOpenDialog(win!, { title: t('スカウトファイル（.dvw / .vsm）を選択'), properties: ['openFile'],
       filters: [dvwFilter] })
     if (d.canceled || !d.filePaths[0]) return null
-    return l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p))
+    return asUserWork(() => l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p)))
   })
 
   // When each match's scout file was last written (null: not there), so a file overwritten while the
@@ -388,7 +392,7 @@ function registerIpc(): void {
         ? { title: t('{0} の新しいスカウトファイルを選択（今: {1}）', m.name, basename(m.dvwPath)), defaultPath: dirname(m.dvwPath), properties: ['openFile'], filters: [dvwFilter] }
         : { title: t('{0} の DVW を選択（元: {1}）', m.name, basename(m.dvwPath)), properties: ['openFile'], filters: [dvwFilter] })
     if (r.canceled || !r.filePaths[0]) return null
-    const note = await l.relocate(id, part, r.filePaths[0], p => e.sender.send('import:progress', p), swap)
+    const note = await asUserWork(() => l.relocate(id, part, r.filePaths[0], p => e.sender.send('import:progress', p), swap))
     return { library: l.info(), project: project?.info() ?? null, note }
   })
 
@@ -545,7 +549,7 @@ function registerIpc(): void {
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     const side = async (s: CompareExportSide): Promise<CompareRunSide> => {
-      const file = await compareFile(s.source, p => e.sender.send('import:progress', p))
+      const file = await asUserWork(() => compareFile(s.source, p => e.sender.send('import:progress', p)))
       const info = await probe(file)
       const look = s.source.kind === 'match' ? cleanLook(library?.getMatch(s.source.matchId)?.look) : null // as the comparison's preview shows it
       return { file, width: info.width, height: info.height, durationSec: info.durationSec, startSec: Math.max(0, s.startSec), view: s.view, ...(look ? { look } : {}) }

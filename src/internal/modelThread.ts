@@ -4,7 +4,9 @@
 // else a few cores only, so the video has the rest.
 // There is one such thread for each model, shared by all who use it, and it is given one frame at a time:
 // レセプション位置 and ブロック位置 wait in the same line instead of taking the cores from each other. A
-// frame wanted on screen (urgent) goes ahead of those of a run through a match.
+// frame wanted on screen (urgent) goes ahead of those of a run through a match, and while the user's own
+// heavy work runs (taking in a match, converting its video, writing out a video: see holdBackground) the
+// frames of a run wait, so that work is not slowed.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -47,13 +49,24 @@ export interface Model { run(pixels: Uint8Array, size: number, urgent?: boolean)
 interface Reply { id: number; data?: Float32Array; error?: string }
 type Waiting = { done: (data: Float32Array) => void; fail: (e: Error) => void }
 
-// One thing at a time through `work`: the urgent ones first, else as they came.
-export function oneAtATime<T, R>(work: (item: T) => Promise<R>): (item: T, urgent?: boolean) => Promise<R> {
+// Whether the frames of a run (not urgent) are to wait: the user's own heavy work is running.
+let held: () => boolean = () => false
+export function holdBackground(check: () => boolean): void { held = check }
+const RECHECK_MS = 500 // how often a waiting run looks again
+
+// One thing at a time through `work`: the urgent ones first, else as they came. While `hold` says so, only
+// urgent ones go; the rest wait.
+export function oneAtATime<T, R>(work: (item: T) => Promise<R>, hold: () => boolean = () => false): (item: T, urgent?: boolean) => Promise<R> {
   const line: { item: T; urgent: boolean; done: (r: R) => void; fail: (e: unknown) => void }[] = []
-  let busy = false
+  let busy = false, timer: ReturnType<typeof setTimeout> | null = null
   const next = () => {
     if (busy || !line.length) return
-    const at = Math.max(0, line.findIndex(x => x.urgent))
+    let at = line.findIndex(x => x.urgent)
+    if (at < 0) {
+      if (hold()) { timer ??= setTimeout(() => { timer = null; next() }, RECHECK_MS); return }
+      at = 0
+    }
+    if (timer) { clearTimeout(timer); timer = null }
     const [turn] = line.splice(at, 1)
     busy = true
     void work(turn.item).then(turn.done, turn.fail).finally(() => { busy = false; next() })
@@ -95,7 +108,7 @@ async function start(from: string, model: string): Promise<Model> {
       worker.ref()
       worker.postMessage({ id: n, pixels, size }, [pixels.buffer as ArrayBuffer])
     })
-  })
+  }, () => held())
   // a copy goes over: the frames are slices of one buffer
   return { run: (pixels, size, urgent) => send({ pixels: Uint8Array.from(pixels), size }, urgent) }
 }

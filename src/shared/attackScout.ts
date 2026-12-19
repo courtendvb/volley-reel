@@ -3,9 +3,13 @@
 // hitters by Zone4 attacks that weren't high balls (against the other team's opposite blocking on
 // their right, then against their setter), Zone4 high balls and the pipe; opposites by
 // Zone2 attacks that weren't high balls, Zone2 high balls, then the same from Zone1 (start zone 9);
-// middles by the two attacks (combinations) they hit most, two middles to a row.
+// middles by the two attacks (combinations) they hit most, two middles to a row. With a code table
+// (codeTable.ts), its names are used, and codes it names the same count as one attack.
 // Pure: no files, no DOM. attackScoutHtml draws it.
-import { clamp, LAND, spread, type ServeLine } from './serveScout'
+import { seasonMarks } from './seasonColors'
+import { clamp, type ServeLine, zoneLanding } from './serveScout'
+import { EVERY_ATTACK } from './customReport'
+import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 
 // The attack as the code has it: its tempo (the fifth character; H a high ball), its combination
@@ -39,14 +43,14 @@ const HIT: Record<number, [number, number]> = { 4: [5 / 6, 0.15], 3: [0.5, 0.15]
 export function attackLine(p: Play): ServeLine | null {
   let x: number, depth: number
   if (p.endClick && p.endClick.v > 0.45) { x = 1 - p.endClick.u; depth = (p.endClick.v - 0.5) * 2 }
-  else if (p.endZone && LAND[p.endZone]) { const c = LAND[p.endZone]; x = c[0] + spread(p.id, 1); depth = c[1] + spread(p.id, 2) }
+  else if (zoneLanding(p)) [x, depth] = zoneLanding(p)!
   else return null
   const clicked = p.startClick && p.startClick.v < 0.55 ? p.startClick : null
   const hit = p.startZone !== null ? HIT[p.startZone] : undefined
   const from = clicked ? 1 - clicked.u : hit ? hit[0] : 0.5
   const fromDepth = clicked ? 1 - clicked.v * 2 : hit ? hit[1] : 0.2
   const color = p.effect === '#' ? RESULT_COLOR.kill : p.effect === '=' || p.effect === '/' ? RESULT_COLOR.out : RESULT_COLOR.play
-  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color }
+  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type: 'jump', ace: p.effect === '#', short: false, color, ...seasonMarks('A', p.effect) }
 }
 
 const zero = (): AttackCounts => ({ n: 0, kill: 0, err: 0, blocked: 0 })
@@ -56,7 +60,9 @@ const count = (c: AttackCounts, p: Play) => { c.n++; if (p.effect === '#') c.kil
 // Who blocks on the other team's right (their zone 2, facing a Zone4 attack): their setter when the
 // setter is in the front row, else their opposite. null: not known (no lineups, or neither in front).
 export type RightBlock = 'S' | 'OP' | null
-interface Kind { id: string; label: string; has: (p: Play, block: RightBlock) => boolean }
+interface Kind { id: string; label: string; has: (p: Play, block: RightBlock, own: boolean) => boolean }
+// own: the attacker had received the serve this attack answered.
+const OWN_RECEPTION: Kind = { id: 'ownrec', label: 'After own reception', has: (p, _b, own) => own && !isHigh(p) }
 const KINDS: Partial<Record<PlayerRole, Kind[]>> = {
   OH: [
     { id: 'z4op', label: 'Zone4 vs OP block', has: (p, b) => p.startZone === 4 && !isHigh(p) && b === 'OP' },
@@ -85,12 +91,38 @@ const byPass = (zone: number, name: string): Kind[] => [
 const KINDS_BY_PASS: Partial<Record<PlayerRole, Kind[]>> = { OH: byPass(4, 'Zone4'), OP: [...byPass(2, 'Zone2'), ...byPass(9, 'Zone1')] }
 // How the outside hitters' and opposites' attacks are split: by who blocks (block), or by the pass (pass).
 export type AttackSplit = 'block' | 'pass'
+// Every kind of attack by its id, for the player sheet's places (the same id means the same attacks).
+const ATTACK_KINDS = new Map([...Object.values(KINDS), ...Object.values(KINDS_BY_PASS), OWN_RECEPTION].flat().map(k => [k!.id, k!]))
 
-// The team's attackers over these matches (the team by its code). roles: positions set by hand in
-// the project, by player key, over the rosters'.
-export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block'): AttackScout | null {
-  const by = new Map<string, { a: Attacker; plays: Play[]; names: Record<string, string> }>(), total = zero(), dates = new Set<string>()
-  const blockOf = new Map<Play, RightBlock>()
+// The team's first attack after the reception at plays[k]: among its contacts before the ball went over.
+export function firstAttackAfter(plays: Play[], k: number): Play | null {
+  const r = plays[k]
+  for (let j = k + 1; j < plays.length; j++) {
+    const q = plays[j]
+    if (q.rallyId !== r.rallyId || q.setNum !== r.setNum || q.side !== r.side) break
+    if (q.skill === 'A') return q
+  }
+  return null
+}
+
+export const kindLabel = (id: string): string | undefined => ATTACK_KINDS.get(id)?.label
+
+// One attacker's plays, with the names the files give their combinations.
+interface Hitter { a: Attacker; plays: Play[]; names: Record<string, string> }
+export interface AttackBook {
+  hitters: Map<string, Hitter> // by player key
+  blockOf: Map<Play, RightBlock>
+  ownRec: Set<Play> // first attacks by the player who had received
+  name: string; matches: number; dates: string[]; total: AttackCounts
+  tableNames: Record<string, string> // the season's names for attack codes, by code (codeTable.ts)
+}
+
+// The team's attacks over these matches (the team by its code), by attacker. roles: positions set by
+// hand in the project, by player key, over the rosters'. tableNames: the season's names for attack
+// codes, by code; codes it names the same count as one attack.
+export function attackBook(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, tableNames: Record<string, string> = {}): AttackBook {
+  const by = new Map<string, Hitter>(), total = zero(), dates = new Set<string>()
+  const blockOf = new Map<Play, RightBlock>(), ownRec = new Set<Play>()
   let name = '', matches = 0
   for (const d of dvws) {
     const i = d.teams.findIndex(t => t.code.toUpperCase() === code.toUpperCase())
@@ -101,6 +133,12 @@ export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<strin
     const roster = Object.values(d.players).filter(p => p.side === side)
     // The other team's positions by player key (the project's over the roster's), for who blocks on their right.
     const theirRole = new Map(Object.values(d.players).filter(p => p.side !== side).map(p => [p.key, roles[p.key] ?? p.role ?? null]))
+    const keyOf = (p: Play) => p.playerKey || roster.find(r => r.jersey === p.jersey)?.key || `${side}${p.jersey}`
+    d.plays.forEach((p, k) => {
+      if (p.skill !== 'R' || p.side !== side) return
+      const q = firstAttackAfter(d.plays, k)
+      if (q && keyOf(q) === keyOf(p)) ownRec.add(q)
+    })
     for (const p of d.plays) {
       if (p.skill !== 'A' || p.side !== side) continue
       const front = (p.front ?? []).map(k => theirRole.get(k)).filter(Boolean)
@@ -121,23 +159,85 @@ export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<strin
       if (combo && d.codeNames[combo]) x.names[combo] = d.codeNames[combo]
     }
   }
+  return { hitters: by, blockOf, ownRec, name, matches, dates: [...dates].sort(), total, tableNames }
+}
+
+function chart(id: string, label: string, plays: Play[]): AttackChart {
+  const counts = zero(), lines: ServeLine[] = []
+  for (const p of plays) { count(counts, p); const l = attackLine(p); if (l) lines.push(l) }
+  return { id, label, counts, lines }
+}
+
+// An attack's combination; without one, its tempo and start zone.
+const comboKey = (p: Play) => comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`
+// Attacks by combination, the most hit first: id, the code first met (what a place keeps); label, the
+// season's name for it, else the file's, else the code. Codes the season names the same are one attack.
+interface Combo { id: string; label: string; plays: Play[] }
+const groupOf = (c: string, table: Record<string, string>) => { const own = table[c.toUpperCase()]; return own ? `name:${own}` : c }
+function byCombo(plays: Play[], table: Record<string, string>, names: Record<string, string>): Combo[] {
+  const by = new Map<string, Combo>()
+  for (const p of plays) {
+    const c = comboKey(p), g = groupOf(c, table)
+    const x = by.get(g) ?? { id: c, label: table[c.toUpperCase()] ?? names[c] ?? c, plays: [] }
+    x.plays.push(p); by.set(g, x)
+  }
+  return [...by.values()].sort((x, y) => y.plays.length - x.plays.length)
+}
+const fileNames = (book: AttackBook) => Object.assign({}, ...[...book.hitters.values()].map(h => h.names)) as Record<string, string>
+
+// The team's combinations (or tempo and zone), the most hit first: what a place can name.
+export function attackCodes(book: AttackBook): { code: string; name: string; n: number }[] {
+  return byCombo([...book.hitters.values()].flatMap(h => h.plays), book.tableNames, fileNames(book)).map(x => ({ code: x.id, name: x.label, n: x.plays.length }))
+}
+
+// One player's chart for a place on their sheet (sheetSlots.ts). null: the place has nothing of
+// theirs to name (fewer combinations than asked for, or not an attack's place).
+export function slotChart(book: AttackBook, key: string, slot: ChartSlot): AttackChart | null {
+  const x = slotPlays(book, key, slot)
+  return x && chart(slot, x.label, x.plays)
+}
+// The attacks of one player that a chart of that place draws, and its name (a court drawing's landings too).
+export function slotPlays(book: AttackBook, key: string, slot: ChartSlot): { label: string; plays: Play[] } | null {
+  const h = book.hitters.get(key)
+  if (!h) return null
+  const kind = ATTACK_KINDS.get(slot)
+  if (kind) return { label: kind.label, plays: h.plays.filter(p => kind.has(p, book.blockOf.get(p) ?? null, book.ownRec.has(p))) }
+  if (slot === EVERY_ATTACK) return { label: 'Attacks', plays: h.plays }
+  const top = TOP_SLOTS.indexOf(slot)
+  if (top >= 0) {
+    const hit = byCombo(h.plays, book.tableNames, h.names)[top]
+    return hit ? { label: hit.label, plays: hit.plays } : null
+  }
+  if (!slot.startsWith(CODE_SLOT)) return null
+  // A code's place: that code, and the codes the season names the same.
+  const code = slot.slice(CODE_SLOT.length), g = groupOf(code, book.tableNames)
+  return { label: book.tableNames[code.toUpperCase()] ?? fileNames(book)[code] ?? code, plays: h.plays.filter(p => groupOf(comboKey(p), book.tableNames) === g) }
+}
+// Every chart of one player's attacks there is something in, with how many: as the attack part offers them.
+export function playerSlots(book: AttackBook, key: string): { slot: ChartSlot; label: string; n: number }[] {
+  const h = book.hitters.get(key)
+  if (!h) return []
+  // The combinations by code, the most hit first (which stand for the most-hit places too).
+  const codes = byCombo(h.plays, book.tableNames, h.names).map(x => x.id)
+  return [EVERY_ATTACK, ...ATTACK_SLOTS, ...codes.map(c => CODE_SLOT + c)].flatMap(slot => {
+    const x = slotPlays(book, key, slot)
+    if (!x || !x.plays.length) return []
+    const code = slot.startsWith(CODE_SLOT) ? slot.slice(CODE_SLOT.length) : ''
+    return [{ slot, label: code && x.label !== code ? `${code} ${x.label}` : x.label, n: x.plays.length }]
+  })
+}
+
+// The team's attackers over these matches (the team by its code). roles and tableNames: as in attackBook.
+export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}): AttackScout | null {
+  const { hitters, blockOf, ownRec, name, matches, dates, total } = attackBook(dvws, code, roles, tableNames)
   if (!matches) return null
-  const chart = (id: string, label: string, plays: Play[]): AttackChart => {
-    const counts = zero(), lines: ServeLine[] = []
-    for (const p of plays) { count(counts, p); const l = attackLine(p); if (l) lines.push(l) }
-    return { id, label, counts, lines }
-  }
-  for (const { a, plays, names } of by.values()) {
+  for (const { a, plays, names } of hitters.values()) {
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
-    if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null))))
-    else if (a.role === 'MB') {
-      // A middle's two attacks hit most, by combination (its name from the file when it has one).
-      const byCombo = new Map<string, Play[]>()
-      for (const p of plays) { const c = comboOf(p) || `${tempoOf(p)}${p.startZone ?? ''}`; byCombo.set(c, [...(byCombo.get(c) ?? []), p]) }
-      a.charts = [...byCombo].sort((x, y) => y[1].length - x[1].length).slice(0, 2).map(([c, ps]) => chart(c, names[c] ?? c, ps))
-    }
+    if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null, ownRec.has(p)))))
+    // A middle's (and anyone else's) two attacks hit most, by combination.
+    else a.charts = byCombo(plays, tableNames, names).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
   }
-  return { code: code.toUpperCase(), name, matches, dates: [...dates].sort(), total, attackers: [...by.values()].map(x => x.a) }
+  return { code: code.toUpperCase(), name, matches, dates, total, attackers: [...hitters.values()].map(x => x.a) }
 }
 
 // The sheet's rows, four to a page: the outside hitters who attacked most (four), the opposites (two),

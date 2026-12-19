@@ -28,12 +28,25 @@ export async function probe(file: string): Promise<VideoInfo> {
   }
 }
 
-// Why the source can't be played as-is, or null when it can. AAC audio is fine (the <video> stays muted);
-// LPCM in MP4 (XAVC S) makes Chromium refuse the whole file, and 4:2:2 / 10-bit H.264 won't decode.
+// Why the source might not play as it is, or null when it surely does (8-bit 4:2:0 H.264 with AAC, MP3 or
+// Opus sound; the <video> stays muted). The rest (HEVC, 10-bit or 4:2:2 H.264, LPCM sound) plays on many
+// PCs and not on others: needsPrepare tries the file before a copy is made.
 export function prepareReason(info: VideoInfo): 'reencode' | 'strip-audio' | null {
   if (info.codec !== 'h264' || !['yuv420p', 'yuvj420p'].includes(info.pixFmt)) return 'reencode'
   if (info.audio.some(a => !['aac', 'mp3', 'opus'].includes(a))) return 'strip-audio'
   return null
+}
+
+// Whether the app's player shows the file as it is (main/playCheck.ts); set when the app starts. Without
+// it (in tests and scripts) every file that might not play is copied, as before.
+let playCheck: ((file: string, durationSec: number) => Promise<boolean>) | null = null
+export function setPlayCheck(check: typeof playCheck): void { playCheck = check }
+
+// The copy a file needs before it plays in the app, or null when it plays as it is.
+export async function needsPrepare(file: string, info: VideoInfo): Promise<'reencode' | 'strip-audio' | null> {
+  const reason = prepareReason(info)
+  if (!reason || !playCheck) return reason
+  return (await playCheck(file, info.durationSec)) ? null : reason
 }
 
 export function prepare(src: string, dst: string, reason: 'reencode' | 'strip-audio', durationSec: number,

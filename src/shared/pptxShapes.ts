@@ -4,7 +4,7 @@
 // with perspective, the locked court of a data slide) stays in the slide's picture underneath.
 //
 // Sizes in an annotation are px at 720p of the picture's height, so one of them is cy / 720 EMU.
-import { bounds, coverCrop, type Annotation, type ArrowAnnotation, type Dash } from './annotation'
+import { outlineOf, bounds, coverCrop, type Annotation, type ArrowAnnotation, type Dash } from './annotation'
 import type { Ctx } from './court'
 
 export interface ShapeImage { data: Uint8Array; type: 'png' | 'jpeg'; width: number; height: number }
@@ -24,6 +24,7 @@ export interface SlideShapes { xml: string; media: ShapeImage[] }
 // Whether the object goes into the deck as a shape of its own (else it is drawn into the picture).
 export function editableInPptx(a: Annotation, image: (assetId: string) => ShapeImage | null): boolean {
   if (a.locked) return false
+  if (a.kind === 'polygon' && (a.doll || a.spots)) return false // drawn on the slide's picture
   if (a.kind === 'image') return !a.quad && !!image(a.assetId)
   return true
 }
@@ -66,7 +67,7 @@ function shape(a: Annotation, o: Ctx2): Built | null {
     case 'image': return pictureShape(a, o)
     case 'arrow': return a.c1 && a.c2 ? pathShape(a, [[a.x1, a.y1], a.c1, a.c2, [a.x2, a.y2]], true, false, o) : lineShape(a, o)
     case 'rect': case 'circle': return boxShape(a, o)
-    default: return a.points.length < 2 ? null : pathShape(a, a.points, false, a.kind === 'polygon', o)
+    default: return a.points.length < 2 ? null : pathShape(a, outlineOf(a), false, a.kind === 'polygon', o)
   }
 }
 

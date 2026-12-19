@@ -1,3 +1,4 @@
+import { allSeasons, currentSeason, saveSeasons } from './seasons'
 import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type ReceptionAreas } from '../../shared/reception'
 import type { KeyboardEvent } from 'react'
 import { cleanSkillSec, type SkillSec } from '../../shared/reel'
@@ -75,8 +76,15 @@ export const skillShift = (): SkillShift => {
   try { return cleanSkillShift(JSON.parse(localStorage.getItem('vr.skillShift') ?? '{}'), SKILL_CODES) } catch { return {} }
 }
 export const setSkillShift = (s: SkillShift) => { try { localStorage.setItem('vr.skillShift', JSON.stringify(s)) } catch { /* not kept */ } }
-// Which codes the attack / serve kind shares show under which label (typeShare.ts). Kept on this computer.
+// Which codes the attack / serve kind shares show under which label (typeShare.ts). The season's where the
+// project has one, else this computer's.
 export const typeRules = (): TypeRules => {
+  const season = currentSeason()?.typeRules
+  if (season) return season
   try { return cleanTypeRules(JSON.parse(localStorage.getItem('vr.typeRules') ?? 'null')) } catch { return cleanTypeRules(null) }
 }
-export const setTypeRules = (r: TypeRules) => { try { localStorage.setItem('vr.typeRules', JSON.stringify(r)) } catch { /* not kept */ } }
+export const setTypeRules = (r: TypeRules) => {
+  const season = currentSeason()
+  if (season) void saveSeasons(allSeasons().map(x => (x.id === season.id ? { ...x, typeRules: r } : x))).catch(() => {})
+  else try { localStorage.setItem('vr.typeRules', JSON.stringify(r)) } catch { /* not kept */ }
+}

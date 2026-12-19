@@ -16,12 +16,20 @@ const TIPS: Record<StagePanel, string> = {
   data: t('選んだプレーの時刻・座標と、この試合の時刻合わせ（スカウトのデータを直す）'),
 }
 
+const EMPTY: Record<StagePanel, string> = {
+  edit: t('シーンのクリップを選ぶと、ここで IN / OUT・スロー・停止を直せます'),
+  objects: t('シーンのクリップを選ぶと、ここでテキストや矢印を描けます'),
+  view: '',
+  data: t('左の一覧でプレーを選ぶと、ここで時刻と座標を直せます'),
+}
+
 // clip: a clip of the scene is open (クリップ, 図形・コメント); play: a play is selected (データ修正).
 // children: shown at the right of the tabs (the headline, so it can be written with either clip tab open).
 export function StageTabs({ panel, onPanel, clip, play, fitting, children }: { panel: StagePanel | null; onPanel: (p: StagePanel | null) => void; clip: boolean; play: boolean; fitting: boolean; children?: ReactNode }) {
   const can = (p: StagePanel) => (p === 'view' ? true : p === 'data' ? play : clip)
   const need = (p: StagePanel) => (p === 'data' ? t('プレーを選ぶと使えます') : t('シーンのクリップを選ぶと使えます'))
   return (
+    <>
     <div className="stage-tabs" role="tablist" aria-label={t('動画の下の欄')}>
       {STAGE_PANELS.map(p => {
         const on = fitting ? p === 'view' : panel === p // fitting the court shows 表示
@@ -31,8 +39,10 @@ export function StageTabs({ panel, onPanel, clip, play, fitting, children }: { p
             onClick={() => onPanel(panel === p ? null : p)}>{LABELS[p]}</button>
         )
       })}
-      {panel && !can(panel) && !fitting && <span className="muted small">{need(panel)}</span>}
       {children}
     </div>
+    {/* An open tab that has nothing to work on yet says, in the room under it, what to pick first and what it then does. */}
+    {panel && !can(panel) && !fitting && <p className="stage-empty">{EMPTY[panel]}</p>}
+    </>
   )
 }

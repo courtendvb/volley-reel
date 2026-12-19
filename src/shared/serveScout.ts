@@ -3,6 +3,7 @@
 // serve they used and where they aimed. Laid out like the staff's hand-made sheets: setters and
 // opposites in the first row, outside hitters in the second, middles in the third, the rest after.
 // Pure: no files, no DOM. serveScoutHtml draws it as one A4 landscape page for the screen and the PDF.
+import { seasonMarks } from './seasonColors'
 import { serveZoneMarker } from './presets'
 import { SERVE_WEIGHTS } from './report'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
@@ -26,7 +27,7 @@ export const COURSE_NAMES: Record<Course, string> = { 1: 'Zone1', 2: 'Zone6', 3:
 // server stood, on the same x; fromDepth: how far from the net on the server's side (1 their end line,
 // more: behind it). short: it went short (zones 2 3 4 and the near half of 7 8 9).
 // color: drawn in this colour rather than its type's (an attack's line, by its result).
-export interface ServeLine { from: number; fromDepth: number; x: number; depth: number; type: ServeType | null; ace: boolean; short: boolean; color?: string }
+export interface ServeLine { from: number; fromDepth: number; x: number; depth: number; type: ServeType | null; ace: boolean; short: boolean; color?: string; dot?: string } // dot: the landing point's colour, where it differs
 
 export interface ServeCounts { n: number; err: number; ace: number; pos: number; idx: number; brk: number } // pos: # / + (the pass broken); idx: every serve's SERVE_WEIGHTS added up; brk: serves whose rally the team won
 export interface Server {
@@ -57,6 +58,15 @@ export const LAND: Record<number, [number, number]> = {
 const STAND: Record<number, number> = { 1: 0.15, 9: 0.33, 6: 0.5, 7: 0.67, 5: 0.85 }
 // A small spread for serves placed by their zone only, so they don't all sit on one point.
 export const spread = (id: number, k: number) => (((id * 2654435761 + k * 40503) >>> 0) % 1000 / 1000 - 0.5) * 0.18
+// The quarters of a zone on the far court, as the line's x and depth see them (codeEdit.ts zoneAt).
+const QUARTER: Record<string, [number, number]> = { A: [1, 1], B: [1, -1], C: [-1, -1], D: [-1, 1] }
+// Where a ball coded by zone alone is drawn: in the zone, or in its quarter when the sub-zone is coded.
+export function zoneLanding(p: { id: number; endZone: number | null; endSub: string | null }): [number, number] | null {
+  const c = p.endZone ? LAND[p.endZone] : undefined
+  if (!c) return null
+  const q = p.endSub ? QUARTER[p.endSub] : undefined, k = q ? 0.5 : 1
+  return [c[0] + (q ? q[0] / 12 : 0) + spread(p.id, 1) * k, c[1] + (q ? q[1] / 12 : 0) + spread(p.id, 2) * k]
+}
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 // A serve's line: from the scout's clicks when it has them (seen from the server's side: turned), else
@@ -66,13 +76,13 @@ export function serveLine(p: Play): ServeLine | null {
   const type = serveTypeOf(p.code), ace = p.effect === '#'
   let x: number, depth: number
   if (p.endClick && p.endClick.v > 0.45) { x = 1 - p.endClick.u; depth = (p.endClick.v - 0.5) * 2 }
-  else if (p.endZone && LAND[p.endZone]) { const c = LAND[p.endZone]; x = c[0] + spread(p.id, 1); depth = c[1] + spread(p.id, 2) }
+  else if (zoneLanding(p)) [x, depth] = zoneLanding(p)!
   else return null
   const clicked = p.startClick && p.startClick.v < 0.2 ? p.startClick : null
   const from = clicked ? 1 - clicked.u : p.startZone && STAND[p.startZone] !== undefined ? STAND[p.startZone] : 0.5
   // The server's side as the server sees it: their end line at v 0, the net at 0.5, behind the line below 0.
   const fromDepth = clicked ? 1 - clicked.v * 2 : 1.12
-  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0.6, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type, ace, short: serveZoneMarker(p) === 4 }
+  return { from: clamp(from, -0.1, 1.1), fromDepth: clamp(fromDepth, 0.6, 1.4), x: clamp(x, -0.05, 1.05), depth: clamp(depth, 0, 1.05), type, ace, short: serveZoneMarker(p) === 4, ...seasonMarks('S', p.effect) }
 }
 
 const zero = (): ServeCounts => ({ n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 })

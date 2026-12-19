@@ -5,17 +5,18 @@
 import type { PlayerRole } from './types'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from './reportCharts'
 import { cleanRoles } from './roles'
+import { DOT_SIZE } from './serveScoutHtml'
 import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
+export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 // The parts as the 「＋ 部品」 list shows them, under headings: every type once.
 export const PART_GROUPS = [
   { id: 'words', types: ['heading', 'text', 'memo', 'image', 'divider'] },
   { id: 'team', types: ['basic', 'lineup', 'photo', 'playerCard'] },
-  { id: 'tables', types: ['reception', 'attackTable', 'serveTable'] },
+  { id: 'tables', types: ['playerSummary', 'reception', 'attackTable', 'serveTable'] },
   { id: 'charts', types: ['attack', 'serve', 'board'] },
   { id: 'sets', types: ['sets', 'rotationSets', 'setPlaces', 'attackPie'] },
   { id: 'analysis', types: ['rotationTable', 'recAttack', 'sideOut', 'attackCombos', 'lateGame', 'versus', 'insights'] },
@@ -87,13 +88,14 @@ export const commentKey = (block: string, player: string, slot: ChartSlot = EVER
 // part drawn as each fifth of the court's share (true) or as each attack's line (false).
 export const PART_CONES = ['polygon', 'triangle', 'none'] as const
 export type PartCone = typeof PART_CONES[number]
-export interface PartLook { fan?: boolean; grid?: boolean; lines?: boolean; dots?: boolean; heat?: boolean; cone?: PartCone }
+export interface PartLook { fan?: boolean; grid?: boolean; lines?: boolean; dots?: boolean; heat?: boolean; cone?: PartCone; dotSize?: number }
 export const LOOK_SWITCHES = ['grid', 'lines', 'heat', 'dots'] as const
 function readLook(v: unknown, attack: boolean): PartLook | undefined {
   const l = (v ?? {}) as Record<string, unknown>, out: PartLook = {}
   if (attack && typeof l.fan === 'boolean') out.fan = l.fan
   for (const k of LOOK_SWITCHES) if (typeof l[k] === 'boolean') out[k] = l[k] as boolean
   if (PART_CONES.includes(l.cone as PartCone)) out.cone = l.cone as PartCone
+  if (typeof l.dotSize === 'number' && l.dotSize >= DOT_SIZE.min && l.dotSize <= DOT_SIZE.max) out.dotSize = l.dotSize
   return Object.keys(out).length ? out : undefined
 }
 
@@ -104,13 +106,16 @@ export const ATTACK_COLUMNS = ['n', 'share', 'kill', 'error', 'blocked', 'eff', 
 export type AttackColumn = typeof ATTACK_COLUMNS[number]
 export const SERVE_COLUMNS = ['n', 'spin', 'ace', 'half', 'error', 'eff', 'oppGood', 'bp', 'run'] as const
 export type ServeColumn = typeof SERVE_COLUMNS[number]
-export type Column = ReceptionColumn | AttackColumn | ServeColumn
+// The summary table: each player's basic skills side by side, attack, serve and reception.
+export const SUMMARY_COLUMNS = ['atkN', 'atkKill', 'atkEff', 'srvN', 'srvAce', 'srvErr', 'recN', 'recGood', 'recErr'] as const
+export type SummaryColumn = typeof SUMMARY_COLUMNS[number]
+export type Column = ReceptionColumn | AttackColumn | ServeColumn | SummaryColumn
 // The passes a rotation table of sets can count, and the parts that are tables: always the page's width.
 export const SET_PASSES = ['#', '+', '!', '-', '/'] as const
 export type SetPass = typeof SET_PASSES[number]
 // The analysis parts (the 分析 window's numbers) are tables too, each of its own width: by rotation a
 // quarter, the attack after each reception and side-out and break match by match the whole page.
-export const isTable = (type: BlockType) => type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut' || type === 'attackCombos' || type === 'setPlaces' || type === 'scoreFlow'
+export const isTable = (type: BlockType) => type === 'playerSummary' || type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut' || type === 'attackCombos' || type === 'setPlaces' || type === 'scoreFlow'
 // The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
 // The graphs: the trend reads at half the page and across it, the ring at a quarter and a half.
 // The newer parts: the habits, the team against its opponents, the points, the late game and a player's card at half the page
@@ -118,7 +123,7 @@ export const isTable = (type: BlockType) => type === 'reception' || type === 'at
 export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' || type === 'insights' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' ? [2, 4] : type === 'attackPie' || type === 'lineup' || type === 'qr' ? [1, 2] : type === 'photo' ? [1] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 // The parts with a number of rows to show (the most first): the players' tables, the combinations, the habits.
 export const hasTop = (type: BlockType) => columnsOf(type).length > 0 || type === 'attackCombos' || type === 'insights'
-export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : [])
+export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : type === 'playerSummary' ? SUMMARY_COLUMNS : [])
 
 export interface Block {
   id: string; type: BlockType; width: Width
@@ -139,7 +144,7 @@ export interface Block {
   scale?: number // image: its share of the part's width, %
   height?: number // memo: MEMO_MM
   tall?: number // board: TALL
-  passes?: SetPass[] // rotationSets: the passes counted; none: every one
+  passes?: SetPass[] // rotationSets, setPlaces: the passes counted; none: every one
   hide?: Column[] // the tables: the columns turned off
   top?: number // the tables: this many players, those with most; none: defaultTop
   points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
@@ -147,7 +152,10 @@ export interface Block {
   split?: PieSplit; phase?: PiePhase // attackPie: how its attacks are shared out, and which; none: by player, all of them
 }
 // head: the colour of the tables' headings (#rrggbb), the whole report's; none: the usual grey.
-export interface ReportTemplate { id: string; name: string; font?: FontId; head?: string; pages: Block[][] }
+// lineup: the lineup circles' colours (#rrggbb): the players (none: the team's colour, else dark), the setter and the liberos.
+export const LINEUP_ROLES = ['player', 'setter', 'libero'] as const
+export type LineupColors = Partial<Record<typeof LINEUP_ROLES[number], string>>
+export interface ReportTemplate { id: string; name: string; font?: FontId; head?: string; lineup?: LineupColors; pages: Block[][] }
 export const HEAD_COLOR = '#E2E8F0'
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`). A photo or
@@ -157,7 +165,7 @@ export type ReportContents = Record<string, ReportContent> // by contentKey
 export const contentKey = (templateId: string, team: string) => `${templateId}|${team.toUpperCase()}`
 export const MAX_PAGES = 4
 export const MAX_TOP = 99
-export const defaultTop = (type: BlockType) => (type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
+export const defaultTop = (type: BlockType) => (type === 'playerSummary' ? 12 : type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const newBlock = (type: BlockType): Block => ({
@@ -214,7 +222,7 @@ function readBlock(v: unknown): Block | null {
   const top = hasTop(b.type!) && Number.isInteger(b.top) && b.top! > 0 && b.top! <= MAX_TOP ? b.top : undefined
   const lines = b.type === 'trend' && Array.isArray(b.lines) ? TREND_LINES.filter(l => b.lines!.includes(l)) : []
   const pie = b.type === 'attackPie' ? { ...(PIE_SPLITS.includes(b.split!) && b.split !== 'player' ? { split: b.split } : {}), ...(PIE_PHASES.includes(b.phase!) && b.phase !== 'all' ? { phase: b.phase } : {}) } : {}
-  const passes = b.type === 'rotationSets' && Array.isArray(b.passes) ? SET_PASSES.filter(p => b.passes!.includes(p)) : []
+  const passes = (b.type === 'rotationSets' || b.type === 'setPlaces') && Array.isArray(b.passes) ? SET_PASSES.filter(p => b.passes!.includes(p)) : []
   const font = isWritten(b.type!) ? fontOf(b.font) : undefined
   const fontSize = isWritten(b.type!) ? within(b.fontSize, FONT_PX) : undefined
   const scale = b.type === 'image' ? within(b.scale, IMAGE_SCALE) : undefined
@@ -239,6 +247,11 @@ function readBlock(v: unknown): Block | null {
   }
 }
 
+function lineupColors(v: unknown): LineupColors | undefined {
+  const l = (v ?? {}) as Record<string, unknown>
+  const got = LINEUP_ROLES.flatMap(k => (isHexColor(l[k]) ? [[k, (l[k] as string).toUpperCase()] as const] : []))
+  return got.length ? Object.fromEntries(got) : undefined
+}
 // The library's templates read back.
 export function readTemplates(v: unknown): ReportTemplate[] {
   if (!Array.isArray(v)) return []
@@ -246,7 +259,7 @@ export function readTemplates(v: unknown): ReportTemplate[] {
     const r = (x ?? {}) as Partial<ReportTemplate>
     if (!text(r.id, 40) || !Array.isArray(r.pages)) return []
     const pages = r.pages.slice(0, MAX_PAGES).map(p => (Array.isArray(p) ? p.map(readBlock).filter(b => b !== null) : []))
-    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), pages: pages.length ? pages : [[]] }]
+    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), ...(lineupColors(r.lineup) ? { lineup: lineupColors(r.lineup) } : {}), pages: pages.length ? pages : [[]] }]
   })
 }
 

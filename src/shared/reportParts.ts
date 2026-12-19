@@ -7,7 +7,8 @@ import { attackDetailReport, countAttacks, efficiency as attackEff, other, perce
 import { better, compareRows, skillCounts, type SkillCounts } from './compare'
 import { buildRefs } from './filter'
 import { findInsights, type Insight } from './insights'
-import { foldBack, setChart, setPlaceName, SET_COLORS, SET_TARGETS, type SetChart } from './setChart'
+import { foldBack, setChart, setPlaceName, SET_COLORS, SET_TARGETS, type SetChart, type SetFilter } from './setChart'
+import { apartFrom, placeColor } from './seasonColors'
 import { killRate, efficiency, type Attacker } from './attackTable'
 import type { Receiver } from './receptionTable'
 import type { Server } from './serveTable'
@@ -72,7 +73,7 @@ export function insightList(list: ReportMatch[], top: number): string {
 // ---- the setter's places by rotation (setChart.ts) ----------------------------------------------
 // The team's main setter's sets after reception in each rotation, P1 P6 P5 over P4 P3 P2.
 const ROTATIONS = [1, 6, 5, 4, 3, 2]
-export function setterCharts(list: ReportMatch[], sets: SetCounts[]): { setter: SetCounts | null; charts: (SetChart | null)[] } {
+export function setterCharts(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { setter: SetCounts | null; charts: (SetChart | null)[] } {
   const setter = [...sets].sort((a, b) => b.total.n - a.total.n)[0] ?? null
   if (!setter) return { setter, charts: ROTATIONS.map(() => null) }
   const plays = list.flatMap(m => m.d.plays)
@@ -81,7 +82,7 @@ export function setterCharts(list: ReportMatch[], sets: SetCounts[]): { setter: 
     setter,
     charts: ROTATIONS.map(r => {
       const one = plays.find(p => p.playerKey === setter.key && p.skill === 'E' && p.phase === 'r' && rotOf(p) === r)
-      return one ? setChart(one, plays, () => '', { rot: [r], phases: ['r'] }) : null
+      return one ? setChart(one, plays, () => '', { rot: [r], phases: ['r'], ...(passes?.length ? { recs: passes } : {}) } satisfies SetFilter) : null
     }),
   }
 }
@@ -92,7 +93,7 @@ export function setterCharts(list: ReportMatch[], sets: SetCounts[]): { setter: 
 function setCourt(saved: SetChart | null, rot: number): string {
   const head = `<div class="sp-head"><b>P${rot}</b>${saved ? ` <span>${saved.total} sets</span>` : ''}</div>`
   if (!saved || !saved.total) return `<div class="sp">${head}<div class="memo"></div></div>`
-  const c = foldBack(saved), X0 = 5, Y0 = 5, S = 90, r = 3.4
+  const c = foldBack(saved), X0 = 5, Y0 = 5, S = 90, r = 1.7
   const ps = c.dots.flatMap(d => (d.at ? [{ x: X0 + d.at.x * S, y: Y0 + d.at.y * S, d }] : []))
   // Discs that would cover each other are moved apart, kept on the court.
   for (let pass = 0; pass < 12; pass++) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
@@ -103,21 +104,21 @@ function setCourt(saved: SetChart | null, rot: number): string {
     for (const q of [a, b]) { q.x = Math.min(X0 + S - r, Math.max(X0 + r, q.x)); q.y = Math.min(Y0 + S - r, Math.max(Y0 + r, q.y)) }
   }
   const discs = ps.map(({ x, y, d }) => {
-    const col = SET_COLORS[d.target], kill = d.result === 'kill'
-    const mark = d.result === 'lost' ? `<circle cx="${(x + r * 0.75).toFixed(1)}" cy="${(y - r * 0.75).toFixed(1)}" r="1.5" fill="#0F172A"/>` : ''
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${kill ? col : '#FFFFFF'}" stroke="${col}" stroke-width="1"/>${mark}`
+    const col = placeColor(d.target, SET_COLORS[d.target]), kill = d.result === 'kill'
+    const mark = d.result === 'lost' ? `<circle cx="${(x + r * 0.75).toFixed(1)}" cy="${(y - r * 0.75).toFixed(1)}" r="0.9" fill="${apartFrom('#0F172A', col, '#DC2626')}"/>` : ''
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${kill ? col : '#FFFFFF'}" stroke="${col}" stroke-width="0.7"/>${mark}`
   }).join('')
   const court = `<svg class="sp-court" viewBox="0 0 100 100"><rect x="${X0}" y="${Y0}" width="${S}" height="${S}" fill="#FDE7C8" stroke="#94A3B8" stroke-width="0.6"/>`
     + `<path d="M${X0} ${Y0 + S * 2 / 3}H${X0 + S}" stroke="#CBD5E1" stroke-width="0.6"/><path d="M${X0 - 3} ${Y0 + S}H${X0 + S + 3}" stroke="#0F172A" stroke-width="2.2"/>${discs}</svg>`
-  const shares = SET_TARGETS.filter(k => c.by[k].n).map(k => `<span><i style="background:${SET_COLORS[k]}"></i>${esc(setPlaceName(c, k))} <b>${Math.round((c.by[k].n / c.total) * 100)}%</b></span>`).join('')
+  const shares = SET_TARGETS.filter(k => c.by[k].n).map(k => `<span><i style="background:${placeColor(k, SET_COLORS[k])}"></i>${esc(setPlaceName(c, k))} <b>${Math.round((c.by[k].n / c.total) * 100)}%</b></span>`).join('')
   return `<div class="sp">${head}${court}<div class="sp-shares">${shares}</div></div>`
 }
-export function setPlaces(list: ReportMatch[], sets: SetCounts[]): { head: string; body: string } {
-  const { setter, charts } = setterCharts(list, sets)
+export function setPlaces(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { head: string; body: string } {
+  const { setter, charts } = setterCharts(list, sets, passes)
   const mark = (fill: string, extra = '') => `<svg class="sp-mark" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" fill="${fill}" stroke="#475569" stroke-width="1"/>${extra}</svg>`
   const key = `<span>${mark('#475569')}Kill</span><span>${mark('#FFFFFF')}In play</span><span>${mark('#FFFFFF', '<circle cx="8" cy="2" r="1.6" fill="#0F172A"/>')}Lost</span><span>Colour: where the attack came from</span>`
   return {
-    head: setter ? ` · #${setter.jersey} ${esc(family(setter.name))} · after reception` : '',
+    head: setter ? ` · #${setter.jersey} ${esc(family(setter.name))} · ${passes?.length ? `${passes.join(' ')} pass` : 'after reception'}` : '',
     body: `<div class="sp-grid">${charts.map((c, i) => setCourt(c, ROTATIONS[i])).join('')}</div><div class="sp-key">${key}</div>`,
   }
 }

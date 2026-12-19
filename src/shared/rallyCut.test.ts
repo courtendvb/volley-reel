@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   framesIn, isVsmText, keepIntervals, merge, parseCompare, parseVideoArg, rallies, remap, rewriteScout, rewriteVsm,
   scoutEntries, secondGrid, segments, snapOut, summary, vsmContacts, vsmRallies,
-  rallyCutMark, rallyCutReportPath, samePath, type Rally,
+  boardTimes, rallyCutMark, rallyCutReportPath, samePath, type Rally,
 } from './rallyCut'
 
 // A scout line: code, then field 12 = time; the other fields as DataVolley leaves them.
@@ -220,5 +220,21 @@ describe('rally cut mark', () => {
   it('compares Windows paths whatever the slashes and case', () => {
     expect(samePath('C:\\Video\\A.mp4', 'c:/video/a.MP4')).toBe(true)
     expect(samePath('C:/video/a.mp4', 'C:/video/b.mp4')).toBe(false)
+  })
+})
+
+describe('boardTimes', () => {
+  it('brings each scoreboard up with its stretch, after the rally before and no later than its serve', () => {
+    // the first from the start; the second with its margin; the third waits for the second to be over;
+    // the fourth has no room left and comes with its serve
+    expect(boardTimes([{ start: 10, last: 18 }, { start: 40, last: 45 }, { start: 48, last: 52 }, { start: 52.5, last: 60 }], 5)).toEqual([0, 35, 46, 52.5])
+  })
+})
+
+describe('rallyCutMark', () => {
+  it('says when the scoreboard is in the picture', () => {
+    const report = { source: { video: 'a.mp4' }, sourceDuration: 100, pre: 5, post: 7, segments: [] }
+    expect(rallyCutMark({ ...report, scoreboard: true })?.scoreboard).toBe(true)
+    expect(rallyCutMark({ ...report, scoreboard: false })).not.toHaveProperty('scoreboard')
   })
 })

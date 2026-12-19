@@ -31,7 +31,8 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   const centerW = Math.max(pW + dW + qW + gap * 2, s.showSets ? measure(ctx, setsText, setsFont, 0.3 * 10 * k) : 0) + 32 * k
   const total = wL + centerW + wR
   const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
-  if (!spot) { ctx.restore(); return }
+  // Burned into the video already: its place is taken (the lineup hangs from it), and nothing is painted.
+  if (!spot || d.burned) { ctx.restore(); return }
   const { x, y } = spot
   // Pulse (0 to 1): the whole board swells a little about its middle, with a glow in the accent.
   if (pulse > 0) {

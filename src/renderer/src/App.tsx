@@ -57,6 +57,7 @@ import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { PresetDialog } from './components/PresetDialog'
 import { RallyCutDialog } from './components/RallyCutDialog'
+import { rallyBoards } from './rallyBoards'
 import { moveClipsToCut, type MoveProblem } from '../../shared/moveToCut'
 import { InsightDialog } from './components/InsightDialog'
 import { useLeague } from './app/useLeague'
@@ -830,6 +831,8 @@ export function App() {
   }, [video, project?.settings.overlay, project?.settings.theme])
   // The library's team colors, unless the video has its own 配色.
   const telopColors = useMemo(() => telopTeamColors(overlay, teamColors), [overlay, teamColors])
+  // The scoreboards a rallies-only cut burns into its picture, as the telops are set now.
+  const boardsFor = (m: Match, pre: number) => rallyBoards(m, pre, overlay, settings?.ourTeamCodes ?? [], teamColors)
   latest.current = { ...latest.current, rallyKeys: listThrough && listRefs.length === scopeRefs.length, listRefs, results, filter, matches, reels, reelId, reel, videos, videoId, video, orderOf, infoFor, selected, activeClipId, order, clipInfo, selectedAnn, overlay, settings, notice, dvwsRef: dvws, targetDvws, library, activeGroup }
   // After a save from the one-line window: the same play found again in the new list, then the next one opened.
   useEffect(() => {
@@ -1121,7 +1124,7 @@ export function App() {
     const color = playTeamColor(d, play, telopColors)
     const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
     const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
-    const scoreboard = withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors)
+    const scoreboard = { ...withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), burned: matches[c.matchId]?.rallyCut?.scoreboard }
     return { scoreboard, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed,
       contactSec: play.skill === 'S' && overlay.scoreboard.pulse && closeScore(scoreboard, overlay.scoreboard.pulseFrom, overlay.scoreboard.pulseGap) ? tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0) : null } // a serve's contact at a close score: the scoreboard swells up to it
   }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen, targetDvws]) // settingsOpen: the type rows are read again once the settings close
@@ -1154,7 +1157,7 @@ export function App() {
         if (!v) {
           const color = playTeamColor(d, play, telopColors)
           const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
-          v = { scoreboard: withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption,
+          v = { scoreboard: { ...withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), burned: match.rallyCut?.scoreboard }, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption,
             contactSec: pulseOn(play, overlay.scoreboard) ? play.time + match.offsetSec : null }
           cache.set(playId, v)
         }
@@ -1977,8 +1980,8 @@ export function App() {
           onExport={f => void exportScout(scoutEditsOf, f)} onClose={() => setScoutEditsOf(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
-      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
-      {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]}
+      {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} boards={boardsFor} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
+      {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]} boards={boardsFor}
         onMoveClips={noClips} onMade={refreshLibrary} onClose={() => setRallyCutLib(null)} />}
       {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}

@@ -28,6 +28,7 @@ export type ReceptionEvent =
 export interface ServeTarget {
   fp: string; playId: number; at: number; near: boolean; side: Side; rotation: number | null
   outsides: { jersey: number; front: boolean }[]
+  libero?: number // the jersey of the libero on court, where the scout tells it (liberoOn)
   receiver: Slot | null; ball: Spot | null
   opBack: boolean // the opposite is in the back row, so may be about the zone 1 corner
   float?: boolean // a float serve: received further forward, some stepping well up
@@ -47,8 +48,9 @@ export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: num
     const who = r ? players.find(p => p.side === side && p.jersey === r.jersey) : undefined
     const out = who ? outsides.find(o => o.jersey === who.jersey) : undefined
     const receiver: Slot | null = out ? (out.front ? 'F' : 'B') : who && (who.libero || roleOf(who) === 'L') ? 'L' : null
+    const libero = liberoOn(dvw, s, side, p => !!p.libero || roleOf(p) === 'L')
     return [{
-      fp: s.fingerprint, playId: s.id, side, outsides, receiver,
+      fp: s.fingerprint, playId: s.id, side, outsides, receiver, ...(libero !== undefined ? { libero } : {}),
       opBack: players.some(p => p.side === side && s.back?.includes(p.key) && roleOf(p) === 'OP'),
       at: Math.round((marks?.[s.fingerprint]?.hit ?? s.time + offsetSec + DELAY_SEC) * 1000) / 1000, // a hit marked by hand is the moment itself
       near: nearSide(court, s) === side,
@@ -61,6 +63,31 @@ export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: num
 }
 
 export type Three = Record<Slot, Dot>
+
+// Which of the receiving team's liberos is on court for a serve. With one, that one. With two, the scout
+// tells: one who played a ball in this rally; else the one who played a ball in the nearest rally of the
+// set where the team received in the same rotation (some teams pass with one libero in some rotations and
+// the other in the rest), then in any rotation of the set; else the one with the most receptions in the
+// match in this rotation, then in any. undefined: no libero, or no
+// play tells.
+export function liberoOn(dvw: ParsedDVW, serve: Play, side: Side, isLibero: (p: Player) => boolean): number | undefined {
+  const liberos = Object.values(dvw.players).filter(p => p.side === side && isLibero(p)).map(p => p.jersey)
+  if (liberos.length <= 1) return liberos[0]
+  const touch = (rallyId: number | null) => (rallyId === null ? undefined : dvw.plays.find(p => p.rallyId === rallyId && p.side === side && liberos.includes(p.jersey))?.jersey)
+  const here = touch(serve.rallyId)
+  if (here !== undefined) return here
+  const rotOf = (p: Play) => (side === '*' ? p.homeRot : p.awayRot)
+  const same = (p: Play) => rotOf(serve) !== null && rotOf(p) === rotOf(serve)
+  const receiving = dvw.plays.filter(p => p.skill === 'S' && p.side !== side && p.setNum === serve.setNum && p.rallyId !== serve.rallyId)
+    .sort((p, q) => +same(q) - +same(p) || Math.abs(p.id - serve.id) - Math.abs(q.id - serve.id) || p.id - q.id)
+  for (const s of receiving) { const j = touch(s.rallyId); if (j !== undefined) return j }
+  const most = (keep: (p: Play) => boolean) => {
+    const n = new Map<number, number>()
+    for (const p of dvw.plays) if (p.skill === 'R' && p.side === side && liberos.includes(p.jersey) && keep(p)) n.set(p.jersey, (n.get(p.jersey) ?? 0) + 1)
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  }
+  return most(same) ?? most(() => true)
+}
 
 // The back-row opposite hangs about the zone 1 corner (the team's own right, by the end line) on the way
 // to attack from the back, and passes for the outside on that side: whoever is there is not a passer.

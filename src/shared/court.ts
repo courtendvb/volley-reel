@@ -71,12 +71,13 @@ function zonesFrom(play: ZonePlay, ownNear: boolean, next?: ZonePlay | null): Pl
 // the shot: the play itself, or what a reception or dig answers. These are the usual ones; a project
 // sets its own (ProjectSettings.strikeHeights: a women's or youth team hits lower), and App hands them
 // over as the project's settings change, as it does the chart colours.
+export const NET_TOP_Z = 2.43 // the men's net; a project can set its own (StrikeHeights.net)
 export const JUMP_SERVE_Z = 3.1
 export const FLOAT_SERVE_Z = 3
 export const ATTACK_Z = 3.15
 export const SET_Z = 2.4
-export interface StrikeHeights { jumpServe?: number; floatServe?: number; attack?: number; set?: number }
-export const STRIKE_HEIGHTS: Required<StrikeHeights> = { jumpServe: JUMP_SERVE_Z, floatServe: FLOAT_SERVE_Z, attack: ATTACK_Z, set: SET_Z }
+export interface StrikeHeights { jumpServe?: number; floatServe?: number; attack?: number; set?: number; net?: number }
+export const STRIKE_HEIGHTS: Required<StrikeHeights> = { jumpServe: JUMP_SERVE_Z, floatServe: FLOAT_SERVE_Z, attack: ATTACK_Z, set: SET_Z, net: NET_TOP_Z }
 export const STRIKE_HEIGHT_RANGE = { min: 1, max: 4.5, step: 0.05 }
 let heights: Required<StrikeHeights> = STRIKE_HEIGHTS
 export const getStrikeHeights = (): Required<StrikeHeights> => heights
@@ -145,10 +146,22 @@ export function playPoints(play: ClickPlay & Pick<Play, 'code' | 'shotCode' | 's
   const middle = coded ? spotArea(coded, true) : null
   const setFrom = !end || play.skill !== 'E' ? null : middle ? { x: middle.u0 + middle.du / 2, y: middle.v0 + middle.dv / 2 } : on(SETTER_SPOT)
   const shot = play.shotCode ?? play.code, start = on(clicks.start) ?? setFrom, z = strikeHeight(shot)
+  // A serve error into the net (coded to zone 3, or marked N) ends at the tape, not on the floor under it.
+  const net = !!end && isNetServe(play)
   return {
-    start, end, ...(start && z ? { startZ: z, arc: shotPath(shot, play.setTo).arc } : {}), ...(play.skill === 'E' ? { endZ: heights.attack } : {}),
+    start, end: net ? { x: end!.x, y: 0.5 } : end, ...(start && z ? { startZ: z, arc: net ? NET_SERVE_ARC : shotPath(shot, play.setTo).arc } : {}),
+    ...(play.skill === 'E' ? { endZ: heights.attack } : net ? { endZ: heights.net - NET_SERVE_UNDER_Z } : {}),
     ...(clicks.startRough ? { startRough: true } : {}), ...(clicks.endRough ? { endRough: true } : {}),
   }
+}
+
+// A serve error that went into the net: its end zone is 3 (the net's middle zone) or its code carries an N after the zone.
+// Its curve stops NET_SERVE_UNDER_Z (0.3 m) below the top of the net, where the ball hit the net.
+const NET_SERVE_UNDER_Z = 0.3
+// It was aimed over, but did not rise enough: the path is nearly straight, not the usual serve's high arc.
+const NET_SERVE_ARC = 0.2
+function isNetServe(play: Pick<Play, 'skill' | 'code' | 'endZone'>): boolean {
+  return play.skill === 'S' && play.code.charAt(5) === '=' && (play.endZone === 3 || /N/.test(play.code.substring(11)))
 }
 
 // A play's clicks, or where its coded zones say when the DVW has none: the middle of the zone or
@@ -435,14 +448,14 @@ export function flightMoves(style: GridStyle, zones: PlayZones | null | undefine
 // top when struck far from it (a back-row attack), which seen from high up looks like going through the net.
 // So where the path crosses the net (y 0.5) and is lower than the tape plus the ball's size, the arc is raised
 // until it passes just over (never lowered, and never more than NET_ARC_MAX).
-export const NET_TOP_Z = 2.43, BALL_RADIUS_Z = 0.11, NET_ARC_MAX = 3
+export const BALL_RADIUS_Z = 0.11, NET_ARC_MAX = 3
 export function flightZ(p: PlayPoints, s: number): number {
   const z0 = p.startZ ?? 0, z1 = p.endZ ?? 0, arc = p.arc ?? 0
   let lift = arc
   const a = p.start, b = p.end
   if (a && b && (a.y - 0.5) * (b.y - 0.5) < 0) {
     const sn = (0.5 - a.y) / (b.y - a.y), room = 4 * sn * (1 - sn)
-    const need = (NET_TOP_Z + BALL_RADIUS_Z - (z0 * (1 - sn) + z1 * sn)) / room
+    const need = (heights.net + BALL_RADIUS_Z - (z0 * (1 - sn) + z1 * sn)) / room
     if (need > lift) lift = Math.min(need, Math.max(arc, NET_ARC_MAX))
   }
   return z0 * (1 - s) + z1 * s + 4 * lift * s * (1 - s)

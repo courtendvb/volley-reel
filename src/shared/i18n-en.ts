@@ -1055,6 +1055,7 @@ export const EN: Record<string, string> = {
   "チャートの色と点": "Chart colors and points",
   "打点の高さ": "Contact heights",
   "ジャンプサーブ": "Jump serve",
+  "ネットの上端": "Top of the net",
   "フローターサーブ": "Float serve",
   "既定 {0} m": "Default {0} m",
   "コートに描くボールの軌道が、どの高さから打たれたとするか（メートル）。女子やユースのチームでは低めにします。セットの軌道はアタックの高さで終わります。このプロジェクトのすべての動画とデータスライドに使います。": "How high the ball is struck for the flights drawn on the court, in metres. Lower them for a women's or youth team. A set's flight ends at the attack's height. Used for every video and data slide in this project.",

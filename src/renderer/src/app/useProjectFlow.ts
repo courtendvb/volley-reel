@@ -38,7 +38,7 @@ interface Host {
   setProgress: (p: ImportProgress | null) => void
   markSaved: (objs: [string, object][]) => void
   clearHistory: () => void
-  flushAll: () => Promise<unknown>
+  flushAll: () => Promise<boolean>
   record: (s: Snapshot, merge?: boolean) => void
   checkSlideFiles: (rs: Reel[]) => Promise<void>
 }
@@ -142,7 +142,7 @@ export function useProjectFlow(h: Host) {
         const now = await api.scoutTimes(ids)
         const changed = ids.filter(id => now[id] !== null && now[id] !== was[id])
         if (!changed.length) return
-        await flushAll()
+        if (!await flushAll()) return
         const p = await api.getProject()
         const r = await loadProject(p)
         if (!r || !p) return
@@ -171,7 +171,7 @@ export function useProjectFlow(h: Host) {
     resetView(); await loadProject(p); setRecent(await api.recentProjects())
   })
   const goHome = async () => {
-    await flushAll() // nothing pending is lost on the way out
+    if (!await flushAll()) return // nothing pending is lost on the way out
     playback.stopSequence()
     await api.closeProject()
     resetView()
@@ -190,7 +190,7 @@ export function useProjectFlow(h: Host) {
   // replace: another scout file in place of the match's one (still there). Pending edits are saved
   // first, since the project is read again; the note says how the scenes' clips found their plays.
   const relocate = (id: string, part: MissingPart, replace = false) => guard(async () => {
-    await flushAll()
+    if (!await flushAll()) return
     const r = await api.relocateMatch(id, part, replace)
     if (!r) return
     setLibrary(r.library)
@@ -231,13 +231,15 @@ export function useProjectFlow(h: Host) {
     }))
   })
   const deleteProject = (r: RecentProject) => guard(async () => {
-    if (!await askYes({ title: t('プロジェクト「{0}」を削除しますか？', r.name), body: t('{0}\nフォルダごとゴミ箱に移します。戻すときは、ゴミ箱から元に戻してください（試合の動画と DVW は消えません）。', r.path),
+    if (!await askYes({ title: t('プロジェクト「{0}」を削除しますか？', r.name), body: t('{0}\nフォルダごとゴミ箱に移します。戻すときは、ゴミ箱から元に戻してください（試合の動画と DVW / VSM は消えません）。', r.path),
       yes: t('ゴミ箱に移す'), danger: true })) return
     setRecent(await api.deleteProject(r.path))
     setNotice(t('プロジェクト「{0}」をゴミ箱に移しました', r.name))
   })
   const importOne = () => guard(async () => { const m = await api.importMatch(); if (m) setLibrary(await api.getLibrary()) })
   const pickerDone = (r: { name: string; codes: string[]; matchIds: string[]; chooseFolder?: boolean }) => guard(async () => {
+    // Editing the match list reloads the project, including its scenes.
+    if (picker === 'edit' && !await flushAll()) return
     setPicker(null)
     if (picker === 'create') {
       const p = await api.createProject({ name: r.name, ourTeamCodes: r.codes, matchIds: r.matchIds, chooseFolder: r.chooseFolder })

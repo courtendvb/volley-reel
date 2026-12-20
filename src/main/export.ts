@@ -5,7 +5,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { dirname, join } from 'node:path'
 import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/types'
 import { chapterMetadata, chapterText } from '../shared/video'
 import { compareArgs, type CompareRun } from '../shared/compareExport'
@@ -24,7 +25,18 @@ class ExportCancelled extends Error {
   constructor() { super('cancelled') }
 }
 
+// Keep the final rename on the destination filesystem, even for projects on another drive.
+const stagingPath = (file: string) => join(dirname(file), '.vr-' + randomUUID() + '.mp4')
+
 export class Exporter {
+  private async publish(temp: string, target: string): Promise<number> {
+    const { size } = await stat(temp)
+    if (!size) throw new Error(t('動画ファイルが空です。'))
+    if (this.cancelled) throw new ExportCancelled()
+    await rename(temp, target)
+    return size
+  }
+
   private child: ChildProcess | null = null
   private cancelled = false
   running = false
@@ -38,15 +50,14 @@ export class Exporter {
     this.cancelled = false
     const t0 = Date.now()
     const elapsed = () => (Date.now() - t0) / 1000
-    // A clip with a voice-over lasts as long as the voice when that is longer: its picture repeats.
-    const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
-    const total = job.items.reduce((s, it) => s + dur(it), 0)
-    await rm(workDir, { recursive: true, force: true })
-    await mkdir(workDir, { recursive: true })
-    // The result is reported only after the work folder is cleaned up and the exporter is free, so a
-    // next export started from it (scene by scene) can't have its files removed under it.
+    const temp = stagingPath(job.outPath)
     let result: ExportEvent | null = null
     try {
+      // A clip with a voice-over lasts as long as the voice when that is longer: its picture repeats.
+      const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
+      const total = job.items.reduce((s, it) => s + dur(it), 0)
+      await rm(workDir, { recursive: true, force: true })
+      await mkdir(workDir, { recursive: true })
       if (!job.items.length) throw new Error(t('書き出すクリップがありません'))
       const enc = encoderArgs(job.fpsStr)
       // The voice-overs (none: the video stays silent, as without the setting).
@@ -117,8 +128,8 @@ export class Exporter {
       await this.ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, ...(withSound ? ['-i', sound] : []), ...(chapterList ? ['-i', meta] : []),
         ...(withSound ? ['-map', '0:v', '-map', '1:a'] : chapterList ? ['-map', '0'] : []),
         ...(chapterList ? ['-map_metadata', String(metaAt), '-map_chapters', String(metaAt)] : []),
-        '-c', 'copy', '-movflags', '+faststart', job.outPath], () => {})
-      const sizeBytes = (await stat(job.outPath)).size
+        '-c', 'copy', '-movflags', '+faststart', temp], () => {})
+      const sizeBytes = await this.publish(temp, job.outPath)
       result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
       if (job.chapters?.length && job.chaptersText) {
         // "<video> チャプター.txt" beside the MP4, ready to paste into a YouTube description.
@@ -129,13 +140,14 @@ export class Exporter {
       }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) {
-        await rm(job.outPath, { force: true }) // never leave half a file behind
         result = { type: 'cancelled' }
       } else {
         result = { type: 'error', message: (e as Error).message }
       }
     } finally {
       this.child = null
+      await rm(temp, { force: true }).catch(() => {})
+      // The next scene can start as soon as the result is emitted. Clean up first.
       await rm(workDir, { recursive: true, force: true }).catch(() => {})
       this.running = false
       if (result) emit(result)
@@ -149,16 +161,18 @@ export class Exporter {
     this.cancelled = false
     const t0 = Date.now()
     const elapsed = () => (Date.now() - t0) / 1000
+    const temp = stagingPath(run.outPath)
     let result: ExportEvent
     try {
       emit({ type: 'progress', ratio: 0, item: 0, items: 1, elapsedSec: 0 })
-      await this.ffmpeg(compareArgs(run), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
-      result = { type: 'done', outPath: run.outPath, elapsedSec: elapsed(), footageSec: run.durationSec, sizeBytes: (await stat(run.outPath)).size }
+      await this.ffmpeg(compareArgs({ ...run, outPath: temp }), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
+      result = { type: 'done', outPath: run.outPath, elapsedSec: elapsed(), footageSec: run.durationSec, sizeBytes: await this.publish(temp, run.outPath) }
     } catch (e) {
-      if (e instanceof ExportCancelled || this.cancelled) { await rm(run.outPath, { force: true }); result = { type: 'cancelled' } }
+      if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }
       else result = { type: 'error', message: (e as Error).message }
     } finally {
       this.child = null
+      await rm(temp, { force: true }).catch(() => {})
       this.running = false
     }
     emit(result)

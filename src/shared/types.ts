@@ -428,7 +428,7 @@ export interface Api {
   smokeRightClick?: (x: number, y: number) => Promise<void> // real mouse: a right click
   smokeKey?: (key: string) => Promise<void> // a real key press
   // Closing the window: the main process asks for pending saves to be written, then closes.
-  onFlushRequest(cb: () => Promise<void>): () => void
+  onFlushRequest(cb: () => Promise<boolean>): () => void
   // Dev smoke check only: edit a match's DVW copy (adds a point, deletes one play line).
   smokeEditDvw?: (matchId: string, deleteCode: string, deleteTime: number, to?: string) => Promise<{ path: string; note: string }>
   smokeNextOpen?: (path: string) => Promise<void> // the next open-file dialog answers with this path

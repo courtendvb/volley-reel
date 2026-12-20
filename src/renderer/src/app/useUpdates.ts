@@ -7,7 +7,7 @@ import { askYes } from '../components/AskDialog'
 
 const api = window.api
 
-export function useUpdates(flushAll: () => Promise<unknown>, exporting: () => boolean, setError: (e: string) => void) {
+export function useUpdates(flushAll: () => Promise<boolean>, exporting: () => boolean, setError: (e: string) => void) {
   const [appVersion, setAppVersion] = useState('')
   const [update, setUpdate] = useState<UpdateEvent | null>(null)
   const [updateLater, setUpdateLater] = useState(false)
@@ -25,7 +25,7 @@ export function useUpdates(flushAll: () => Promise<unknown>, exporting: () => bo
     if (exporting() && !await askYes({ title: t('書き出し中です。書き出しを中止して再起動しますか？'), body: t('書き出しは最初からやり直しになります。'), yes: t('中止して再起動'), danger: true, cancelLabel: t('書き出しを続ける') })) return
     setUpdateBusy(true)
     try {
-      await flushAll()
+      if (!await flushAll()) { setUpdateBusy(false); return }
       await api.installUpdate()
     } catch (e) {
       setError(t('更新できませんでした: {0}', (e as Error).message))

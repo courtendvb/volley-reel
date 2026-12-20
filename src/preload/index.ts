@@ -193,7 +193,11 @@ const api: Api = {
   smokeScan: folders => ipcRenderer.invoke('smoke:scan', folders),
   smokeCreateProject: (dir, init) => ipcRenderer.invoke('smoke:createProject', dir, init),
   onFlushRequest: cb => {
-    const h = () => { void cb().finally(() => ipcRenderer.send('app:flushed')) }
+    const h = async (_event: unknown, id: number) => {
+      let ok = false
+      try { ok = await cb() } catch { /* An unexpected rejection also blocks closing. */ }
+      ipcRenderer.send('app:flushed', id, ok)
+    }
     ipcRenderer.on('app:flush', h)
     return () => ipcRenderer.off('app:flush', h)
   },

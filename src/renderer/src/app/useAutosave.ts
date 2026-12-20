@@ -5,6 +5,7 @@ import type { Reel } from '../../../shared/reel'
 import type { Video } from '../../../shared/video'
 import type { AppLatest } from './appState'
 import { t } from '../../../shared/i18n'
+import { extraSaves, flushChecks, PendingWrites } from './pendingWrites'
 
 const api = window.api
 export const SAVE_DELAY_MS = 400
@@ -14,27 +15,41 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
   const saved = useRef(new Map<string, object>())
   const savedJson = useRef(new Map<string, string>())
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'error'>('saved')
+  const [matchState, setMatchState] = useState<typeof saveState>('saved')
+  const [matchWrites] = useState(() => new PendingWrites(setError, setMatchState))
+  const timers = useRef<number[]>([])
   const allClean = () => latest.current.reels.every(x => saved.current.get(`scene:${x.id}`) === x)
     && latest.current.videos.every(x => saved.current.get(`video:${x.id}`) === x)
   const saveNow = useCallback(async (kind: 'scene' | 'video', obj: Reel | Video) => {
     const key = `${kind}:${obj.id}`
-    if (saved.current.get(key) === obj) return
+    if (saved.current.get(key) === obj) return true
     // Serialized only here, for an object that may have changed: an edit that ended where it
     // started is not written again.
     const json = JSON.stringify(obj)
-    if (savedJson.current.get(key) === json) { saved.current.set(key, obj); if (allClean()) setSaveState('saved'); return }
+    if (savedJson.current.get(key) === json) { saved.current.set(key, obj); if (allClean()) setSaveState('saved'); return true }
+    // An undo during an in-flight save must still write the restored version.
+    saved.current.delete(key); savedJson.current.delete(key)
     try {
       if (kind === 'scene') await api.saveReel(obj as Reel); else await api.saveVideo(obj as Video)
       saved.current.set(key, obj); savedJson.current.set(key, json)
       if (allClean()) setSaveState('saved')
+      return true
     } catch (e) {
       setSaveState('error')
       setError(t('{0}を保存できませんでした: {1}', kind === 'scene' ? t('シーン') : t('動画'), (e as Error).message))
+      return false
     }
   }, [])
-  const flushAll = useCallback(() => Promise.all([
-    ...latest.current.reels.map(r => saveNow('scene', r)), ...latest.current.videos.map(v => saveNow('video', v)),
-  ]), [saveNow])
+  const flushAll = useCallback(async () => {
+    timers.current.forEach(clearTimeout)
+    const ok = await flushChecks([
+      ...latest.current.reels.map(r => saveNow('scene', r)),
+      ...latest.current.videos.map(v => saveNow('video', v)),
+      matchWrites.flush(), ...Array.from(extraSaves, save => save()),
+    ])
+    // If another edit arrived during the wait, stay in the editor.
+    return ok && allClean() && !matchWrites.dirty
+  }, [saveNow, matchWrites])
 
   useEffect(() => {
     const dirty = [
@@ -43,10 +58,10 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
     ]
     if (!dirty.length) return
     setSaveState(s => (s === 'error' ? s : 'pending'))
-    const timers = dirty.map(([k, o]) => window.setTimeout(() => void saveNow(k, o), SAVE_DELAY_MS))
-    return () => timers.forEach(t => clearTimeout(t))
+    timers.current = dirty.map(([k, o]) => window.setTimeout(() => void saveNow(k, o), SAVE_DELAY_MS))
+    return () => timers.current.forEach(t => clearTimeout(t))
   }, [reels, videos, saveNow])
-  useEffect(() => api.onFlushRequest(async () => { await flushAll() }), [flushAll])
+  useEffect(() => api.onFlushRequest(flushAll), [flushAll])
 
   // What a project load reads counts as saved; a deleted scene or video is forgotten.
   const markSaved = useCallback((objs: [string, object][]) => {
@@ -55,5 +70,6 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
   }, [])
   const forget = useCallback((key: string) => { saved.current.delete(key); savedJson.current.delete(key) }, [])
 
-  return { saveState, flushAll, markSaved, forget }
+  const combined = saveState === 'error' || matchState === 'error' ? 'error' : matchState === 'pending' ? 'pending' : saveState
+  return { matchWrites, saveState: combined, flushAll, markSaved, forget }
 }

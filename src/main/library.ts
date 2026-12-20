@@ -508,7 +508,7 @@ export class Library {
       try {
         lib.roleMap = cleanRoles((await readJSON<unknown>(rolesFile)).data) ?? {}
       } catch {
-        lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
+        lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW / VSM の選手表のポジションを使います）'))
       }
     }
     const templatesFile = join(dir, 'report-templates.json')
@@ -606,7 +606,7 @@ export class Library {
       next = { ...m, dvwPath: path }
       note = replace
         ? (codes === was ? t('{0}: スカウトファイルを {1} に差し替えました', m.name, basename(path)) : t('{0}: スカウトファイルを {1} に差し替えました（チームが {2} から {3} に変わっています。別の試合でないか確認してください）', m.name, basename(path), was, codes))
-        : (codes === was ? t('{0}: DVW の場所を更新しました', m.name) : t('{0}: DVW の場所を更新しました（チームが {1} から {2} に変わっています。別の試合でないか確認してください）', m.name, was, codes))
+        : (codes === was ? t('{0}: DVW / VSM の場所を更新しました', m.name) : t('{0}: DVW / VSM の場所を更新しました（チームが {1} から {2} に変わっています。別の試合でないか確認してください）', m.name, was, codes))
     } else {
       progress({ stage: 'probe', message: t('{0} を確認しています', basename(path)) })
       const info = await probe(path)
@@ -712,7 +712,7 @@ export class Library {
   async correctedScout(id: string, format?: 'dvw' | 'vsm'): Promise<{ text: string; kind: 'dvw' | 'vsm'; encoding: 'latin1' | 'utf8'; skipped: number }> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
+    if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW / VSM が見つかりません（{1}）', m.name, m.dvwPath))
     const { text, encoding } = decodeScout(await readFile(m.dvwPath))
     const edits = scoutEditsOf(m)
     const roster = rosterOut(await this.scout(m.dvwPath, edits), await this.parse(id))
@@ -889,7 +889,7 @@ export class Library {
   async parse(id: string): Promise<ParsedDVW> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW が見つかりません（{1}）', m.name, m.dvwPath))
+    if (!existsSync(m.dvwPath)) throw new Error(t('{0}: DVW / VSM が見つかりません（{1}）', m.name, m.dvwPath))
     const dvw = await this.scout(m.dvwPath, scoutEditsOf(m))
     // The file was written again under the same name: the row's result follows it.
     if (!sameResult(m.result, matchResult(dvw))) await this.saveMatch(this.matches.get(id) ?? m).catch(() => {})
@@ -941,7 +941,7 @@ export class Library {
     const warnings: string[] = []
     const first = dvw.plays[0].time, last = dvw.plays[dvw.plays.length - 1].time
     if (last > info.durationSec) {
-      warnings.push(t('DVW の時刻（{0}〜{1}）が動画の長さ（{2}）を超えています。別の動画かオフセットのずれの可能性があります', fmt(first), fmt(last), fmt(info.durationSec)))
+      warnings.push(t('DVW / VSM の時刻（{0}〜{1}）が動画の長さ（{2}）を超えています。別の動画かオフセットのずれの可能性があります', fmt(first), fmt(last), fmt(info.durationSec)))
     }
     if (dvw.allHome) warnings.push(t('全プレーがホーム側で入力されています（全部ホーム入力）。チームの区別はできません'))
 

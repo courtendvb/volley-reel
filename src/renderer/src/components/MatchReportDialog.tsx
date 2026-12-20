@@ -18,8 +18,8 @@ const ALL = '__all'
 const ZOOMS = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5]
 const loadZoom = () => { try { const z = Number(localStorage.getItem('vr.reportZoom')); return ZOOMS.includes(z) ? z : 1.3 } catch { return 1.3 } }
 
-export function MatchReportDialog({ matches: given, dvws, initial, ourCodes, onClose, onPick }: {
-  matches: Match[]; dvws: Record<string, ParsedDVW>; initial: string | null; onClose: () => void
+export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCodes, onClose, onPick }: {
+  totals: Match[]; matches: Match[]; dvws: Record<string, ParsedDVW>; initial: string | null; onClose: () => void
   ourCodes: string[] // the target team's codes
   onPick: (p: ReportPick) => void // a number clicked: show its plays in the play list
 }) {
@@ -51,11 +51,11 @@ export function MatchReportDialog({ matches: given, dvws, initial, ourCodes, onC
   // The target team's side in each match it played, and the other team's name for the row.
   const ours = useMemo(() => {
     const codes = ourCodes.map(c => c.toUpperCase())
-    return matches.flatMap((m): (ReportMatch & { id: string })[] => {
+    return newestFirst(totals).flatMap((m): (ReportMatch & { id: string })[] => {
       const d = dvws[m.id], i = d ? d.teams.findIndex(t => codes.includes(t.code.toUpperCase())) : -1
       return d && i >= 0 ? [{ id: m.id, d, side: i === 0 ? '*' : 'a', label: `vs ${d.teams[1 - i].name || d.teams[1 - i].code}` }] : []
     })
-  }, [matches, dvws, ourCodes])
+  }, [totals, dvws, ourCodes])
   const players = useMemo(() => reportPlayers(ours), [ours])
   // The serve's Poss and Idx (serve index) columns: the team's own, for an account allowed it (src/internal/README.md).
   const poss = useInternal()

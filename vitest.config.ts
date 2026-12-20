@@ -1,3 +1,6 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
-export default defineConfig({ define: { __INTERNAL_EMAIL_HASHES__: '[]' } })
+export default defineConfig({
+  test: { exclude: [...configDefaults.exclude, '**/.claude/worktrees/**'] },
+  define: { __INTERNAL_EMAIL_HASHES__: '[]' },
+})

@@ -15,7 +15,7 @@ interface Props {
   onChooseLibrary: () => void
   onScan: (again?: boolean) => void
   onImportOne: () => void
-  onNewProject: () => void
+  onNewProject: (rows?: Match[]) => void
   onOpenProject: (path?: string) => void
   onOpenMatch: (matchId: string, code: string) => void // the match alone, that team ours
   onRelocate: (id: string, part: MissingPart, replace?: boolean) => void // replace: another scout file in place of one still there
@@ -42,7 +42,7 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
   const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
   return (
     <main className={`home${firstStepsLeft(counts) ? ' with-steps' : ''}`}>
-      <FirstSteps {...counts} busy={busy} onChooseLibrary={onChooseLibrary} onScan={() => onScan()} onNewProject={onNewProject} />
+      <FirstSteps {...counts} busy={busy} onChooseLibrary={onChooseLibrary} onScan={() => onScan()} onNewProject={() => onNewProject()} />
       <section className="home-library">
         <header className="home-head">
           <h2>{t('倉庫')}</h2>
@@ -52,21 +52,26 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
         </header>
         {!library ? (
           <div className="empty"><h2>{t('まず倉庫のフォルダを選んでください')}</h2>
-            <p className="muted">{t('試合（動画と DVW の組）を登録しておく場所です。動画と DVW はコピーせず、元の場所を参照します。')}</p>
+            <p className="muted">{t('試合（動画と DVW / VSM の組）を登録しておく場所です。動画と DVW / VSM はコピーせず、元の場所を参照します。')}</p>
             <button className="primary" onClick={onChooseLibrary}>{t('倉庫を選ぶ')}</button></div>
         ) : (
           <>
             <div className="filter-row home-tools">
               <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('チームコードや日付で絞り込み（例: ABC XYZ 2026-10）')} aria-label={t('試合の絞り込み')} />
-              <button className="primary" onClick={() => onScan()} disabled={busy} title={t('フォルダを選ぶと、動画と DVW を日付とチームコードで組にします')}>{t('フォルダから一括取り込み')}</button>
+              <button className="primary" onClick={() => onScan()} disabled={busy} title={t('フォルダを選ぶと、動画と DVW / VSM を日付とチームコードで組にします')}>{t('フォルダから一括取り込み')}</button>
               <button onClick={() => onScan(true)} disabled={busy} title={t('前回選んだフォルダをもう一度調べ、増えた試合を取り込みます（フォルダは選びなおしません）')}>{t('再読み込み')}</button>
               <button onClick={onImportOne} disabled={busy}>{t('1試合を取り込む')}</button>
             </div>
             <AccountNote what="import" matches={library.matches.length} />
-            <p className="count">{shown.length} / {library.matches.length} {t('試合')}</p>
+            <div className="library-results">
+              <span className="count">{shown.length} / {library.matches.length} {t('試合')}</span>
+              {q.trim() && shown.length > 0 && <button className="small" disabled={busy} onClick={() => onNewProject(shown)}>{t('検索結果からプロジェクトを作成')}</button>}
+              <span className="spacer" />
+              <span className="muted small">{t('チームコードを押すと、そのチームで1試合だけ開きます')}</span>
+            </div>
             <div className="match-table" role="list">
               {shown.map(m => <MatchRow key={m.id} m={m} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onRallyCut={() => onRallyCut(m.id)} onDelete={() => onDeleteMatch(m)} />)}
-              {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW のあるフォルダを選んでください。')}</p>}
+              {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW / VSM のあるフォルダを選んでください。')}</p>}
             </div>
           </>
         )}
@@ -74,9 +79,9 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
 
       <section className="home-projects">
         <header className="home-head"><h2>{t('プロジェクト')}</h2><span className="spacer" /><AccountButton /></header>
-        <p className="muted small">{t('分析対象チームごとにプロジェクトを作るのがお勧めです。1 試合だけ見るときは、左の試合の「〜で開く」が早い（その試合だけのプロジェクトができます）')}</p>
+        <p className="muted small">{t('複数の試合をまとめて分析するには、対象チームごとにプロジェクトを作ります。')}</p>
         <div className="home-actions">
-          <button className="primary" onClick={onNewProject} disabled={!library?.matches.length} title={library?.matches.length ? '' : t('先に倉庫に試合を入れてください')}>{t('新しいプロジェクト')}</button>
+          <button className="primary" onClick={() => onNewProject()} disabled={!library?.matches.length} title={library?.matches.length ? '' : t('先に倉庫に試合を入れてください')}>{t('新しいプロジェクト')}</button>
           <button onClick={() => onOpenProject()} disabled={!library}>{t('開く…')}</button>
         </div>
         <AccountNote what="newProject" />
@@ -127,7 +132,7 @@ function RecentList({ recent, busy, onOpen, onDelete, onRename }: { recent: Rece
                 onBlur={e => { setEditing(null); const n = e.currentTarget.value.trim(); if (n && n !== r.name) onRename(r, n) }}
                 onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = r.name; e.currentTarget.blur() } }} />
             ) : (
-              <button className="recent" onClick={() => onOpen(r.path)} title={r.path}>
+              <button className="recent" onClick={() => onOpen(r.path)} title={[r.name, r.path].join('\n')}>
                 <b>{r.name}</b>
                 {r.matches !== undefined && <span className="recent-meta">{r.code && <span className="recent-code">{r.code}</span>}{r.matches === 1 ? t('1 試合だけのプロジェクト') : t('{0} 試合', r.matches)}</span>}
                 <span className="muted">{r.path}</span>
@@ -193,7 +198,7 @@ export function MissingNote({ parts, busy, onRelocate }: { parts: MissingPart[];
   return (
     <span className="missing-note">
       {parts.map(p => (
-        <span key={p}>{p === 'video' ? t('動画') : 'DVW'}{t('が見つかりません')}
+        <span key={p}>{p === 'video' ? t('動画') : t('スカウトファイル')}{t('が見つかりません')}
           <button className="small" disabled={busy} onClick={e => { e.stopPropagation(); onRelocate(p) }} title={t('移動したファイルを選び直します')}>{t('場所を指定…')}</button></span>
       ))}
     </span>

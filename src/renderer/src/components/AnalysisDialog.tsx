@@ -1,3 +1,4 @@
+import { dateSpan } from '../../../shared/projectSelection'
 import { useEffect, useMemo, useState } from 'react'
 import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AfterRecTeam, type AttackCount, type AttackRef, type RecRow, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
@@ -42,6 +43,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
     }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? ''))
   }, [matches, dvws, ourCodes])
   const team = ourCodes[0] ?? ''
+  const dates = dateSpan(ours.map(m => m.d.date))
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal report-dialog analysis-dialog" role="dialog" aria-label={t('分析')} onClick={e => e.stopPropagation()}>
@@ -53,10 +55,15 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
           <span className="spacer" />
           <button onClick={onClose}>{t('閉じる')}</button>
         </div>
+        {team && <div className="analysis-scope">
+          <strong>{t('分析対象　{0}・プロジェクト全体の {1} 試合', team, ours.length)}</strong>
+          {dates && <span>{dates}</span>}
+          <span className="muted">{t('「検索する試合」の絞り込みは適用されません。')}</span>
+        </div>}
         <div className="analysis-body">
           <JumpContext.Provider value={onPick}>
           {!team ? <p className="muted">{t('設定で対象チームを決めると分析できます')}</p>
-            : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
+            : !ours.length ? <p className="muted">{t('{0} の試合の DVW / VSM がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
@@ -348,7 +355,7 @@ function AttackDetail({ list, team, roles }: { list: ReportMatch[]; team: string
         : view === 'position' ? positions.map(g => byPosition(g.role, g.ps))
         : shown.map(byPlayer)}
       <p className="hint">{t('対象チームの選手のアタックを、アタックコード（コンビ）別に全試合で合計します。効果率は（決定 − ミス − 被ブロック）÷ 打数。R にチェックを入れると、レセプションからの攻撃をそのレセプションの評価（# + ! -）ごとに、ディグ・チャンスボールなどからの攻撃を切り返しとして分けます')}</p>
-      {view === 'position' && <p className="hint">{t('ポジションは設定の選手のポジション、なければ DVW の選手表のもの')}</p>}
+      {view === 'position' && <p className="hint">{t('ポジションは設定の選手のポジション、なければ DVW / VSM の選手表のもの')}</p>}
     </div>
   )
 }

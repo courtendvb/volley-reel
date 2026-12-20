@@ -1,3 +1,4 @@
+import { extraSaves } from '../app/pendingWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LibraryInfo, ParsedDVW } from '../../../shared/types'
 import { jumpTime, playJumpRows } from '../../../shared/comparePlays'
@@ -85,9 +86,21 @@ export function CompareView({ initial, library, onExit, onError, onOpened }: Pro
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'error'>('saved')
   const savedJson = useRef('')
   const save = useCallback(async () => {
+    const cur = sRef.current
     const snap = snapshot(), json = JSON.stringify(snap)
-    if (json === savedJson.current) { setSaveState(p => (p === 'pending' ? 'saved' : p)); return }
-    try { await api.saveCompare(snap); savedJson.current = json; setSaveState('saved') } catch (e) { setSaveState('error'); onError(errorText(e)) }
+    if (json === savedJson.current) { setSaveState(p => (p === 'pending' ? 'saved' : p)); return true }
+    savedJson.current = ''
+    try {
+      await api.saveCompare(snap)
+      savedJson.current = json
+      if (cur !== sRef.current) return false
+      setSaveState('saved')
+      return true
+    } catch (e) {
+      setSaveState('error')
+      onError(errorText(e))
+      return false
+    }
   }, [snapshot, onError])
   useEffect(() => {
     setSaveState('pending')
@@ -95,10 +108,10 @@ export function CompareView({ initial, library, onExit, onError, onOpened }: Pro
     return () => clearTimeout(id)
   }, [s, save])
   useEffect(() => { const id = setInterval(() => void save(), 3000); return () => clearInterval(id) }, [save])
-  useEffect(() => api.onFlushRequest(() => save()), [save])
+  useEffect(() => { extraSaves.add(save); return () => { extraSaves.delete(save) } }, [save])
   const exit = async () => {
     for (const side of SIDES) vids.current[side]?.pause()
-    await save()
+    if (!await save()) return
     onExit(snapshot())
   }
 

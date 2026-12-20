@@ -1,6 +1,18 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "カードのタイトル": "Card title",
+  "この内容で書き出しますか？": "Export with this content?",
+  "{0} クリップ・タイトルカード {1} 枚・{2}": "{0} clips · {1} title cards · {2}",
+  "（{0} 本のファイル）": " ({0} files)",
+  "タイトルカードを入れます": "A title card is shown",
+  "タイトルカードは入りません": "No title card",
+  "（タイトルなし）": "(no title)",
+  "カードなし": "No card",
+  "外してあります（書き出さない）": "Switched off (not exported)",
+  "書き出す": "Export",
+  "マーカー {0}「{1}」": "Marker {0} \"{1}\"",
+  "その他（マーカーなし）": "Other (no marker)",
   "このマーカーだけ別の表示": "This marker looks its own way",
   "このマーカーのクリップすべてを、下の表示の別の設定にする（あとで足したクリップにも効く）": "Gives all this marker's clips their own settings below (clips added later get them too)",
   "下の変更は、このマーカーのすべてのクリップに入ります。グリッドと手前のチームは、これまでどおり試合の設定です": "Changes below go to all this marker's clips. The grid and the near team stay the match's",

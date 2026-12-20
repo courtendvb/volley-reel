@@ -2,6 +2,18 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "カードのタイトル": "Título de la tarjeta",
+  "この内容で書き出しますか？": "¿Exportar con este contenido?",
+  "{0} クリップ・タイトルカード {1} 枚・{2}": "{0} clips · {1} tarjetas de título · {2}",
+  "（{0} 本のファイル）": " ({0} archivos)",
+  "タイトルカードを入れます": "Se muestra una tarjeta de título",
+  "タイトルカードは入りません": "Sin tarjeta de título",
+  "（タイトルなし）": "(sin título)",
+  "カードなし": "Sin tarjeta",
+  "外してあります（書き出さない）": "Desactivado (no se exporta)",
+  "書き出す": "Exportar",
+  "マーカー {0}「{1}」": "Marcador {0} \"{1}\"",
+  "その他（マーカーなし）": "Otros (sin marcador)",
   "いまのプレー: {0}": "Jugada actual: {0}",
   "コートが重なりました": "Las canchas quedaron superpuestas",
   "合わせました。カメラの角度の違いによるずれが残っています（約 {0}%）": "Alineadas. La diferencia de ángulo de cámara deja algo de desfase (aprox. {0}%)",

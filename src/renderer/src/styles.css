@@ -1678,3 +1678,18 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .chrono-calls caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
 .chrono-calls th, .chrono-calls td { padding: 2px 10px; border-bottom: 1px solid var(--border, #ddd); text-align: right; }
 .chrono-calls th:first-child, .chrono-calls td:first-child { text-align: left; }
+
+/* The last look before an export: cards on / off, their titles, clips per scene and marker. */
+.modal.export-confirm { width: min(640px, 94vw); max-height: 88vh; gap: var(--space-3); }
+.xc-sum { margin: 0; color: var(--sub); }
+.xc-list { overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3); }
+.xc-row { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(8em, 1.4fr) auto; align-items: baseline; gap: var(--space-3); }
+.xc-marker { padding-left: var(--space-5); color: var(--sub); }
+.xc-marker.off { opacity: .6; }
+.xc-n { font-variant-numeric: tabular-nums; text-align: right; }
+.xc-card { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xc-card.on { color: var(--ok-text); }
+.xc-card.off { color: var(--sub); }
+.xc-card { display: inline-flex; align-items: baseline; gap: var(--space-2); cursor: pointer; }
+.xc-card input { flex: none; }
+.xc-card .xc-title { flex: 1; min-width: 6em; }

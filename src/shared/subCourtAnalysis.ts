@@ -1,6 +1,7 @@
 // The small court's analysis mode: the searched plays as points on one court seen from the play's own
 // team (its end line at the bottom, u across, v from its own end line up), and an area drawn on it that
 // keeps the list to the plays whose point is inside. Pure, so it is unit-tested without the app.
+import { placeColor, type SeasonPlace } from './seasonColors'
 import { playClicks, setClickOf } from './court'
 import { setBefore } from './setChart'
 import type { ClickPoint, Play } from './types'
@@ -40,6 +41,7 @@ export function serveMark(serve: Pick<Play, 'code' | 'effect'>): Mark {
 // point a square with an X, the rest an unfilled ring).
 const SET_PLACE_COLORS = { z4: '#2563EB', z2: '#EF4444', z1: '#991B1B', z3: '#16A34A', pipe: '#9333EA', dump: '#EAB308' }
 export type SetPlace = keyof typeof SET_PLACE_COLORS
+const SEASON_PLACE: Record<SetPlace, SeasonPlace> = { z4: 'left', z3: 'middle', z2: 'right', z1: 'right', pipe: 'pipe', dump: 'dump' }
 const CODED_PLACE: Record<string, SetPlace> = { F: 'z4', C: 'z3', B: 'z2', P: 'pipe' }
 export function setPlace(set: Pick<Play, 'code' | 'playerKey'>, attack: Pick<Play, 'startZone' | 'playerKey'> | null): SetPlace | null {
   if (attack?.playerKey === set.playerKey) return 'dump'
@@ -52,7 +54,7 @@ export function setPlace(set: Pick<Play, 'code' | 'playerKey'>, attack: Pick<Pla
 export function setMark(set: Play, plays: () => Play[]): Mark {
   const attack = attackAfter(plays(), set), place = setPlace(set, attack)
   const e = attack?.effect
-  return { color: place ? SET_PLACE_COLORS[place] : GREY, shape: e === '#' ? 'circle' : e === '=' || e === '/' ? 'crossSquare' : 'ring' }
+  return { color: place ? placeColor(SEASON_PLACE[place], SET_PLACE_COLORS[place]) : GREY, shape: e === '#' ? 'circle' : e === '=' || e === '/' ? 'crossSquare' : 'ring' }
 }
 // The same team's next contact after a set, when it is an attack in the same rally.
 function attackAfter(plays: Play[], set: Play): Play | null {

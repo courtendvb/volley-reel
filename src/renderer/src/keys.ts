@@ -1,3 +1,4 @@
+import { allSeasons, currentSeason, saveSeasons } from './seasons'
 import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type ReceptionAreas } from '../../shared/reception'
 import type { KeyboardEvent } from 'react'
 import { cleanSkillSec, type SkillSec } from '../../shared/reel'
@@ -6,6 +7,7 @@ import { cleanSkillShift, type SkillShift } from '../../shared/skillShift'
 import { FREEZE_RECEPTIONS, FREEZE_RECEPTION_CHOICES } from '../../shared/courtFollow'
 import { isShareLook, type SetCourtStyle, type SetShareLook } from '../../shared/setChart'
 import type { GridStyle } from '../../shared/court'
+import { cleanTypeRules, type TypeRules } from '../../shared/typeShare'
 
 // True while an input method (Japanese IME) is composing: its Enter / Escape confirm or cancel the
 // conversion and must not also finish the field. keyCode 229 covers the keydown some browsers send
@@ -74,3 +76,15 @@ export const skillShift = (): SkillShift => {
   try { return cleanSkillShift(JSON.parse(localStorage.getItem('vr.skillShift') ?? '{}'), SKILL_CODES) } catch { return {} }
 }
 export const setSkillShift = (s: SkillShift) => { try { localStorage.setItem('vr.skillShift', JSON.stringify(s)) } catch { /* not kept */ } }
+// Which codes the attack / serve kind shares show under which label (typeShare.ts). The season's where the
+// project has one, else this computer's.
+export const typeRules = (): TypeRules => {
+  const season = currentSeason()?.typeRules
+  if (season) return season
+  try { return cleanTypeRules(JSON.parse(localStorage.getItem('vr.typeRules') ?? 'null')) } catch { return cleanTypeRules(null) }
+}
+export const setTypeRules = (r: TypeRules) => {
+  const season = currentSeason()
+  if (season) void saveSeasons(allSeasons().map(x => (x.id === season.id ? { ...x, typeRules: r } : x))).catch(() => {})
+  else try { localStorage.setItem('vr.typeRules', JSON.stringify(r)) } catch { /* not kept */ }
+}

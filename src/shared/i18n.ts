@@ -35,5 +35,8 @@ export function cap(s: string): string { return s.charAt(0).toUpperCase() + s.sl
 
 export function t(ja: string, ...args: (string | number | null | undefined)[]): string {
   const s = lang === 'en' ? EN[ja] ?? ja : lang === 'es' ? ES[ja] ?? EN[ja] ?? ja : ja
-  return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[+i] === undefined || args[+i] === null ? '' : String(args[+i]))) : s
+  if (!args.length) return s
+  // {0} is the value; {0:clip|clips} is the word that goes with it.
+  return s.replace(/\{(\d+):([^|{}]*)\|([^{}]*)\}/g, (_, i, one, many) => (Number(args[+i]) === 1 ? one : many))
+    .replace(/\{(\d+)\}/g, (m, i) => (args[+i] === undefined || args[+i] === null ? '' : String(args[+i])))
 }

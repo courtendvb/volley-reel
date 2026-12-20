@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { attackEff, attackLine, attackPages, attackRows, attackScout, RESULT_COLOR, type Attacker } from './attackScout'
+import { attackBook, attackEff, attackLine, attackPages, attackRows, attackScout, playerSlots, RESULT_COLOR, slotPlays, type Attacker } from './attackScout'
 import { attackScoutHtml } from './attackScoutHtml'
+import { court, COURT_LOOK } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) attacks: jersey, tempo (H a high ball), effect, combination, start zone, end zone.
@@ -29,6 +30,14 @@ describe('attack scouting sheet', () => {
   ])
   const r = attackScout([d], 'IRI')!
   const by = (j: number) => r.attackers.find(a => a.jersey === j)!
+  it("offers a court drawing one attacker's every kind of attack with any in it, as the attack part does", () => {
+    const book = attackBook([d], 'IRI'), kinds = playerSlots(book, 'IRI5')
+    expect(kinds[0]).toMatchObject({ slot: 'every', n: 5 })
+    expect(kinds.find(k => k.slot === 'z4h')).toMatchObject({ label: 'Zone4 High ball', n: 2 })
+    expect(kinds.find(k => k.slot === 'code:V5')).toMatchObject({ n: 3 })
+    expect(kinds.every(k => k.n > 0)).toBe(true)
+    expect(slotPlays(book, 'IRI5', 'pipe')!.plays.map(p => p.startZone)).toEqual([8])
+  })
   it('sorts an outside hitter\'s attacks: Zone4 not high, Zone4 high, the pipe', () => {
     expect(by(5).charts.map(c => [c.label, c.counts.n])).toEqual([['Zone4 vs OP block', 0], ['Zone4 vs S block', 0], ['Zone4 High ball', 2], ['Pipe', 1]]) // no lineups: the blocker isn't known
     expect(by(5).counts).toEqual({ n: 5, kill: 2, err: 1, blocked: 0 })
@@ -65,6 +74,10 @@ describe('attack scouting sheet', () => {
     expect(line(att(5, 'H', '=', 'V5', 4, null))).toBeNull()
     expect(attackEff({ n: 4, kill: 2, err: 1, blocked: 0 })).toBeCloseTo(0.25)
   })
+  it('names a middle\'s attacks by the code table, codes of one name as one', () => {
+    const named = attackScout([d], 'IRI', {}, 'block', { X1: 'Quick', X7: 'Quick' })!
+    expect(named.attackers.find(a => a.jersey === 20)!.charts.map(c => [c.label, c.counts.n])).toEqual([['Quick', 3], ['XS', 1]])
+  })
   it('lays out the rows: outside hitters, opposites, then middles two to a row, four rows to a page', () => {
     const mk = (role: Attacker['role'], n: number, k: number): Attacker => ({ key: `k${k}`, jersey: k, name: '', role, player: null, counts: { n, kill: 0, err: 0, blocked: 0 }, charts: [] })
     const list = [mk('OH', 10, 1), mk('OH', 50, 2), mk('OP', 30, 3), mk('MB', 20, 4), mk('MB', 40, 5), mk('MB', 5, 6), mk('S', 9, 7)]
@@ -76,5 +89,22 @@ describe('attack scouting sheet', () => {
     expect(html).toContain('Attack scouting')
     expect(html.match(/class="arow"/g)).toHaveLength(3) // OH, OP, the middle
     expect(html).not.toContain('Setter')
+  })
+})
+
+describe('the cone shares view', () => {
+  const lines = [0.1, 0.1, 0.9].map(x => ({ from: 5 / 6, fromDepth: 0.15, x, depth: 0.7, type: 'jump' as const, ace: false, short: false }))
+  const look = { ...COURT_LOOK, fan: true, lines: false, dots: false, cone: 'none' as const }
+  it('writes the share on each course that had attacks, and no 0%', () => {
+    const svg = court(lines, 'x', look)
+    const shares = [...svg.matchAll(/>(\d+)%<\/text>/g)].map(m => Number(m[1]))
+    expect(shares).toEqual([expect.any(Number), expect.any(Number)])
+    expect(shares).not.toContain(0)
+    expect(shares.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(99)
+    expect(shares).toContain(67)
+  })
+  it('draws nothing without attacks, or when not asked', () => {
+    expect(court([], 'x', look)).not.toContain('<text')
+    expect(court(lines, 'x')).not.toContain('<text')
   })
 })

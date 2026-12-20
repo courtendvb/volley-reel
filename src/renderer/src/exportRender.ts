@@ -1,10 +1,10 @@
 // Turns a video plan (scenes → marker groups → clips, with title cards) into an ExportJob, with
 // every overlay drawn to PNG by the preview's functions (design §3.8). Main does the ffmpeg work.
 import { clearHeadline } from '../../shared/headline'
-import { BLINK_ON, drawAnnotation, emphasisOf, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
+import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
-import { exportHeight, lookTheme, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCard, drawParts, clipParts, type Box } from '../../shared/overlayDraw'
+import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { drawCard, drawParts, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
 import { narrationEnabled, soundEnabled } from './narration'
@@ -28,7 +28,7 @@ const EMPHASIS_STEPS = 12 // moments of one swell or ring, each its own layer sh
 
 export interface Deps {
   range: (c: Clip, sceneId: string) => { in: number; out: number } | null // a scene's own length defaults apply
-  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null } | null
+  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null } | null
   matches: Record<string, Match>
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
@@ -182,6 +182,7 @@ async function flightLayers(f: SlideFlights, durationSec: number, png: Png): Pro
 
 // One layer for everything shown for the whole clip (the court, auto overlays, annotations on top),
 // plus one per distinct show/hide window, switched by ffmpeg's enable='between(t,a,b)'.
+const PULSE_FPS = 20 // the scoreboard's pulse layers per second
 async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: number; out: number }, overlay: OverlaySettings, d: Deps, W: number, H: number,
   png: Png, assetImage: ImageLookup, count: ClipCount | null = null, part: LayerPart = 'all'): Promise<{ layers: ExportLayer[]; zoom: ExportZoom | null; strobe: ExportStrobe | null }> {
   const data = d.overlayData(c)
@@ -190,6 +191,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // part: a 通し's pieces are drawn apart (the court by its windows, the scoreboard and captions by theirs).
   const showSb = !!data && overlay.scoreboard.enabled && !o?.scoreboard?.hidden && part !== 'court'
   const showCap = !!data && overlay.playerCaption.enabled && !o?.playerCaption?.hidden && part !== 'court'
+  const figures = data && part !== 'court' ? figuresPart(overlay, data.caption, o) : null
   const lineup = data && overlay.lineup.enabled && !o?.scoreboard?.hidden && part !== 'court' ? data.scoreboard.lineup ?? null : null
   // The court as the player shows it (grid, zones, the player's marks and charts, as set on the 表示
   // tab), on every clip of a match whose court is fitted.
@@ -209,7 +211,9 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const whole = (a: Annotation) => { const w = window(a); return !fades(a) && !isAnimated(a) && w.from <= 0.001 && w.to >= played - 0.001 }
 
   // The video's objects at the bottom, then the scene's, the marker group's, the clip's (as in the editor).
-  const saved = part !== 'all' ? [] : [...d.videoAnnotations, ...d.sceneAnnotations(sceneId), ...d.markerAnnotations(sceneId, group), ...c.annotations]
+  // Zone paint on them is laid again from its zones on this clip's match's court.
+  const mm = d.matches[c.matchId], fitZ = (l: Annotation[]) => fitZones(l, mm?.court?.corners, mm?.width || 1280, mm?.height || 720)
+  const saved = part !== 'all' ? [] : [...fitZ(d.videoAnnotations), ...fitZ(d.sceneAnnotations(sceneId)), ...fitZ(d.markerAnnotations(sceneId, group)), ...c.annotations]
   // A headline keeps clear of the parts on screen (the serve speed too, from the start, so nothing jumps).
   const measure = new OffscreenCanvas(W, H).getContext('2d')!, boxes: Box[] = []
   const sizes = clipParts(overlay, data, o, count, data?.speed && data.speed.touchSec < r.out ? data.speed : null, cap => packPhotoImage(cap.photo))
@@ -233,10 +237,10 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const parts = {
     scoreboard: showSb ? data!.scoreboard : null, lineup,
     caption: showCap ? data!.caption : null, photo: showCap ? packPhotoImage(data!.caption.photo) : null,
-    count: showCount ? count : null, marker: showMarker ? count : null,
+    count: showCount ? count : null, marker: showMarker ? count : null, figures,
   }
   const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => drawParts(ctx, W, H, parts, overlay, lookTheme(overlay))
-  const onScreen = showSb || showCap || !!lineup || showCount || showMarker
+  const onScreen = showSb || showCap || !!figures || !!lineup || showCount || showMarker
   // An attack's set distribution can be timed (Clip.setSpan): the layer with the court is then cut
   // into the stretches before, during and after, with it only in the middle one.
   type Cut = { from?: number; to?: number; zones: PlayZones | null }
@@ -313,6 +317,19 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
       const from = playedOf(land + st.from), to = playedOf(land + st.to)
       if (st.from >= landingFxEnd(courtStyle!.rippleKind ?? 'ripple') || land + st.from >= r.out || to - from < 0.001) continue
       layers.push({ from, to, png: await png(ctx => drawRipple(ctx, W, H, court!.fit, courtStyle!, court!.zones!, st.at)) })
+    }
+  }
+  // The scoreboard's pulse up to a serve's contact, in steps (each its own layer, only the board, over the one in the clip's layer).
+  const hit = data?.contactSec
+  if (showSb && overlay.scoreboard.pulse && hit !== null && hit !== undefined && hit > r.in && hit - PULSE_LEAD_SEC < r.out) {
+    const n = Math.ceil(PULSE_LEAD_SEC * PULSE_FPS), board = { scoreboard: data!.scoreboard }
+    for (let i = 0; i < n; i++) {
+      const t0 = hit - PULSE_LEAD_SEC + (PULSE_LEAD_SEC * i) / n, t1 = t0 + PULSE_LEAD_SEC / n
+      const level = pulseAt(hit, (t0 + t1) / 2)
+      if (level < 0.04 || t1 <= r.in || t0 >= r.out) continue
+      const from = playedAt(ps, Math.max(r.in, Math.min(r.out, t0)), 'start'), to = playedAt(ps, Math.max(r.in, Math.min(r.out, t1)), 'end')
+      if (to - from < 0.001) continue
+      layers.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...board, pulse: level }, overlay, lookTheme(overlay), 'rest')) })
     }
   }
   // A serve's speed plate, from the reception's touch to the end of the clip.

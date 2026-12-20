@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
+import { DEFAULT_TYPE_RULES, typeShares } from './typeShare'
 import { captionData, captionStats, DEFAULT_OVERLAY } from './overlay'
 
 // The match of report.test.ts: a home serve the away #9 receives (+) and kills; #9's serve into the
@@ -48,5 +49,20 @@ describe('captionStats', () => {
     const s = DEFAULT_OVERLAY.playerCaption
     expect(captionData(d, play('a', 9, 'A'), s).stats).toBeUndefined()
     expect(captionData(d, play('a', 9, 'A'), { ...s, showStats: true }).stats).toHaveLength(2)
+  })
+})
+
+describe('figures over the project', () => {
+  // The same match again with the teams' sides swapped in the file, as a return match may have them.
+  const other = parseDVW(DVW.replace('HTH;HOME;1;', 'XXX;HOME;1;').replace('OPP;AWAY;0;', 'HTH;AWAY;0;'))
+  const p = play('a', 9, 'A')
+
+  it('adds the other matches of the team, found by its code', () => {
+    const again = parseDVW(DVW)
+    expect(captionStats(d, p, [d, again])).toEqual([{ label: 'KILL', value: '100%', count: '2/2' }, { label: 'EFF', value: '100%', count: '' }])
+    expect(typeShares(d, p, DEFAULT_TYPE_RULES, [d, again])?.map(r => r.count)).toEqual(typeShares(d, p, DEFAULT_TYPE_RULES)?.map(r => r.count.split('/').map(n => Number(n) * 2).join('/')))
+  })
+  it('leaves out a match the team did not play', () => {
+    expect(captionStats(d, p, [d, other])).toEqual(captionStats(d, p))
   })
 })

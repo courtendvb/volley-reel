@@ -6,8 +6,7 @@ import { useAnchoredPop } from './anchoredPop'
 
 interface Props {
   override: ClipOverlayOverride | undefined
-  overlay: OverlaySettings // the video's settings: the scoreboard position and the colors are set here too
-  onOverlay: (s: OverlaySettings) => void
+  overlay: OverlaySettings // the video's settings: what is off for the whole video can't be turned on for one clip
   autoName: string
   autoLine: string
   onChange: (o: ClipOverlayOverride | undefined) => void
@@ -22,12 +21,11 @@ interface Props {
 
 type Scope = 'player' | 'video' | 'clip'
 
-// Per-clip exceptions to the reel's overlay settings: hide an element, or rewrite the caption.
+// Per-clip exceptions to the video's overlay settings: hide an element, or rewrite the caption. What is
+// the video's (the scoreboard's place, the serve speed...) is on the 動画全体 row above it, not here.
 const SB_POSITIONS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('中央上')], ['tr', t('右上')]]
 
-export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, autoLine, onChange, videoName, canVideo, onVideoName, playerName, canPlayer, onPlayerName, nameChoices }: Props) {
-  const [gear, setGear] = useState(false)
-  const gearPop = useAnchoredPop<HTMLSpanElement>(gear, 'above-right')
+export function ClipOverlayRow({ override: o, overlay: s, autoName, autoLine, onChange, videoName, canVideo, onVideoName, playerName, canPlayer, onPlayerName, nameChoices }: Props) {
   const listId = useId()
   // Where a name typed here goes: the player's name in every video, in the whole video (the default),
   // or this clip only. It opens on the one that names the player now.
@@ -61,27 +59,15 @@ export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, a
     } else write({ ...o, playerCaption: { ...o?.playerCaption, name: n, line: line.trim() || undefined } })
   }
 
+  const offTip = t('動画全体でオフになっています（上の「動画全体」）')
   return (
     <div className="ann-row clip-overlay">
-      <span className="field-label">{t('自動表示')}</span>
-      {/* On for the clip and the video: ticking it while the video has the scoreboard off turns it on for the video. */}
-      <label className="check"><input type="checkbox" checked={s.scoreboard.enabled && !o?.scoreboard?.hidden}
-        onChange={e => {
-          if (e.target.checked && !s.scoreboard.enabled) onOverlay({ ...s, scoreboard: { ...s.scoreboard, enabled: true } })
-          write({ ...o, scoreboard: { hidden: !e.target.checked } })
-        }} /> {t('スコアボード')}</label>
-      <select className="ov-pos" aria-label={t('スコアボードの位置（動画全体）')} title={t('スコアボードの位置（この動画のすべてのクリップ）')} value={s.scoreboard.anchor}
-        onChange={e => onOverlay({ ...s, scoreboard: { ...s.scoreboard, anchor: e.target.value as Anchor } })}>
-        {SB_POSITIONS.map(([a, l]) => <option key={a} value={a}>{l}</option>)}
-        {!SB_POSITIONS.some(([a]) => a === s.scoreboard.anchor) && <option value={s.scoreboard.anchor}>{t('下')}</option>}
-      </select>
-      <label className="check"><input type="checkbox" checked={!o?.playerCaption?.hidden}
+      <label className="check" title={s.scoreboard.enabled ? undefined : offTip}><input type="checkbox" disabled={!s.scoreboard.enabled} checked={s.scoreboard.enabled && !o?.scoreboard?.hidden}
+        onChange={e => write({ ...o, scoreboard: { hidden: !e.target.checked } })} /> {t('スコアボード')}</label>
+      <label className="check" title={s.playerCaption.enabled ? undefined : offTip}><input type="checkbox" disabled={!s.playerCaption.enabled} checked={s.playerCaption.enabled && !o?.playerCaption?.hidden}
         onChange={e => write({ ...o, playerCaption: { ...o?.playerCaption, hidden: !e.target.checked } })} /> {t('テロップ')}</label>
       <label className="check" title={t('このクリップだけ、ヒートマップやチャートなどの集計の表示を消す（グリッドとゾーンは残る）')}>
         <input type="checkbox" checked={!o?.courtMarks?.hidden} onChange={e => write({ ...o, courtMarks: { hidden: !e.target.checked } })} /> {t('分析表示')}</label>
-      <ServeSpeedCheck overlay={s} onOverlay={onOverlay} />
-      <LineupCheck overlay={s} onOverlay={onOverlay} />
-      <ReceptionCheck overlay={s} onOverlay={onOverlay} />
       <input className="ov-text" value={name} placeholder={fallback} aria-label={t('テロップの名前（空欄で自動）')} list={nameChoices.length ? listId : undefined}
         title={t('姓・名・名 姓は入力欄の候補から選べます')}
         onChange={e => setName(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) commit() }} />
@@ -97,26 +83,33 @@ export function ClipOverlayRow({ override: o, overlay: s, onOverlay, autoName, a
       )}
       <input className="ov-text wide" value={line} placeholder={autoLine} aria-label={t('テロップの2行目（空欄で自動）')}
         onChange={e => setLine(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) commit() }} />
-      <span className="spacer" />
-      <span className="ov-gear-wrap" ref={gearPop.anchor}>
-        <button className="ov-gear" aria-label={t('タイトルカードとフェード')} aria-expanded={gear} title={t('タイトルカードの秒数とフェード（動画全体）。配色は上部の「設定」')} onClick={() => setGear(g => !g)}>⚙</button>
-        {gear && (
-          <div className="ov-gear-pop" style={gearPop.style} role="dialog" aria-label={t('タイトルカード')}>
-            <label className="check">{t('タイトルカード（シーン・マーカー）')}
-              <input type="number" min={1} max={8} step={0.5} value={s.titleCard.durationSec} aria-label={t('タイトルカードの秒数（一括）')}
-                onChange={e => { const n = parseFloat(e.target.value); if (n >= 1 && n <= 8) onOverlay({ ...s, titleCard: { ...s.titleCard, durationSec: n } }) }} /> {t('秒')}</label>
-            <label className="check"><input type="checkbox" checked={s.transition.fade} aria-label={t('フェード')}
-              onChange={e => onOverlay({ ...s, transition: { ...s.transition, fade: e.target.checked } })} /> {t('クリップとカードの切り替えでフェード（イン・アウト）')}</label>
-            {s.transition.fade && (
-              <label className="check">{t('フェードの秒数')}
-                <input type="number" min={0.1} max={2} step={0.1} value={s.transition.durationSec} aria-label={t('フェードの秒数')}
-                  onChange={e => { const n = parseFloat(e.target.value); if (n >= 0.1 && n <= 2) onOverlay({ ...s, transition: { ...s.transition, durationSec: n } }) }} /> {t('秒')}</label>
-            )}
-            <span className="hint">{t('配色はプロジェクト全体の設定です（上部の「設定」）')}</span>
-          </div>
-        )}
-      </span>
     </div>
+  )
+}
+
+// The title cards' seconds and the fades (the video's settings), behind ⚙ at the end of the 動画全体 row.
+export function TitleCardGear({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
+  const [gear, setGear] = useState(false)
+  const gearPop = useAnchoredPop<HTMLSpanElement>(gear, 'above-right')
+  return (
+    <span className="ov-gear-wrap" ref={gearPop.anchor}>
+      <button className="ov-gear" aria-label={t('タイトルカードとフェード')} aria-expanded={gear} title={t('タイトルカードの秒数とフェード（動画全体）。配色は上部の「設定」')} onClick={() => setGear(g => !g)}>⚙</button>
+      {gear && (
+        <div className="ov-gear-pop" style={gearPop.style} role="dialog" aria-label={t('タイトルカード')}>
+          <label className="check">{t('タイトルカード（シーン・マーカー）')}
+            <input type="number" min={1} max={8} step={0.5} value={s.titleCard.durationSec} aria-label={t('タイトルカードの秒数（一括）')}
+              onChange={e => { const n = parseFloat(e.target.value); if (n >= 1 && n <= 8) onOverlay({ ...s, titleCard: { ...s.titleCard, durationSec: n } }) }} /> {t('秒')}</label>
+          <label className="check"><input type="checkbox" checked={s.transition.fade} aria-label={t('フェード')}
+            onChange={e => onOverlay({ ...s, transition: { ...s.transition, fade: e.target.checked } })} /> {t('クリップとカードの切り替えでフェード（イン・アウト）')}</label>
+          {s.transition.fade && (
+            <label className="check">{t('フェードの秒数')}
+              <input type="number" min={0.1} max={2} step={0.1} value={s.transition.durationSec} aria-label={t('フェードの秒数')}
+                onChange={e => { const n = parseFloat(e.target.value); if (n >= 0.1 && n <= 2) onOverlay({ ...s, transition: { ...s.transition, durationSec: n } }) }} /> {t('秒')}</label>
+          )}
+          <span className="hint">{t('配色はプロジェクト全体の設定です（上部の「設定」）')}</span>
+        </div>
+      )}
+    </span>
   )
 }
 

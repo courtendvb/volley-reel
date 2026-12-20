@@ -13,6 +13,11 @@
 // software, say) lies on the court with the camera's perspective; x, y, w, h are then its bounds.
 import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell, courtCamera, zoneCellQuad } from './court'
 import type { DiscPart } from './disc'
+import { drawDoll, type Doll } from './courtDoll'
+import { drawSpots, spotsOnPicture, type Spots } from './courtSpots'
+
+// A player silhouette's pose: waiting, receiving (wide and low) or blocking (arms up, off the floor).
+export type Pose = 'player' | 'receive' | 'block'
 
 export type AnnotationKind = 'text' | 'arrow' | 'circle' | 'rect' | 'freehand' | 'polyline' | 'polygon' | 'image'
 export type Dash = 'solid' | 'dash' | 'dot'
@@ -23,7 +28,7 @@ export type Emphasis = 'pulse' | 'blink' | 'ripple'
 // offsets), so it moves with the shape.
 // inner: the sides (from corner i to the next: far, right, near, left) another darkened zone is beside;
 // no wall stands there, so zones side by side make one block.
-export interface Curtain { rise: [number, number][]; inner?: boolean[] }
+export interface Curtain { rise: [number, number][]; inner?: boolean[]; heightM?: number }
 
 const BESIDE: [number, number][] = [[-1, 0], [0, 1], [1, 0], [0, -1]] // row, col past each side
 
@@ -96,7 +101,13 @@ export type Annotation = Base & (
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; width: number; heads?: Heads; c1?: [number, number]; c2?: [number, number] }
   | ({ kind: 'circle' | 'rect'; x: number; y: number; w: number; h: number; width: number } & Fillable)
   | { kind: 'freehand' | 'polyline'; points: [number, number][]; width: number }
-  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
+  | ({ kind: 'polygon'; points: [number, number][]; width: number; cell?: ZoneCell; curtain?: Curtain; reception?: { grade: string; near: boolean }; disc?: DiscPart
+      // bend: a triangle's two long sides (from its first point) pulled this far aside, as a ball curves.
+      // figure: the shape is a player's silhouette in that pose (it keeps its proportions when resized).
+      // doll: a mannequin on a report's court drawing (courtDoll.ts): the points are its joints.
+      // round: its corners rounded, each by this share (0..0.5) of its shorter side there.
+      // spots: a player's landings on a court drawing (courtSpots.ts): the points are the court's corners.
+      bend?: Pt; figure?: Pose; doll?: Doll; round?: number; spots?: Spots } & Fillable) // cell: a court zone painted from the zone panel; reception: a grade of the team's reception areas (reception.ts); disc: part of a disc on the court
   // crop: the part of the picture shown (fractions of its width / height); missing = all of it.
   // floor: laid flat on the court's floor (lay) or stood on it (stand), so it moves over the floor;
   // flat: where it was on the picture before, to go back to and to know its shape.
@@ -150,6 +161,34 @@ export type ImageLookup = (assetId: string) => CanvasImageSource | null
 export interface Crop { x: number; y: number; w: number; h: number }
 
 export type PointsAnnotation = Extract<Annotation, { points: [number, number][] }>
+// The outline a shape of points is drawn with: its points, a bent triangle's sides as curves.
+export function outlineOf(a: PointsAnnotation): Pt[] {
+  if (a.kind === 'polygon' && a.doll) return hull(a.points)
+  if (a.kind === 'polygon' && a.spots) { const on = spotsOnPicture(a.points, a.spots), d = 0.012; return on.length ? hull(on.flatMap(([x, y]) => [[x - d, y - d], [x + d, y - d], [x - d, y + d], [x + d, y + d]] as Pt[])) : a.points }
+  if (a.kind !== 'polygon' || !a.bend || a.points.length !== 3) return a.points
+  const [tip, b, c] = a.points, [bx, by] = a.bend, n = 24
+  const side = (from: Pt, to: Pt): Pt[] => {
+    const q: Pt = [(from[0] + to[0]) / 2 + bx, (from[1] + to[1]) / 2 + by]
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n, u = 1 - t
+      return [u * u * from[0] + 2 * u * t * q[0] + t * t * to[0], u * u * from[1] + 2 * u * t * q[1] + t * t * to[1]] as Pt
+    })
+  }
+  return [...side(tip, b), ...side(c, tip).slice(0, n)]
+}
+// A ring with its corners rounded: at each, an arc as far along both sides as `share` of the shorter one.
+function roundedRing(ctx: Ctx, pts: Pt[], share: number): void {
+  const n = pts.length, len = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1])
+  const r = pts.map((p, i) => Math.min(0.5, Math.max(0, share)) * Math.min(len(p, pts[(i + n - 1) % n]), len(p, pts[(i + 1) % n])))
+  ctx.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
+  for (let k = 1; k <= n; k++) { const p = pts[k % n], q = pts[(k + 1) % n]; ctx.arcTo(p[0], p[1], q[0], q[1], r[k % n]) }
+}
+// The smallest convex ring around the points (a mannequin's joints: what a click on it lands in).
+function hull(pts: Pt[]): Pt[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list: Pt[]) => { const out: Pt[] = []; for (const q of list) { while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop(); out.push(q) } return out.slice(0, -1) }
+  return p.length < 3 ? p : [...half(p), ...half([...p].reverse())]
+}
 export const isPoints = (a: Annotation): a is PointsAnnotation => a.kind === 'freehand' || a.kind === 'polyline' || a.kind === 'polygon'
 
 const REF_HEIGHT = 720
@@ -194,6 +233,22 @@ export function withGroups(list: Annotation[], ids: string[]): string[] {
   return list.filter(a => ids.includes(a.id) || (a.groupId && groups.has(a.groupId))).map(a => a.id)
 }
 
+// The picked objects drawn later or earlier: last of all (front), first of all (back), or a step past the
+// next object above (forward) or below (backward) them. They keep their order among themselves; the list
+// is drawn first to last. The background a slide starts with (its locked objects first in the list) stays
+// at the back.
+export type Stack = 'front' | 'forward' | 'backward' | 'back'
+export function restack(list: Annotation[], ids: string[], how: Stack): Annotation[] {
+  const on = (a: Annotation) => ids.includes(a.id)
+  if (how === 'front') return [...list.filter(a => !on(a)), ...list.filter(on)]
+  if (how === 'back') { const rest = list.filter(a => !on(a)); let i = 0; while (i < rest.length && rest[i].locked) i++; return [...rest.slice(0, i), ...list.filter(on), ...rest.slice(i)] }
+  const out = [...list]
+  const step = (i: number, j: number) => { if (on(out[i]) && !on(out[j]) && !(j < i && out[j].locked)) [out[i], out[j]] = [out[j], out[i]] }
+  if (how === 'forward') for (let i = out.length - 2; i >= 0; i--) step(i, i + 1)
+  else for (let i = 1; i < out.length; i++) step(i, i - 1)
+  return out
+}
+
 // Zone paint (cells painted from the zone panel) is one object: its cells share a group, and what is set
 // on one of them (when it shows, its fades, its format, where it lives) is set on all. The ids that
 // go with this one: the whole zone paint for a painted cell, else just itself.
@@ -212,7 +267,26 @@ export function zoneCurtain(corners: CourtFit['corners'], cell: ZoneCell, W: num
     const p = cam(u / cell.div, v / rows, heightM)
     return [p.x / W - points[i][0], p.y / H - points[i][1]]
   })
-  return { points, curtain: { rise } }
+  return { points, curtain: { rise, heightM } }
+}
+
+// Zone paint is kept as the zone (its cell), not as where it fell on the picture it was painted on. On
+// objects that show on other clips (marker / scene / video scope), whose matches have their own court
+// fit, the picture's points are laid again from the cell on each clip's court. `fitted` remembers which
+// stored object each laid-again one came from, so edits can be saved back without the picture's points.
+const FITTED_FROM = new WeakMap<Annotation, Annotation>()
+export const storedZone = (a: Annotation): Annotation => FITTED_FROM.get(a) ?? a
+export function fitZones(list: Annotation[], corners: CourtFit['corners'] | null | undefined, W: number, H: number): Annotation[] {
+  if (!corners || !list.some(isZonePaint)) return list
+  return list.map(a => {
+    if (a.kind !== 'polygon' || !a.cell) return a
+    const next = a.curtain ? zoneCurtain(corners, a.cell, W, H, a.curtain.heightM ?? 2.5) : { points: zoneCellQuad(corners, a.cell), curtain: undefined }
+    if (next.points.every((p, i) => Math.abs(p[0] - a.points[i][0]) < 1e-9 && Math.abs(p[1] - a.points[i][1]) < 1e-9)
+      && (!a.curtain || a.curtain.rise.every((r, i) => Math.abs(r[0] - next.curtain!.rise[i][0]) < 1e-9 && Math.abs(r[1] - next.curtain!.rise[i][1]) < 1e-9))) return a
+    const out: Annotation = { ...a, points: next.points, ...(a.curtain ? { curtain: { ...a.curtain, rise: next.curtain!.rise, heightM: next.curtain!.heightM } } : {}) }
+    FITTED_FROM.set(out, storedZone(a))
+    return out
+  })
 }
 
 const WALL_STEPS = 32
@@ -344,6 +418,38 @@ export function translate(a: Annotation, dx: number, dy: number, floor?: { corne
     case 'image': return a.quad ? { ...withQuad(a, a.quad.map(([x, y]) => [x + dx, y + dy]) as Quad), ...flat } : { ...a, x: a.x + dx, y: a.y + dy }
     case 'circle': case 'rect': return { ...a, x: a.x + dx, y: a.y + dy }
     default: return { ...a, points: a.points.map(([x, y]) => [x + dx, y + dy] as [number, number]) }
+  }
+}
+
+// The object k times as large about the picture's middle, its lines and text too: as a court drawing's
+// court is when its zoom changes, so what was drawn on the court stays where it was on it.
+// Onto a picture whose width is k of the one it was drawn on, the same height (frameOf in reportBoard.ts):
+// as big on the page, about the middle. Across it stays where it was; up and down, and every size, go by k.
+export function reframe(a: Annotation, k: number): Annotation {
+  if (k === 1) return a
+  const z = zoomAbout(a, k), x = (v: number) => 0.5 + (v - 0.5) / k, p = ([u, v]: Pt): Pt => [x(u), v]
+  const box = <B extends { x: number; w: number }>(b: B): B => ({ ...b, x: x(b.x), w: b.w / k })
+  switch (z.kind) {
+    case 'text': return { ...z, x: x(z.x), ...(z.quad ? { quad: z.quad.map(p) as Quad } : {}) }
+    case 'arrow': return { ...z, x1: x(z.x1), x2: x(z.x2), ...(z.c1 && z.c2 ? { c1: p(z.c1), c2: p(z.c2) } : {}) }
+    case 'image': { const flat = z.flat ? { flat: box(z.flat) } : {}; return z.quad ? { ...withQuad(z, z.quad.map(p) as Quad), ...flat } : { ...box(z), ...flat } }
+    case 'circle': case 'rect': return box(z)
+    case 'polygon': return { ...z, points: z.points.map(p), ...(z.bend ? { bend: [z.bend[0] / k, z.bend[1]] as Pt } : {}) }
+    default: return { ...z, points: z.points.map(p) }
+  }
+}
+
+export function zoomAbout(a: Annotation, k: number): Annotation {
+  if (k === 1) return a
+  const p = ([x, y]: Pt): Pt => [0.5 + (x - 0.5) * k, 0.5 + (y - 0.5) * k]
+  const box = <B extends { x: number; y: number; w: number; h: number }>(b: B): B => ({ ...b, x: 0.5 + (b.x - 0.5) * k, y: 0.5 + (b.y - 0.5) * k, w: b.w * k, h: b.h * k })
+  switch (a.kind) {
+    case 'text': { const [x, y] = p([a.x, a.y]); return { ...a, x, y, size: a.size * k, ...(a.quad ? { quad: a.quad.map(p) as Quad } : {}) } }
+    case 'arrow': { const [x1, y1] = p([a.x1, a.y1]), [x2, y2] = p([a.x2, a.y2]); return { ...a, x1, y1, x2, y2, width: a.width * k, ...(a.c1 && a.c2 ? { c1: p(a.c1), c2: p(a.c2) } : {}) } }
+    case 'image': { const flat = a.flat ? { flat: box(a.flat) } : {}; return a.quad ? { ...withQuad(a, a.quad.map(p) as Quad), ...flat } : { ...box(a), ...flat } }
+    case 'circle': case 'rect': return { ...box(a), width: a.width * k }
+    case 'polygon': return { ...a, points: a.points.map(p), width: a.width * k, ...(a.bend ? { bend: [a.bend[0] * k, a.bend[1] * k] as Pt } : {}) }
+    default: return { ...a, points: a.points.map(p), width: a.width * k }
   }
 }
 
@@ -514,7 +620,7 @@ export function bounds(ctx: Ctx, a: Annotation, W: number, H: number): Rect {
     }
     case 'arrow': return pointsBox(arrowPath(a))
     case 'circle': case 'rect': case 'image': return { x: a.x, y: a.y, w: a.w, h: a.h }
-    default: return pointsBox(a.points)
+    default: return pointsBox(outlineOf(a))
   }
 }
 
@@ -535,7 +641,7 @@ export function hitTest(ctx: Ctx, list: Annotation[], x: number, y: number, W: n
     if (a.locked) continue
     if (a.kind === 'arrow') { if (nearPath(arrowPath(a), false, a.width)) return a; continue }
     if (a.kind === 'freehand' || a.kind === 'polyline') { if (nearPath(a.points, false, a.width)) return a; continue }
-    if (a.kind === 'polygon') { if (nearPath(a.points, true, a.width) || (a.fill && pointInPolygon(x, y, a.points))) return a; continue }
+    if (a.kind === 'polygon') { const ring = outlineOf(a); if (nearPath(ring, true, a.width) || (a.fill && pointInPolygon(x, y, ring))) return a; continue }
     if ((a.kind === 'image' || a.kind === 'text') && a.quad) { if (nearPath(quadRing(a.quad), true, 0) || pointInPolygon(x, y, quadRing(a.quad))) return a; continue }
     const b = bounds(ctx, a, W, H)
     if (x >= b.x - tx && x <= b.x + b.w + tx && y >= b.y - ty && y <= b.y + b.h + ty) return a
@@ -563,7 +669,7 @@ export function drawAnnotation(ctx: Ctx, a: Annotation, W: number, H: number, im
       // A triangle is almost always a direction cone: it opens out from its tip (the hit point; the
       // triangle tool's first point) as it fades in, rather than having its outline traced.
       const e = 1 - (1 - reveal) ** 3, [tx, ty] = a.points[0]
-      a = { ...a, points: a.points.map(([x, y]) => [tx + (x - tx) * e, ty + (y - ty) * e] as Pt) }
+      a = { ...a, points: a.points.map(([x, y]) => [tx + (x - tx) * e, ty + (y - ty) * e] as Pt), ...(a.bend ? { bend: [a.bend[0] * e, a.bend[1] * e] as Pt } : {}) }
       ctx.globalAlpha *= Math.min(1, reveal * 1.5)
     } else if (a.kind === 'rect' || a.kind === 'circle' || a.kind === 'polygon') {
       drawOutlineIn(ctx, a, reveal, W, H, s)
@@ -639,9 +745,13 @@ function drawKind(ctx: Ctx, a: Annotation, W: number, H: number, s: number, imag
     }
     default: {
       if (a.points.length < 2) break
+      if (a.kind === 'polygon' && a.spots) { drawSpots(ctx, a.points, a.spots, a.fill ?? a.color, a.fillOpacity ?? 1, a.color, a.width, W, H, s); break }
+      if (a.kind === 'polygon' && a.doll) { drawDoll(ctx, a.points, a.doll, a.fill ?? '#D9B98C', a.color, W, H); break }
+      if (a.kind === 'polygon' && a.round && !a.bend && a.points.length >= 3) { ctx.beginPath(); roundedRing(ctx, a.points.map(([x, y]) => [x * W, y * H] as Pt), a.round); ctx.closePath(); fillAndStroke(ctx, a, a.width * s); break }
       ctx.beginPath()
-      ctx.moveTo(a.points[0][0] * W, a.points[0][1] * H)
-      for (const [x, y] of a.points.slice(1)) ctx.lineTo(x * W, y * H)
+      const line = outlineOf(a)
+      ctx.moveTo(line[0][0] * W, line[0][1] * H)
+      for (const [x, y] of line.slice(1)) ctx.lineTo(x * W, y * H)
       if (a.kind === 'polygon' && a.curtain) { drawDarkCurtain(ctx, a.points, a.curtain, a.fill ?? a.color, a.fillOpacity ?? 1, W, H); break }
       if (a.kind === 'polygon') { ctx.closePath(); fillAndStroke(ctx, a, a.width * s) }
       else { ctx.globalAlpha *= a.lineOpacity ?? 1; ctx.lineWidth = a.width * s; setDash(ctx, a.dash, a.width * s); ctx.stroke() }
@@ -709,7 +819,7 @@ export function cutPoints(pts: Pt[], share: number, W: number, H: number): Pt[] 
 // A closed shape's outline as points, back to where it starts: a box from its top left, an ellipse
 // from its top, both clockwise.
 function ringOf(a: Extract<Annotation, { kind: 'rect' | 'circle' | 'polygon' }>): Pt[] {
-  if (a.kind === 'polygon') return a.points.length ? [...a.points, a.points[0]] : []
+  if (a.kind === 'polygon') return a.points.length ? [...outlineOf(a), a.points[0]] : []
   if (a.kind === 'rect') return [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.h], [a.x, a.y + a.h], [a.x, a.y]]
   return Array.from({ length: 73 }, (_, i) => {
     const ang = -Math.PI / 2 + (i / 72) * Math.PI * 2

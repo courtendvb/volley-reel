@@ -195,7 +195,7 @@ def build(shot, site_shot):
   <thead><tr><th>Lugar</th><th>Contenido</th></tr></thead>
   <tbody>
     <tr><td>Izquierda</td><td>Filtros y lista de jugadas (<a href="04-find.html">capítulo 4</a>).</td></tr>
-    <tr><td>Centro</td><td>El video y tres pestañas: <b>Editar</b> (rango del clip y cámara lenta), <b>Objetos</b> (lo que dibujas) y <b>Mostrar</b> (marcador y vistas sobre la cancha).</td></tr>
+    <tr><td>Centro</td><td>El video y cuatro pestañas: <b>Clips</b> (rango del clip y cámara lenta), <b>Objetos</b> (lo que dibujas), <b>Mostrar</b> (marcador y vistas sobre la cancha) y <b>Corregir datos</b> (hora y puntos de la jugada elegida y desfase del partido).</td></tr>
     <tr><td>Derecha</td><td>Tres pestañas: la escena, el video y Exportar (<a href="05-scene.html">capítulo 5</a>).</td></tr>
     <tr><td>Arriba</td><td>Inicio, partidos, plantillas, diapositivas de datos, reporte, análisis, atajos y configuración.</td></tr>
   </tbody>
@@ -273,13 +273,15 @@ def build(shot, site_shot):
 </table></div>
 
 <h3 id="query-comma">Tras una coma: rotación y recepción</h3>
-<p>Una coma agrega una condición de rotación o de recepción. La rotación va de <kbd>Z1</kbd> a <kbd>Z6</kbd> (la zona donde está el colocador).</p>
+<p>Una coma (o un punto y coma, <kbd>;</kbd>) agrega una condición de rotación o de recepción. La rotación va de <kbd>Z1</kbd> a <kbd>Z6</kbd> (la zona donde está el colocador). Varios dígitos son cualquiera de esas rotaciones (<kbd>Z165</kbd> es Z1, Z6 o Z5).</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Escribe</th><th>Significado</th></tr></thead>
   <tbody>
     <tr><td><kbd>a17PV,Z1</kbd></td><td>El 17 rival, PV, con el equipo que golpea (aquí el rival) en Z1</td></tr>
     <tr><td><kbd>a17PV,*Z1</kbd></td><td>Lo mismo, con el equipo analizado en Z1</td></tr>
     <tr><td><kbd>aZ1</kbd></td><td>Jugadas de ambos equipos mientras el rival está en Z1</td></tr>
+    <tr><td><kbd>*KA;aZ165</kbd></td><td>La llamada del colocador KA del equipo analizado mientras el rival está en Z1, Z6 o Z5</td></tr>
+    <tr><td><kbd>*Z12345</kbd></td><td>Jugadas mientras el equipo analizado está en cualquier rotación menos Z6</td></tr>
     <tr><td><kbd>*80A,R#+</kbd></td><td>Ataques del 80 del equipo analizado tras una recepción # o +</td></tr>
     <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combinado: el KBF rival tras una recepción -, con el equipo analizado en Z4</td></tr>
   </tbody>
@@ -306,7 +308,7 @@ def build(shot, site_shot):
 <h3>Corregir dónde se golpeó y dónde cayó</h3>
 <p>También puedes corregir los puntos inicial y final de una jugada. Las vistas sobre la cancha usan los puntos corregidos.</p>
 <ul class="dots">
-  <li><b>Sobre el video</b>: elige la jugada, pulsa <span class="ui">Corregir los puntos en la cancha</span> en la pestaña <span class="ui">Editar</span> y arrastra del inicio al final sobre la cancha. Los puntos actuales salen en verde (inicio) y rojo (final); arrastra uno o traza una línea nueva. <kbd>Esc</kbd> termina. Requiere la cancha ajustada.</li>
+  <li><b>Sobre el video</b>: elige la jugada, pulsa <span class="ui">Corregir los puntos en la cancha</span> en la pestaña <span class="ui">Corregir datos</span> y arrastra del inicio al final sobre la cancha. Los puntos actuales salen en verde (inicio) y rojo (final); arrastra uno o traza una línea nueva. <kbd>Esc</kbd> termina. Requiere la cancha ajustada.</li>
   <li><b>En un diagrama</b>: arrastra igual en la ventana <span class="ui">Corregir el código</span>, o con <span class="ui">Corregir en un diagrama de cancha…</span>. El equipo de la jugada queda abajo.</li>
 </ul>
 <p>En saques y ataques, si la zona del punto no coincide con la del código, <span class="ui">Ajustar también las zonas</span> adapta el código a los puntos.</p>
@@ -343,7 +345,7 @@ def build(shot, site_shot):
 </ul>
 
 <h2 id="clip">Cambiar la duración de un clip</h2>
-<p>Al elegir un clip, su rango aparece en la pestaña <span class="ui">Editar</span>. Arrastra los extremos de la barra o escribe los segundos IN y OUT, relativos al momento de la jugada. <kbd>[</kbd> <kbd>]</kbd> fijan IN y OUT en la posición actual. <span class="ui">+ Lento</span> y <span class="ui">+ Pausa</span> ralentizan o detienen una parte.</p>
+<p>Al elegir un clip, su rango aparece en la pestaña <span class="ui">Clips</span>. Arrastra los extremos de la barra o escribe los segundos IN y OUT, relativos al momento de la jugada. <kbd>[</kbd> <kbd>]</kbd> fijan IN y OUT en la posición actual. <span class="ui">+ Lento</span> y <span class="ui">+ Pausa</span> ralentizan o detienen una parte.</p>
 
 <h2 id="video">Ordenar escenas en un video</h2>
 <ol class="m-steps">
@@ -416,7 +418,7 @@ def build(shot, site_shot):
 </ul>
 
 <h2 id="slow">Cámara lenta y pausas</h2>
-<p>En la pestaña <span class="ui">Editar</span>, pulsa <span class="ui">+ Lento</span> o <span class="ui">+ Pausa</span> en el momento deseado. Lento reproduce un segundo a media velocidad; la pausa congela la imagen dos segundos. El rango, la velocidad y la duración se cambian abajo. Muestra objetos durante la pausa para tener tiempo de explicar.</p>
+<p>En la pestaña <span class="ui">Clips</span>, pulsa <span class="ui">+ Lento</span> o <span class="ui">+ Pausa</span> en el momento deseado. Lento reproduce un segundo a media velocidad; la pausa congela la imagen dos segundos. El rango, la velocidad y la duración se cambian abajo. Muestra objetos durante la pausa para tener tiempo de explicar.</p>
 
 <h2 id="cards">Tarjetas de título</h2>
 ''' + site_shot('finish-card.jpg', 'Una tarjeta de título al inicio de un marcador.') + '''
@@ -425,7 +427,7 @@ def build(shot, site_shot):
 <h2 id="slides">Agregar diapositivas</h2>
 <p>Puedes poner diapositivas explicativas entre clips con clic derecho en un clip de la escena o en el título de un marcador.</p>
 <ul class="dots">
-  <li><span class="ui">+ Pantalla a diapositiva</span> (pestaña Editar): una diapositiva con el fotograma actual de fondo, para dibujar.</li>
+  <li><span class="ui">+ Pantalla a diapositiva</span> (pestaña Clips): una diapositiva con el fotograma actual de fondo, para dibujar.</li>
   <li><span class="ui">Diapositiva en blanco</span>: fondo liso con el color de las tarjetas.</li>
   <li><span class="ui">Cargar PDF / imágenes</span>: una diapositiva por página, por ejemplo de un PowerPoint guardado en PDF. Un PDF corregido se puede volver a cargar.</li>
 </ul>
@@ -437,21 +439,22 @@ def build(shot, site_shot):
     B['07-court.html'] = '''
 <h1>7. Vistas sobre la cancha</h1>
 <p class="m-lead">Con la cuadrícula ajustada, las posiciones del archivo de scouting se dibujan sobre la cancha. La configuración está en la pestaña <span class="ui">Mostrar</span>, debajo del video.</p>
-''' + shot('view-tab', 'La pestaña Mostrar: la jugada seleccionada, después de la caída y los golpes del jugador.', narrow=True) + '''
+''' + shot('view-tab', 'La pestaña Mostrar: esta jugada, después de la caída y las tendencias del jugador.', narrow=True) + '''
 <h2 id="prepare">Preparación de la cancha</h2>
 <p>Está plegada al final de la pestaña. Una vez ajustada en un partido, casi no se necesita.</p>
-<p>Ajusta las esquinas y el <b>Equipo cercano (set 1)</b> (<a href="03-project.html#court">capítulo 3</a>). <b>Mostrar cuadrícula</b> la dibuja: cancha entera, mitad superior o inferior. ⚙ cambia color, intensidad y grosor.</p>
+<p>Ajusta las esquinas y el <b>Equipo cercano (set 1)</b> (<a href="03-project.html#court">capítulo 3</a>). Si se ve la cuadrícula, su intensidad y su alcance (cancha entera, mitad superior o inferior) están al principio de la pestaña <span class="ui">Mostrar</span>. ⚙ cambia color y grosor.</p>
 
-<h2 id="one">Jugada seleccionada</h2>
+<h2 id="one">Esta jugada</h2>
 <p>Lo que se dibuja para la jugada elegida en la lista o la escena.</p>
 <ul class="dots">
   <li><b>Zona</b>: zona inicial en verde y final en rojo, unidas por una flecha. También subzonas o los puntos marcados por el scout.</li>
   <li><b>Efecto de caída</b>: un efecto, como una onda, donde cae el saque o el ataque. Ajusta su momento al balón del video.</li>
+  <li><b>Evaluación</b>: con una recepción o defensa elegida, su símbolo de evaluación (# + ! − / =) aparece en color sobre donde se tocó, durante unos 3 segundos desde el toque.</li>
   <li><b>Después de la caída</b>: <b>Insignia de resultado</b> muestra un icono (estrella para punto, cruz para error, escudo para bloqueado). <b>Color según resultado</b> colorea la trayectoria.</li>
 </ul>
 ''' + site_shot('court-zone.jpg', 'Zona inicial (verde) y final (rojo) de un ataque, unidas por una flecha.') + site_shot('court-flight.jpg', 'La trayectoria de un ataque desde la altura de golpeo hasta la caída.') + '''
-<h2 id="all">Golpes del jugador</h2>
-<p>Con un saque, ataque o colocación elegidos, se dibujan juntas las jugadas de ese jugador en todos los partidos. Saque, ataque y colocación guardan su propia configuración. <b>Jugadas</b> elige todos los partidos, o solo este partido, escena, marcador o rally.</p>
+<h2 id="all">Tendencias del jugador</h2>
+<p>Con un saque, ataque, colocación, recepción o defensa elegidos, se dibujan juntas las jugadas de ese jugador en todos los partidos. Saque, ataque, colocación, y recepción y defensa guardan su propia configuración. <b>Jugadas</b> elige todos los partidos, o solo este partido, escena, marcador o rally.</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Vista</th><th>Qué muestra</th></tr></thead>
   <tbody>
@@ -460,6 +463,9 @@ def build(shot, site_shot):
     <tr><td>Caídas</td><td>Puntos de caída. Pulsa uno para ir a esa jugada.</td></tr>
     <tr><td>Conos</td><td>Cinco direcciones desde el punto de golpeo, con el porcentaje de cada una.</td></tr>
     <tr><td>Gráfico</td><td>Su gráfico de direcciones, coloreado por resultado, en una esquina.</td></tr>
+    <tr><td>Evaluación en el toque</td><td>Con una recepción o defensa elegida, las recepciones (defensas) del jugador de todos los partidos con su símbolo de evaluación donde se tocaron.</td></tr>
+    <tr><td>Evaluación por zona</td><td>Por zona, el porcentaje de # y + y el número de cada símbolo, en el suelo: más verde, mayor porcentaje; más rojo, menor. Se divide por <b>Donde se jugó</b> (la zona del toque: zonas fuertes y débiles) o <b>De dónde vino</b> (la zona desde donde se sacó, en el lado del rival). Las defensas van siempre por donde se jugaron.</td></tr>
+    <tr><td>Filtros</td><td>Para las dos anteriores. Recepciones por tipo de <b>saque</b> (en salto, salto flotante, flotante); defensas por <b>toque de bloqueo</b> (excluidas normalmente; o incluidas, o solo con toque) y por el <b>golpe del ataque</b> (fuertes, o suaves y fintas). Un toque de bloqueo es el bloqueo propio registrado justo antes de la defensa.</td></tr>
     <tr><td>Distribución de colocaciones</td><td>Con una colocación o el ataque siguiente elegidos, adónde colocó ese colocador en esa rotación, sobre la cancha o en gráfico.</td></tr>
   </tbody>
 </table></div>
@@ -469,8 +475,8 @@ def build(shot, site_shot):
 <ul class="dots">
   <li><b>Marcador de puntos</b>: puntos y sets antes del rally. Nuestro equipo a la izquierda.</li>
   <li><b>Rótulo</b>: número, nombre, fundamento y evaluación. El nombre se puede reescribir para todos los videos, este video o este clip.</li>
-  <li><b>Superposiciones de análisis</b>: si las vistas de la jugada y del jugador salen en ese clip.</li>
-  <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Editar</span> para ver la velocidad media.</li>
+  <li><b>Superposiciones de análisis</b>: si las vistas de Esta jugada y Tendencias del jugador salen en ese clip.</li>
+  <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Corregir datos</span> para ver la velocidad media.</li>
   <li><b>Rotación</b>: los seis jugadores de cada equipo en una cancha pequeña, el cercano abajo.</li>
 </ul>
 <p>La pestaña decide si se muestran. Posición, tamaño, diseño y colores se cambian en <span class="ui">Configuración del video</span> (<a href="10-export.html">capítulo 10</a>).</p>
@@ -590,7 +596,7 @@ def build(shot, site_shot):
 <h2 id="timing">Los clips muestran otro momento</h2>
 <p>Los clips se cortan según los tiempos del DVW. Si todo el partido está desfasado lo mismo, corrígelo en la app.</p>
 <ol class="m-steps">
-  <li>Elige un saque en la lista y abre la pestaña <span class="ui">Editar</span>.</li>
+  <li>Elige un saque en la lista y abre la pestaña <span class="ui">Corregir datos</span>.</li>
   <li>Lleva el video al instante del golpe del saque (<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> para un fotograma).</li>
   <li>En <b>Ajuste de tiempo</b>, pulsa <span class="ui">Este es el momento de la jugada</span>. Todas las jugadas del partido se mueven lo mismo.</li>
 </ol>

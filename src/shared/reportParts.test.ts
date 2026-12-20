@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { parseDVW } from './dvw'
+import { comboLines, comboTable, isLate, lateCounts, pickedMatch, pointCounts, qrPart, scoreFlow, setFlows, versusCounts, videoPart, webLink } from './reportParts'
+import { rallyFacts } from './analysis'
+import type { ReportMatch } from './report'
+import { attackBook } from './attackScout'
+import { attackTable } from './attackTable'
+import { BLOCK_TYPES, newBlock, readTemplates, widthsOf } from './customReport'
+import { customReportHtml } from './customReportHtml'
+import { sheetPlayers } from './playerSheet'
+import { receptionTable } from './receptionTable'
+import { serveTable } from './serveTable'
+import { teamSummary } from './teamSummary'
+
+// Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
+// a reception error (=) by the away team; an away attack error; an away attack blocked by the home team.
+const DVW = `[3MATCH]
+01/11/2026;11.00.43;;2026/27;;;;;1250;1;Z;;;;;
+[3TEAMS]
+HTH;HOME;1;;;;;;;
+OPP;AWAY;0;;;;;;;
+[3PLAYERS-H]
+0;1;1;5;;;;;H-ONE;ONE;Home;;;2;False;
+0;2;2;*;;;;;H-TWO;TWO;Home;;L;1;False;
+[3PLAYERS-V]
+1;9;3;1;;;;;A-NINE;NINE;Away;;;4;False;
+[3SCOUT]
+*01SQ-~~~16A;;;;;;;;1;1;1;1;100;;
+a09RQ+~~~16AR;;;;;;;;1;1;1;1;102;;
+a09AQ#PA~36BH1;;;;;;;;1;1;1;1;104;;
+ap00:01;;;;;;;;1;1;1;1;114;;
+a09SQ=~~~15B;;;;;;;;1;1;2;1;130;;
+*p01:01;;;;;;;;1;1;2;1;140;;
+*02SM#~~~16D;;;;;;;;1;1;2;1;150;;
+*p02:01;;;;;;;;1;1;2;1;160;;
+*02SQ+~~~16D;;;;;;;;1;1;2;1;170;;
+a09RQ=~~~16D;;;;;;;;1;1;2;1;172;;
+*p03:01;;;;;;;;1;1;2;1;174;;
+*02SQ+~~~16D;;;;;;;;1;1;2;1;180;;
+a09RQ#~~~16D;;;;;;;;1;1;2;1;182;;
+a09AQ=PA~36BH1;;;;;;;;1;1;2;1;184;;
+*p04:01;;;;;;;;1;1;2;1;186;;
+*02SQ+~~~16D;;;;;;;;1;1;2;1;190;;
+a09RQ#~~~16D;;;;;;;;1;1;2;1;192;;
+a09AQ/PA~36BH1;;;;;;;;1;1;2;1;194;;
+*01BQ#~~~16D;;;;;;;;1;1;2;1;195;;
+*p05:01;;;;;;;;1;1;2;1;196;;
+`
+
+const d = parseDVW(DVW)
+const home: ReportMatch[] = [{ d, side: '*', label: 'vs AWAY', id: 'm1' }]
+const away: ReportMatch[] = [{ d, side: 'a', label: 'vs HOME', id: 'm1' }]
+
+describe('more report parts', () => {
+  it('sorts each point by how it was won', () => {
+    expect(pointCounts(home)).toEqual({ won: { attack: 0, block: 1, serve: 1, error: 3, total: 5 }, lost: { attack: 1, block: 0, serve: 0, error: 0, total: 1 } })
+    expect(pointCounts(away).won).toEqual(pointCounts(home).lost)
+  })
+  it('follows the score through each set, from the team\'s side', () => {
+    expect(setFlows(home[0])).toEqual([{ set: 1, diffs: [0, -1, 0, 1, 2, 3, 4], us: 5, them: 1 }])
+    expect(scoreFlow(home[0], 'b')).toContain('5-1')
+    expect(pickedMatch(home, 'nope')).toBe(home[0])
+    expect(pickedMatch([], undefined)).toBeNull()
+  })
+  it('counts the late game apart: from 20 points (10 in the fifth set)', () => {
+    const facts = rallyFacts(d)
+    expect(facts.every(f => !isLate(f))).toBe(true)
+    const late = { ...facts[0], plays: [{ ...facts[0].plays[0], score: { home: 20, away: 3 } }] }
+    expect(isLate(late)).toBe(true)
+    expect(isLate({ ...late, set: 5, plays: [{ ...late.plays[0], score: { home: 9, away: 9 } }] })).toBe(false)
+    const { early, late: l } = lateCounts(home)
+    expect([early.won, early.lost, l.won + l.lost]).toEqual([5, 1, 0])
+    expect([early.bp, early.bpWon, early.so, early.soWon]).toEqual([5, 4, 1, 1])
+  })
+  it('counts both teams over the same matches', () => {
+    const { team, opp } = versusCounts(home)
+    expect(team).not.toEqual(opp)
+    expect(versusCounts(away).team).toEqual(opp)
+  })
+  it('groups the attacks by combination, most used first', () => {
+    const lines = comboLines(away)
+    expect(lines.reduce((s, l) => s + l.att, 0)).toBe(3)
+    expect(lines[0]).toMatchObject({ att: 3, kill: 1, err: 1, blo: 1 })
+    expect(lines[0].hitters[0].n).toBe(3)
+    expect(comboTable(away, 8)).toContain('<th>Kill%</th>')
+  })
+  it('keeps a link only when it is a web address, and draws it as a button and a QR code', () => {
+    expect(webLink(' https://youtu.be/abc ')).toBe('https://youtu.be/abc')
+    expect(webLink('javascript:alert(1)')).toBeNull()
+    expect(webLink('https://x.com/a"onclick')).toBeNull()
+    const v = videoPart('https://www.youtube.com/watch?v=abc', 'Watch', true)
+    expect(v).toContain('href="https://www.youtube.com/watch?v=abc"'); expect(v).toContain('YouTube'); expect(v).toContain('class="qr"')
+    expect(videoPart('https://youtu.be/abc', 'Watch', false)).not.toContain('class="qr"')
+    expect(videoPart(null, 'Watch', true)).not.toContain('href')
+    expect(qrPart('https://youtu.be/abc')).toContain('<svg class="qr"')
+    expect(qrPart(null)).toContain('none')
+  })
+
+  it('draws each new part on a sheet, with what is written for it', () => {
+    const types = ['attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
+    types.forEach(t => expect(BLOCK_TYPES).toContain(t))
+    const parts = types.map(type => ({ ...newBlock(type), id: type }))
+    const book = attackBook([d], 'OPP'), attackers = attackTable([d], 'OPP')
+    const players = sheetPlayers(null, [...book.hitters.values()].map(h => h.a), [])
+    const html = customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [parts] }, players, book, receivers: receptionTable([d], 'OPP'), attackers, servers: serveTable([d], 'OPP'), sets: [], lineup: [], summary: teamSummary([d], 'OPP'), calls: ['', '', ''], matches: away,
+      content: { playerCard: players[0]?.key ?? '', qr: 'https://youtu.be/abc', video: 'https://youtu.be/abc', scoreFlow: 'm1' } })
+    for (const s of ['Attack by combination', 'Insights', 'Set places by rotation', 'Team vs opponents', 'Points won and lost', 'Score by set', 'From 20 points', 'class="pcard"', 'NINE', '<svg class="qr"', 'class="video-btn"', '1-5']) expect(html).toContain(s)
+  })
+  it('keeps each new part at a width it can take', () => {
+    const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'qr', width: 4 }, { id: 'b', type: 'versus', width: 1 }, { id: 'c', type: 'attackCombos', width: 2, top: 3 }, { id: 'd', type: 'video', width: 2, plain: true }]] }])
+    expect(t.pages[0].map(b => b.width)).toEqual([widthsOf('qr')[0], widthsOf('versus')[0], 4, 2])
+    expect(t.pages[0][2].top).toBe(3); expect(t.pages[0][3].plain).toBe(true)
+  })
+})

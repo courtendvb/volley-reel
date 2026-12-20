@@ -8,7 +8,7 @@ import { opponentLabel, type Video } from '../../../shared/video'
 import type { PlayKey } from '../components/PlayList'
 import type { ClipInfo } from '../components/ReelPanel'
 
-type OverlayData = { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null }
+type OverlayData = { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null }
 
 export interface AppLatest {
   listRefs?: PlayRef[] // the rows the list shows (only corrected plays, deleted ones faded), for ↑ ↓ and Enter

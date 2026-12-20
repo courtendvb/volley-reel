@@ -5,9 +5,11 @@
 import type { Annotation } from './annotation'
 import { parseFingerprint, type Clip, type Reel } from './reel'
 import { remap, type Segment } from './rallyCut'
-import type { ParsedDVW, Play } from './types'
+import type { ParsedDVW, Play, ServeMark } from './types'
 
-export interface CutSide { id: string; offsetSec: number; dvw: ParsedDVW }
+// dvw: the side's scout; for the full video it may hold no plays (its scout gone with it), and the clips' own
+// fingerprints stand in.
+export interface CutSide { id: string; offsetSec: number; dvw: Pick<ParsedDVW, 'plays'> }
 
 // noPlay: the play was not found in the cut's scout, so the clip stays on the full video.
 // cut: its IN–OUT runs over a stretch that is not in the cut video, so there it is shorter, or runs on
@@ -39,6 +41,15 @@ export function playInCut(p: Play, from: CutSide, to: CutSide, segs: Segment[]):
   return near[0].q
 }
 
+// A play as a clip's fingerprint holds it (set|score|code|file time), for when the full video's scout is
+// gone: enough to find the same play in the cut.
+export function playFromFingerprint(fp: string, id: number): Play | null {
+  const f = parseFingerprint(fp)
+  const score = /^(\d+)-(\d+)$/.exec(fp.split('|')[1] ?? '')
+  if (!f || !score || f.code.startsWith('+')) return null // an inserted play has no code to match by
+  return { id, code: f.code, setNum: f.setNum, score: { home: +score[1], away: +score[2] }, time: f.time, fingerprint: fp } as Play
+}
+
 const round = (t: number) => Math.round(t * 1000) / 1000
 
 export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: Segment[]): MoveResult {
@@ -52,7 +63,7 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
     let clips: Record<string, Clip> | null = null
     for (const c of Object.values(r.clips)) {
       if (c.matchId !== from.id) continue
-      const p = (from.dvw.plays[c.playId]?.fingerprint === c.fingerprint ? from.dvw.plays[c.playId] : null) ?? from.dvw.plays.find(x => x.fingerprint === c.fingerprint)
+      const p = (from.dvw.plays[c.playId]?.fingerprint === c.fingerprint ? from.dvw.plays[c.playId] : null) ?? from.dvw.plays.find(x => x.fingerprint === c.fingerprint) ?? playFromFingerprint(c.fingerprint, c.playId)
       const q = p ? playInCut(p, from, to, segs) : null
       const about = { reelId: r.id, reelName: r.name, clipId: c.id, setNum: p?.setNum ?? 0, score: p ? `${p.score.home}-${p.score.away}` : '', code: p?.code ?? c.fingerprint.split('|')[2] ?? '' }
       if (!q) { problems.push({ ...about, kind: 'noPlay' }); continue }
@@ -79,6 +90,21 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
     return n
   })
   return { reels: out, changed, moved, problems }
+}
+
+// A match's serve marks (serveMark.ts: hit and touch, video times, by the serve's fingerprint) for its cut:
+// each under the same serve in the cut's scout, its times moved into the cut video's time. lost: marks
+// whose serve was not found there.
+export function serveMarksToCut(marks: Record<string, ServeMark>, from: CutSide, to: CutSide, segs: Segment[]): { marks: Record<string, ServeMark>; lost: number } {
+  const out: Record<string, ServeMark> = {}
+  let lost = 0
+  for (const [fp, mark] of Object.entries(marks)) {
+    const p = from.dvw.plays.find(x => x.fingerprint === fp) ?? playFromFingerprint(fp, -1)
+    const q = p ? playInCut(p, from, to, segs) : null
+    if (!q) { lost++; continue }
+    out[q.fingerprint] = { ...(mark.hit !== undefined ? { hit: round(remap(mark.hit, segs).time) } : {}), ...(mark.touch !== undefined ? { touch: round(remap(mark.touch, segs).time) } : {}) }
+  }
+  return { marks: out, lost }
 }
 
 // How many clips of a project's scenes are on this match's video.

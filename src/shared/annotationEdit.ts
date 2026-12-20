@@ -1,7 +1,7 @@
 // Editing annotation geometry with handles (v3 step 3): arrow ends, 8-way box resize, and
 // Office-style "edit points" for polylines, polygons and freehand — drag a vertex, drag a midpoint
 // to insert one, delete one. Pure functions on normalized coordinates, so they are unit-tested.
-import { curveControls, isPoints, normalizeBox, pointsBox, withQuad, withTextQuad, type Annotation, type ImageAnnotation, type PointsAnnotation, type Rect, type Quad } from './annotation'
+import { curveControls, isPoints, normalizeBox, pointsBox, withQuad, withTextQuad, type Annotation, type ImageAnnotation, type PointsAnnotation, type Rect, type Quad, type Pose } from './annotation'
 import { resizeOnFloor, type CourtFit } from './courtGeometry'
 
 type HandleKind = 'end' | 'resize' | 'vertex' | 'mid' | 'ctrl' // ctrl: a curve's control point
@@ -24,7 +24,10 @@ export function handlesOf(a: Annotation, editPoints = false): Handle[] {
     case 'rect': case 'circle': return boxHandles(a)
     case 'text': return a.quad ? a.quad.map(([x, y], i) => ({ id: `q${i}`, kind: 'vertex' as const, x, y })) : []
     default: {
-      if (!editPoints) return boxHandles(pointsBox(a.points))
+      if (a.kind === 'polygon' && (a.doll || a.spots)) return [] // a mannequin is moved and turned, not stretched
+      // A plain triangle has a handle on its middle: dragged aside, its long sides curve.
+      const bend: Handle[] = a.kind === 'polygon' && a.points.length === 3 && !a.disc && !a.cell && !a.curtain ? [{ id: 'bend', kind: 'ctrl', ...bendAt(a.points, a.bend) }] : []
+      if (!editPoints) return [...bend, ...boxHandles(pointsBox(a.points))]
       if (a.points.length > MAX_EDIT_POINTS) return []
       const pts = a.points, closed = a.kind === 'polygon'
       const out: Handle[] = pts.map((p, i) => ({ id: `v${i}`, kind: 'vertex' as const, x: p[0], y: p[1] }))
@@ -33,7 +36,7 @@ export function handlesOf(a: Annotation, editPoints = false): Handle[] {
         const p = pts[i], q = pts[(i + 1) % pts.length]
         out.push({ id: `m${i}`, kind: 'mid', x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 })
       }
-      return out
+      return [...bend, ...out]
     }
   }
 }
@@ -44,6 +47,67 @@ function boxHandles({ x, y, w, h }: { x: number; y: number; w: number; h: number
     se: [x + w, y + h], s: [x + w / 2, y + h], sw: [x, y + h], w: [x, y + h / 2],
   }
   return BOX_HANDLES.map(id => ({ id, kind: 'resize' as const, x: at[id][0], y: at[id][1] }))
+}
+
+// Where a triangle's bend handle sits: the middle of the line from its tip to its base, carried along
+// half the bend (the sides' curves pass that far aside).
+function bendAt([tip, b, c]: [number, number][], bend: [number, number] = [0, 0]): { x: number; y: number } {
+  return { x: (tip[0] + (b[0] + c[0]) / 2) / 2 + bend[0] / 2, y: (tip[1] + (b[1] + c[1]) / 2) / 2 + bend[1] / 2 }
+}
+
+// A player waiting to receive, as a ring of points in a box 1 × 1: the right half, mirrored.
+const HALF_FIGURE: [number, number][] = [[0.5, 0], [0.57, 0.015], [0.61, 0.06], [0.605, 0.12], [0.565, 0.165], [0.56, 0.19], [0.68, 0.215], [0.76, 0.25], [0.83, 0.34], [0.9, 0.45],
+  [0.97, 0.56], [1, 0.62], [0.97, 0.655], [0.92, 0.63], [0.88, 0.57], [0.8, 0.47], [0.72, 0.37], [0.68, 0.46], [0.7, 0.55], [0.82, 0.66], [0.88, 0.73], [0.85, 0.84], [0.86, 0.94],
+  [0.93, 0.985], [0.92, 1], [0.73, 1], [0.74, 0.93], [0.73, 0.84], [0.72, 0.75], [0.62, 0.67], [0.5, 0.61]]
+const FIGURE: [number, number][] = [...HALF_FIGURE, ...HALF_FIGURE.slice(1, -1).reverse().map(([x, y]): [number, number] => [1 - x, y])]
+// Receiving and blocking, cut out of two pictures of a player on court and outlined.
+const RECEIVE: [number, number][] = [
+  [0.542, 0.0], [0.598, 0.008], [0.622, 0.033], [0.62, 0.088], [0.626, 0.102], [0.598, 0.163], [0.704, 0.211], [0.724, 0.242], [0.727, 0.282], [0.752, 0.335], [0.782, 0.368], [0.805, 0.421],
+  [0.836, 0.442], [0.846, 0.457], [0.844, 0.48], [0.831, 0.491], [0.81, 0.499], [0.77, 0.497], [0.736, 0.481], [0.717, 0.452], [0.609, 0.401], [0.58, 0.48], [0.604, 0.507], [0.702, 0.538],
+  [0.84, 0.615], [0.868, 0.691], [0.864, 0.711], [0.895, 0.887], [0.911, 0.888], [0.932, 0.917], [0.989, 0.933], [1.0, 0.947], [0.997, 0.968], [0.971, 0.982], [0.873, 1.0], [0.825, 0.993],
+  [0.831, 0.903], [0.808, 0.835], [0.77, 0.77], [0.761, 0.725], [0.755, 0.691], [0.736, 0.679], [0.631, 0.666], [0.594, 0.684], [0.571, 0.686], [0.498, 0.648], [0.433, 0.631], [0.396, 0.642],
+  [0.348, 0.68], [0.32, 0.68], [0.293, 0.67], [0.279, 0.673], [0.259, 0.681], [0.23, 0.705], [0.201, 0.772], [0.128, 0.871], [0.118, 0.897], [0.113, 0.977], [0.094, 0.985], [0.051, 0.984],
+  [0.008, 0.963], [0.0, 0.953], [0.007, 0.927], [0.034, 0.908], [0.045, 0.886], [0.064, 0.875], [0.11, 0.725], [0.13, 0.68], [0.186, 0.612], [0.208, 0.572], [0.257, 0.522], [0.271, 0.479],
+  [0.292, 0.46], [0.322, 0.398], [0.356, 0.215], [0.368, 0.197], [0.391, 0.181], [0.489, 0.147], [0.489, 0.129], [0.475, 0.119], [0.467, 0.099], [0.469, 0.046], [0.503, 0.01]]
+const BLOCK: [number, number][] = [
+  [0.344, 0.0], [0.356, 0.0], [0.35, 0.037], [0.387, 0.012], [0.399, 0.012], [0.37, 0.049], [0.374, 0.063], [0.387, 0.065], [0.415, 0.057], [0.434, 0.062], [0.321, 0.097], [0.241, 0.182],
+  [0.305, 0.227], [0.384, 0.25], [0.434, 0.245], [0.427, 0.219], [0.411, 0.215], [0.399, 0.196], [0.403, 0.157], [0.421, 0.138], [0.454, 0.126], [0.493, 0.122], [0.546, 0.126], [0.583, 0.139],
+  [0.597, 0.153], [0.603, 0.199], [0.566, 0.229], [0.573, 0.249], [0.618, 0.249], [0.675, 0.233], [0.742, 0.196], [0.753, 0.184], [0.685, 0.105], [0.566, 0.061], [0.569, 0.056], [0.605, 0.064],
+  [0.63, 0.06], [0.632, 0.048], [0.601, 0.012], [0.613, 0.013], [0.646, 0.038], [0.644, 0.0], [0.656, 0.001], [0.673, 0.036], [0.679, 0.001], [0.689, 0.002], [0.699, 0.039], [0.724, 0.016],
+  [0.736, 0.017], [0.724, 0.042], [0.732, 0.079], [0.832, 0.156], [0.859, 0.188], [0.806, 0.253], [0.726, 0.32], [0.695, 0.396], [0.691, 0.447], [0.71, 0.54], [0.738, 0.559], [0.738, 0.572],
+  [0.828, 0.661], [0.83, 0.689], [0.896, 0.783], [0.912, 0.904], [0.947, 0.945], [1.0, 0.963], [1.0, 0.98], [0.904, 1.0], [0.861, 1.0], [0.83, 0.994], [0.838, 0.928], [0.773, 0.834],
+  [0.759, 0.772], [0.685, 0.715], [0.671, 0.709], [0.601, 0.71], [0.54, 0.658], [0.495, 0.64], [0.452, 0.663], [0.407, 0.708], [0.329, 0.71], [0.243, 0.771], [0.229, 0.831], [0.162, 0.92],
+  [0.168, 0.994], [0.096, 1.0], [0.014, 0.986], [0.0, 0.979], [0.006, 0.96], [0.053, 0.945], [0.086, 0.912], [0.104, 0.783], [0.17, 0.692], [0.172, 0.663], [0.256, 0.577], [0.258, 0.562],
+  [0.286, 0.542], [0.282, 0.524], [0.305, 0.462], [0.305, 0.402], [0.274, 0.324], [0.196, 0.257], [0.141, 0.186], [0.166, 0.153], [0.268, 0.077], [0.274, 0.039], [0.264, 0.017], [0.276, 0.016],
+  [0.29, 0.037], [0.301, 0.038], [0.305, 0.003], [0.315, 0.001], [0.325, 0.036]]
+// Each pose's ring of points and its width over its height, in pixels.
+const POSES: Record<Pose, { ring: [number, number][]; shape: number }> = {
+  player: { ring: FIGURE, shape: 0.72 },
+  receive: { ring: RECEIVE, shape: 0.822 },
+  block: { ring: BLOCK, shape: 0.451 },
+}
+const FIGURE_HEIGHT = 0.25 // of the picture, when only clicked
+
+// The silhouette dragged from `from` to `to`: as tall as the drag, feet and head at its ends. A click
+// puts one of the usual size there. ratio: the picture's height over its width.
+export function figurePoints(from: [number, number], to: [number, number], ratio: number, pose: Pose = 'player'): [number, number][] {
+  const { ring, shape } = POSES[pose]
+  const dragged = Math.abs(to[1] - from[1])
+  // A blocker is tall for the room it takes: one clicked is drawn taller.
+  const h = dragged > 0.02 ? dragged : FIGURE_HEIGHT * (pose === 'block' ? 1.2 : 1), w = h * shape * ratio
+  const x = (from[0] + (dragged > 0.02 ? to[0] : from[0])) / 2 - w / 2
+  const y = dragged > 0.02 ? Math.min(from[1], to[1]) : from[1] - h / 2
+  return ring.map(([px, py]) => [x + px * w, y + py * h])
+}
+
+// A silhouette put in another pose: as tall, standing on the same spot.
+export function setPose(a: Annotation, pose: Pose): Annotation {
+  if (a.kind !== 'polygon' || !a.figure || a.figure === pose) return a
+  const xs = a.points.map(p => p[0]), ys = a.points.map(p => p[1])
+  const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left, h = Math.max(...ys) - top
+  const ratio = w / (h * POSES[a.figure].shape) // the picture's height over its width, as it was drawn
+  const mid = left + w / 2, foot = top + h
+  return { ...a, figure: pose, points: figurePoints([mid, foot - h], [mid, foot], ratio, pose) }
 }
 
 // A straight arrow bent into a curve, or a curve made straight again.
@@ -103,7 +167,20 @@ export function dragHandle(a: Annotation, id: string, x: number, y: number,
   // Pictures keep their proportions at the corners unless Shift is held (Office does the same).
   if (a.kind === 'image') return { a: { ...a, ...resizeBox(a, id as BoxHandle, x, y, !opts.keepAspect) }, id }
   if (!isPoints(a)) return { a, id }
-  if ((BOX_HANDLES as readonly string[]).includes(id)) return { a: withPoints(a, resizePoints(a.points, id as BoxHandle, x, y, !!opts.keepAspect)), id }
+  if (id === 'bend' && a.kind === 'polygon') {
+    const middle = bendAt(a.points)
+    const bend: [number, number] = [(x - middle.x) * 2, (y - middle.y) * 2]
+    const { bend: _old, ...straight } = a
+    return { a: Math.hypot(...bend) < 0.015 ? straight : { ...a, bend }, id } // near the middle: straight again
+  }
+  if ((BOX_HANDLES as readonly string[]).includes(id)) {
+    // A silhouette keeps its proportions unless Shift is held, as a picture does.
+    const keep = a.kind === 'polygon' && a.figure ? !opts.keepAspect : !!opts.keepAspect
+    const points = resizePoints(a.points, id as BoxHandle, x, y, keep)
+    if (a.kind !== 'polygon' || !a.bend) return { a: withPoints(a, points), id }
+    const was = pointsBox(a.points), now = pointsBox(points)
+    return { a: { ...a, points, bend: [was.w ? a.bend[0] * (now.w / was.w) : a.bend[0], was.h ? a.bend[1] * (now.h / was.h) : a.bend[1]] }, id }
+  }
   const i = Number(id.slice(1))
   if (id[0] === 'v' && a.points[i]) return { a: withPoints(a, a.points.map((p, j) => (j === i ? [x, y] : p))), id }
   if (id[0] === 'm') {

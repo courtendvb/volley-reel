@@ -12,17 +12,18 @@ import { clipCourtStyle, markerCourtStyle, flightTiming, playMarks, withoutPlaye
 import { clipRangeSource } from '../../../shared/markRange'
 import { playTimes, serveMarkOf } from '../../../shared/serveMark'
 import type { ExportEvent, Match, ParsedDVW, ProjectSettings } from '../../../shared/types'
-import { planChapters, planScene, planSceneWithCard, planVideoChapters, sceneFileNames, type Card, type PlanItem, type Video } from '../../../shared/video'
-import { fillPlanFrames } from '../../../shared/cardPeople'
+import { planChapters, planScene, planSceneWithCard, planVideoChapters, sceneFileNames, type PlanItem, type Video } from '../../../shared/video'
 import type { ClipInfo } from '../components/ReelPanel'
 import type { ExportTarget } from '../components/ExportPanel'
 import { buildExportJob, buildRallyJob, type Deps } from '../exportRender'
 import { courtWindows, setFreezes, FORECAST_AHEAD_SEC } from '../../../shared/courtFollow'
-import { followWindows } from '../../../shared/overlay'
+import { followLead, followWindows } from '../../../shared/overlay'
 import type { AppLatest } from './appState'
 import { clipPlayedSec } from '../../../shared/timing'
 import { t } from '../../../shared/i18n'
 import { askYes } from '../components/AskDialog'
+import { confirmExport, type CardSwitches } from '../components/ExportConfirm'
+import { exportOutline } from '../../../shared/exportOutline'
 import { formatLength } from '../format'
 
 const api = window.api
@@ -38,8 +39,8 @@ interface Now {
   infoFor: (c: Clip, scene: Reel | null) => ClipInfo; orderOf: (s: Reel) => Clip[]
 }
 
-// framePhoto: a title card's photo frame filled (App's cardFramePhoto), for every plan exported.
-export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, framePhoto: (card: Card) => string | null) {
+// fillCards: the title cards' photo frames and figures filled (App), for every plan exported.
+export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, fillCards: (plan: PlanItem[]) => PlanItem[], switches: CardSwitches) {
   const { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf } = now
   const [exportState, setExportState] = useState<ExportState | null>(null)
   // Scene by scene: one MP4 after another (see exportScenes).
@@ -96,7 +97,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     // The 表示 tab as it is now: it belongs to the open video, so another video opened while the job is built must not change it.
     const gs = gridStyleRef.current
     const whole = !part && v ? planVideoChapters(v, Object.fromEntries(rs.map(s => [s.id, s])), of, ov, ms, st?.ourTeamCodes ?? []) : null
-    const plan = fillPlanFrames(part?.plan ?? whole?.plan ?? [], framePhoto)
+    const plan = fillCards(part?.plan ?? whole?.plan ?? [])
     if (!v || !plan.some(p => p.kind === 'clip' || p.card.slide)) return null
     const outPath = outPathArg ?? await api.chooseExportPath(part?.name ?? v.name)
     if (!outPath) return null
@@ -182,7 +183,29 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     [video, reels, matches]) // eslint-disable-line react-hooks/exhaustive-deps
   const quality = { can1080: can1080(heights), height: exportHeight(overlay, heights) }
   const exportInfo = t('{0}p・{1}・{2}', quality.height, overlay.transition.fade ? t('フェードあり') : t('フェードなし'), overlay.titleCard.videoCard || overlay.titleCard.sceneCards || overlay.titleCard.enabled ? t('タイトルカードあり') : t('タイトルカードなし'))
-  const exportTarget = (key: string) => {
+  // The structure of what a target writes, shown before it starts (cards on or off and their titles, clips per scene and marker).
+  // Read from the state of the moment (through a ref kept current each render): the list is built again after each card switch.
+  const buildOutline = (key: string) => {
+    const { video: v, reels: rs, orderOf: of, overlay: ov, matches: ms, settings: st, reel: open } = latest.current
+    const byId = Object.fromEntries(rs.map(s => [s.id, s])), codes = st?.ourTeamCodes ?? []
+    if (!v) throw new Error('no video')
+    if (key === 'video' || key === 'scenes') {
+      const outline = exportOutline(v, v.sceneIds, byId, of, ov, ms, codes, key === 'video')
+      return { outline, sec: key === 'video' ? planSec(currentPlan('video')).sec : scenePlans().reduce((a, x) => a + planSec(x.plan).sec, 0) }
+    }
+    const m = key.startsWith('marker:') ? Number(key.split(':')[1]) as Marker : undefined
+    return { outline: exportOutline(v, [open!.id], byId, of, ov, ms, codes, false, false, m), sec: planSec(m === undefined ? currentPlan('scene') : markerPlan(open!, m)).sec }
+  }
+  const buildRef = useRef(buildOutline)
+  buildRef.current = buildOutline
+  const confirmTarget = (key: string): Promise<boolean> => {
+    const whole = key === 'video' || key === 'scenes'
+    if (!latest.current.video || (!whole && !latest.current.reel)) return Promise.resolve(true)
+    const title = key === 'scenes' ? t('シーンごとに書き出し') : key === 'video' ? latest.current.video.name : latest.current.reel!.name
+    return confirmExport({ title, build: () => buildRef.current(key), switches, files: key === 'scenes', scene: whole })
+  }
+  const exportTarget = async (key: string) => {
+    if (!await confirmTarget(key)) return
     if (key === 'video') { void startExport(); return }
     if (key === 'scenes') { void exportScenes(); return }
     const sc = latest.current.reel
@@ -233,7 +256,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
         sceneAnnotations: () => [], videoAnnotations: [], markerAnnotations: () => [], court: courtOf(gs, byId), courtStyle: gs, reception: receptionOf }
       const ahead = gs.forecast === false ? 0 : FORECAST_AHEAD_SEC
       const job = await buildRallyJob({ matchId, in: run.start, out: run.end, holds,
-        display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter),
+        display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter, id => followLead(d.plays[id], ov.scoreboard)),
         court: courtWindows(d.plays, m.offsetSec, run.keyAfter, stop, ahead, recs),
         shared: { court: courtOf(withSetStop(gs), byId), courtStyle: withSetStop(gs) } }, ov, deps, outPath)
       await api.startExport(job)

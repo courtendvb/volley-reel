@@ -4,6 +4,7 @@
 // court, the share of sets to each place; below it, the kill rate there. The setter's own attacks
 // (second-ball dumps) count as a place of their own. Zone2 and Zone1 are one place (Zone2/1): the
 // opposite hits from both. Pure: no DOM.
+import { placeColor } from './seasonColors'
 import { chartBox, type ChartCorner } from './chart'
 import { getLang } from './i18n'
 import type { ClickPoint, Play } from './types'
@@ -22,7 +23,7 @@ export type SetResult = 'kill' | 'play' | 'lost'
 export interface SetDot { at: { x: number; y: number } | null; click: ClickPoint | null; target: SetTarget; result: SetResult; jersey?: number } // jersey: the attacker's, on slides made when the discs showed it (no longer drawn)
 export interface SetChart {
   title: string; rotation: number | null; dots: SetDot[]
-  rotLabel: string // the rotations in the title: S2, S1/S4, or All
+  rotLabel: string // the rotations in the title: P2, P1/P4, or All
   filtered: string // what else it is kept to (setter calls, the other team's rotations), for the title; '' for nothing
   kept?: SetFilter // what it is kept to besides the rotations, as asked (missing: nothing; charts on older slides lack it)
   // Zone2/1's sets all from one row: the front (Zone2) or the back (Zone1), as in one rotation, where
@@ -56,14 +57,15 @@ export type SetCourtLayer = 'spots' | 'shares'
 // number alone lying on the floor, the number alone standing upright on the floor, or a curtain
 // of light rising from each place, as tall as its share against the most set to.
 export type SetShareLook = 'poles' | 'floor' | 'stand' | 'curtain'
-const SHARE_LOOKS: readonly SetShareLook[] = ['floor', 'stand', 'curtain']
-export const isShareLook = (x: unknown): x is SetShareLook => x === 'poles' || SHARE_LOOKS.includes(x as SetShareLook)
+const SHARE_LOOKS: readonly SetShareLook[] = ['poles', 'floor', 'stand', 'curtain']
+export const isShareLook = (x: unknown): x is SetShareLook => SHARE_LOOKS.includes(x as SetShareLook)
 // opacity: how strong the whole of it is (colours, names and shares; not the note), against the usual 1.
 // size: how large the shares are written (with the names, where the look has them), against the usual 1.
 export interface SetCourtStyle { layer: SetCourtLayer; look?: SetShareLook; opacity?: number; size?: number }
 export const SET_COURT_OPACITY_MIN = 0.1
 export const SET_COURT_SIZE_MIN = 0.5, SET_COURT_SIZE_MAX = 2.5
-export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares' }
+// Turned on now, the shares stand on the floor; one saved with no look (before) keeps the poles.
+export const DEFAULT_SET_COURT: SetCourtStyle = { layer: 'shares', look: 'stand' }
 export const cleanSetCourt = (x: unknown): SetCourtStyle => {
   const o = x as Partial<SetCourtStyle> | null
   const a = o?.opacity, z = o?.size
@@ -247,9 +249,9 @@ export function setChart(play: Play, plays: Play[], nameOf: (set: Play) => strin
     dots.push({ at, click: at ? click : null, target, result })
   })
   const total = dots.length
-  const rotLabel = !rots ? 'All' : rots.map(r => `S${r}`).join('/')
+  const rotLabel = !rots ? 'All' : rots.map(r => `P${r}`).join('/')
   const filtered = [
-    calls ? calls.join(' ') : '', opp ? `Opp ${opp.map(r => `R${r}`).join('/')}` : '',
+    calls ? calls.join(' ') : '', opp ? `Opp ${opp.map(r => `P${r}`).join('/')}` : '',
     phases ? phases.map(x => (x === 'r' ? 'Rec' : 'Trans')).join('/') : '', recs ? `R ${recs.join('')}` : '',
     scores ? `Pts ${scores.map(b => SCORE_BANDS.find(x => x.band === b)!.label).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
@@ -307,7 +309,7 @@ function drawSetDiscs(ctx: Ctx, list: { x: number; y: number; d: SetDot }[], r: 
     for (const p of [a, b]) { p.x = Math.min(court.x + court.w - r, Math.max(court.x + r, p.x)); p.y = Math.min(court.y + court.w - r, Math.max(court.y + r, p.y)) }
   }
   for (const { x, y, d } of ps) {
-    const color = SET_COLORS[d.target], kill = d.result === 'kill'
+    const color = placeColor(d.target, SET_COLORS[d.target]), kill = d.result === 'kill'
     ctx.beginPath(); ctx.arc(x, y + r * 0.14, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(15,23,42,0.25)'; ctx.fill() // its shadow
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fillStyle = kill ? color : '#FFFFFF'; ctx.fill()
@@ -422,7 +424,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
       if (!a || !b.n) continue
       // The team's view (u from its left, v to the net at 0.5) as the chart's (across the net).
       const p1 = at(1 - a.u[1], a.v[0] * 2), p2 = at(1 - a.u[0], a.v[1] * 2)
-      ctx.globalAlpha = 0.18 + 0.6 * (b.n / top); ctx.fillStyle = SET_COLORS[k]
+      ctx.globalAlpha = 0.18 + 0.6 * (b.n / top); ctx.fillStyle = placeColor(k, SET_COLORS[k])
       ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y)); ctx.globalAlpha = 1
     }
   }
@@ -455,7 +457,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     const r = Math.max(2.5, side / 45)
     for (const d of c.dots) {
       if (!d.at) continue
-      const p = at(d.at.x, d.at.y), color = SET_COLORS[d.target]
+      const p = at(d.at.x, d.at.y), color = placeColor(d.target, SET_COLORS[d.target])
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1.2, r * 0.4)
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
       if (d.result === 'kill') ctx.fill(); else ctx.stroke()
@@ -479,7 +481,7 @@ export function drawSetChart(ctx: Ctx, saved: SetChart, { x, y, h }: { x: number
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(cx - bw / 2, top, bw, bh)
     ctx.strokeStyle = k === most ? '#DC2626' : k === least ? '#2563EB' : '#CBD5E1'; ctx.lineWidth = k === most || k === least ? Math.max(1.5, f / 6) : 1
     ctx.strokeRect(cx - bw / 2, top, bw, bh)
-    ctx.fillStyle = SET_COLORS[k]; ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setPlaceName(c, k), cx, top + bh * 0.3, bw * 0.94)
+    ctx.fillStyle = placeColor(k, SET_COLORS[k]); ctx.font = `bold ${fs}px sans-serif`; ctx.fillText(setPlaceName(c, k), cx, top + bh * 0.3, bw * 0.94)
     ctx.fillStyle = TEXT; ctx.font = `${fs * 1.1}px sans-serif`; ctx.fillText(pct(c.by[k].n, c.total), cx, top + bh * 0.72, bw * 0.94)
   }
   ctx.restore()

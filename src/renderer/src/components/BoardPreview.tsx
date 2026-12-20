@@ -38,7 +38,7 @@ export function BoardPreview({ columns, skill, opts, photos: withPhotos }: { col
     }
     return { photos, images }
   }, [columns, packs, withPhotos, tick, skill, opts.compare])
-  const slide = useMemo(() => (columns.length || (skill === 'C' && opts.compare) ? boardSlide(columns, skill, opts, photos) : null), [columns, skill, opts, photos])
+  const slide = useMemo(() => (columns.length || (skill === 'C' && opts.compare) || skill === 'K' ? boardSlide(columns, skill, opts, photos) : null), [columns, skill, opts, photos])
   useEffect(() => {
     const c = canvas.current
     if (!c) return

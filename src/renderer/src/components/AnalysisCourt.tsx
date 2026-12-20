@@ -41,13 +41,15 @@ const GROUP_LABELS: Record<GroupKey, () => string> = { type: () => t('種類'), 
 const itemLabel = (key: GroupKey, code: string): string =>
   key === 'phase' ? (code === 'r' ? t('レセプション') : code === 't' ? t('トランジション') : '–') : code || '–'
 
-export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKind, plays, picked = -1, area, onArea, shown, total, flip, onFlip, lines: lineAlpha, onLines, groups, onToggle }: {
+export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKind, plays, paths, picked = -1, area, onArea, shown, total, flip, onFlip, lines: lineAlpha, onLines, groups, onToggle }: {
   picked?: number // the index in `plays` of the play picked in the list: its points get a halo (-1: none)
   zoomControl?: React.ReactNode // the size buttons, laid on the court's corner
   zoom?: number // how large the court is drawn inside its frame (the frame keeps its size; past 1 it scrolls)
   skill: string
   kinds: PointKind[]; kind: PointKind; onKind: (k: PointKind) => void
   plays: AreaPoint[][] // the searched plays' points for this view, one list per play
+  // The attack's set view: each play's direction (in the order of `plays`), drawn once a box takes its set point.
+  paths?: AreaPoint[][]
   area: Area | null; onArea: (a: Area | null) => void
   shown: number; total: number // plays in the list now, plays the search found
   flip: boolean; onFlip: () => void // the court turned half a turn: the team that played at the top
@@ -78,7 +80,10 @@ export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKin
   const box = draft ?? (area && area.kind === kind ? area : null)
   const inside = (pts: AreaPoint[]) => !box || playInArea(pts, { kind, ...box })
   const grid = [...[1, 2].map(i => ({ x1: M + (W / 3) * i, y1: M, x2: M + (W / 3) * i, y2: M + H })), ...[1, 2, 4, 5].map(i => ({ x1: M, y1: M + (H / 6) * i, x2: M + W, y2: M + (H / 6) * i }))]
-  const hasPaths = kinds.includes('path') && kind === 'path'
+  const directions = box && paths ? paths : null
+  const hasPaths = (kinds.includes('path') && kind === 'path') || !!directions
+  // A play's direction, when the box takes its set point.
+  const directionOf = (i: number) => (directions && inside(plays[i]) && directions[i]?.length ? directions[i] : null)
   return (
     <div className="analysis-court">
       <div className="ac-head">
@@ -136,19 +141,21 @@ export function AnalysisCourt({ zoomControl, zoom = 1, skill, kinds, kind, onKin
             <text x={M + W / 2} y={M - 20} className="ac-side" textAnchor="middle">{flip ? t('プレーしたチーム') : t('相手')}</text>
             <text x={M + W / 2} y={M + H + 30} className="ac-side" textAnchor="middle">{flip ? t('相手') : t('プレーしたチーム')}</text>
             {plays.map((pts, i) => {
-              const on = inside(pts)
+              const on = inside(pts), path = directionOf(i), line = path ?? pts
+              // Beside its direction, where the set was given from is a ring.
+              const drawn = path ? [...pts.map(p => ({ ...p, mark: { ...p.mark, shape: 'ring' as const } })), ...path] : pts
               return (
                 <g key={i}>
-                  {lineAlpha > 0 && pts.length === 2 && <line x1={px(pts[0].at.u)} y1={py(pts[0].at.v)} x2={px(pts[1].at.u)} y2={py(pts[1].at.v)} className="ac-path" style={{ stroke: pts[1].mark.color, strokeOpacity: on ? lineAlpha : lineAlpha * 0.2 }} />}
-                  {pts.map((p, k) => <MarkShape key={k} x={px(p.at.u)} y={py(p.at.v)} mark={p.mark} on={on} rough={p.rough} from={p.from} />)}
+                  {lineAlpha > 0 && line.length === 2 && <line x1={px(line[0].at.u)} y1={py(line[0].at.v)} x2={px(line[1].at.u)} y2={py(line[1].at.v)} className="ac-path" style={{ stroke: line[1].mark.color, strokeOpacity: on ? lineAlpha : lineAlpha * 0.2 }} />}
+                  {drawn.map((p, k) => <MarkShape key={k} x={px(p.at.u)} y={py(p.at.v)} mark={p.mark} on={on} rough={p.rough} from={p.from} />)}
                 </g>
               )
             })}
             {picked >= 0 && plays[picked] && (() => {
-              const pts = plays[picked]
+              const path = directionOf(picked), line = path ?? plays[picked], pts = path ? [...plays[picked], ...path] : plays[picked]
               return (
                 <g className="ac-picked" pointerEvents="none">
-                  {pts.length === 2 && <line x1={px(pts[0].at.u)} y1={py(pts[0].at.v)} x2={px(pts[1].at.u)} y2={py(pts[1].at.v)} className="ac-picked-line" />}
+                  {line.length === 2 && <line x1={px(line[0].at.u)} y1={py(line[0].at.v)} x2={px(line[1].at.u)} y2={py(line[1].at.v)} className="ac-picked-line" />}
                   {pts.map((p, k) => <circle key={k} cx={px(p.at.u)} cy={py(p.at.v)} r={p.from ? 8 : 11} className={`ac-picked-ring${p.from ? ' from' : ''}`} />)}
                 </g>
               )

@@ -195,7 +195,7 @@ def build(shot, site_shot):
   <thead><tr><th>Where</th><th>What</th></tr></thead>
   <tbody>
     <tr><td>Left</td><td>Filters and the play list (<a href="04-find.html">chapter 4</a>).</td></tr>
-    <tr><td>Middle</td><td>The video and three tabs below it: <b>Edit</b> for the clip's range and slow motion, <b>Objects</b> for what you draw, <b>Shows</b> for the scoreboard and court overlays.</td></tr>
+    <tr><td>Middle</td><td>The video and four tabs below it: <b>Clips</b> for the clip's range and slow motion, <b>Objects</b> for what you draw, <b>Shows</b> for the scoreboard and court overlays, <b>Fix data</b> for the selected play's time and points and the match's time offset.</td></tr>
     <tr><td>Right</td><td>Three tabs: the scene, the video and Export (<a href="05-scene.html">chapter 5</a>).</td></tr>
     <tr><td>Top</td><td>Home, matches, presets, data slides, match report, analysis, shortcuts and settings.</td></tr>
   </tbody>
@@ -273,13 +273,15 @@ def build(shot, site_shot):
 </table></div>
 
 <h3 id="query-comma">After a comma: rotation and reception</h3>
-<p>A comma adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in).</p>
+<p>A comma (or a semicolon, <kbd>;</kbd>) adds a rotation or a reception condition. A rotation is <kbd>Z1</kbd> to <kbd>Z6</kbd> (the zone the setter is in). Several digits are any of those rotations (<kbd>Z165</kbd> is Z1, Z6 or Z5).</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><kbd>a17PV,Z1</kbd></td><td>The opponent's number 17, PV, with the hitting team (here the opponent) in Z1</td></tr>
     <tr><td><kbd>a17PV,*Z1</kbd></td><td>The same, with the target team in Z1</td></tr>
     <tr><td><kbd>aZ1</kbd></td><td>Plays of both teams while the opponent is in Z1</td></tr>
+    <tr><td><kbd>*KA;aZ165</kbd></td><td>The target team's setter call KA while the opponent is in Z1, Z6 or Z5</td></tr>
+    <tr><td><kbd>*Z12345</kbd></td><td>Plays while the target team is in any rotation but Z6</td></tr>
     <tr><td><kbd>*80A,R#+</kbd></td><td>Attacks by the target team's number 80 off a # or + reception</td></tr>
     <tr><td><kbd>aKBF,R-,*Z4</kbd></td><td>Combined: the opponent's KBF off a - reception, with the target team in Z4</td></tr>
   </tbody>
@@ -306,7 +308,7 @@ def build(shot, site_shot):
 <h3>Correcting where the ball was hit and landed</h3>
 <p>You can also fix a play's start and end points. The corrected points are used by the court overlays.</p>
 <ul class="dots">
-  <li><b>On the video</b>: select the play, press <span class="ui">Correct the points on the court</span> in the <span class="ui">Edit</span> tab and drag on the court from the start point to the end point. The current points show in green (start) and red (end); drag one, or drag a new line. Press <kbd>Esc</kbd> to finish. Needs a fitted court.</li>
+  <li><b>On the video</b>: select the play, press <span class="ui">Correct the points on the court</span> in the <span class="ui">Fix data</span> tab and drag on the court from the start point to the end point. The current points show in green (start) and red (end); drag one, or drag a new line. Press <kbd>Esc</kbd> to finish. Needs a fitted court.</li>
   <li><b>On a court diagram</b>: drag in the same way in the <span class="ui">Correct the code</span> window, or via <span class="ui">Correct on a court diagram…</span>. The play's team is at the bottom.</li>
 </ul>
 <p>For serves and attacks, if a point's zone differs from the code's, press <span class="ui">Match the zones too</span> to set the code's zones to the points.</p>
@@ -343,7 +345,7 @@ def build(shot, site_shot):
 </ul>
 
 <h2 id="clip">Changing a clip's length</h2>
-<p>Select a clip and its range appears in the <span class="ui">Edit</span> tab. Drag the ends of the bar, or type IN and OUT seconds, which are relative to the time of the play. <kbd>[</kbd> <kbd>]</kbd> set IN and OUT to the current position. <span class="ui">+ Slow</span> and <span class="ui">+ Hold</span> slow down or freeze part of the clip.</p>
+<p>Select a clip and its range appears in the <span class="ui">Clips</span> tab. Drag the ends of the bar, or type IN and OUT seconds, which are relative to the time of the play. <kbd>[</kbd> <kbd>]</kbd> set IN and OUT to the current position. <span class="ui">+ Slow</span> and <span class="ui">+ Hold</span> slow down or freeze part of the clip.</p>
 
 <h2 id="video">Arranging scenes into a video</h2>
 <ol class="m-steps">
@@ -416,7 +418,7 @@ def build(shot, site_shot):
 </ul>
 
 <h2 id="slow">Slow motion and holds</h2>
-<p>In the <span class="ui">Edit</span> tab, press <span class="ui">+ Slow</span> or <span class="ui">+ Hold</span> at the moment you want. Slow plays one second at half speed; a hold freezes the picture for two seconds. Change the range, speed and length below. Show objects during a hold to give yourself time to explain.</p>
+<p>In the <span class="ui">Clips</span> tab, press <span class="ui">+ Slow</span> or <span class="ui">+ Hold</span> at the moment you want. Slow plays one second at half speed; a hold freezes the picture for two seconds. Change the range, speed and length below. Show objects during a hold to give yourself time to explain.</p>
 
 <h2 id="cards">Title cards</h2>
 ''' + site_shot('finish-card.jpg', 'A title card at the start of a marker.') + '''
@@ -425,7 +427,7 @@ def build(shot, site_shot):
 <h2 id="slides">Adding slides</h2>
 <p>Put explanation slides between clips by right-clicking a clip in the scene or a marker heading.</p>
 <ul class="dots">
-  <li><span class="ui">+ Screen to slide</span> (Edit tab): a slide with the current frame as its background, to draw on.</li>
+  <li><span class="ui">+ Screen to slide</span> (Clips tab): a slide with the current frame as its background, to draw on.</li>
   <li><span class="ui">Blank slide</span>: a plain slide in the title card colour.</li>
   <li><span class="ui">Load PDF / images</span>: one slide per page, for example from a PowerPoint saved as PDF. A revised PDF can be loaded again.</li>
 </ul>
@@ -437,21 +439,22 @@ def build(shot, site_shot):
     B['07-court.html'] = '''
 <h1>7. Court overlays</h1>
 <p class="m-lead">For matches with a fitted court grid, the positions in the scout file can be drawn on the court. The settings are in the <span class="ui">Shows</span> tab below the video.</p>
-''' + shot('view-tab', 'The Shows tab: the selected play, after landing and the player\'s shots. Court setup is folded at the bottom.', narrow=True) + '''
+''' + shot('view-tab', 'The Shows tab: this play, after landing and this player\'s tendencies. Court setup is folded below.', narrow=True) + '''
 <h2 id="prepare">Court setup</h2>
 <p>Folded at the bottom of the tab. Once fitted for a match, you rarely need it.</p>
-<p>Fit the grid's corners and <b>Near team (set 1)</b> (<a href="03-project.html#court">chapter 3</a>). <b>Show grid</b> displays it: whole court, top half or bottom half. ⚙ changes its colour, strength and width.</p>
+<p>Fit the grid's corners and <b>Near team (set 1)</b> (<a href="03-project.html#court">chapter 3</a>). Whether the grid shows, its strength and its range (whole court, top half or bottom half) are at the top of the <span class="ui">Shows</span> tab. ⚙ changes its colour and width.</p>
 
-<h2 id="one">Selected play</h2>
+<h2 id="one">This play</h2>
 <p>What is drawn for the play selected in the list or the scene.</p>
 <ul class="dots">
   <li><b>Zone</b>: the start zone in green and end zone in red, joined by an arrow. Sub-zones or the scout's clicked points can be shown instead.</li>
   <li><b>Landing effect</b>: an effect such as a spreading ring where a serve or attack lands. Adjust its timing to the ball in the video.</li>
+  <li><b>Evaluation</b>: with a reception or dig selected, its evaluation symbol (# + ! − / =) shows in colour over where it was touched, for about 3 seconds from the touch.</li>
   <li><b>After landing</b>: <b>Result badge</b> shows an icon for the result (star for ace or kill, cross for error, shield for blocked). <b>Colour by result</b> colours the path.</li>
 </ul>
 ''' + site_shot('court-zone.jpg', 'An attack\'s start zone (green) and end zone (red) joined by an arrow.') + site_shot('court-flight.jpg', 'An attack\'s path from the hitting height to where it landed.') + '''
-<h2 id="all">Player's shots</h2>
-<p>With a serve, attack or set selected, that player's plays from all matches are drawn together. Serve, attack and set each keep their own settings. <b>Plays</b> chooses all matches, or only this match, scene, marker or rally.</p>
+<h2 id="all">This player's tendencies</h2>
+<p>With a serve, attack, set, reception or dig selected, that player's plays from all matches are drawn together. Serve, attack, set, and reception and dig each keep their own settings. <b>Plays</b> chooses all matches, or only this match, scene, marker or rally.</p>
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Overlay</th><th>What it shows</th></tr></thead>
   <tbody>
@@ -460,6 +463,9 @@ def build(shot, site_shot):
     <tr><td>Landings</td><td>Landing points as dots. Press a dot to go to that play.</td></tr>
     <tr><td>Cones</td><td>Five directions fanned out from the hitting point, with the share of each.</td></tr>
     <tr><td>Chart</td><td>The player's direction chart, coloured by result, in a corner.</td></tr>
+    <tr><td>Evaluation at the touch</td><td>With a reception or dig selected, the player's receptions (digs) from all matches as their evaluation symbols where they were touched.</td></tr>
+    <tr><td>Evaluation by zone</td><td>Each zone's share of # and + and the count of each symbol, on the floor: greener for a higher share, redder for a lower one. Split by <b>Where played</b> (the zone touched: strong and weak areas) or <b>Where it came from</b> (the zone the serve was hit from, shown on the other side). Digs always go by where they were played.</td></tr>
+    <tr><td>Filters</td><td>For the two above. Receptions by the kind of <b>serve</b> (jump, jump float, float); digs by <b>block touch</b> (left out as usual; or included, or touched only) and by the <b>attack hit</b> (hard hits, or soft hits and tips). A block touch is the team's own block recorded right before the dig.</td></tr>
     <tr><td>Set distribution</td><td>With a set or the following attack selected, where that setter set in that rotation, on the court or as a chart.</td></tr>
   </tbody>
 </table></div>
@@ -469,8 +475,8 @@ def build(shot, site_shot):
 <ul class="dots">
   <li><b>Scoreboard</b>: points and sets before the rally. Our team is on the left.</li>
   <li><b>Caption</b>: the player's number, name, skill and evaluation. The name can be rewritten for all videos, this video or this clip.</li>
-  <li><b>Analysis overlays</b>: whether the selected play and player's shots overlays appear on that clip.</li>
-  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Edit</span> tab to show the average speed.</li>
+  <li><b>Analysis overlays</b>: whether the This play and This player's tendencies overlays appear on that clip.</li>
+  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Fix data</span> tab to show the average speed.</li>
   <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
 </ul>
 <p>The tab decides whether they show. Place, size, design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
@@ -590,7 +596,7 @@ def build(shot, site_shot):
 <h2 id="timing">Clips show the wrong moment</h2>
 <p>Clips are cut at the times in the DVW. If the whole match is off by the same amount, fix it in the app.</p>
 <ol class="m-steps">
-  <li>Select a serve in the list and open the <span class="ui">Edit</span> tab.</li>
+  <li>Select a serve in the list and open the <span class="ui">Fix data</span> tab.</li>
   <li>Bring the video to the moment the serve is hit (<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> for single frames).</li>
   <li>Under <b>Timing</b>, press <span class="ui">Make this the play’s moment</span>. Every play of the match moves by the same amount.</li>
 </ol>

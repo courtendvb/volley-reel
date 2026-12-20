@@ -151,7 +151,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_CARDINSERT=<pack.vrpack>|<logo image>: a player's photo and a team logo put on a marker card from its bar]
 // [VR_SMOKE_PRESETSIDEOUT=1: side-out as one scene and by rotation scenes with each marking, the serve preset's starting lineup, in the dialog's preview]
 // [VR_SMOKE_PRESETSERVE=1: the serve preset's player order and markers (zone, in order) in the dialog's preview]
-// [VR_SMOKE_SHEETS=1: each sheet the 資料作成 window offers this account: a screenshot and what its page holds]
+// [VR_SMOKE_SHEETS=1: each sheet the 資料を作る window offers this account: a screenshot and what its page holds]
 // [VR_SMOKE_ANALYSIS=1: each report of the 分析 window: a screenshot and its tables read back]
 // [VR_SMOKE_MATCHREPORT=1: the match report: click its numbers, the play list shows as many plays]
 // [VR_SMOKE_CLIPMENU=1 [VR_SMOKE_EXPORT=<out.mp4>]: a clip's right-click menu: copied and moved to another scene, exported alone]

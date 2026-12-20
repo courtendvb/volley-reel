@@ -13,6 +13,8 @@ import { setBefore, setChart, type SetChart } from './setChart'
 import { SETTER_ROW_NAMES, attackLayoutOf, attackSlide, codeColumn, conditionColumn, setterRowOf, type AttackCondition, type AttackLayout, type SetterRow } from '../internal/attackBoard'
 import { serveTargetSlide, teamReceptions, type Received } from '../internal/serveTargetBoard'
 import { logoKey } from './logo'
+import { COURT_VIEW, courtCorners, courtLines, type CourtView } from './reportBoard'
+import { spotsFrom, spotsObject, type SpotSkill } from './courtSpots'
 import type { PlacedSetChart } from './court'
 import { compareSlide, type CompareSide } from './compare'
 import { STAT_SKILL, statRows, statsSlide, type StatKind, type StatLook } from './statsBoard'
@@ -23,7 +25,8 @@ import type { ParsedDVW, Play, Player, PlayerRole } from './types'
 // T: a team's receptions against the serves (internal/serveTargetBoard.ts; the team's own), its receivers as the columns;
 // C: the team's skills against our own team's, from another project (compare.ts), no columns;
 // P: a table of the team's players' serves, attacks or receptions (statsBoard.ts), its players as the columns
-export type BoardSkill = 'S' | 'A' | 'E' | 'R' | 'T' | 'C' | 'P' | 'D'
+// K: a court drawing (reportBoard.ts), with a player's landings on its floor when one is picked.
+export type BoardSkill = 'S' | 'A' | 'E' | 'R' | 'T' | 'C' | 'P' | 'D' | 'K'
 // The team's own slides: only the accounts allowed them make them. Others keep the ones a project
 // already has as they are (no 構成を変える).
 export const INTERNAL_SKILLS: readonly BoardSkill[] = ['T', 'D']
@@ -256,7 +259,13 @@ export interface BoardConfig {
   stat?: StatKind // a table of figures: of which skill
   statTop?: number // and how many players, most plays first (missing: STAT_ROWS)
   statLook?: StatLook // and its colours (missing: STAT_LOOK)
+  drawing?: CourtDrawing // a court drawing: how it is seen, and the landings on it
 }
+// A court drawing slide: the court seen as in a report's court drawing, and with a player (its column)
+// their serves' or attacks' landings, as a heatmap or dots (missing heat: dots).
+export interface CourtDrawing { view: CourtView; spot?: SpotSkill; heat?: boolean }
+// The court on a slide: as the drawing says, in the slide's 16:9.
+export const slideCourt = (d: CourtDrawing | undefined): CourtView => ({ ...(d?.view ?? COURT_VIEW), aspect: 16 / 9 })
 // An attacker's slide (internal/attackBoard.ts): a column per condition, the attacks kept to when the setter was in
 // the front or back row (missing: both), and our blockers and diggers put on to move into place.
 // split: columns by the pass before the attack (conditions; missing: so) or by attack codes (codeGroups,
@@ -288,6 +297,7 @@ export interface BoardOptions {
   recs?: string // and the receptions its court shares and set chart are read from (missing: # + !)
   compare?: { left: CompareSide; right: CompareSide } // a comparison: our team, and the team of this project
   attack?: AttackBoard
+  drawing?: CourtDrawing // a court drawing
   compareRows?: string[] // and which figures (missing: DEFAULT_COMPARE_ROWS)
   stat?: StatKind // a table of figures: of which skill (missing: attacks)
   statTop?: number // and how many players (missing: STAT_ROWS)
@@ -414,6 +424,16 @@ export function boardSlide(columns: BoardPlayer[], skill: BoardSkill, opts: Boar
       { columns: a.split === 'codes' ? (a.codeGroups ?? []).filter(g => g.length).map((g, i) => codeColumn(g, p.callNames ?? {}, i)) : a.conditions.map(conditionColumn),
         sets: a.split !== 'codes', layout: a.layout ?? attackLayoutOf(p.player, attacks), defense: a.defense, style: { ...(opts.style ?? DEFAULT_CHART), ...opts.display }, ink })
     return { annotations: made.annotations, charts: made.charts, noteIds: [], setCharts: made.setCharts }
+  }
+  if (skill === 'K') {
+    const view = slideCourt(opts.drawing), p = columns[0], ink = isLight(opts.background) ? '#0F172A' : '#FFFFFF'
+    const out: Annotation[] = courtLines(view) // their own ids: a mannequin beyond the net is drawn before 'court-centre'
+    if (p && opts.drawing?.spot) {
+      out.unshift(spotsObject(uid(), courtCorners(view), spotsFrom(p.plays, !!opts.drawing.heat)))
+      const what = `${opts.drawing.spot === 'S' ? 'SERVES' : 'ATTACKS'} (${p.plays.length})`
+      out.push(words(0.03, 0.04, `#${p.player.jersey} ${p.player.lastName.toUpperCase()}`, 40, ink), words(0.03, 0.11, `${/^\d+$/.test(p.team) ? p.teamName : p.team} · ${what}`, 26, ink, { bold: false }))
+    }
+    return { annotations: out, charts: [], noteIds: [] }
   }
   if (skill === 'C') {
     const ink = isLight(opts.background) ? '#0F172A' : '#FFFFFF'

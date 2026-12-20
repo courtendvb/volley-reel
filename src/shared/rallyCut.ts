@@ -268,7 +268,18 @@ export const RALLY_CUT_DEFAULTS = { pre: 5, post: 7 }
 // What a cut of a match would keep, before it is made (whole seconds; the cut itself starts on keyframes).
 export interface RallyCutEstimate { rallies: number; segments: number; duration: number; kept: number; saved: number; sizeBytes: number; offset: number; kind: 'dvw' | 'vsm' }
 
-export interface RallyCutJob { matchId: string; pre: number; post: number; outPath: string; addToProject: boolean }
+export interface RallyCutJob { matchId: string; pre: number; post: number; outPath: string; addToProject: boolean; boards?: Board[] }
+
+// A scoreboard to burn into the cut: a frame-sized transparent PNG, shown from `from` (source video seconds)
+// until the next one's.
+export interface Board { from: number; png: Uint8Array }
+
+// When each rally's scoreboard comes up, in source video seconds: with its stretch (pre before the serve), but
+// not while the rally before is still being played (a second after its last play), and never after its own serve.
+// rallies: each one's first and last play, in playing order. The first is up from the start.
+export function boardTimes(rallies: { start: number; last: number }[], pre: number): number[] {
+  return rallies.map((r, i) => (i === 0 ? 0 : Math.min(r.start, Math.max(rallies[i - 1].last + 1, r.start - pre))))
+}
 
 export type RallyCutEvent =
   | { kind: 'progress'; stage: 'scan' | 'cut' | 'scout' | 'import'; ratio?: number }
@@ -281,17 +292,18 @@ export type RallyCutEvent =
 
 // What a match's video is cut from (read from the .segments.json beside it, which the app and the command
 // line both write): the full video it came from, that one's length, and the margins.
-export interface RallyCutMark { sourceVideo: string; sourceSec: number; pre: number; post: number }
+// scoreboard: the scoreboard is burned into its picture, so the app doesn't draw its own over it.
+export interface RallyCutMark { sourceVideo: string; sourceSec: number; pre: number; post: number; scoreboard?: boolean }
 
 // The report beside a cut video: <video without its extension>.segments.json.
 export const rallyCutReportPath = (videoPath: string) => `${videoPath.replace(/\.[^.\\/]*$/, '')}.segments.json`
 
 // The mark from that report; null when it is not one.
 export function rallyCutMark(report: unknown): RallyCutMark | null {
-  const r = report as { source?: { video?: unknown }; sourceDuration?: unknown; pre?: unknown; post?: unknown; segments?: unknown } | null
+  const r = report as { source?: { video?: unknown }; sourceDuration?: unknown; pre?: unknown; post?: unknown; segments?: unknown; scoreboard?: unknown } | null
   if (!r || typeof r !== 'object' || typeof r.source?.video !== 'string' || !Array.isArray(r.segments)) return null
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
-  return { sourceVideo: r.source.video, sourceSec: num(r.sourceDuration), pre: num(r.pre), post: num(r.post) }
+  return { sourceVideo: r.source.video, sourceSec: num(r.sourceDuration), pre: num(r.pre), post: num(r.post), ...(r.scoreboard === true ? { scoreboard: true } : {}) }
 }
 
 // The same file, whatever the slashes and letter case (Windows paths).

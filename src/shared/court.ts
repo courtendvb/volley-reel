@@ -2,6 +2,7 @@
 // split 3 × 6 into zones 1–9 for each side (the DVW's zone layout), drawn with perspective. The
 // selected play's DVW start and end zones — or their sub-zones A–D — are lit on it; a serve's start
 // zone lies behind the end line, split in five. Pure: the draw function takes a canvas context, no DOM access.
+import { placeColor } from './seasonColors'
 import type { PlacedChart } from './board'
 import { DEFAULT_SET_CHART, SCORE_BANDS, SET_COLORS, SET_TARGETS, drawSetChart, setBefore, foldBack, setChart, setChartBox, setPlayKept, setCurrentArea, setExtremes, setPlaceArea, setPlaceName, type SetChart, type SetCourtLayer, type SetShareLook } from './setChart'
 import { LINE_OPACITY, chartBox, chartFlipped, chartResult, chartStats, drawChart, type ChartDot, type ChartStyle, type DirectionChart } from './chart'
@@ -11,6 +12,7 @@ import { DEFAULT_GRID_STYLE, type GridStyle, markStyle } from './courtStyle'
 import { rangePlays, type RangeSource } from './markRange'
 import { drawLandingFx, landingFxStill, type FxTrack } from './courtFx'
 import { afterPhase, drawResultMark, playResult } from './courtResult'
+import { type GradeMarks, type GradeZone, drawGradeDots, drawGradeZones, gradeKept, gradeOf, gradeResult, isGradeSkill } from './courtGrade'
 import { drawForecastCount, drawForecastGhost, drawForecastTarget, drawForecastZone, forecastPhase } from './courtForecast'
 import { COURT_L_M, COURT_W_M, HEAT_SUB_SIGMA_M, HEAT_ZONE_SIGMA_M, RIPPLE_COLOR, RIPPLE_HOLD_SEC, RIPPLE_REVEAL_SEC, type SlideHeat, drawHeat, drawRippleFloor, drawRipplePin } from './courtHeat'
 import { COLS, type CourtFit, type Ctx, HALF, type Pt, ROWS, type Spot, courtCamera, homography, inPixels, nearSide, project, serveSpot, spotArea, zoneCell } from './courtGeometry'
@@ -20,6 +22,7 @@ export * from './courtHeat'
 export * from './courtFx'
 export * from './courtForecast'
 export * from './courtResult'
+export * from './courtGrade'
 export interface PlayZones {
   start: Spot | null
   end: Spot | null
@@ -33,7 +36,7 @@ export interface PlayZones {
 export interface SetSpot { at: Pt; rough?: boolean }
 interface ShotMarks extends SlideHeat { plays: Play[] } // points[i] is where plays[i] landed
 // chartNear: the chart's player is on the near side of the picture (by the camera), for followCourt.
-interface PlayerMarks { heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
+interface PlayerMarks { grades?: GradeMarks; heat?: ShotMarks; flights?: SlideFlights; landings?: ShotMarks; cones?: SlideCones; chart?: DirectionChart; chartNear?: boolean; setChart?: SetChart; setCourt?: SetCourt }
 // The setter's distribution on the court in the picture, on their team's half (near: by the camera).
 interface SetCourt { chart: SetChart; near: boolean; layer: SetCourtLayer; look?: SetShareLook; opacity?: number; size?: number }
 // x across, y far to near; outside 0–1 is off the court. startZ, endZ: the metres above those spots
@@ -91,6 +94,25 @@ export function cleanStrikeHeights(x: unknown): StrikeHeights | undefined {
     if (typeof v === 'number' && v >= STRIKE_HEIGHT_RANGE.min && v <= STRIKE_HEIGHT_RANGE.max && v !== STRIKE_HEIGHTS[k]) out[k] = Math.round(v * 100) / 100
   }
   return Object.keys(out).length ? out : undefined
+}
+// A season's heights (codeTable.ts) are kept as said, the usual ones too: a season can say "the usual"
+// over a project's own.
+export function cleanSeasonHeights(x: unknown): StrikeHeights | undefined {
+  const o = (x ?? {}) as StrikeHeights
+  const kept = (Object.keys(STRIKE_HEIGHTS) as (keyof StrikeHeights)[]).flatMap(k => {
+    const v = o[k]
+    return typeof v === 'number' && v >= STRIKE_HEIGHT_RANGE.min && v <= STRIKE_HEIGHT_RANGE.max ? [[k, Math.round(v * 100) / 100] as const] : []
+  })
+  return kept.length ? Object.fromEntries(kept) : undefined
+}
+// The season's heights after an edit in the settings: only those changed there go in.
+export function changedHeights(season: StrikeHeights | undefined, before: StrikeHeights, after: StrikeHeights): StrikeHeights | undefined {
+  const out: StrikeHeights = { ...season }
+  for (const k of Object.keys(STRIKE_HEIGHTS) as (keyof StrikeHeights)[]) {
+    const now = after[k] ?? STRIKE_HEIGHTS[k]
+    if (now !== (before[k] ?? STRIKE_HEIGHTS[k])) out[k] = now
+  }
+  return cleanSeasonHeights(out)
 }
 function strikeHeight(code: string): number {
   const skill = code.charAt(3)
@@ -229,6 +251,10 @@ export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & Z
     ...(style.setCourt ? { setCourt: { chart: setsAll, near: nearSide(fit, play) === play.side, layer: style.setCourt.layer, ...(style.setCourt.look ? { look: style.setCourt.look } : {}), ...(style.setCourt.opacity !== undefined ? { opacity: style.setCourt.opacity } : {}), ...(style.setCourt.size !== undefined ? { size: style.setCourt.size } : {}) } } : {}),
   } : {}
   const sets = Object.keys(setMarks).length ? setMarks : null
+  if (isGradeSkill(play.skill) && (style.grades?.dots || style.grades?.zones)) {
+    const grades = gradeMarks(play, fit, style.grades, all())
+    return grades ? { ...(sets ?? {}), grades } : sets
+  }
   if (play.skill !== 'S' && play.skill !== 'A') return sets
   const heatOn = !!style.heat, flightsOn = !!style.serveFlights && play.skill === 'S'
   const landingsOn = !!style.landings, conesOn = !!style.cones && play.skill === 'A', chartOn = !!style.chart && (play.skill === 'A' || play.skill === 'S')
@@ -257,6 +283,38 @@ export function playerMarks(play: Pick<Play, 'skill' | 'playerKey' | 'code'> & Z
     ...(sets ?? {}),
     ...(conesOn ? coneMark(fit, style.coneColor, same.flatMap(p => { const c = playClicks(p), start = on(c.start), end = on(c.end); return start && end ? [{ start, end }] : [] })) : {}),
   }
+}
+
+// A reception's or dig's player, from `plays` (every match of the project): their plays of the same
+// skill on this play's side of the court, each where it was touched with its symbol (dots), and counted
+// zone by zone (zones): the zone it was played in, or the one the ball came from on the other side.
+function gradeMarks(play: Pick<Play, 'skill' | 'playerKey'> & ZonePlay, fit: CourtFit, style: NonNullable<GridStyle['grades']>, plays: Play[]): GradeMarks | null {
+  const ownNear = nearSide(fit, play) === play.side, on = clickOn(ownNear)
+  const mine = plays.flatMap(p => { const g = p.skill === play.skill && p.playerKey === play.playerKey && gradeKept(p, style) ? gradeOf(p.effect) : null; return g ? [{ p, g }] : [] })
+  if (!mine.length) return null
+  const out: GradeMarks = {}
+  if (style.dots) out.dots = mine.flatMap(({ p, g }, i) => {
+    const c = playClicks(p), at = on(c.endRough && c.end ? scattered(c.end, i) : c.end)
+    return at ? [{ at, symbol: g, ...(c.endRough ? { rough: true } : {}) }] : []
+  })
+  if (style.zones) {
+    const by = new Map<string, GradeZone>()
+    for (const { p, g } of mine) {
+      const z = zonesFrom(p, ownNear), s = style.zones === 'start' && play.skill === 'R' ? z.start : z.end // a dig goes by where it was played
+      if (!s) continue
+      const key = `${s.cell.row}:${s.cell.col}:${s.behind ? 1 : 0}`
+      let zone = by.get(key)
+      if (!zone) {
+        const { u0, v0, du, dv } = spotArea({ ...s, sub: null }, false)
+        zone = { corners: [{ x: u0, y: v0 }, { x: u0 + du, y: v0 }, { x: u0 + du, y: v0 + dv }, { x: u0, y: v0 + dv }], counts: {}, n: 0 }
+        by.set(key, zone)
+      }
+      zone.counts[g] = (zone.counts[g] ?? 0) + 1
+      zone.n++
+    }
+    out.zones = [...by.values()]
+  }
+  return out
 }
 
 // A serve's flight coming down the court toward the camera whichever end it came from, so serves
@@ -316,6 +374,11 @@ export function setClickOf(set: Pick<Play, 'startClick' | 'endZone' | 'endSub'>)
 export interface SlideCones { fit: CourtFit; apex: Pt; rays: number[]; shares: number[]; color?: string }
 const CONES = 5
 export function attackCones(fit: CourtFit, shots: { start: Pt; end: Pt }[]): SlideCones | null {
+  const fan = coneShares(shots)
+  return fan && { fit, ...fan }
+}
+// The same without a picture to draw it on (the attack sheet draws its own court).
+export function coneShares(shots: { start: Pt; end: Pt }[]): Pick<SlideCones, 'apex' | 'rays' | 'shares'> | null {
   if (!shots.length) return null
   const apex = { x: shots.reduce((s, p) => s + p.start.x, 0) / shots.length, y: shots.reduce((s, p) => s + p.start.y, 0) / shots.length }
   const away = apex.y > 0.5 ? 1 : -1 // up the picture, or down it
@@ -326,7 +389,7 @@ export function attackCones(fit: CourtFit, shots: { start: Pt; end: Pt }[]): Sli
     const a = Math.atan2((end.x - apex.x) * COURT_W_M, (apex.y - end.y) * away * COURT_L_M)
     counts[Math.max(0, Math.min(CONES - 1, Math.floor((a - lo) / step)))]++
   }
-  return { fit, apex, rays: counts.concat(0).map((_, i) => lo + step * i), shares: counts.map(n => n / shots.length) }
+  return { apex, rays: counts.concat(0).map((_, i) => lo + step * i), shares: counts.map(n => n / shots.length) }
 }
 const coneMark = (fit: CourtFit, color: string | undefined, shots: { start: Pt; end: Pt }[]): { cones?: SlideCones } => {
   const cones = attackCones(fit, shots)
@@ -593,7 +656,7 @@ const END_COLOR = '#EF4444'
 // The style without anything drawn from the player's other plays (the 選手の全本数 marks and the ripple):
 // the grid and the selected play's own zones stay. For a clip that hides them (overlayOverride.courtMarks).
 export function withoutPlayerMarks(style: GridStyle): GridStyle {
-  const { bySkill: _b, heat: _h, ripple: _r, serveFlights: _s, landings: _a, cones: _c, chart: _ch, setChart: _sc, setCourt: _co, setFilter: _f, range: _g, ...rest } = style
+  const { bySkill: _b, grades: _gr, heat: _h, ripple: _r, serveFlights: _s, landings: _a, cones: _c, chart: _ch, setChart: _sc, setCourt: _co, setFilter: _f, range: _g, ...rest } = style
   return rest
 }
 
@@ -624,8 +687,10 @@ export function forecastOn(style0: GridStyle, zones: PlayZones | null | undefine
 }
 
 // 着弾のあと: whether a serve or an attack shows its result once it has landed (courtResult.ts); each part is on unless turned off.
+// A reception or dig shows its evaluation at the touch the same way, when 評価 is on.
 export function afterOn(style0: GridStyle, zones: PlayZones | null | undefined): boolean {
   const style = markStyle(style0, zones?.skill)
+  if (isGradeSkill(zones?.skill)) return !!style.touchGrade && !!gradeOf(zones?.effect)
   return (zones?.skill === 'S' || zones?.skill === 'A') && (style.resultMark !== false || style.resultTint !== false)
 }
 // The colour the curve and the landing take after a landing at `after` seconds (a result with a colour, the tint on).
@@ -636,8 +701,9 @@ export function resultTintOf(style: GridStyle, zones: PlayZones | null | undefin
 export function drawAfter(ctx: Ctx, w: number, h: number, fit: CourtFit, style0: GridStyle, zones: PlayZones, sec: number): void {
   const phase = afterPhase(sec)
   if (!phase || !afterOn(style0, zones)) return
-  const style = markStyle(style0, zones.skill), result = playResult(zones.skill, zones.effect), H = homography(inPixels(fit, w, h))
-  if (style.resultMark !== false && result) {
+  const grade = isGradeSkill(zones.skill)
+  const style = markStyle(style0, zones.skill), result = grade ? gradeResult(zones.skill, zones.effect) : playResult(zones.skill, zones.effect), H = homography(inPixels(fit, w, h))
+  if ((grade || style.resultMark !== false) && result) {
     const e = zones.points?.end, mid = zones.end ? spotArea(zones.end, false) : null
     const at = e ? project(H, e.x, e.y) : mid ? project(H, mid.u0 + mid.du / 2, mid.v0 + mid.dv / 2) : null
     if (at) drawResultMark(ctx, at, result, phase, w)
@@ -724,6 +790,8 @@ export function drawCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, style0:
   }
 
   if (zones?.player?.landings) drawLandings(ctx, w, h, zones.player.landings)
+  if (zones?.player?.grades?.zones) drawGradeZones(ctx, w, p => at(p.x, p.y), zones.player.grades.zones)
+  if (zones?.player?.grades?.dots) drawGradeDots(ctx, w, p => at(p.x, p.y), zones.player.grades.dots)
   if (forecast && zones) drawForecast(ctx, w, h, fit, style0, zones, forecast, 'under')
   if (zones?.player?.flights && flight !== null) drawFlights(ctx, w, h, zones.player.flights, flight)
   if (hasFlight(style, zones) && courtCamera(inPixels(fit, w, h), w, h)) {
@@ -898,7 +966,7 @@ function drawSetCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt
     const r = Math.max(3, w / 170)
     for (const d of c.dots) {
       if (!d.click) continue
-      const p = on(d.click.u, d.click.v), color = SET_COLORS[d.target]
+      const p = on(d.click.u, d.click.v), color = placeColor(d.target, SET_COLORS[d.target])
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1.5, r * 0.45)
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
       if (d.result === 'kill') ctx.fill(); else { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); ctx.stroke() }
@@ -918,10 +986,10 @@ function drawSetCourt(ctx: Ctx, w: number, h: number, fit: CourtFit, s: SetCourt
     const ring = [on(a.u[0], a.v[0]), on(a.u[1], a.v[0]), on(a.u[1], a.v[1]), on(a.u[0], a.v[1])]
     ctx.beginPath(); ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath()
     // The curtains paint their own floor and outline (and mark the most by a stronger light).
-    if (s.look !== 'curtain') { ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = SET_COLORS[k]; ctx.fill(); ctx.globalAlpha = 1 }
+    if (s.look !== 'curtain') { ctx.globalAlpha = 0.2 + 0.45 * (n / top); ctx.fillStyle = placeColor(k, SET_COLORS[k]); ctx.fill(); ctx.globalAlpha = 1 }
     if (s.look !== 'curtain' && (k === most || k === least)) { ctx.strokeStyle = k === most ? '#DC2626' : '#2563EB'; ctx.lineWidth = Math.max(3.5, w / 220); ctx.stroke() }
     const mu = (a.u[0] + a.u[1]) / 2, mv = (a.v[0] + a.v[1]) / 2
-    labels.push({ name: setPlaceName(c, k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top, color: SET_COLORS[k], area: [unit(a.u[0], a.v[0]), unit(a.u[1], a.v[0]), unit(a.u[1], a.v[1]), unit(a.u[0], a.v[1])] })
+    labels.push({ name: setPlaceName(c, k), share: `${Math.round((n / c.total) * 100)}%`, ...on(mu, mv), court: unit(mu, mv), rise: n / top, color: placeColor(k, SET_COLORS[k]), area: [unit(a.u[0], a.v[0]), unit(a.u[1], a.v[0]), unit(a.u[1], a.v[1]), unit(a.u[0], a.v[1])] })
   }
   ctx.restore()
   return labels
@@ -963,7 +1031,7 @@ function writeSetCourtNote(ctx: Ctx, w: number, h: number, s: SetCourt): void {
     `${t('ローテ')} ${c.rotLabel === 'All' ? t('すべて') : c.rotLabel}`,
     phase,
     ...(k.calls?.length ? [`${t('セッターコール')} ${k.calls.join(' ')}`] : []),
-    ...(k.oppRots?.length ? [`${t('相手ローテ')} ${k.oppRots.map(r => `R${r}`).join('/')}`] : []),
+    ...(k.oppRots?.length ? [`${t('相手ローテ')} ${k.oppRots.map(r => `P${r}`).join('/')}`] : []),
     ...(k.scores?.length ? [`${t('得点域')} ${k.scores.map(b => SCORE_BANDS.find(x => x.band === b)?.label ?? b).join(', ')}`] : []),
   ]
   const lines: [string, number, string][] = [

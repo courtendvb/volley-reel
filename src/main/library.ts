@@ -1,6 +1,8 @@
 // The library (v3): every match the app knows, in one folder — library.json, matches/<id>.json,
 // cache/ for prepared copies. Videos and DVWs stay where they are and are referenced by path, so a
 // scout fix in the DVW shows up on the next read. Projects pick matches from here by id.
+import { cleanSeasonRoles, cleanSeasonRoster, rolesDiff, rosterDiff, seasonRoles, seasonRoster, type SeasonRoles, type SeasonRoster } from '../shared/seasonEdits'
+import { cleanCodeTables, type CodeTable } from '../shared/codeTable'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -8,7 +10,8 @@ import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
-import { rallyCutMark, rallyCutReportPath, samePath, type RallyCutMark } from '../shared/rallyCut'
+import { rallyCutMark, rallyCutReportPath, reportSegments, samePath, type RallyCutMark, type Segment } from '../shared/rallyCut'
+import { serveMarksToCut } from '../shared/moveToCut'
 
 const scoutEditsOf = (m: Match): ScoutEdits => ({ edits: m.codeEdits, inserts: m.codeInserts })
 import { decodeScout } from '../shared/scoutText'
@@ -20,7 +23,7 @@ import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
-import { prepare, prepareReason, probe } from './media'
+import { needsPrepare, prepare, probe } from './media'
 import { fmt, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
@@ -30,6 +33,7 @@ import { cleanMatchShift } from '../shared/skillShift'
 import { SKILL_CODES } from '../shared/labels'
 import { cleanShared, type SharedSettings } from '../shared/sharedSettings'
 import { cleanRoles } from '../shared/roles'
+import { readTemplates, type ReportTemplate } from '../shared/customReport'
 import { applyRosterEdits, cleanRosterEdits, dvwWithRoster, rosterOut, rosterOutCount, rosterSheet, withAdded, type RosterEdits, type RosterSheet } from '../shared/rosterEdits'
 import { cleanSavedFilters, sameFilter, type SavedFilter } from '../shared/filter'
 import { matchResult, sameResult } from '../shared/matchResult'
@@ -80,29 +84,86 @@ export class Library {
     if (add.length) await this.setSavedFilters([...this.filterList, ...add])
   }
 
+  // The seasons (seasons.json; codeTable.ts): each one's code table, colours and type rules. A self-check
+  // never writes them.
+  private seasonList: CodeTable[] = []
+  seasons(): CodeTable[] { return this.seasonList }
+
+  async setSeasons(list: unknown): Promise<void> {
+    this.seasonList = cleanCodeTables(list)
+    if (this.season && !this.seasonList.some(x => x.id === this.season)) await this.useSeason('')
+    if (!process.env.VR_SMOKE) await writeJSON(join(this.dir, 'seasons.json'), this.seasonList)
+  }
+
+  // The season of the open project ('' none). Its logos, team colours, positions and roster fixes are
+  // kept in seasons/<id>/ over the library's own, which stay as they are: a logo or a colour is the
+  // season's one by one; positions and who is on a roster are kept as their differences (seasonEdits.ts),
+  // and a player's name is the same in every season.
+  private season = ''
+  private roleDiff: SeasonRoles | null = null
+  private rosterChanges: SeasonRoster | null = null
+  private seasonDir(): string { return join(this.dir, 'seasons', safeId(this.season)) }
+
+  // id: '' for none; one that has been deleted is none too.
+  async useSeason(wanted: string): Promise<void> {
+    const id = this.seasonList.some(x => x.id === wanted) ? wanted : ''
+    const read = async <T>(name: string, clean: (v: unknown) => T): Promise<T | null> => {
+      const f = join(this.seasonDir(), name)
+      if (!existsSync(f) && !existsSync(`${f}.bak`)) return null
+      try { return clean((await readJSON<unknown>(f)).data) } catch { return null }
+    }
+    this.season = id
+    this.roleDiff = id ? await read('roles.json', cleanSeasonRoles) : null
+    this.rosterChanges = id ? await read('roster-edits.json', cleanSeasonRoster) : null
+  }
+
+  private async writeSeason(name: string, data: unknown): Promise<void> {
+    await mkdir(this.seasonDir(), { recursive: true })
+    await writeJSON(join(this.seasonDir(), name), data)
+  }
+
   // Positions set by hand (roles.json), by player key: the player's, so every project sees the same.
   private roleMap: Record<string, PlayerRole> = {}
-  roles(): Record<string, PlayerRole> { return this.roleMap }
+  roles(): Record<string, PlayerRole> { return this.roleDiff ? seasonRoles(this.roleMap, this.roleDiff) : this.roleMap }
 
   async setRoles(roles: Record<string, PlayerRole>): Promise<void> {
+    if (!this.season) return this.setOwnRoles(roles)
+    this.roleDiff = rolesDiff(this.roleMap, cleanRoles(roles) ?? {})
+    await this.writeSeason('roles.json', this.roleDiff)
+  }
+
+  private async setOwnRoles(roles: Record<string, PlayerRole>): Promise<void> {
     this.roleMap = cleanRoles(roles) ?? {}
     await writeJSON(join(this.dir, 'roles.json'), this.roleMap)
   }
 
+  // The custom report's forms (report-templates.json), for every project.
+  private templateList: ReportTemplate[] = []
+  reportTemplates(): ReportTemplate[] { return this.templateList }
+
+  async setReportTemplates(list: ReportTemplate[]): Promise<void> {
+    this.templateList = readTemplates(list)
+    await writeJSON(join(this.dir, 'report-templates.json'), this.templateList)
+  }
+
   // The rosters as fixed by hand (roster-edits.json; rosterEdits.ts): names, added and removed players.
   private rosterEditMap: RosterEdits = {}
-  rosterEdits(): RosterEdits { return this.rosterEditMap }
+  rosterEdits(): RosterEdits { return this.rosterChanges ? seasonRoster(this.rosterEditMap, this.rosterChanges) : this.rosterEditMap }
 
   async setRosterEdits(edits: RosterEdits): Promise<void> {
-    this.rosterEditMap = cleanRosterEdits(edits)
+    const next = cleanRosterEdits(edits), diff = this.season ? rosterDiff(this.rosterEditMap, next) : null
+    this.rosterEditMap = diff ? diff.own : next
     await writeJSON(join(this.dir, 'roster-edits.json'), this.rosterEditMap)
+    if (!diff) return
+    this.rosterChanges = diff.season
+    await this.writeSeason('roster-edits.json', diff.season)
   }
 
   // What the roster editor lists: the library's players as the files have them, and the edits.
   async rosterSheet(): Promise<RosterSheet> {
     const all = (await Promise.all(this.list().map(m => this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)))).filter(d => d !== null)
     const index = playerIndex(all)
-    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEditMap)
+    return rosterSheet(all.map(d => unifyPlayers(d, index)), this.rosterEdits())
   }
 
   // A project's positions from before they were kept here: those the library has no position for
@@ -110,7 +171,7 @@ export class Library {
   async adoptRoles(roles: Record<string, PlayerRole>): Promise<number> {
     const add = Object.entries(roles).filter(([k]) => !this.roleMap[k])
     const differ = Object.entries(roles).filter(([k, r]) => this.roleMap[k] && this.roleMap[k] !== r).length
-    if (add.length) await this.setRoles({ ...this.roleMap, ...Object.fromEntries(add) })
+    if (add.length) await this.setOwnRoles({ ...this.roleMap, ...Object.fromEntries(add) })
     return differ
   }
 
@@ -230,19 +291,26 @@ export class Library {
 
   // Team colors (the rotation lineup's discs): team-colors.json, #RRGGBB by team code, shared by every project.
   async teamColors(): Promise<Record<string, string>> {
-    const f = join(this.dir, 'team-colors.json')
+    const own = await this.colorsIn(this.dir)
+    return this.season ? { ...own, ...await this.colorsIn(this.seasonDir()) } : own
+  }
+
+  private async colorsIn(dir: string): Promise<Record<string, string>> {
+    const f = join(dir, 'team-colors.json')
     if (!existsSync(f)) return {}
     const { data } = await readJSON<Record<string, unknown>>(f)
     return Object.fromEntries(Object.entries(data).filter(([k, v]) => /^[A-Z0-9]{1,8}$/.test(k) && typeof v === 'string' && /^#[0-9A-F]{6}$/i.test(v)).map(([k, v]) => [k, (v as string).toUpperCase()]))
   }
 
   async setTeamColor(code: string, color: string | null): Promise<Record<string, string>> {
-    const c = cleanCode(code), all = await this.teamColors()
+    const dir = this.season ? this.seasonDir() : this.dir
+    const c = cleanCode(code), all = await this.colorsIn(dir)
     if (color === null) delete all[c]
     else if (/^#[0-9A-F]{6}$/i.test(color)) all[c] = color.toUpperCase()
     else throw new Error(t('色が不正です: {0}', color))
-    await writeJSON(join(this.dir, 'team-colors.json'), all)
-    return all
+    await mkdir(dir, { recursive: true })
+    await writeJSON(join(dir, 'team-colors.json'), all)
+    return this.teamColors()
   }
 
   // Team logos for title cards, one per team code, shared by every project: one chosen by hand
@@ -264,8 +332,15 @@ export class Library {
   }
 
   // The logos chosen by hand: code -> file name in logos/.
+  // The season's own go over the library's; its file names are from logos/ too.
   private async ownLogos(): Promise<Record<string, string>> {
-    const dir = join(this.dir, 'logos')
+    const own = await this.logosIn(join(this.dir, 'logos'))
+    if (!this.season) return own
+    const season = Object.entries(await this.logosIn(join(this.seasonDir(), 'logos')))
+    return { ...own, ...Object.fromEntries(season.map(([code, f]) => [code, join('..', 'seasons', safeId(this.season), 'logos', f)])) }
+  }
+
+  private async logosIn(dir: string): Promise<Record<string, string>> {
     if (!existsSync(dir)) return {}
     const out: Record<string, string> = {}
     for (const f of await readdir(dir)) {
@@ -279,13 +354,16 @@ export class Library {
     const ext = extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg')
     if (!LOGO_EXT.includes(ext)) throw new Error(t('ロゴは画像（PNG・JPEG・WebP など）を選んでください'))
     await this.removeLogo(code)
-    await mkdir(join(this.dir, 'logos'), { recursive: true })
-    await copyFile(file, join(this.dir, 'logos', `${cleanCode(code)}.${ext}`))
+    const dir = join(this.season ? this.seasonDir() : this.dir, 'logos')
+    await mkdir(dir, { recursive: true })
+    await copyFile(file, join(dir, `${cleanCode(code)}.${ext}`))
   }
 
   async removeLogo(code: string): Promise<void> {
-    const f = (await this.ownLogos())[cleanCode(code)]
-    if (f) await rm(join(this.dir, 'logos', f), { force: true })
+    // With a season, its own logo only: the library's then shows again.
+    const dir = join(this.season ? this.seasonDir() : this.dir, 'logos')
+    const f = (await this.logosIn(dir))[cleanCode(code)]
+    if (f) await rm(join(dir, f), { force: true })
   }
 
   async readLogo(code: string): Promise<Uint8Array | null> {
@@ -433,12 +511,28 @@ export class Library {
         lib.notices.push(t('選手のポジションのファイルが読めませんでした（DVW の選手表のポジションを使います）'))
       }
     }
+    const templatesFile = join(dir, 'report-templates.json')
+    if (existsSync(templatesFile) || existsSync(`${templatesFile}.bak`)) {
+      try {
+        lib.templateList = readTemplates((await readJSON<unknown>(templatesFile)).data)
+      } catch {
+        lib.notices.push(t('レポートのひな形のファイルが読めませんでした'))
+      }
+    }
     const rosterFile = join(dir, 'roster-edits.json')
     if (existsSync(rosterFile) || existsSync(`${rosterFile}.bak`)) {
       try {
         lib.rosterEditMap = cleanRosterEdits((await readJSON<unknown>(rosterFile)).data)
       } catch {
         lib.notices.push(t('選手表の修正のファイルが読めませんでした（スカウトファイルの選手表を使います）'))
+      }
+    }
+    const seasonsFile = join(dir, 'seasons.json')
+    if (existsSync(seasonsFile) || existsSync(`${seasonsFile}.bak`)) {
+      try {
+        lib.seasonList = cleanCodeTables((await readJSON<unknown>(seasonsFile)).data)
+      } catch {
+        lib.notices.push(t('シーズンのファイルが読めませんでした'))
       }
     }
     const sharedFile = join(dir, 'shared-defaults.json')
@@ -466,6 +560,17 @@ export class Library {
       if (m.rallyCut) continue
       const cut = await rallyCutOf(m.sourceVideoPath)
       if (cut) await lib.saveMatch({ ...m, rallyCut: cut }).catch(() => {})
+    }
+    // A cut made before serve marks came over with it: they come now, once, from its full match (in the
+    // library or taken off it).
+    let gone: Match[] | null = null // read once, when a cut first needs it
+    for (const cut of lib.list()) {
+      if (!cut.rallyCut || cut.serveMarks) continue
+      const full = lib.list().find(o => samePath(o.sourceVideoPath, cut.rallyCut!.sourceVideo)) ?? (gone ??= await lib.deletedMatches()).find(o => samePath(o.sourceVideoPath, cut.rallyCut!.sourceVideo))
+      if (!full?.serveMarks || !Object.keys(full.serveMarks).length) continue
+      const report = rallyCutReportPath(cut.sourceVideoPath)
+      const segs = existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+      if (segs) await lib.takeServeMarks(cut.id, full, segs).catch(() => {})
     }
     return lib
   }
@@ -505,7 +610,7 @@ export class Library {
     } else {
       progress({ stage: 'probe', message: t('{0} を確認しています', basename(path)) })
       const info = await probe(path)
-      const reason = prepareReason(info)
+      const reason = await needsPrepare(path, info)
       let playable = path
       if (reason) {
         playable = join(this.dir, 'cache', `${safeId(id)}.mp4`)
@@ -626,12 +731,42 @@ export class Library {
 
   // A match made from another one's video (a rally cut, rallyCutJob.ts): its name, and the other's court grid,
   // picture correction and key time corrections, which hold for the same camera.
-  async adoptFrom(id: string, from: Match, name: string): Promise<Match> {
+  // segs: the kept stretches, to bring the serves' hit and touch marks over too.
+  async adoptFrom(id: string, from: Match, name: string, segs?: Segment[]): Promise<Match> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}) }
     await this.saveMatch(next)
+    if (segs) await this.takeServeMarks(id, from, segs).catch(() => {})
     return this.matches.get(id) ?? next
+  }
+
+  // The serves' hit and touch marks of a full match, put on its rallies-only cut (moveToCut.ts), beside any
+  // the cut has. Its serveMarks is left set (empty if none came over), so this is tried once.
+  private async takeServeMarks(cutId: string, full: Match, segs: Segment[]): Promise<void> {
+    const cut = this.matches.get(cutId)
+    if (!cut) return
+    const marks = full.serveMarks && Object.keys(full.serveMarks).length
+      ? serveMarksToCut(full.serveMarks, { id: full.id, offsetSec: full.offsetSec, dvw: (await this.scoutOf(full)) ?? { plays: [] } }, { id: cut.id, offsetSec: cut.offsetSec, dvw: await this.parse(cut.id) }, segs).marks
+      : {}
+    await this.saveMatch({ ...this.matches.get(cutId) ?? cut, serveMarks: { ...marks, ...cut.serveMarks } })
+  }
+
+  // What a rallies-only cut was made from: the full match (also one since taken off the library), its scout,
+  // and the stretches kept. null when the match is not a cut, or those can't be had.
+  async cutSource(cut: Match): Promise<{ match: Match; dvw: Pick<ParsedDVW, 'plays'>; segs: Segment[] } | null> {
+    if (!cut.rallyCut) return null
+    const of = (m: Match) => m.id !== cut.id && samePath(m.sourceVideoPath, cut.rallyCut!.sourceVideo)
+    const match = this.list().find(of) ?? (await this.deletedMatches()).find(of)
+    const report = rallyCutReportPath(cut.sourceVideoPath)
+    const segs = match && existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+    return match && segs ? { match, dvw: (await this.scoutOf(match)) ?? { plays: [] }, segs } : null
+  }
+
+  // A match's scout as read with its corrections (also a match taken off the library), or null when its file
+  // is gone or can't be read.
+  async scoutOf(m: Match): Promise<ParsedDVW | null> {
+    return existsSync(m.dvwPath) ? this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null) : null
   }
 
   // A serve's hit or touch on a match (serveMark.ts); null clears it.
@@ -652,7 +787,8 @@ export class Library {
     const m = this.matches.get(id)
     if (!m) return { own: [], shared: [] }
     const report = rallyCutReportPath(m.sourceVideoPath)
-    const list = [m.sourceVideoPath, m.dvwPath, ...(existsSync(report) ? [report] : []), ...(samePath(m.videoPath, m.sourceVideoPath) ? [] : [m.videoPath])]
+    // The scout file is not among them: it is small, and the original is wanted again (a league, another team).
+    const list = [m.sourceVideoPath, ...(existsSync(report) ? [report] : []), ...(samePath(m.videoPath, m.sourceVideoPath) ? [] : [m.videoPath])]
       .filter((p, i, a) => existsSync(p) && a.findIndex(q => samePath(q, p)) === i)
     const others = [...this.matches.values()].filter(o => o.id !== id).flatMap(o => [o.sourceVideoPath, o.dvwPath, o.videoPath])
     const usedElsewhere = (p: string) => others.some(o => samePath(o, p))
@@ -669,6 +805,37 @@ export class Library {
       this.deleted.set(id, gone)
     }
     this.matches.delete(id)
+  }
+
+  // Every match taken off the library, as it was (each id's latest file in matches/deleted/).
+  async deletedMatches(): Promise<Match[]> {
+    const dir = join(this.dir, 'matches', 'deleted')
+    if (!existsSync(dir)) return []
+    const out = new Map<string, { m: Match; at: number }>()
+    for (const f of (await readdir(dir)).filter(f => /-\d+\.json$/.test(f))) {
+      const at = +f.slice(0, -5).split('-').pop()!
+      try {
+        const m = (await readJSON<Match>(join(dir, f))).data
+        if (m?.id && (out.get(m.id)?.at ?? -1) < at) out.set(m.id, { m, at })
+      } catch { /* left out */ }
+    }
+    return [...out.values()].map(x => x.m)
+  }
+
+  // A match taken off the library, as it was (its latest file in matches/deleted/), or undefined.
+  async deletedMatch(id: string): Promise<Match | undefined> {
+    const dir = join(this.dir, 'matches', 'deleted')
+    if (!existsSync(dir)) return undefined
+    const own = (await readdir(dir)).filter(f => f.startsWith(`${safeId(id)}-`) && /-\d+\.json$/.test(f)).sort((a, b) => +b.slice(0, -5).split('-').pop()! - +a.slice(0, -5).split('-').pop()!)
+    for (const f of own) {
+      try { return (await readJSON<Match>(join(dir, f))).data } catch { /* the next older one */ }
+    }
+    return undefined
+  }
+
+  // The library's rallies-only cut of a match's video (rallyCut.ts), if there is one.
+  rallyCutFor(full: Match): Match | undefined {
+    return [...this.matches.values()].find(m => m.id !== full.id && m.rallyCut && samePath(m.rallyCut.sourceVideo, full.sourceVideoPath))
   }
 
   // A match deleted since the app started, back in the library (its file moved back from deleted/).
@@ -727,7 +894,7 @@ export class Library {
     // The file was written again under the same name: the row's result follows it.
     if (!sameResult(m.result, matchResult(dvw))) await this.saveMatch(this.matches.get(id) ?? m).catch(() => {})
     const all = await Promise.all(this.list().map(o => o.id === id ? dvw : this.scout(o.dvwPath, scoutEditsOf(o)).catch(() => null)))
-    const edits = this.rosterEditMap
+    const edits = this.rosterEdits()
     const shown = applyRosterEdits(unifyPlayers(dvw, withAdded(playerIndex(all.filter(d => d !== null)), edits)), edits)
     const changes = rosterOutCount(rosterOut(dvw, shown))
     return changes ? { ...shown, rosterChanges: changes } : shown
@@ -762,7 +929,7 @@ export class Library {
     progress({ stage: 'probe', message: t('{0} を確認しています', basename(videoPath)) })
     const info = await probe(videoPath)
     const id = randomUUID()
-    const reason = prepareReason(info)
+    const reason = await needsPrepare(videoPath, info)
     let playable = videoPath
     if (reason) {
       playable = join(this.dir, 'cache', `${id}.mp4`)

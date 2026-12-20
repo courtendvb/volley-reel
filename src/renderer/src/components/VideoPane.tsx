@@ -3,7 +3,7 @@ import type { Match } from '../../../shared/types'
 import { playback, type PlaybackState } from '../playback'
 import { formatTime } from '../format'
 import { toggleMaximized, useMaximized } from '../maximize'
-import { t } from '../../../shared/i18n'
+import { cap, t } from '../../../shared/i18n'
 import type { VideoLook } from '../../../shared/videoLook'
 import { LookButton, LookFilter, lookStyle } from './VideoLook'
 import { zoomAmount, zoomView, type ZoomShot } from '../../../shared/autoZoom'
@@ -109,17 +109,20 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
           aria-label={t('再生位置')}
         />
         <span className="time">{formatTime(s.time, true)} / {formatTime(s.duration)}</span>
-        {range && (
-          <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
-            <button role="radio" aria-checked={range.value === 'match'} className={range.value === 'match' ? 'on' : ''} onClick={() => pick('match')} title={t('試合の映像を、今の位置から再生')}>{t('試合')}</button>
-            <button role="radio" aria-checked={range.value === 'scene'} className={range.value === 'scene' ? 'on' : ''} onClick={() => pick('scene')} title={t('開いているシーンを、最初から通しで再生')}>{t('シーン')}</button>
-            <button role="radio" aria-checked={range.value === 'video'} className={range.value === 'video' ? 'on' : ''} onClick={() => pick('video')} title={t('動画を、最初から通しで再生')}>{t('動画')}</button>
-          </div>
-        )}
-        {look && <LookButton look={look.value} onLook={look.onChange} />}
-        {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
-          title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}
-        <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}>{max ? '🗗' : '⛶'}</button>
+        {/* One block, so a narrow bar moves them down together and never one button alone. */}
+        <div className="transport-end">
+          {range && (
+            <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
+              <button role="radio" aria-checked={range.value === 'match'} className={range.value === 'match' ? 'on' : ''} onClick={() => pick('match')} title={t('試合の映像を、今の位置から再生')}>{t('試合')}</button>
+              <button role="radio" aria-checked={range.value === 'scene'} className={range.value === 'scene' ? 'on' : ''} onClick={() => pick('scene')} title={t('開いているシーンを、最初から通しで再生')}>{cap(t('シーン'))}</button>
+              <button role="radio" aria-checked={range.value === 'video'} className={range.value === 'video' ? 'on' : ''} onClick={() => pick('video')} title={t('動画を、最初から通しで再生')}>{t('動画')}</button>
+            </div>
+          )}
+          {look && <LookButton look={look.value} onLook={look.onChange} />}
+          {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
+            title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}
+          <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}>{max ? '🗗' : '⛶'}</button>
+        </div>
       </div>
   )
 }

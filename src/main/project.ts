@@ -2,15 +2,19 @@
 // uses) and reels/. Matches live in the library and are referenced by id. A pre-v3 project (with
 // its own matches/) is migrated on open: its matches move into the library under the same ids.
 import { readTeamRuns } from '../shared/rotationRuns'
+import { readLayouts } from '../shared/sheetSlots'
+import { readContents, readSavedReports } from '../shared/customReport'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanSavedFilters, splitSavedFilters, type SavedFilter } from '../shared/filter'
 import { cleanHeadline, type HeadlineStyle } from '../shared/annotation'
 import { overlaySettings, type OverlayPatch, type OverlayTheme } from '../shared/overlay'
 import { cleanRange, withAllMarkers, type RangeDefaults, type Reel } from '../shared/reel'
+import { moveClipsToCut } from '../shared/moveToCut'
+import { rallyCutReportPath, reportSegments } from '../shared/rallyCut'
 import { newVideo, type Video } from '../shared/video'
 import type { Match, ParsedDVW, PlayerRole, ProjectInfo, ProjectSettings } from '../shared/types'
 import { cleanRoles } from '../shared/roles'
@@ -44,10 +48,14 @@ interface ProjectFile {
   gridOpacity?: number
   strikeHeights?: StrikeHeights
   rotationRuns?: ProjectSettings['rotationRuns']
+  sheetLayouts?: ProjectSettings['sheetLayouts']
+  reportContent?: ProjectSettings['reportContent']
+  reportSaved?: ProjectSettings['reportSaved']
   roles?: Record<string, PlayerRole> // only in projects from before positions were kept in the library: moved there on open
   overlay?: OverlayPatch
   range?: Partial<RangeDefaults>
   projectOnly: SharedGroup[] // the shared settings' groups kept here; the others are the library's
+  codeTable?: string // the attack code table's id (this computer's, shared/codeTable.ts)
   matchIds: string[]
   scenesVersion?: number // 1 = videos exist (v3 step 2); older projects get one video per reel
 }
@@ -91,6 +99,10 @@ export class Project {
       gridOpacity: cleanGridOpacity(saved.gridOpacity),
       strikeHeights: cleanStrikeHeights(saved.strikeHeights),
       rotationRuns: readTeamRuns(saved.rotationRuns),
+      ...(typeof saved.codeTable === 'string' && saved.codeTable ? { codeTable: saved.codeTable } : {}),
+      sheetLayouts: readLayouts(saved.sheetLayouts),
+      reportContent: readContents(saved.reportContent),
+      reportSaved: readSavedReports(saved.reportSaved),
       roles: cleanRoles(saved.roles),
       ...(saved.overlay && typeof saved.overlay === 'object' ? { overlay: overlaySettings(saved.overlay) } : {}),
       ...(Object.keys(cleanRange(saved.range)).length ? { range: cleanRange(saved.range) } : {}),
@@ -115,9 +127,49 @@ export class Project {
       p.file.roles = undefined
       await p.save()
     }
+    await p.followRallyCuts()
     const missing = p.file.matchIds.filter(id => !library.getMatch(id))
     if (missing.length) p.notices.push(t('倉庫に見つからない試合が {0} 件あります（倉庫を変えた可能性があります）', missing.length))
     return p
+  }
+
+  // A match this project lists that was taken off the library after a rallies-only cut of it was made (the
+  // full video deleted to save room): the project uses the cut instead, and its scenes' clips move onto it
+  // (moveToCut.ts; the full scout may be gone too, so the clips' fingerprints find the plays). Before
+  // anything is written, project.json and the scenes are copied to backup/<time>/.
+  private async followRallyCuts(): Promise<void> {
+    const swaps: { from: Match; to: Match }[] = []
+    for (const id of this.file.matchIds) {
+      if (this.library.getMatch(id)) continue
+      const from = await this.library.deletedMatch(id)
+      const to = from && this.library.rallyCutFor(from)
+      if (from && to) swaps.push({ from, to })
+    }
+    if (!swaps.length) return
+    const backup = join(this.dir, 'backup', new Date().toISOString().replace(/[:.]/g, '-'))
+    await mkdir(join(backup, 'reels'), { recursive: true })
+    if (existsSync(join(this.dir, 'project.json'))) await copyFile(join(this.dir, 'project.json'), join(backup, 'project.json'))
+    for (const f of (await readdir(join(this.dir, 'reels'))).filter(f => f.endsWith('.json'))) await copyFile(join(this.dir, 'reels', f), join(backup, 'reels', f))
+
+    let reels = await this.listReels(), moved = 0, left = 0
+    const unmoved: string[] = []
+    for (const { from, to } of swaps) {
+      const report = rallyCutReportPath(to.sourceVideoPath)
+      const segs = existsSync(report) ? reportSegments(JSON.parse(await readFile(report, 'utf8'))) : null
+      if (segs && reels.some(r => Object.values(r.clips).some(c => c.matchId === from.id))) {
+        // The full scout, if it is still on disk, knows plays put in or corrected by hand; without it the clips' fingerprints stand in.
+        const r = moveClipsToCut(reels, { id: from.id, offsetSec: from.offsetSec, dvw: (await this.library.scoutOf(from)) ?? { plays: [] } }, { id: to.id, offsetSec: to.offsetSec, dvw: await this.library.parse(to.id) }, segs)
+        for (const n of r.changed) await this.saveReel(n)
+        reels = r.reels
+        moved += r.moved
+        left += r.problems.filter(x => x.kind === 'noPlay').length
+      } else if (!segs) unmoved.push(to.name)
+      this.file.matchIds = this.file.matchIds.flatMap(id => id !== from.id ? [id] : this.file.matchIds.includes(to.id) ? [] : [to.id])
+    }
+    await this.save()
+    this.notices.push(t('倉庫から消したフル動画の試合 {0} 件を、ラリー版に差し替えました: {1}。シーンのクリップ {2} 本をラリー版に移しました（前の状態は backup フォルダに控えてあります）', swaps.length, swaps.map(s => s.to.name).join('、'), moved))
+    if (left) this.notices.push(t('ラリー版のスカウトに同じプレーが見つからなかったクリップが {0} 本あります。消したフル動画のまま（再生できません）です', left))
+    if (unmoved.length) this.notices.push(t('{0} は、ラリーだけの動画を作ったときの .segments.json が見つからないため、クリップを移せませんでした', unmoved.join('、')))
   }
 
   // v1 projects kept matches/<id>.json themselves. Hand them to the library, keep the old folder
@@ -195,7 +247,7 @@ export class Project {
       .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
     return {
       path: this.dir, name: this.file.name, matches, matchIds: [...this.file.matchIds],
-      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
+      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.codeTable ? { codeTable: this.file.codeTable } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
         ...resolveShared(cleanShared(this.file as unknown as Record<string, unknown>), this.file.projectOnly, this.library.sharedSettings()), projectOnly: [...this.file.projectOnly] },
       shared: this.library.sharedSettings(),
       missing: this.library.missing(matches),
@@ -242,6 +294,11 @@ export class Project {
     this.file.gridOpacity = cleanGridOpacity(s.gridOpacity)
     this.file.strikeHeights = cleanStrikeHeights(s.strikeHeights)
     this.file.rotationRuns = readTeamRuns(s.rotationRuns)
+    this.file.codeTable = typeof s.codeTable === 'string' && s.codeTable ? s.codeTable : undefined
+    this.file.sheetLayouts = readLayouts(s.sheetLayouts)
+    this.file.reportContent = readContents(s.reportContent)
+    this.file.reportSaved = readSavedReports(s.reportSaved)
+    if (s.reportTemplates && JSON.stringify(s.reportTemplates) !== JSON.stringify(this.library.reportTemplates())) await this.library.setReportTemplates(s.reportTemplates)
     const roles = cleanRoles(s.roles) ?? {}
     if (JSON.stringify(roles) !== JSON.stringify(this.library.roles())) await this.library.setRoles(roles)
     const range = cleanRange(s.range)

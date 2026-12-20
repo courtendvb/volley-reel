@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { attackDetailReport, countAttacks, efficiency, percent, recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
+import { afterRecReport, attackDetailReport, countAttacks, efficiency, percent, recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
 import { errorTries, errors, pointErrorReport, points, pointTries } from '../internal/pointError'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
@@ -185,5 +185,28 @@ describe('attackDetailReport', () => {
     expect(countAttacks(p.refs, '#').att).toBe(2)
     expect(countAttacks(p.refs, 'trans').att).toBe(0)
     expect(attackDetailReport([{ id: 'm', d, side: '*', label: 'm' }])).toEqual([])
+  })
+})
+
+describe('the sets after a reception', () => {
+  // Home lineup 1–6 (P2–P4 in front): jersey 3 receives in the front row, jersey 5 in the back row.
+  const lineup = '1;1;1;1;1;100;;1;2;3;4;5;6;9;10;11;12;13;14'
+  const lines = [
+    ['a09SQ+', '*03RQ#', '*03AQ#'], // the front-row receiver hits it
+    ['a09SQ+', '*03RQ-', '*05AQ='], // someone else does
+    ['a09SQ+', '*05RQ+', '*03AQ-'], // the back-row player receives, jersey 3 hits
+    ['a09SQ+', '*05RQ='],
+  ].map(codes => [...codes, '*p01:00'].map(c => `${c};;;;;;;;${lineup};`).join('\n'))
+  const d = parseDVW(DVW.split('[3SCOUT]')[0] + '[3SCOUT]\n' + lines.join('\n') + '\n')
+  const [team, opp] = afterRecReport([{ id: 'm', d, side: '*', label: '' }])
+  it('splits each receiver by row, with their own attacks and the others\'', () => {
+    expect(team.lines.map(x => [x.key, x.row, x.rec.length, x.att.length, x.own.length, x.other.length])).toEqual([['*3', 'front', 2, 2, 1, 1], ['*5', 'back', 2, 1, 0, 1]])
+    expect(team.lines[0].to['*5']).toHaveLength(1)
+    expect(team.attackers.map(a => a.key)).toEqual(['*3', '*5'])
+    expect(team.unknown).toBe(0)
+    expect(opp).toBeUndefined()
+  })
+  it('leaves out receptions without a lineup', () => {
+    expect(afterRecReport([{ d: parseDVW(DVW), side: 'a', label: '' }])[0]).toMatchObject({ lines: [], unknown: 4 })
   })
 })

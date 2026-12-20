@@ -37,7 +37,7 @@ export async function openDetector(dir: string) {
     const zoom = Math.max(w, ht) / SIZE // frame pixels to one of the model's
 
     const px = await runTool(ffmpeg, ['-v', 'error', '-ss', Math.max(0, from).toFixed(3), '-i', video, '-frames:v', String(count),
-      '-vf', `${count > 1 ? `fps=${fps}:round=up,` : ''}scale=${FRAME_W}:${FRAME_H},crop=${w}:${ht}:${x}:${y},scale=${Math.round(w / zoom)}:${Math.round(ht / zoom)},pad=${SIZE}:${SIZE}:0:0:color=0x727272`, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal })
+      '-vf', `${count > 1 ? `fps=${fps}:round=up,` : ''}scale=${FRAME_W}:${FRAME_H},crop=${w}:${ht}:${x}:${y},scale=${Math.round(w / zoom)}:${Math.round(ht / zoom)},pad=${SIZE}:${SIZE}:0:0:color=0x727272`, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], { binary: true, signal, low: !urgent })
     const size = SIZE * SIZE * 3
 
     const people = async (px: Buffer) => {

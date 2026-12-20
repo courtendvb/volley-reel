@@ -6,6 +6,7 @@ import { attackScoutXlsx } from '../../../shared/attackScoutXlsx'
 import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
+import { serveColors } from '../keys'
 import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, DOT_SIZE, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
@@ -265,7 +266,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   }, [])
   const [zoom, setZoom] = useState(1.15)
   const [withPhotos, setWithPhotos] = useState(true)
-  const [look, setLook] = useState<CourtLook>(COURT_LOOK) // what the courts show
+  const [look, setLook] = useState<CourtLook>(() => ({ ...COURT_LOOK, typeColors: serveColors() })) // what the courts show (the serve colours from 設定)
   const setPart = (part: Partial<CourtLook>) => setLook(l => ({ ...l, ...part }))
   const [saved, setSaved] = useState<string | null>(null)
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null)
@@ -524,7 +525,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
       } else if (r) {
         const courts: Record<string, Pic> = {}
         for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
-        setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal)))
+        setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal, look.typeColors)))
       }
     } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
   }

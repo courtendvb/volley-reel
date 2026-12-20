@@ -1279,6 +1279,7 @@ export const ES: Record<string, string> = {
   "チャートの色と点": "Colores y puntos del gráfico",
   "打点の高さ": "Alturas de contacto",
   "ジャンプサーブ": "Saque en salto",
+  "ネットの上端": "Borde superior de la red",
   "フローターサーブ": "Saque flotante",
   "既定 {0} m": "Por defecto {0} m",
   "コートに描くボールの軌道が、どの高さから打たれたとするか（メートル）。女子やユースのチームでは低めにします。セットの軌道はアタックの高さで終わります。このプロジェクトのすべての動画とデータスライドに使います。": "Desde qué altura se golpea la pelota en las trayectorias dibujadas en la cancha, en metros. Bájelas para un equipo femenino o juvenil. La trayectoria de un armado termina a la altura del ataque. Para todos los videos y diapositivas de datos de este proyecto.",

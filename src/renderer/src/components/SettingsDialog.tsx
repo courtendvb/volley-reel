@@ -257,7 +257,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         <section {...page('heights')}>
           <span className="field-label wide">{t('打点の高さ')}</span>
           {chosen && <p className="hint">{t('シーズン「{0}」の高さです。このシーズンを使うすべてのプロジェクトで使います。', chosen.name)}</p>}
-          {([['jumpServe', t('ジャンプサーブ')], ['floatServe', t('フローターサーブ')], ['attack', t('アタック')], ['set', t('セット')]] as [keyof StrikeHeights, string][]).map(([k, label]) => (
+          {([['jumpServe', t('ジャンプサーブ')], ['floatServe', t('フローターサーブ')], ['attack', t('アタック')], ['set', t('セット')], ['net', t('ネットの上端')]] as [keyof StrikeHeights, string][]).map(([k, label]) => (
             <div key={k} className="filter-row">
               <label className="field-label" htmlFor={`strike-${k}`}>{label}</label>
               <input id={`strike-${k}`} type="number" min={STRIKE_HEIGHT_RANGE.min} max={STRIKE_HEIGHT_RANGE.max} step={STRIKE_HEIGHT_RANGE.step} style={{ width: 72 }}

@@ -185,7 +185,7 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
           ))
         })() : <>
         {view === 'court' && by === 'match' ? (
-          <div className="shift-courts"><Court line={report.groups[0].base} base={null} />{report.groups[0].lines.map((l, i) => shown[i] && <Court key={i} line={l} base={report.groups[0].base} />)}</div>
+          <div className="shift-courts"><Court line={report.groups[0].base} base={null} />{report.groups[0].lines.map((l, i) => shown[i] && <Court key={i} line={l} base={report.groups[0].base} />).reverse()}</div>
         ) : view === 'court' ? (
           // a column per rotation (score band …): the baseline on top, with its own shift from all the columns together, and the newest match under it
           <div className="shift-grid" style={{ gridTemplateColumns: `repeat(${report.groups.length}, max-content)` }}>
@@ -196,7 +196,7 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
         ) : report.groups.map(g => (
           <div key={g.title} className="shift-group">
             {g.title && <h4>{colTitle(by, g.title)}</h4>}
-            <CompareTable lines={(by === 'match' ? g.lines : [...g.lines].reverse()).filter(l => shown[g.lines.indexOf(l)])} base={ref(g)} />
+            <CompareTable lines={[...g.lines].reverse().filter(l => shown[g.lines.indexOf(l)])} base={ref(g)} />
           </div>
         ))}
         </>}

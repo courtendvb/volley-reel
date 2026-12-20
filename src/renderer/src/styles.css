@@ -1693,3 +1693,29 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .xc-card { display: inline-flex; align-items: baseline; gap: var(--space-2); cursor: pointer; }
 .xc-card input { flex: none; }
 .xc-card .xc-title { flex: 1; min-width: 6em; }
+
+.set-shift { display: flex; flex-direction: column; gap: var(--space-4); }
+.shift-courts { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.shift-court { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
+.shift-court.big { border-color: var(--border-strong); }
+.shift-meta { text-align: center; font-size: var(--fs-label); }
+.shift-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); padding: var(--space-2) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
+.shift-card.big { border-color: var(--border-strong); background: color-mix(in srgb, #38BDF8 10%, transparent); }
+.shift-name { min-width: 8em; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shift-tvd.low { color: var(--danger-strong); }
+.shift-tvd.high { color: var(--skill-r); }
+.shift-chip { display: inline-block; margin-right: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--faint) 22%, transparent); font-variant-numeric: tabular-nums; }
+.shift-chip.up { color: var(--skill-r); }
+.shift-chip.down { color: var(--danger-strong); }
+.shift-badge { padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--sub); font-size: var(--fs-label); }
+.shift-table .shift-say { text-align: left; }
+.shift-court .shift-name { min-width: 0; max-width: 150px; }
+.shift-group h4 { margin: var(--space-4) 0 var(--space-2); }
+.shift-grid { display: grid; gap: var(--space-4); align-items: start; }
+.shift-colhead h4 { margin: 0; }
+.shift-court.empty { opacity: 0.45; }
+.shift-profile { margin-bottom: var(--space-2); }
+.shift-profile .key { position: relative; }
+.shift-profile .shift-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, #38BDF8 35%, transparent); z-index: 0; }
+.shift-meeting h4 { display: flex; gap: var(--space-4); align-items: center; margin: 0 0 var(--space-2); }
+.shift-meeting ul { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }

@@ -114,7 +114,7 @@ export type SetPhase = 'r' | 't'
 export type ScoreBand = 'early' | 'mid' | 'late'
 export const SCORE_BANDS: { band: ScoreBand; label: string }[] = [{ band: 'early', label: '0–9' }, { band: 'mid', label: '10–19' }, { band: 'late', label: '20–' }]
 export const REC_EFFECTS = ['#', '+', '!', '-', '/', '=']
-const bandOf = (points: number): ScoreBand => (points >= 20 ? 'late' : points >= 10 ? 'mid' : 'early')
+export const bandOf = (points: number): ScoreBand => (points >= 20 ? 'late' : points >= 10 ? 'mid' : 'early')
 export interface SetFilter { rot?: 'all' | number[]; calls?: string[]; oppRots?: number[]; phases?: SetPhase[]; recs?: string[]; scores?: ScoreBand[] }
 const rotList = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 6))].sort() : [])
 export function cleanSetFilter(x: unknown): SetFilter {

@@ -7,13 +7,14 @@ import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
 import { serveColors } from '../keys'
-import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
+import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, DOT_SIZE, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
 import { rotationScoutXlsx } from '../../../shared/rotationScoutXlsx'
 import { attackNames } from '../../../shared/codeTable'
 import { setSeason } from '../../../shared/seasonColors'
+import { logoColor } from '../assets'
 import { useSeasons } from '../seasons'
 import { RotationRunEditor } from './RotationRunEditor'
 import type { TeamRuns } from '../../../shared/rotationRuns'
@@ -431,6 +432,19 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   // waits (shown as 作成中) rather than drawing itself twice, first without them.
   const logoCode = r?.code ?? ''
   const [logo, setLogo] = useState<{ for: string; pic: Encoded | null } | null>(null)
+  // The team's colour: the library's (設定 → 倉庫), else the main colour of its logo; for the lineup's circles.
+  const [teamColor, setTeamColor] = useState<{ for: string; color: string | null } | null>(null)
+  useEffect(() => {
+    if (!logoCode) return
+    let live = true
+    void (async () => {
+      const own = (await api.listTeamColors().catch(() => ({} as Record<string, string>)))[logoCode]
+      const color = own ?? await logoColor(logoCode).catch(() => null)
+      if (live) setTeamColor({ for: logoCode, color })
+    })()
+    return () => { live = false }
+  }, [logoCode])
+  const teamTint = teamColor?.for === logoCode ? teamColor.color ?? undefined : undefined
   useEffect(() => {
     let live = true
     void (logoCode ? teamLogo(logoCode) : Promise.resolve(null)).then(pic => { if (live) setLogo({ for: logoCode, pic }) })
@@ -485,10 +499,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, faces: Object.fromEntries(Object.entries(photos?.pics ?? {}).map(([k, p]) => [k, p.url])), logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, faces: Object.fromEntries(Object.entries(photos?.pics ?? {}).map(([k, p]) => [k, p.url])), logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides, teamColor: teamTint }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const drawn = useRef('') // the custom report as laid out on its pages
@@ -587,6 +601,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
           <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
           <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
+          {look.dots && <label className="check" title={t('落下点の大きさ。小さくすると、点が多い図でも重なりが減ります')}>{t('点の大きさ')} <input type="range" min={DOT_SIZE.min} max={DOT_SIZE.max} step={DOT_SIZE.step} value={look.dotSize ?? 1} onChange={e => setPart({ dotSize: e.target.valueAsNumber })} /> {`${Math.round((look.dotSize ?? 1) * 100)}%`}</label>}
           <select value={look.cone} aria-label={t('コーン')} title={t('多くのボールが入る範囲を示すコーンの形')} onChange={e => setPart({ cone: e.target.value as ConeShape })}>
             <option value="polygon">{t('コーン: 多角形')}</option>
             <option value="triangle">{t('コーン: 三角形')}</option>
@@ -676,7 +691,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         </details>
         {kind === 'custom' ? <div className="report-custom">
           <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
-            look={look} attackLook={attackView === 'fan' ? fanLook : look} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
+            look={look} attackLook={attackView === 'fan' ? fanLook : look} teamColor={teamTint} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
             saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {

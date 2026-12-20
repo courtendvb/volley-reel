@@ -7,7 +7,8 @@ import { attackDetailReport, countAttacks, efficiency as attackEff, other, perce
 import { better, compareRows, skillCounts, type SkillCounts } from './compare'
 import { buildRefs } from './filter'
 import { findInsights, type Insight } from './insights'
-import { setChart, SET_COLORS, SET_TARGETS, type SetChart, type SetTarget } from './setChart'
+import { foldBack, setChart, setPlaceName, SET_COLORS, SET_TARGETS, type SetChart, type SetFilter } from './setChart'
+import { apartFrom, placeColor } from './seasonColors'
 import { killRate, efficiency, type Attacker } from './attackTable'
 import type { Receiver } from './receptionTable'
 import type { Server } from './serveTable'
@@ -72,8 +73,7 @@ export function insightList(list: ReportMatch[], top: number): string {
 // ---- the setter's places by rotation (setChart.ts) ----------------------------------------------
 // The team's main setter's sets after reception in each rotation, P1 P6 P5 over P4 P3 P2.
 const ROTATIONS = [1, 6, 5, 4, 3, 2]
-const TARGET_NAMES: Record<SetTarget, string> = { left: 'Zone4', middle: 'Middle', right: 'Zone2/1', pipe: 'Pipe', dump: 'Dump' }
-export function setterCharts(list: ReportMatch[], sets: SetCounts[]): { setter: SetCounts | null; charts: (SetChart | null)[] } {
+export function setterCharts(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { setter: SetCounts | null; charts: (SetChart | null)[] } {
   const setter = [...sets].sort((a, b) => b.total.n - a.total.n)[0] ?? null
   if (!setter) return { setter, charts: ROTATIONS.map(() => null) }
   const plays = list.flatMap(m => m.d.plays)
@@ -82,39 +82,44 @@ export function setterCharts(list: ReportMatch[], sets: SetCounts[]): { setter: 
     setter,
     charts: ROTATIONS.map(r => {
       const one = plays.find(p => p.playerKey === setter.key && p.skill === 'E' && p.phase === 'r' && rotOf(p) === r)
-      return one ? setChart(one, plays, () => '', { rot: [r], phases: ['r'] }) : null
+      return one ? setChart(one, plays, () => '', { rot: [r], phases: ['r'], ...(passes?.length ? { recs: passes } : {}) } satisfies SetFilter) : null
     }),
   }
 }
-// One rotation: the setter's half seen from behind its end line (the net at the top), an arrow from where
-// the setter stood to each place the attack came from, as wide as its share of the sets, with the share and
-// the kill rate; the setter's own attacks (dump) a ring round the setter.
-const AIM: Record<Exclude<SetTarget, 'dump'>, [number, number]> = { left: [0.1, 0.13], middle: [0.5, 0.1], right: [0.9, 0.13], pipe: [0.5, 0.58] }
-function setCourt(c: SetChart | null, rot: number): string {
-  const head = `<div class="sp-head"><b>P${rot}</b>${c ? ` <span>${c.total} sets</span>` : ''}</div>`
-  if (!c || !c.total) return `<div class="sp">${head}<div class="memo"></div></div>`
-  const at = c.dots.filter(d => d.at), W = 100, H = 66, X = (x: number) => 3 + x * 94, Y = (y: number) => 4 + y * 60
-  const sx = at.length ? 1 - at.reduce((s, d) => s + d.at!.x, 0) / at.length : 0.6, sy = at.length ? 1 - at.reduce((s, d) => s + d.at!.y, 0) / at.length : 0.15
-  const from = [X(sx), Y(sy)]
-  const arrows = (Object.keys(AIM) as (keyof typeof AIM)[]).filter(k => c.by[k].n).map(k => {
-    const share = c.by[k].n / c.total, [tx, ty] = [X(AIM[k][0]), Y(AIM[k][1])], col = SET_COLORS[k]
-    const w = 0.8 + share * 7, dx = tx - from[0], dy = ty - from[1], len = Math.hypot(dx, dy) || 1, ex = tx - (dx / len) * 5, ey = ty - (dy / len) * 5
-    const kill = c.by[k].kills / c.by[k].n
-    return `<path d="M${from[0].toFixed(1)} ${from[1].toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${col}" stroke-width="${w.toFixed(1)}" stroke-linecap="round" opacity="0.85"/>`
-      + `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5.2" fill="${col}"/><text x="${tx.toFixed(1)}" y="${(ty + 1.9).toFixed(1)}" class="sp-pc">${Math.round(share * 100)}</text>`
-      + `<text x="${tx.toFixed(1)}" y="${(ty + 9.5).toFixed(1)}" class="sp-kill">${pc(kill)}</text>`
+// One rotation: where the sets were given from, plotted on the setter's half court as the video draws
+// them (the end line at the top, the net at the bottom): a disc a set, in the colour of the place the
+// attack came from, filled for a kill, white for the ball staying in play, with a dark mark for a point lost.
+// Under it, each place's share of the sets.
+function setCourt(saved: SetChart | null, rot: number): string {
+  const head = `<div class="sp-head"><b>P${rot}</b>${saved ? ` <span>${saved.total} sets</span>` : ''}</div>`
+  if (!saved || !saved.total) return `<div class="sp">${head}<div class="memo"></div></div>`
+  const c = foldBack(saved), X0 = 5, Y0 = 5, S = 90, r = 1.7
+  const ps = c.dots.flatMap(d => (d.at ? [{ x: X0 + d.at.x * S, y: Y0 + d.at.y * S, d }] : []))
+  // Discs that would cover each other are moved apart, kept on the court.
+  for (let pass = 0; pass < 12; pass++) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+    const a = ps[i], b = ps[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), min = r * 1.9
+    if (dist >= min) continue
+    const [ux, uy] = dist > 1e-6 ? [dx / dist, dy / dist] : [Math.cos(j * 2.4), Math.sin(j * 2.4)], push = (min - dist) / 2
+    a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push
+    for (const q of [a, b]) { q.x = Math.min(X0 + S - r, Math.max(X0 + r, q.x)); q.y = Math.min(Y0 + S - r, Math.max(Y0 + r, q.y)) }
+  }
+  const discs = ps.map(({ x, y, d }) => {
+    const col = placeColor(d.target, SET_COLORS[d.target]), kill = d.result === 'kill'
+    const mark = d.result === 'lost' ? `<circle cx="${(x + r * 0.75).toFixed(1)}" cy="${(y - r * 0.75).toFixed(1)}" r="0.9" fill="${apartFrom('#0F172A', col, '#DC2626')}"/>` : ''
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${kill ? col : '#FFFFFF'}" stroke="${col}" stroke-width="0.7"/>${mark}`
   }).join('')
-  const dump = c.by.dump.n ? `<circle cx="${from[0].toFixed(1)}" cy="${from[1].toFixed(1)}" r="5" fill="none" stroke="${SET_COLORS.dump}" stroke-width="${(0.8 + (c.by.dump.n / c.total) * 7).toFixed(1)}"/><text x="${(from[0] + 8).toFixed(1)}" y="${(from[1] + 9).toFixed(1)}" class="sp-kill" style="fill:${SET_COLORS.dump}">${Math.round((c.by.dump.n / c.total) * 100)}%</text>` : ''
-  const court = `<svg class="sp-court" viewBox="0 0 ${W} ${H + 4}"><rect x="3" y="4" width="94" height="60" fill="#FDE7C8" stroke="#94A3B8" stroke-width="0.6"/><path d="M3 24H97" stroke="#CBD5E1" stroke-width="0.6"/><path d="M0 4H100" stroke="#0F172A" stroke-width="2.2"/>`
-    + `${arrows}${dump}<circle cx="${from[0].toFixed(1)}" cy="${from[1].toFixed(1)}" r="2.6" fill="#0F172A"/></svg>`
-  return `<div class="sp">${head}${court}</div>`
+  const court = `<svg class="sp-court" viewBox="0 0 100 100"><rect x="${X0}" y="${Y0}" width="${S}" height="${S}" fill="#FDE7C8" stroke="#94A3B8" stroke-width="0.6"/>`
+    + `<path d="M${X0} ${Y0 + S * 2 / 3}H${X0 + S}" stroke="#CBD5E1" stroke-width="0.6"/><path d="M${X0 - 3} ${Y0 + S}H${X0 + S + 3}" stroke="#0F172A" stroke-width="2.2"/>${discs}</svg>`
+  const shares = SET_TARGETS.filter(k => c.by[k].n).map(k => `<span><i style="background:${placeColor(k, SET_COLORS[k])}"></i>${esc(setPlaceName(c, k))} <b>${Math.round((c.by[k].n / c.total) * 100)}%</b></span>`).join('')
+  return `<div class="sp">${head}${court}<div class="sp-shares">${shares}</div></div>`
 }
-export function setPlaces(list: ReportMatch[], sets: SetCounts[]): { head: string; body: string } {
-  const { setter, charts } = setterCharts(list, sets)
-  const key = SET_TARGETS.map(k => `<span><i style="background:${SET_COLORS[k]}"></i>${TARGET_NAMES[k]}</span>`).join('')
+export function setPlaces(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { head: string; body: string } {
+  const { setter, charts } = setterCharts(list, sets, passes)
+  const mark = (fill: string, extra = '') => `<svg class="sp-mark" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" fill="${fill}" stroke="#475569" stroke-width="1"/>${extra}</svg>`
+  const key = `<span>${mark('#475569')}Kill</span><span>${mark('#FFFFFF')}In play</span><span>${mark('#FFFFFF', '<circle cx="8" cy="2" r="1.6" fill="#0F172A"/>')}Lost</span><span>Colour: where the attack came from</span>`
   return {
-    head: setter ? ` · #${setter.jersey} ${esc(family(setter.name))} · after reception` : '',
-    body: `<div class="sp-grid">${charts.map((c, i) => setCourt(c, ROTATIONS[i])).join('')}</div><div class="sp-key">${key}<span>● the setter · in the circle: share of sets (%) · below: kill rate</span></div>`,
+    head: setter ? ` · #${setter.jersey} ${esc(family(setter.name))} · ${passes?.length ? `${passes.join(' ')} pass` : 'after reception'}` : '',
+    body: `<div class="sp-grid">${charts.map((c, i) => setCourt(c, ROTATIONS[i])).join('')}</div><div class="sp-key">${key}</div>`,
   }
 }
 
@@ -163,31 +168,31 @@ export function pointBars(list: ReportMatch[]): string {
 export const matchKey = (m: ReportMatch) => m.id ?? m.label
 // The match picked for this opponent, else the latest.
 export const pickedMatch = (list: ReportMatch[], key: string | undefined) => list.find(m => matchKey(m) === key) ?? list[list.length - 1] ?? null
-export interface SetFlow { set: number; diffs: number[]; us: number; them: number }
+export interface SetFlow { set: number; diffs: number[]; ours: number[]; theirs: number[]; us: number; them: number } // ours, theirs: each team's score after every rally (from 0)
 export function setFlows(m: ReportMatch): SetFlow[] {
   const by = new Map<number, SetFlow>()
   for (const f of rallyFacts(m.d)) {
-    const s = by.get(f.set) ?? { set: f.set, diffs: [0], us: 0, them: 0 }
+    const s = by.get(f.set) ?? { set: f.set, diffs: [0], ours: [0], theirs: [0], us: 0, them: 0 }
     if (f.wonBy === m.side) s.us++; else s.them++
-    s.diffs.push(s.us - s.them)
+    s.diffs.push(s.us - s.them); s.ours.push(s.us); s.theirs.push(s.them)
     by.set(f.set, s)
   }
   return [...by.values()].sort((a, b) => a.set - b.set)
 }
+// Each set as two lines, the team's score and the other team's, both climbing to the top right as the rallies go by.
 export function scoreFlow(m: ReportMatch | null, uid = ''): string {
   if (!m) return '<div class="memo"></div>'
   const sets = setFlows(m)
-  const most = Math.max(5, ...sets.flatMap(s => s.diffs.map(Math.abs)))
   const one = (s: SetFlow) => {
-    const W = 100, H = 60, mid = H / 2, k = (mid - 4) / most, dx = W / Math.max(1, s.diffs.length - 1)
-    const pts = s.diffs.map((d, i) => `${(i * dx).toFixed(1)},${(mid - d * k).toFixed(1)}`)
-    const area = `M0,${mid} L${pts.join(' L')} L${W},${mid} Z`
+    const W = 100, H = 70, L = 7, R = 3, T = 4, B = 4, last = Math.max(1, s.ours.length - 1), top = Math.max(5, Math.ceil(Math.max(s.us, s.them) / 5) * 5)
+    const x = (i: number) => L + (i / last) * (W - L - R), y = (v: number) => H - B - (v / top) * (H - T - B)
+    const line = (v: number[]) => v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ')
+    const grid = Array.from({ length: top / 5 + 1 }, (_, i) => i * 5).map(v => `<path d="M${L} ${y(v).toFixed(1)}H${W - R}" stroke="#E2E8F0" stroke-width="0.4"/><text x="${L - 1.5}" y="${(y(v) + 1.6).toFixed(1)}" class="fl-axis">${v}</text>`).join('')
     return `<div class="flow"><div class="flow-head"><b>Set ${s.set}</b> <span class="${s.us > s.them ? 'win' : 'loss'}">${s.us}-${s.them}</span></div>`
-      + `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><clipPath id="up${uid}${s.set}"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="dn${uid}${s.set}"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath>`
-      + `<path d="${area}" fill="#2563EB" fill-opacity="0.35" clip-path="url(#up${uid}${s.set})"/><path d="${area}" fill="#DC2626" fill-opacity="0.35" clip-path="url(#dn${uid}${s.set})"/>`
-      + `<path d="M0 ${mid}H${W}" stroke="#94A3B8" stroke-width="0.6"/><polyline points="${pts.join(' ')}" fill="none" stroke="#0F172A" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>`
+      + `<svg viewBox="0 0 ${W} ${H}" id="fl${esc(uid)}${s.set}">${grid}<path d="M${L} ${H - B}H${W - R}M${L} ${T}V${H - B}" stroke="#94A3B8" stroke-width="0.6"/>`
+      + `<polyline points="${line(s.theirs)}" fill="none" stroke="#DC2626" stroke-width="1.1" stroke-linejoin="round"/><polyline points="${line(s.ours)}" fill="none" stroke="#2563EB" stroke-width="1.1" stroke-linejoin="round"/></svg></div>`
   }
-  return `<div class="graph-what">${esc(m.label)} · above the line: ahead</div><div class="flows">${sets.map(one).join('')}</div>`
+  return `<div class="graph-what">${esc(m.label)} · <span class="fl-us">━ Team</span> <span class="fl-them">━ Opponent</span> · points after each rally</div><div class="flows">${sets.map(one).join('')}</div>`
 }
 
 // ---- the late game ------------------------------------------------------------------------------
@@ -270,7 +275,7 @@ export const PARTS_CSS = `
 .insights li { margin-bottom: 1.2mm; } .insights li span { display: block; font-size: 8.5px; color: #475569; }
 .sp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm 4mm; margin-top: 1mm; }
 .sp-head { font-size: 10px; } .sp-head span { color: #64748B; font-size: 8.5px; }
-.sp-court { display: block; width: 100%; max-width: 52mm; margin: 0 auto; } .sp-pc { font-size: 5.4px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; } .sp-kill { font-size: 4.6px; font-weight: 700; fill: #0F172A; text-anchor: middle; }
+.sp-court { display: block; width: 100%; max-width: 52mm; margin: 0 auto; } .sp-shares { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 2.5mm; font-size: 8px; color: #475569; } .sp-shares b { color: #0F172A; } .sp-shares i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 2px; } .sp-mark { width: 8px; height: 8px; vertical-align: -1px; margin-right: 1px; }
 .sp-key { display: flex; flex-wrap: wrap; gap: 1mm 4mm; font-size: 8px; color: #475569; margin-top: 1mm; } .sp-key i, .pts-key i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
 .vs-table { width: 100%; border-collapse: collapse; font-size: 10px; text-align: center; }
 .vs-table th { font-size: 8.5px; color: #FFFFFF; background: #1E293B; padding: 1.5px 4px; border-bottom: 1px solid #FFFFFF; white-space: nowrap; }
@@ -280,7 +285,7 @@ export const PARTS_CSS = `
 .pts-bar { display: flex; height: 6mm; border-radius: 2px; overflow: hidden; margin-top: 0.5mm; }
 .pts-bar span { color: #FFFFFF; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
 .pts-key { display: flex; flex-wrap: wrap; gap: 0 3mm; font-size: 8px; color: #475569; margin-top: 0.5mm; } .pts-key b { color: #0F172A; }
-.flows { display: flex; gap: 3mm; } .flow { flex: 1; min-width: 0; } .flow svg { display: block; width: 100%; height: 22mm; background: #F8FAFC; }
+.flows { display: flex; gap: 3mm; } .flow { flex: 1; min-width: 0; } .flow svg { display: block; width: 100%; height: auto; background: #F8FAFC; } .fl-axis { font-size: 3.6px; fill: #64748B; text-anchor: end; } .fl-us { color: #2563EB; font-weight: 700; } .fl-them { color: #DC2626; font-weight: 700; }
 .flow-head { font-size: 9px; } .flow-head .win { color: #15803D; font-weight: 700; } .flow-head .loss { color: #DC2626; font-weight: 700; }
 .pcard { display: grid; grid-template-columns: 24mm minmax(0, 1fr); gap: 3mm; align-items: start; }
 .pcard.none { display: block; min-height: 30mm; border: 1px dashed #CBD5E1; border-radius: 2mm; }

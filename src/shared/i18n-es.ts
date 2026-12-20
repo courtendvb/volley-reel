@@ -2,6 +2,8 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "元のファイルを戻せませんでした。次のファイルを確認してください: {0}": "No se pudieron restaurar los archivos anteriores. Comprueba estos archivos: {0}",
+  "同じ名前のスカウトまたは時刻変換ファイルがあります。上書きしますか？": "Ya existe un archivo de scouting o de sincronización con el mismo nombre. ¿Sobrescribirlo?",
   "分析するチームを選びます。ホーム・アウェイにかかわらず、選んだチームが「自チーム」になります。": "Elige el equipo que quieres analizar. Será tu equipo tanto si jugó de local como de visitante.",
   "検索結果からプロジェクトを作成": "Crear proyecto con los resultados",
   "チームコードを押すと、そのチームで1試合だけ開きます": "Pulsa el código de un equipo para abrir solo ese partido.",

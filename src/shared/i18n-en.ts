@@ -1,6 +1,8 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "元のファイルを戻せませんでした。次のファイルを確認してください: {0}": "Could not restore the previous files. Check these files: {0}",
+  "同じ名前のスカウトまたは時刻変換ファイルがあります。上書きしますか？": "A scout or timing map file with the same name exists. Overwrite it?",
   "分析するチームを選びます。ホーム・アウェイにかかわらず、選んだチームが「自チーム」になります。": "Choose the team to analyze. It will be your team whether it played home or away.",
   "検索結果からプロジェクトを作成": "Create project from results",
   "チームコードを押すと、そのチームで1試合だけ開きます": "Select a team code to open one match for that team.",

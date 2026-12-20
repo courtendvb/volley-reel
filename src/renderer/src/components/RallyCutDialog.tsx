@@ -6,6 +6,7 @@ import { clipsOn, type MoveProblem } from '../../../shared/moveToCut'
 import type { Reel } from '../../../shared/reel'
 import type { Match } from '../../../shared/types'
 import { AccountNote } from './AccountDialog'
+import { askYes } from './AskDialog'
 
 const api = window.api
 
@@ -84,6 +85,7 @@ export function RallyCutDialog({ matches, matchId, reels, boards, onMoveClips, o
     try {
       const out = await api.rallyCutChoosePath(id)
       if (!out) return
+      if ((out.scoutExists || out.reportExists) && !await askYes({ title: t('同じ名前のスカウトまたは時刻変換ファイルがあります。上書きしますか？'), yes: t('上書きする'), danger: true })) return
       setRun({ stage: 'scan' })
       const drawn = board && !burned && match ? await boards(match, pre) : null
       await api.rallyCutStart({ matchId: id, pre, post, outPath: out.path, addToProject: add, ...(drawn?.length ? { boards: drawn } : {}) })

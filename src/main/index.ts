@@ -25,6 +25,7 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
+import { assertSafeOutputs, matchSourcePaths } from './outputSafety'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
@@ -558,7 +559,7 @@ function registerIpc(): void {
     const soundOf = (id: string) => { const m = p.getMatch(id); return m?.sourceVideoPath && existsSync(m.sourceVideoPath) ? m.sourceVideoPath : m?.videoPath }
     void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, { narration: narrationOf, sound: soundOf }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
-    })
+    }, () => matchSourcePaths(library?.list() ?? []))
   })
   // A comparison to MP4: each side's source made playable, then one ffmpeg run in the background (export:event, export:cancel).
   // Where a comparison's MP4 goes: no project is open, so the save dialog starts where the last one was saved (first: Videos).
@@ -574,6 +575,8 @@ function registerIpc(): void {
   ipcMain.handle('compare:export', async (e, job: CompareExportJob) => {
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
+    const protectedPaths = () => [...matchSourcePaths(library?.list() ?? []), ...[job.left.source, job.right.source].flatMap(s => s.kind === 'file' ? [s.path] : [])]
+    await assertSafeOutputs([job.outPath], protectedPaths())
     const side = async (s: CompareExportSide): Promise<CompareRunSide> => {
       const file = await asUserWork(() => compareFile(s.source, p => e.sender.send('import:progress', p)))
       const info = await probe(file)
@@ -585,7 +588,7 @@ function registerIpc(): void {
     if (durationSec < 0.5) throw new Error(t('再生位置から先の長さが足りません。位置を戻してください'))
     void exporter.runCompare({ left, right, layout: job.layout, overlayAlpha: Math.min(1, Math.max(0, job.overlayAlpha)), durationSec, outPath: job.outPath }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
-    })
+    }, protectedPaths)
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
 
@@ -602,7 +605,9 @@ function registerIpc(): void {
       filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
-    return { path: r.filePath, scoutPath: scoutPathFor(r.filePath, kind), scoutExists: existsSync(scoutPathFor(r.filePath, kind)) }
+    const scoutPath = scoutPathFor(r.filePath, kind), reportPath = rallyCutReportPath(r.filePath)
+    await assertSafeOutputs([r.filePath, scoutPath, reportPath], matchSourcePaths(lib().list()))
+    return { path: r.filePath, scoutPath, scoutExists: existsSync(scoutPath), reportExists: existsSync(reportPath) }
   })
   ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
     mayExport()

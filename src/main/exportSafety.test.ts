@@ -59,6 +59,40 @@ it.each(['done', 'error', 'cancelled'])('publishes a comparison only on success 
   expect(await readdir(dir)).toEqual(['old.mp4'])
 })
 
+it('refuses to overwrite a normal export input or another library source', async () => {
+  const { exporter, events, job, dir, outPath } = await fixture()
+  job.items = [{ kind: 'clip', matchId: 'source', in: 0, out: 1, layers: [] }]
+  const files = { narration: () => undefined, sound: () => undefined }
+  await exporter.run(job, join(dir, 'work'), () => outPath, files, events)
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  await exporter.run(job, join(dir, 'work'), () => 'another.mp4', files, events, () => [outPath])
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('refuses to overwrite either comparison source', async () => {
+  const { exporter, events, compare, outPath, side, dir } = await fixture()
+  side.file = outPath
+  const encode = vi.fn()
+  Object.assign(exporter, { ffmpeg: encode })
+  await compare()
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(encode).not.toHaveBeenCalled()
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('leaves an existing export work folder intact', async () => {
+  const { exporter, run, dir } = await fixture()
+  const existing = join(dir, 'work')
+  await writeFile(existing, 'user file')
+  const pending = run(existing)
+  exporter.cancel()
+  await pending
+  expect(await readFile(existing, 'utf8')).toBe('user file')
+})
+
 it.runIf(process.env.FFMPEG_DIR)('replaces existing files with playable normal and comparison MP4s', async () => {
   const { events, run, compare, dir, outPath, job, side } = await fixture()
   const png = execFileSync(ffmpegBin(), ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x180', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-'])

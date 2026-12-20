@@ -309,7 +309,7 @@ export interface Api {
   onExportEvent(cb: (e: ExportEvent) => void): () => void
   // Make → a video of the rallies only (shared/rallyCut.ts, main/rallyCutJob.ts)
   rallyCutEstimate(matchId: string, pre: number, post: number): Promise<RallyCutEstimate>
-  rallyCutChoosePath(matchId: string): Promise<{ path: string; scoutPath: string; scoutExists: boolean } | null>
+  rallyCutChoosePath(matchId: string): Promise<{ path: string; scoutPath: string; scoutExists: boolean; reportExists: boolean } | null>
   rallyCutStart(job: RallyCutJob): Promise<void> // starts in the background: progress and the result arrive as onRallyCutEvent
   rallyCutCancel(): Promise<void>
   rallyCutSegments(matchId: string): Promise<Segment[]> // a cut match's kept stretches, to move clips onto it (moveToCut.ts)

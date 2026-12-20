@@ -41,7 +41,7 @@ describe('report graphs', () => {
     expect(pieSlices(list, 'player', 'trans')).toEqual([{ label: '7 Mori', n: 2 }])
     const roles = (k: string) => (k === '*4' ? 'OH' as const : k === '*7' ? 'MB' as const : null)
     expect(pieSlices(list, 'position', 'all', roles)).toEqual([{ label: 'Outside', n: 2 }, { label: 'Middle', n: 2 }])
-    expect(pieSlices(list, 'place', 'rec')).toEqual([{ label: 'Zone4', n: 2 }])
+    expect(pieSlices(list, 'place', 'rec')).toEqual([{ label: 'Zone4', n: 2, color: '#2563EB' }])
     const ring = pieSvg(pieSlices(list, 'player', 'all'), false)
     expect(ring.match(/<path /g)).toHaveLength(2); expect(ring).toContain('>4<'); expect(ring).toContain('50%')
   })

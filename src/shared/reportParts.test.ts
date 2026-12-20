@@ -57,7 +57,7 @@ describe('more report parts', () => {
     expect(pointCounts(away).won).toEqual(pointCounts(home).lost)
   })
   it('follows the score through each set, from the team\'s side', () => {
-    expect(setFlows(home[0])).toEqual([{ set: 1, diffs: [0, -1, 0, 1, 2, 3, 4], us: 5, them: 1 }])
+    expect(setFlows(home[0])).toEqual([{ set: 1, diffs: [0, -1, 0, 1, 2, 3, 4], ours: [0, 0, 1, 2, 3, 4, 5], theirs: [0, 1, 1, 1, 1, 1, 1], us: 5, them: 1 }])
     expect(scoreFlow(home[0], 'b')).toContain('5-1')
     expect(pickedMatch(home, 'nope')).toBe(home[0])
     expect(pickedMatch([], undefined)).toBeNull()
@@ -97,14 +97,19 @@ describe('more report parts', () => {
   })
 
   it('draws each new part on a sheet, with what is written for it', () => {
-    const types = ['attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
+    const types = ['attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'playerSummary', 'qr', 'video'] as const
     types.forEach(t => expect(BLOCK_TYPES).toContain(t))
     const parts = types.map(type => ({ ...newBlock(type), id: type }))
     const book = attackBook([d], 'OPP'), attackers = attackTable([d], 'OPP')
     const players = sheetPlayers(null, [...book.hitters.values()].map(h => h.a), [])
     const html = customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [parts] }, players, book, receivers: receptionTable([d], 'OPP'), attackers, servers: serveTable([d], 'OPP'), sets: [], lineup: [], summary: teamSummary([d], 'OPP'), calls: ['', '', ''], matches: away,
       content: { playerCard: players[0]?.key ?? '', qr: 'https://youtu.be/abc', video: 'https://youtu.be/abc', scoreFlow: 'm1' } })
-    for (const s of ['Attack by combination', 'Insights', 'Set places by rotation', 'Team vs opponents', 'Points won and lost', 'Score by set', 'From 20 points', 'class="pcard"', 'NINE', '<svg class="qr"', 'class="video-btn"', '1-5']) expect(html).toContain(s)
+    for (const s of ['Attack by combination', 'Insights', 'Set places by rotation', 'Team vs opponents', 'Points won and lost', 'Score by set', 'From 20 points', 'class="pcard"', 'Player summary', 'NINE', '<svg class="qr"', 'class="video-btn"', '1-5']) expect(html).toContain(s)
+  })
+  it('reads the lineup colours and the point size, and drops what is not a colour', () => {
+    const [t] = readTemplates([{ id: 't', name: 'x', lineup: { player: '#112233', libero: 'red', setter: '#aabbcc' }, pages: [[{ id: 'a', type: 'attack', width: 4, look: { dotSize: 0.6 } }, { id: 'b', type: 'serve', width: 1, look: { dotSize: 9 } }]] }])
+    expect(t.lineup).toEqual({ player: '#112233', setter: '#AABBCC' })
+    expect(t.pages[0][0].look?.dotSize).toBe(0.6); expect(t.pages[0][1].look?.dotSize).toBeUndefined()
   })
   it('keeps each new part at a width it can take', () => {
     const [t] = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'a', type: 'qr', width: 4 }, { id: 'b', type: 'versus', width: 1 }, { id: 'c', type: 'attackCombos', width: 2, top: 3 }, { id: 'd', type: 'video', width: 2, plain: true }]] }])

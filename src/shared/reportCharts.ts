@@ -2,7 +2,8 @@
 // attacks are shared out as a ring. Drawn as SVG for the A4 pages and their PDF. Pure: no DOM.
 import { percent, sideOutReport } from './analysis'
 import type { ReportMatch } from './report'
-import { setTarget } from './setChart'
+import { setTarget, SET_COLORS } from './setChart'
+import { inkOn, placeColor } from './seasonColors'
 import type { Play, PlayerRole } from './types'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -77,7 +78,7 @@ export const PIE_SPLITS = ['player', 'position', 'place'] as const
 export type PieSplit = typeof PIE_SPLITS[number]
 export const PIE_PHASES = ['all', 'rec', 'trans'] as const
 export type PiePhase = typeof PIE_PHASES[number]
-export interface Slice { label: string; n: number }
+export interface Slice { label: string; n: number; color?: string } // color: the slice's own (a set place's, the season's), else the chart's palette
 const POSITION_NAMES: Partial<Record<PlayerRole, string>> = { OH: 'Outside', OP: 'Opposite', MB: 'Middle', S: 'Setter' }
 const PLACE_NAMES = { left: 'Zone4', middle: 'Quick', right: 'Zone2/1', pipe: 'Pipe', dump: 'Setter', other: 'Other' } as const
 const PLACE_ORDER = ['left', 'middle', 'right', 'pipe', 'dump', 'other'] as const
@@ -100,7 +101,8 @@ export function pieSlices(list: ReportMatch[], split: PieSplit, phase: PiePhase,
     })
   }
   const order = (s: Slice) => (split === 'place' ? PLACE_ORDER.findIndex(k => PLACE_NAMES[k] === s.label) : split === 'position' ? POSITION_ORDER.indexOf(s.label) : 0)
-  const out = [...by].map(([label, n]) => ({ label, n }))
+  const colorOf = (label: string) => { const k = PLACE_ORDER.find(x => PLACE_NAMES[x] === label); return split === 'place' && k && k !== 'other' ? placeColor(k, SET_COLORS[k]) : undefined }
+  const out = [...by].map(([label, n]) => ({ label, n, ...(colorOf(label) ? { color: colorOf(label) } : {}) }))
   return split === 'player' ? out.sort((a, b) => b.n - a.n) : out.sort((a, b) => order(a) - order(b))
 }
 // Where an attack was set: by the set before it in the rally (its code, or where it was hit from).
@@ -119,16 +121,16 @@ export function pieSvg(slices: Slice[], wide: boolean): string {
   const R = 62, r = 36, cx = 70, cy = 70
   let a0 = -Math.PI / 2
   const arcs = kept.map((s, i) => {
-    const c = CHART_COLORS[i % CHART_COLORS.length], a1 = a0 + (2 * Math.PI * s.n) / all, big = a1 - a0 > Math.PI ? 1 : 0
+    const c = s.color ?? CHART_COLORS[i % CHART_COLORS.length], a1 = a0 + (2 * Math.PI * s.n) / all, big = a1 - a0 > Math.PI ? 1 : 0
     const p = (rad: number, ang: number) => `${(cx + rad * Math.cos(ang)).toFixed(2)} ${(cy + rad * Math.sin(ang)).toFixed(2)}`
     const d = s.n === all ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0ZM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`
       : `M${p(R, a0)}A${R} ${R} 0 ${big} 1 ${p(R, a1)}L${p(r, a1)}A${r} ${r} 0 ${big} 0 ${p(r, a0)}Z`
     const mid = (a0 + a1) / 2, pc = Math.round((s.n / all) * 100)
-    const label = pc >= 7 ? `<text x="${(cx + ((R + r) / 2) * Math.cos(mid)).toFixed(1)}" y="${(cy + ((R + r) / 2) * Math.sin(mid) + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">${pc}%</text>` : ''
+    const label = pc >= 7 ? `<text x="${(cx + ((R + r) / 2) * Math.cos(mid)).toFixed(1)}" y="${(cy + ((R + r) / 2) * Math.sin(mid) + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${inkOn(c)}">${pc}%</text>` : ''
     a0 = a1
     return `<path d="${d}" fill="${c}" fill-rule="evenodd" stroke="#FFFFFF" stroke-width="1.2"/>${label}`
   }).join('')
   const ring = `<svg class="ring" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">${arcs}<text x="${cx}" y="${cy + 2}" text-anchor="middle" font-size="17" font-weight="800" fill="#0F172A">${all}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="8.5" fill="#64748B">attacks</text></svg>`
-  const key = `<table class="ring-key">${kept.map((s, i) => `<tr><td><i style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></i>${esc(s.label)}</td><td>${s.n}</td><td><b>${percent(s.n, all)}</b></td></tr>`).join('')}</table>`
+  const key = `<table class="ring-key">${kept.map((s, i) => `<tr><td><i style="background:${s.color ?? CHART_COLORS[i % CHART_COLORS.length]}"></i>${esc(s.label)}</td><td>${s.n}</td><td><b>${percent(s.n, all)}</b></td></tr>`).join('')}</table>`
   return `<div class="pie${wide ? ' wide' : ''}">${ring}${key}</div>`
 }

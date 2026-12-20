@@ -1,3 +1,4 @@
+import { distinctMatches } from '../../../shared/projectSelection'
 // The league the インサイト dialog sets a team's habits beside (shared/insightSituations.ts leagueOf):
 // the other teams of the season in the library, each in the matches it played. Loaded when it is
 // first wanted (reading every match of the season takes a few seconds) and kept until the library,
@@ -38,7 +39,7 @@ export function useLeague(want: boolean, library: LibraryInfo | null, projectMat
         try { dvws[m.id] = parsed.current.get(m.id) ?? await api.parseMatch(m.id); parsed.current.set(m.id, dvws[m.id]) } catch { /* a match that can't be read stays out */ }
         if (gone) return
       }
-      const read = matches.filter(m => dvws[m.id]).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+      const read = distinctMatches(matches.filter(m => dvws[m.id]), library?.missing).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
       const codes = [...new Set(read.flatMap(m => m.teams.map(tm => tm.code)))].filter(c => !own.includes(c))
       // Let the dialog show it is loading before the work that follows.
       await new Promise(r => setTimeout(r, 0))

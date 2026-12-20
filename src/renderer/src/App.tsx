@@ -1,3 +1,4 @@
+import { distinctMatches } from '../../shared/projectSelection'
 import { loadSeasons, setCurrentSeason, useSeasons } from './seasons'
 import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -163,6 +164,7 @@ export function App() {
   }, [rawDvws, shift, matchShiftKey])
   const [matchId, setMatchId] = useState<string | null>(null)
   const [shotPick, setShotPick] = useState<{ at: Pt; rows: ShotRow[]; zone: number | null } | null>(null) // a click on the heatmap
+  const [fromSearch, setFromSearch] = useState<Match[] | null>(null)
   const [matchIds, setMatchIds] = useState<string[]>([]) // the matches the list shows; none picked: all of the project's
   // How plays added from the search are cut: around the key play, or from it to the end of the rally.
   const [extract, setExtract] = useState<ClipMode>(() => { try { return localStorage.getItem('vr.extract') === 'toEnd' ? 'toEnd' : 'keyplay' } catch { return 'keyplay' } })
@@ -232,7 +234,7 @@ export function App() {
   const latest = useRef<AppLatest>({ overlayData: null, exportState: null, notice: null, dvwsRef: null, library: null, projectPath: null, activeGroup: null } as AppLatest)
   const {
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
-    saveState, flushAll, markSaved, record, undoRedo, clearHistory, undoTop,
+    matchWrites, saveState, flushAll, markSaved, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
     updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   } = useSceneStore({ latest, setActiveClipId, setProject, setError })
@@ -247,6 +249,7 @@ export function App() {
   })
   // Make → a video of the rallies only: the dialog, and the match it made added to the project (with offset 0:
   // its scout's times are the cut video's).
+  useEffect(() => { if (!picker) setFromSearch(null) }, [picker])
   const [rallyCutOpen, setRallyCutOpen] = useState(false)
   const [rallyCutLib, setRallyCutLib] = useState<string | null>(null) // opened from a library row: that match
   const refreshLibrary = useCallback(async () => { setLibrary(await api.getLibrary()) }, [setLibrary])
@@ -360,7 +363,10 @@ export function App() {
   const matches = useMemo(() => Object.fromEntries([...(project?.matches ?? []), ...sceneMatches].map(m => [m.id, m])), [project, sceneMatches])
   // The target matches only: what figures over "all matches" count (charts, codes, data slides), as the
   // list searches them; a match only a scene still uses is played but not counted.
-  const targetDvws = useMemo(() => Object.fromEntries((project?.matchIds ?? []).filter(id => dvws[id]).map(id => [id, dvws[id]])), [dvws, project])
+  const analysisMatches = useMemo(() => distinctMatches(
+    (project?.matches ?? []).filter(m => dvws[m.id]), project?.missing
+  ), [project, dvws])
+  const targetDvws = useMemo(() => Object.fromEntries(analysisMatches.map(m => [m.id, dvws[m.id]])), [dvws, analysisMatches])
   const projectMatchIds = useMemo(() => (project?.matches ?? []).map(m => m.id), [project]) // oldest first
   const match = matchId ? matches[matchId] ?? null : null
   // Shown at once, then saved to the match in the library.
@@ -462,16 +468,13 @@ export function App() {
 
   // A serve's hit or touch (serveMark.ts): shown at once, saved with the match a moment after the last
   // change, so dragging a line doesn't write the match on every move.
-  const markSaves = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; patch: { hit?: number | null; touch?: number | null } }>())
   const setServeMark = (matchId: string, fingerprint: string, patch: { hit?: number | null; touch?: number | null }) => {
     setProject(p => p && { ...p, matches: p.matches.map(m => (m.id !== matchId ? m : withServeMark(m, fingerprint, patch))) })
-    const key = `${matchId}|${fingerprint}`, was = markSaves.current.get(key)
-    if (was) clearTimeout(was.timer)
-    const merged = { ...(was?.patch ?? {}), ...patch }
-    markSaves.current.set(key, { patch: merged, timer: setTimeout(() => {
-      markSaves.current.delete(key)
-      void api.setServeMark(matchId, fingerprint, merged).catch(err => setError(String(err)))
-    }, 200) })
+    for (const field of ['hit', 'touch'] as const) {
+      const value = patch[field]
+      if (value !== undefined) matchWrites.schedule(JSON.stringify([matchId, fingerprint, field]), 200,
+        () => api.setServeMark(matchId, fingerprint, { [field]: value }))
+    }
   }
   const setCourt = (id: string, court: CourtFit | null) => {
     if (!court) finishGuide(id) // the grid taken off: nothing left to guide (and not looked for again)
@@ -580,15 +583,10 @@ export function App() {
     void api.setMatchSkillShift(id, own).then(p => p && setProject(p)).catch(err => setError(String(err)))
   }
   // The picture's correction: shown at once as the slider moves, saved when it rests (a slider sends many changes).
-  const lookSave = useRef<{ id: string; timer: number } | null>(null)
   const setLook = (id: string, look: VideoLook | null) => {
     const clean = cleanLook(look)
     setProject(p => p && { ...p, matches: p.matches.map(m => { if (m.id !== id) return m; const { look: _old, ...rest } = m; return clean ? { ...rest, look: clean } : rest }) })
-    if (lookSave.current) window.clearTimeout(lookSave.current.timer)
-    lookSave.current = { id, timer: window.setTimeout(() => {
-      lookSave.current = null
-      void api.setMatchLook(id, clean).catch(err => setError(String(err))) // the screen already has it: a reply could undo a newer move
-    }, 400) }
+    matchWrites.schedule('look:' + id, 400, () => api.setMatchLook(id, clean))
   }
   const season = useSeasons().find(x => x.id === project?.settings.codeTable)
   setSeason(season) // the season's colours, over the project's
@@ -1577,7 +1575,7 @@ export function App() {
         <CompareView key={cmp.open.id} initial={cmp.open} library={library} onExit={cmp.closeCompare} onError={setError} onOpened={() => setProgress(null)} />
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
-          onImportOne={importOne} onNewProject={() => setPicker('create')} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
+          onImportOne={importOne} onNewProject={rows => { setFromSearch(rows ?? null); setPicker('create') }} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
           onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onRallyCut={setRallyCutLib} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
@@ -1997,18 +1995,19 @@ export function App() {
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}
       {picker && library && (
-        <MatchPicker mode={picker} matches={library.matches} onClose={() => setPicker(null)} onDone={r => void pickerDone(r)} sceneClips={picker === 'edit' ? sceneClips : undefined}
+        <MatchPicker mode={picker} missing={library.missing} matches={picker === 'create' && fromSearch ? fromSearch : library.matches} onClose={() => setPicker(null)} onDone={r => void pickerDone(r)} sceneClips={picker === 'edit' ? sceneClips : undefined}
           initial={picker === 'create'
-            ? { name: '', codes: (internal ? ['HTH'] : []).filter(c => library.matches.some(m => m.teams.some(t => t.code.toUpperCase() === c))), selected: [] }
+            ? fromSearch ? { name: '', codes: [], selected: distinctMatches(fromSearch, library.missing).map(m => m.id) }
+              : { name: '', codes: (internal ? ['HTH'] : []).filter(c => library.matches.some(m => m.teams.some(t => t.code.toUpperCase() === c))), selected: [] }
             : { name: project?.name ?? '', codes: project?.settings.ourTeamCodes ?? [], selected: project?.matchIds ?? [] }} />
       )}
       {reportOpen && project && (
-        <MatchReportDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
+        <MatchReportDialog totals={analysisMatches} matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && project && (<ServeScoutDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={x => { if (settings) void saveSettings({ ...settings, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={x => { if (settings) void saveSettings({ ...settings, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
-        <AnalysisDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
+        <AnalysisDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
@@ -2017,7 +2016,7 @@ export function App() {
           }} />
       )}
       {rotationOpen && project && (
-        <RotationDialog matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setRotationOpen(false)}
+        <RotationDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setRotationOpen(false)}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
@@ -2036,7 +2035,7 @@ export function App() {
       )}
       {settingsOpen && (settings || !project) && (
         <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
-          onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
+          onLanguage={l => void (async () => { if (!await flushAll()) return; await api.setLanguage(l); location.reload() })()} />
       )}
       <AskHost />
       <ExportConfirmHost />

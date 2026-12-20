@@ -1,3 +1,4 @@
+import { forSearch } from '../../../shared/projectSelection'
 import { queryPlayers } from '../../../shared/query'
 // The left list: every match's plays as search rows, the ones in scope (the picked matches, or all
 // when none is picked, in the chosen match order), and what the filter leaves of them. Matches only
@@ -17,10 +18,11 @@ export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, 
     return out
   }, [dvws, settings, project, sceneMatches])
 
-  const scopeRefs = useMemo(() => {
-    const ms = (project?.matches ?? []).filter(m => !matchIds.length || matchIds.includes(m.id)) // oldest first
-    return (matchOrder === 'new' ? [...ms].reverse() : ms).flatMap(m => refsByMatch[m.id] ?? [])
-  }, [matchIds, refsByMatch, project, matchOrder])
+  const searched = useMemo(() => forSearch(
+    (project?.matches ?? []).filter(m => refsByMatch[m.id]), matchIds, project?.missing ?? {}
+  ), [matchIds, refsByMatch, project])
+  const scopeRefs = useMemo(() => (matchOrder === 'new' ? [...searched].reverse() : searched)
+    .flatMap(m => refsByMatch[m.id] ?? []), [searched, refsByMatch, matchOrder])
   // A number of the 分析 window that names its plays (shared/analysisPick.ts): only those plays, on top of the filter.
   const pinned = useMemo(() => (pin ? Object.fromEntries(Object.entries(pin).map(([m, ids]) => [m, new Set(ids)])) : null), [pin])
   const results = useMemo(() => {
@@ -30,11 +32,11 @@ export function usePlaySearch(project: ProjectInfo | null, dvws: Record<string, 
   // Plays a correction took out, in the matches in scope, as the filter would show them (the list shows them faded).
   const deletedResults = useMemo(() => {
     if (!settings) return []
-    const ms = (project?.matches ?? []).filter(m => (!matchIds.length || matchIds.includes(m.id)) && dvws[m.id]?.deleted?.length)
+    const ms = searched.filter(m => dvws[m.id]?.deleted?.length)
     const found = applyFilter(ms.flatMap(m => buildRefs(m.id, { ...dvws[m.id], plays: dvws[m.id].deleted! }, settings, m.court)), filter)
     // The query's rows read whole matches, which these plays alone are not: with rows, none are shown.
     return pinned || filter.query.some(q => q.terms.length) ? [] : found // a pin names plays of the file; the ones a correction took out are not among them
-  }, [dvws, settings, project, matchIds, filter, pinned])
+  }, [dvws, settings, searched, filter, pinned])
   const people = useMemo(() => listPeople(scopeRefs), [scopeRefs])
   // Detailed search choices: those found in the plays in scope (of the chosen skills, when any).
   const ownDetails = useMemo(() => detailOptions(filter.skills.length ? scopeRefs.filter(r => filter.skills.includes(r.play.skill)) : scopeRefs), [scopeRefs, filter.skills])

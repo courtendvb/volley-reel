@@ -20,7 +20,7 @@ export function CompareMenu({ compares, onOpenMenu, onNew, onOpen, onDelete }: {
   return (
     <div className="cmp-source" ref={ref}>
       <button onClick={() => { if (!open) onOpenMenu(); setOpen(o => !o) }} aria-expanded={open}
-        title={t('2本の動画を左右に並べて見比べる（プロジェクトとは別。DVW のない動画も使えます）')}>{t('比較動画')} ▾</button>
+        title={t('2本の動画を左右に並べて見比べる（プロジェクトとは別。DVW / VSM のない動画も使えます）')}>{t('比較動画')} ▾</button>
       {open && (
         <div className="cmp-menu right">
           <button className="primary" onClick={() => { setOpen(false); onNew() }}>{t('新しい比較を作る')}</button>

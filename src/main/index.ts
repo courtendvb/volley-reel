@@ -1,3 +1,4 @@
+import { CloseGuard } from './closeGuard'
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -183,17 +184,29 @@ app.whenReady().then(async () => {
   // A file dropped on the window would open in place of the app: nothing may lead it away.
   win.webContents.on('will-navigate', (e, url) => { if (url !== win?.webContents.getURL()) e.preventDefault() })
   win.setMenuBarVisibility(false)
-  // Closing: let the renderer write pending reel saves first (autosave runs on a short delay),
-  // with a timeout so a stuck renderer can't keep the window open. A running export is cancelled.
+  const current = win
   let flushed = false
-  win.on('close', e => {
-    if (flushed || updating || !win || win.webContents.isDestroyed()) return
+  const guard = new CloseGuard(
+    id => current.webContents.send('app:flush', id),
+    () => {
+      const answer = dialog.showMessageBoxSync(current, {
+        type: 'warning', message: t('変更の保存を確認できませんでした。'),
+        detail: t('保存先の空き容量と接続を確認してください。保存せず終了すると、未保存の変更は失われます。'),
+        buttons: [t('再試行'), t('編集に戻る'), t('保存せず終了')], defaultId: 1, cancelId: 1, noLink: true,
+      })
+      return answer === 0 ? 'retry' : answer === 2 ? 'discard' : 'stay'
+    },
+    () => { flushed = true; exporter.cancel(); current.close() },
+  )
+  const onFlushed = (event: Electron.IpcMainEvent, id: number, ok: boolean) => {
+    if (event.sender === current.webContents) guard.reply(id, ok)
+  }
+  ipcMain.on('app:flushed', onFlushed)
+  current.once('closed', () => { guard.dispose(); ipcMain.off('app:flushed', onFlushed) })
+  current.on('close', e => {
+    if (flushed || updating || current.webContents.isDestroyed()) return
     e.preventDefault()
-    exporter.cancel()
-    const done = () => { if (flushed) return; flushed = true; clearTimeout(timer); win?.close() }
-    const timer = setTimeout(done, 3000)
-    ipcMain.once('app:flushed', done)
-    win.webContents.send('app:flush')
+    guard.request()
   })
   // ?smoke makes the renderer load its self-check code (smoke.ts); a normal start never does.
   const query = process.env.VR_SMOKE ? '?smoke' : ''
@@ -239,7 +252,7 @@ function registerIpc(): void {
     mayImport(1) // before the folders are picked, when not even one more would go in
     const kept = again ? (readSettings().scanFolders ?? []).filter(f => existsSync(f)) : []
     if (kept.length) return l.scan(kept)
-    const r = await dialog.showOpenDialog(win!, { title: t('動画と DVW があるフォルダを選択（複数可）'), properties: ['openDirectory', 'multiSelections'] })
+    const r = await dialog.showOpenDialog(win!, { title: t('動画と DVW / VSM があるフォルダを選択（複数可）'), properties: ['openDirectory', 'multiSelections'] })
     if (r.canceled || !r.filePaths.length) return null
     saveSettings({ scanFolders: r.filePaths })
     return l.scan(r.filePaths)
@@ -394,7 +407,7 @@ function registerIpc(): void {
       ? { title: t('{0} の動画を選択（元: {1}）', m.name, basename(m.sourceVideoPath)), properties: ['openFile'], filters: [videoFilter()] }
       : swap
         ? { title: t('{0} の新しいスカウトファイルを選択（今: {1}）', m.name, basename(m.dvwPath)), defaultPath: dirname(m.dvwPath), properties: ['openFile'], filters: [dvwFilter] }
-        : { title: t('{0} の DVW を選択（元: {1}）', m.name, basename(m.dvwPath)), properties: ['openFile'], filters: [dvwFilter] })
+        : { title: t('{0} の DVW / VSM を選択（元: {1}）', m.name, basename(m.dvwPath)), properties: ['openFile'], filters: [dvwFilter] })
     if (r.canceled || !r.filePaths[0]) return null
     const note = await asUserWork(() => l.relocate(id, part, r.filePaths[0], p => e.sender.send('import:progress', p), swap))
     return { library: l.info(), project: project?.info() ?? null, note }

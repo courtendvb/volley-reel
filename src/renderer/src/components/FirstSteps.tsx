@@ -25,8 +25,8 @@ export function FirstSteps({ hasLibrary, matches, projects, busy, onChooseLibrar
   const [hidden, setHidden] = useState(hiddenHere)
   if (hidden || !firstStepsLeft({ hasLibrary, matches, projects })) return null
   const steps = [
-    { done: hasLibrary, title: t('倉庫のフォルダを選ぶ'), text: t('試合を登録しておく場所です。動画と DVW はコピーせず、元の場所を使います。'), label: t('倉庫を選ぶ'), run: onChooseLibrary },
-    { done: matches > 0, title: t('試合を取り込む'), text: t('動画と DVW のあるフォルダを選ぶと、日付とチームコードで組にします。'), label: t('フォルダから一括取り込み'), run: onScan },
+    { done: hasLibrary, title: t('倉庫のフォルダを選ぶ'), text: t('試合を登録しておく場所です。動画と DVW / VSM はコピーせず、元の場所を使います。'), label: t('倉庫を選ぶ'), run: onChooseLibrary },
+    { done: matches > 0, title: t('試合を取り込む'), text: t('動画と DVW / VSM のあるフォルダを選ぶと、日付とチームコードで組にします。'), label: t('フォルダから一括取り込み'), run: onScan },
     { done: projects > 0, title: t('プロジェクトを作る'), text: t('分析するチームと、使う試合を選びます。中でプレーを探してシーンにし、シーンを並べて動画にします。'), label: t('新しいプロジェクト'), run: onNewProject },
   ]
   const now = steps.findIndex(s => !s.done)

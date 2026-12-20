@@ -27,7 +27,7 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
   const [videoId, setVideoId] = useState<string | null>(null)
   const reel = reels.find(r => r.id === reelId) ?? null
   const video = videos.find(v => v.id === videoId) ?? null
-  const { saveState, flushAll, markSaved, forget } = useAutosave(reels, videos, latest, setError)
+  const { matchWrites, saveState, flushAll, markSaved, forget } = useAutosave(reels, videos, latest, setError)
 
   // Undo puts back a scene or video (and shows it), or the project settings.
   const { record, undoRedo, clearHistory, top: undoTop } = useUndo({
@@ -169,7 +169,7 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
 
   return {
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
-    saveState, flushAll, markSaved, forget, record, undoRedo, clearHistory, undoTop,
+    matchWrites, saveState, flushAll, markSaved, forget, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
     updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   }

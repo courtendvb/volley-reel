@@ -25,9 +25,9 @@ export function ScanDialog({ result, onImport, onClose }: Props) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal scan-modal" role="dialog" aria-label={t('一括取り込み')} onClick={e => e.stopPropagation()}>
         <h2>{t('一括取り込み')}</h2>
-        <p className="hint">{t('DVW {0} 件・動画 {1} 件が見つかりました。日付とチームコードで組にしています。違っていれば動画を選び直してください。', result.pairs.length, result.videos.length)}</p>
+        <p className="hint">{t('DVW / VSM {0} 件・動画 {1} 件が見つかりました。日付とチームコードで組にしています。違っていれば動画を選び直してください。', result.pairs.length, result.videos.length)}</p>
         <div className="scan-table" role="table">
-          <div className="scan-row head" role="row"><span /><span>{t('日付')}</span><span>{t('チーム')}</span><span>DVW</span><span>{t('動画')}</span><span>{t('判定')}</span></div>
+          <div className="scan-row head" role="row"><span /><span>{t('日付')}</span><span>{t('チーム')}</span><span>DVW / VSM</span><span>{t('動画')}</span><span>{t('判定')}</span></div>
           {rows.map((r, i) => {
             if (!showUnpaired && !result.pairs[i].video) return null
             const day = r.date ?? dateFromName(r.dvwPath)
@@ -51,10 +51,10 @@ export function ScanDialog({ result, onImport, onClose }: Props) {
         </div>
         {unpaired > 0 && (
           <button className="link" onClick={() => setShowUnpaired(s => !s)}>
-            {showUnpaired ? t('動画のない DVW を隠す') : t('動画のない DVW を表示（{0}）— 手で動画を選べます', unpaired)}
+            {showUnpaired ? t('動画のない DVW / VSM を隠す') : t('動画のない DVW / VSM を表示（{0}）— 手で動画を選べます', unpaired)}
           </button>
         )}
-        {result.unreadable.length > 0 && <p className="hint">{t('読めなかった DVW:')} {result.unreadable.map(name).join(', ')}</p>}
+        {result.unreadable.length > 0 && <p className="hint">{t('読めなかった DVW / VSM:')} {result.unreadable.map(name).join(', ')}</p>}
         <div className="modal-actions">
           <button className="scan-clear" disabled={!chosen.length} onClick={() => setRows(rs => rs.map(r => ({ ...r, checked: false })))}>{t('選択をすべて解除')}</button>
           <button onClick={onClose}>{t('キャンセル')}</button>

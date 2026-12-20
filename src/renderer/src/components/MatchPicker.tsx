@@ -1,11 +1,13 @@
+import { distinctMatches, playsFor, selectedForTeam, toggleCandidates } from '../../../shared/projectSelection'
 import { useMemo, useState } from 'react'
-import type { Match } from '../../../shared/types'
+import type { Match, MissingFiles } from '../../../shared/types'
 import { formatTime } from '../format'
 import { setsText } from '../../../shared/matchResult'
 import { t } from '../../../shared/i18n'
 
 interface Props {
   mode: 'create' | 'edit'
+  missing: MissingFiles
   matches: Match[] // the whole library
   initial: { name: string; codes: string[]; selected: string[] }
   onDone: (r: { name: string; codes: string[]; matchIds: string[]; chooseFolder?: boolean }) => void
@@ -16,7 +18,7 @@ interface Props {
 // Choose a project's matches from the library (v3): pick the target team (one) from the teams in
 // the library and it narrows to that team's matches; tick any number of them. In the project the
 // target team is always "our" team, whichever side it played.
-export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClips }: Props) {
+export function MatchPicker({ mode, matches, missing, initial, onDone, onClose, sceneClips }: Props) {
   const [name, setName] = useState(initial.name)
   const [code, setCode] = useState(() => initial.codes[0]?.toUpperCase() ?? '')
   const codes = code ? [code] : []
@@ -24,23 +26,29 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
   // Every team in the library, with its name and how many matches it has.
   const teams = useMemo(() => {
     const map = new Map<string, { code: string; name: string; n: number }>()
-    for (const m of matches) for (const t of m.teams) {
-      const code = t.code.toUpperCase()
-      const e = map.get(code) ?? { code, name: t.name, n: 0 }
+    for (const m of distinctMatches(matches, missing)) for (const [code, name] of new Map(m.teams.map(t => [t.code.toUpperCase(), t.name]))) {
+      const e = map.get(code) ?? { code, name, n: 0 }
       e.n++
       map.set(code, e)
     }
     return [...map.values()].sort((a, b) => a.code.localeCompare(b.code))
-  }, [matches])
+  }, [matches, missing])
   const candidates = useMemo(() => {
-    const ofTeam = codes.length ? matches.filter(m => m.teams.some(t => codes.includes(t.code.toUpperCase()))) : matches
+    const ofTeam = matches.filter(m => playsFor(m, code))
     // Keep ticked matches visible even if the codes no longer cover them.
     const extra = matches.filter(m => selected.has(m.id) && !ofTeam.includes(m))
     return [...ofTeam, ...extra].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
   }, [matches, code, selected])
 
   const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const all = candidates.every(m => selected.has(m.id))
+  const unique = distinctMatches(candidates, missing)
+  const chosen = candidates.filter(m => selected.has(m.id))
+  const counted = distinctMatches(chosen, missing)
+  const all = counted.length === unique.length
+  const changeTeam = (next: string) => {
+    setCode(next)
+    setSelected(current => selectedForTeam(matches, current, next, mode === 'edit'))
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -52,19 +60,20 @@ export function MatchPicker({ mode, matches, initial, onDone, onClose, sceneClip
               <input value={name} onChange={e => setName(e.target.value)} placeholder={t('例: 2026-27 前半ハイライト')} /></label>
           )}
           <label className="field"><span className="field-label">{t('対象チーム')}</span>
-            <select aria-label={t('対象チーム')} value={code} onChange={e => setCode(e.target.value)}>
+            <select aria-label={t('対象チーム')} value={code} onChange={e => changeTeam(e.target.value)}>
               <option value="">{t('チームを選ぶ…')}</option>
               {teams.map(tm => <option key={tm.code} value={tm.code}>{t('{0} — {1}（{2}試合）', tm.code, tm.name, tm.n)}</option>)}
             </select></label>
-          <p className="hint">{t('倉庫にある試合のチーム（DVW の [3TEAMS]）から 1 つ選びます。このチームが出ている試合を抽出し、プロジェクトの中では、ホームでもアウェイでもこのチームを「自チーム」として扱います（相手チームの分析なら相手を選びます）。')}</p>
+          <p className="hint">{t('分析するチームを選びます。ホーム・アウェイにかかわらず、選んだチームが「自チーム」になります。')}</p>
         </div>
         <div className="filter-row">
-          <span className="count"><b>{selected.size}</b> {t('試合を選択中（候補 {0}）', candidates.length)}</span>
+          <span className="count"><b>{selected.size}</b> {t('件を選択中（集計 {0} 試合／候補 {1} 試合）', counted.length, unique.length)}</span>
           <span className="spacer" />
-          <button className="link" onClick={() => setSelected(s => { const n = new Set(s); for (const m of candidates) { if (all) n.delete(m.id); else n.add(m.id) } return n })}>
+          <button className="link" onClick={() => setSelected(s => toggleCandidates(candidates, s, missing))}>
             {all ? t('候補をすべて外す') : t('候補をすべて選ぶ')}
           </button>
         </div>
+        {chosen.length > counted.length && <p role="status" className="hint">{t('同じ試合の元動画とラリー版は、利用できる元動画を優先して1試合として集計します。')}</p>}
         <div className="match-table picker" role="list">
           {candidates.map(m => (
             <label key={m.id} className={`match-row pick${selected.has(m.id) ? ' on' : ''}`} role="listitem">

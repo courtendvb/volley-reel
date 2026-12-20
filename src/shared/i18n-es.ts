@@ -2502,6 +2502,7 @@ export const ES: Record<string, string> = {
   "コーン: 多角形": "Cono: polígono",
   "コーン: 三角形": "Cono: triángulo",
   "コーン: なし": "Cono: ninguno",
+  "サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。": "Colores de saque en salto y flotado del informe de saque (líneas, puntos, conos, cuadros de tipo, leyenda; también el Excel). Se usan en todos los proyectos de este ordenador (se guardan al instante y se aplican al abrir un informe).",
   "資料を作る": "Informes",
   "資料を作成しています…": "Preparando el informe…",
   "資料": "Informe",

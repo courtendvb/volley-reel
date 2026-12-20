@@ -2502,6 +2502,7 @@ export const EN: Record<string, string> = {
   "コーン: 多角形": "Cone: polygon",
   "コーン: 三角形": "Cone: triangle",
   "コーン: なし": "Cone: none",
+  "サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。": "Jump and float serve colours on the serve report (court lines, landing dots, cones, type boxes, legend; the Excel file too). Used for all projects on this computer (saved at once, applied when a report is opened).",
   "資料を作る": "Reports",
   "資料を作成しています…": "Making the report…",
   "資料": "Report",

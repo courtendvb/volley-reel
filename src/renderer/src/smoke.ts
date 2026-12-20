@@ -94,6 +94,7 @@ export interface SmokeHost {
   exportMarker: (sceneId: string, m: Marker, outPath?: string) => Promise<ExportJob | null>
   exportClip: (sceneId: string, clipId: string, g: Group, outPath?: string) => Promise<ExportJob | null>
   exportScenes: (dir?: string) => Promise<void>
+  exportTarget: (key: string) => Promise<void>
   extraSelRef: RefObject<string[]>
   insertImage: (path?: string) => Promise<string | null>
   jump: (r: PlayRef) => void
@@ -153,7 +154,7 @@ function waitFor<T>(get: () => T | null, timeoutMs = 20000, label: string | (() 
 // Installs window.__smoke, which the main process calls with the run's options (VR_SMOKE_*).
 // Loaded with a dynamic import only on a self-check run, so normal use never runs or parses it.
 export function installSmoke(h: SmokeHost): void {
-  const { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS } = h
+  const { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, exportTarget, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS } = h
   // A failure's stack is logged here: only its message reaches the main process.
   window.__smoke = (opts: SmokeOpts) => run(opts).catch(e => { console.error(`[smoke stack] ${(e as Error).stack}`); throw e })
   const run = async (opts: SmokeOpts) => {
@@ -753,6 +754,8 @@ export function installSmoke(h: SmokeHost): void {
     const ours = res.filter(x => x.teamRole === 'our')
     const kills = ours.filter(x => x.play.skill === 'A' && x.play.effect === '#').slice(0, 3)
     const serves = ours.filter(x => x.play.skill === 'S' && (x.play.effect === '#' || x.play.effect === '+')).slice(0, 2)
+    // Scout files without such plays (the demo ones): any plays, enough to look at the export confirm.
+    if (!kills.length) { kills.push(...res.slice(0, 3)); serves.push(...res.slice(3, 5)) }
     let a = addClips(newReel('アタック'), kills.map(x => ({ matchId: x.matchId, play: x.play }))).reel
     const ai = a.groups.none.slice()
     a = toggleMarker(toggleMarker(toggleMarker(a, ai[0], 1), ai[1], 2), ai[2], 1)
@@ -768,6 +771,28 @@ export function installSmoke(h: SmokeHost): void {
     const planV1 = describe(currentPlan('video'))
     const lens = { attackKeyplay: kills.length ? +(latest.current.infoFor(a.clips[ai[0]], a).range!.out - latest.current.infoFor(a.clips[ai[0]], a).range!.in).toFixed(2) : null }
 
+    let confirmLog: unknown = null
+    // The look before an export: it lists the cards and clips, a card switch and a typed title take effect at once, and Cancel stops the export.
+    {
+      const run = exportTarget('video')
+      const box = await waitFor(() => document.querySelector<HTMLElement>('.export-confirm'), 5000, 'export confirm')
+      const text = () => box.innerText.replace(/\s+/g, ' ')
+      const before = text()
+      const sceneBox = box.querySelectorAll<HTMLInputElement>('.xc-scene .xc-row:not(.xc-marker) input[type=checkbox]')[0]
+      const sceneWas = latest.current.reel?.sceneCard ?? latest.current.overlay.titleCard.sceneCards
+      sceneBox?.click(); await sleep(400)
+      const afterSwitch = text()
+      const titleInput = box.querySelectorAll<HTMLInputElement>('.xc-scene .xc-row:not(.xc-marker) .xc-title')[0]
+      if (titleInput) {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        titleInput.focus()
+        set.call(titleInput, 'CONFIRM TITLE'); titleInput.dispatchEvent(new Event('input', { bubbles: true })); titleInput.blur(); await sleep(400)
+      }
+      confirmLog = { before, afterSwitch, sceneWas, sceneNow: latest.current.reels.map(r => r.sceneCard), titles: latest.current.reels.map(r => r.cardTitle), markerTitles: latest.current.reels.map(r => r.markerCardTitles), final: text() }
+      ;[...box.querySelectorAll<HTMLButtonElement>('.modal-actions button')][0].click(); await run
+      confirmLog = { ...(confirmLog as object), cancelled: !document.querySelector('.export-confirm') }
+      console.log('[smoke confirm] ' + JSON.stringify(confirmLog))
+    }
     // Through-play: which scene the editor shows a moment after each item starts.
     const timeline: string[] = []
     let last = -1
@@ -918,7 +943,7 @@ export function installSmoke(h: SmokeHost): void {
     const cardObjects = (latest.current.reels.find(x => x.id === a.id)?.markerCardAnnotations?.[1] ?? []).map(x => x.kind)
     const planCard = currentPlan('video').find(it => it.kind === 'card' && it.card.marker === 1 && it.card.name === 'Kills')
     const planCardObjects = planCard?.kind === 'card' ? (planCard.card.annotations ?? []).length : null
-    return { planV1, lens, timeline, v1After, v2After, undo, planOff, dragged, markerExport, scenesExport, cardLayout, cardObjects, planCardObjects, exportChoices, markerScope, videoExport: opts.videoExportTo ?? null, exported }
+    return { confirmLog, planV1, lens, timeline, v1After, v2After, undo, planOff, dragged, markerExport, scenesExport, cardLayout, cardObjects, planCardObjects, exportChoices, markerScope, videoExport: opts.videoExportTo ?? null, exported }
   }
 
   // Each smoke scene gets its own video, taking over the overlay the smoke set on the scene

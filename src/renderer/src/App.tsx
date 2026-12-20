@@ -119,6 +119,7 @@ import { useShortcuts } from './app/useShortcuts'
 import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
 import { AskHost } from './components/AskDialog'
+import { ExportConfirmHost } from './components/ExportConfirm'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
 import { OffsetBar } from './components/OffsetBar'
@@ -1194,7 +1195,16 @@ export function App() {
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
   const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
-    { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf }, latest, currentPlan, gridStyleRef, fillCards)
+    { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf }, latest, currentPlan, gridStyleRef, fillCards, {
+      video: on => { const o = latest.current.overlay; setOverlay({ ...o, titleCard: { ...o.titleCard, videoCard: on } }) },
+      scene: (id, on) => { const s = latest.current.reels.find(x => x.id === id); if (s) updateReel({ ...s, sceneCard: on, updatedAt: new Date().toISOString() }) },
+      marker: (id, m, on) => { const s = latest.current.reels.find(x => x.id === id); if (s) updateReel({ ...s, markerCards: { ...s.markerCards, [m]: on }, updatedAt: new Date().toISOString() }) },
+      title: (at, value) => {
+        const now = new Date().toISOString(), { video: v, reels: rs } = latest.current
+        if (!at.scene) { if (v) updateVideo({ ...v, cardTitle: value, updatedAt: now }); return }
+        const s = rs.find(x => x.id === at.scene)
+        if (s) updateReel(at.marker === undefined ? { ...s, cardTitle: value, updatedAt: now } : { ...s, markerCardTitles: { ...s.markerCardTitles, [at.marker]: value }, updatedAt: now })
+      } })
   // 通し in the list, as an MP4: the rally of the play picked, as the list plays it (same start and end, same windows).
   const exportListRally = () => {
     const d = match ? dvws[match.id] : null, p = selectedPlay
@@ -1342,7 +1352,7 @@ export function App() {
   // ---- dev self-check (VR_SMOKE): only loaded when the main process runs one (see smoke.ts)
   useEffect(() => {
     if (!SMOKE) return
-    const host: SmokeHost = { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS }
+    const host: SmokeHost = { activateClip, currentPlan, editCard, exportClip, exportRally, exportMarker, exportScenes, exportTarget, extraSelRef, insertImage, jump, latest, loadProject, overlapsRef, playThrough, putSlide, scopedNow, setAnnScope, setAnnTool, setAnns, setExtract, setFilter, setLibrary, setOverlay, setOverlayOpen, setPicker, setReelId, setReels, setScan, setMatchIds, setSelectedAnn, setSettingsOpen, setVideoId, setVideos, startExport, updateReel, updateVideo, SAVE_DELAY_MS }
     void import('./smoke').then(m => m.installSmoke(host))
   }, [jump, loadProject, playThrough, exportRally, activateClip, updateReel, updateVideo, overlayData, setOverlay, startExport, currentPlan])
 
@@ -1943,7 +1953,7 @@ export function App() {
               onPick={async (pack, photo) => { await placeImage(() => api.usePackPhoto(pack, photo), true) }} />
             </div>
             <div className="right-pane" hidden={rightTab !== 'export'}>
-            <ExportPanel targets={listThrough ? [...exportTargets, listRallyTarget()] : exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={key => key === 'rally' ? exportListRally() : exportTarget(key)}
+            <ExportPanel targets={listThrough ? [...exportTargets, listRallyTarget()] : exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={key => key === 'rally' ? exportListRally() : void exportTarget(key)}
               onCancel={() => void api.cancelExport()} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
             </div>
           </div>
@@ -2029,6 +2039,7 @@ export function App() {
           onLanguage={l => void (async () => { await flushAll(); await api.setLanguage(l); location.reload() })()} />
       )}
       <AskHost />
+      <ExportConfirmHost />
     </div>
   )
 }

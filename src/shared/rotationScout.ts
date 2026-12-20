@@ -50,7 +50,7 @@ const cellOf = (a: { play: Play }): number | undefined => (a.play.startZone === 
 // An attack of the team in a rally it received.
 export interface RotAttack { play: Play; jersey: number; first: boolean; rec: string; call: string; dump: boolean; role: PlayerRole | null; score: number; line: { from: TeamPt; to: TeamPt } | null; combo: string }
 // Where a player usually attacks from in the reception phase, how often, and where they run in from.
-export interface Spiker { jersey: number; place: Place; n: number; hit: TeamPt; start: TeamPt | null; course: ReturnType<typeof mainCourse> }
+export interface Spiker { jersey: number; place: Place; code?: string; n: number; hit: TeamPt; start: TeamPt | null; course: ReturnType<typeof mainCourse> }
 export interface Rotation {
   rot: number; rate: SideOutRate
   formation: FormationSpot[]
@@ -217,7 +217,8 @@ function spikers(attacks: RotAttack[], formation: FormationSpot[]): Spiker[] {
     const jersey = +top[0], lines = top[1].flatMap(a => (a.line ? [a.line] : []))
     if (!lines.length) continue
     used.add(jersey)
-    out.push({ jersey, place, n: top[1].length, hit: mean(lines.map(l => l.from)), start: formation.find(s => s.jersey === jersey)?.at ?? null, course: mainCourse(lines) })
+    const code = grouped(top[1].filter(a => a.combo), a => a.combo)[0]?.[0] // the attack code they hit most from here
+    out.push({ jersey, place, ...(code ? { code } : {}), n: top[1].length, hit: mean(lines.map(l => l.from)), start: formation.find(s => s.jersey === jersey)?.at ?? null, course: mainCourse(lines) })
   }
   return out.sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place))
 }

@@ -4,6 +4,7 @@
 import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
 import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
+import type { CardStats } from './cardStats'
 import type { SlideBg } from './reel'
 
 
@@ -14,7 +15,7 @@ const TEXT = '#FFFFFF'
 const SUB = '#BDBDBD'
 const MUTED = '#8F8F8F'
 
-export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme, at?: At): void {
+export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['scoreboard'], theme: LookTheme, at?: At, pulse = 0): void {
   const k = (H / 720) * s.scale, L = lookOf(theme, k)
   const h = (s.showSets ? 56 : 46) * k, slant = 14 * k, padIn = 20 * k, padOut = 26 * k
   const teamFont = font(19 * k), ptsFont = font(26 * k), setsFont = font(10 * k, 400)
@@ -30,8 +31,15 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   const centerW = Math.max(pW + dW + qW + gap * 2, s.showSets ? measure(ctx, setsText, setsFont, 0.3 * 10 * k) : 0) + 32 * k
   const total = wL + centerW + wR
   const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
-  if (!spot) { ctx.restore(); return }
+  // Burned into the video already: its place is taken (the lineup hangs from it), and nothing is painted.
+  if (!spot || d.burned) { ctx.restore(); return }
   const { x, y } = spot
+  // Pulse (0 to 1): the whole board swells a little about its middle, with a glow in the accent.
+  if (pulse > 0) {
+    const cx = x + total / 2, cy0 = y + h / 2, z = 1 + 0.15 * pulse
+    ctx.translate(cx, cy0); ctx.scale(z, z); ctx.translate(-cx, -cy0)
+    ctx.shadowColor = theme.accent; ctx.shadowBlur = 32 * k * pulse
+  }
 
   // Left plate (slanted outer edge), center block, right plate.
   // In the float look a team's plate has its rule in the team's color.
@@ -337,6 +345,7 @@ export type At = (w: number, h: number, beyond?: number) => { x: number; y: numb
 // What is on screen with a clip. A part is there when given.
 export interface ScreenParts {
   scoreboard?: ScoreboardData | null
+  pulse?: number // 0 to 1: the scoreboard's swell before a serve (overlay.ts pulseAt)
   lineup?: LineupData | null
   caption?: CaptionData | null
   photo?: Photo | null // the caption's
@@ -387,7 +396,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     return paint ? spot : null
   }
   const rest = only !== 'speed' && only !== 'none'
-  if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }))
+  if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
     const hung = !!board && board.anchor === o.lineup.anchor && last === o.lineup.anchor
@@ -451,7 +460,7 @@ const titleLines = (name: string, fallback: string): string[] => {
 // Returns the title's box in pixels (for the card editor to grab). Position and size come from
 // s.markerLayout / s.sceneLayout, which the editor changes.
 // No logo of its own: a team's logo goes on a card as an object (an image), like any picture.
-export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: number | null; name: string; match: string | null; video?: boolean; layout?: CardLayout }, s: OverlaySettings['titleCard'], theme: LookTheme): Box {
+export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: number | null; name: string; match: string | null; video?: boolean; layout?: CardLayout; stats?: CardStats }, s: OverlaySettings['titleCard'], theme: LookTheme): Box {
   const k = H / 720
   ctx.save()
   fillRect(ctx, cardBackground(s, theme, d.video), 0, 0, W, H)
@@ -459,6 +468,7 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
     // The video's opening card is drawn like a scene card, larger by default, with its own layout.
     const L = sceneTopLeft(d.layout ?? (d.video ? s.videoLayout ?? DEFAULT_VIDEO_LAYOUT : s.sceneLayout ?? DEFAULT_SCENE_LAYOUT))
     const box = drawSceneCard(ctx, W, H, k, d.name, s.showMatch ? d.match : null, theme, L, cardBackground(s, theme, d.video))
+    if (d.stats) drawCardStats(ctx, W, H, k, box, d.stats, theme)
     ctx.restore()
     return box
   }
@@ -499,8 +509,46 @@ export function drawTitleCard(ctx: Ctx, W: number, H: number, d: { marker: numbe
     text(ctx, String(d.marker), x + (numW - cut - nw) / 2, y + h / 2, numFont, D.onAccent, 0)
   }
   names.forEach((n, i) => text(ctx, n, px + cut + 14 * q, y + h / 2 + (i - more / 2) * 34 * q, nameFont, D.text, 0.08 * 28 * q))
+  const box = { x, y: top, w: total, h: fullH, scale: q / (k * 3) }
+  if (d.stats) drawCardStats(ctx, W, H, k, box, d.stats, theme)
   ctx.restore()
-  return { x, y: top, w: total, h: fullH, scale: q / (k * 3) }
+  return box
+}
+
+// A card's figures on a plate under its title, lined up with the title's left edge: what they are
+// counted over, then a row each of label, value and the count it comes from. Shrunk to fit the room
+// left under the title; over it when the title sits too low for that.
+function drawCardStats(ctx: Ctx, W: number, H: number, k: number, title: Box, stats: CardStats, theme: LookTheme): void {
+  const sizes = (z: number) => {
+    const headF = font(15 * z, 400), labelF = font(19 * z, 400), valueF = font(24 * z), countF = font(15 * z, 400)
+    const widest = (list: string[], f: string) => Math.max(0, ...list.map(v => measure(ctx, v, f, 0)))
+    const labelW = widest(stats.rows.map(r => r.label), labelF), valueW = widest(stats.rows.map(r => r.value), valueF)
+    const countW = widest(stats.rows.map(r => r.count), countF)
+    const w = 18 * z + Math.max(labelW + 28 * z + valueW + (countW ? 14 * z + countW : 0), measure(ctx, stats.head, headF, 0)) + 30 * z
+    return { headF, labelF, valueF, countF, labelW, valueW, w, h: (44 + 30 * stats.rows.length) * z }
+  }
+  const gap = 14 * k
+  const below = H * 0.97 - (title.y + title.h + gap), above = title.y - gap - H * 0.03
+  const full = sizes(k).h, under = below >= Math.min(full * 0.7, above)
+  let z = k * Math.min(1.4, Math.max(0.4, (under ? below : above) / full))
+  const x = Math.min(title.x, W * 0.7), first = sizes(z)
+  if (x + first.w > W * 0.98) z *= (W * 0.98 - x) / first.w
+  const { headF, labelF, valueF, countF, labelW, valueW, w, h } = sizes(z)
+  const y = under ? title.y + title.h + gap : Math.max(0, title.y - gap - h)
+  const D = lookOf(theme, z)
+  D.begin(ctx)
+  D.shape(ctx, 'plate', x, y, w, h, { br: D.cut(16 * z) }, { l: true, r: true })
+  D.texts(ctx)
+  ctx.textBaseline = 'middle'
+  const left = x + 18 * z, valueRight = left + labelW + 28 * z + valueW
+  text(ctx, stats.head, left, y + 20 * z, headF, D.sub, 0)
+  stats.rows.forEach((r, i) => {
+    const cy = y + (51 + 30 * i) * z
+    text(ctx, r.label, left, cy, labelF, D.sub, 0)
+    text(ctx, r.value, valueRight - measure(ctx, r.value, valueF, 0), cy, valueF, D.text, 0)
+    if (r.count) text(ctx, r.count, valueRight + 14 * z, cy, countF, D.muted, 0)
+  })
+  D.begin(ctx)
 }
 
 // scale: a title's size as drawn, under the layout's own when a long name was shrunk to fit.

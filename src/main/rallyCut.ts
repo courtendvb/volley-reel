@@ -2,6 +2,7 @@
 // binaries come in as arguments), so scripts/rally-cut.mjs runs the same code; imports name their .ts
 // file for that reason (Node loads them as they are).
 import { spawn } from 'node:child_process'
+import { constants, setPriority } from 'node:os'
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { framesIn, keepIntervals, secondGrid, selectExpr, snapOut, summary, type CutSummary, type Interval, type Rally, type Segment } from '../shared/rallyCut.ts'
@@ -17,7 +18,9 @@ export interface CutInfo {
 // Where a copy may start (see startPoints), with each start's B-frame delay.
 export interface Starts { times: number[]; delay: Map<string, number>; flagged: number; codec: string }
 
-interface RunOpts { binary?: boolean; signal?: AbortSignal; onStdout?: (chunk: string) => void }
+// low: the process runs at the lowest priority, so it only takes the processor when nothing else wants it
+// (reading in the background, which must not slow what the user is doing).
+interface RunOpts { binary?: boolean; signal?: AbortSignal; onStdout?: (chunk: string) => void; low?: boolean }
 
 // Runs a tool and gives its standard output (text, or bytes with binary). Rejects on a non-zero exit, or
 // with an AbortError when the signal fires (the process is killed).
@@ -27,6 +30,7 @@ export function runTool(bin: string, args: string[], o: RunOpts = {}): Promise<s
   return new Promise((res, rej) => {
     if (o.signal?.aborted) { rej(abortError()); return }
     const p = spawn(bin, args, { windowsHide: true })
+    if (o.low && p.pid) { try { setPriority(p.pid, constants.priority.PRIORITY_LOW) } catch { /* it may already have ended */ } }
     const out: Buffer[] = []
     let err = ''
     const onAbort = () => p.kill()
@@ -137,19 +141,40 @@ export async function cutCopy(b: Bins, src: string, iv: Interval[], info: CutInf
   return iv.map(([s, e]) => e - s)
 }
 
-export interface EncodeOpts { vcodec: string; crf: number; preset: string; scale?: string; fps?: string; acodec: string; abitrate: string }
+// gop: a keyframe at least every this many frames.
+export interface EncodeOpts { vcodec: string; crf: number; preset: string; scale?: string; fps?: string; gop?: number; acodec: string; abitrate: string }
+
+// Pictures laid over the cut: each from its time in the cut video (seconds, ascending, the first at 0) to the next's.
+export interface Timed { at: number; path: string }
+
+// The concat demuxer's list of those pictures, as one video stream. The last is named twice: its duration is
+// read only when a file follows it.
+export function timedList(pictures: Timed[], total: number): string {
+  const lines = pictures.map((p, i) => `file ${quote(resolve(p.path))}\nduration ${Math.max(0.001, (pictures[i + 1]?.at ?? total) - p.at).toFixed(6)}\n`)
+  return lines.join('') + `file ${quote(resolve(pictures[pictures.length - 1].path))}\n`
+}
 
 // encode: one pass over the source keeping the frames (and 10 ms audio slices) inside the stretches,
 // stamped back to back, so every kept frame lands exactly where the map says. Constant frame rate out.
 export async function cutEncode(b: Bins, src: string, iv: Interval[], info: CutInfo, out: string, tmp: string, e: EncodeOpts,
-  o: { onProgress?: (r: number) => void; signal?: AbortSignal } = {}): Promise<number[]> {
+  o: { onProgress?: (r: number) => void; signal?: AbortSignal; over?: Timed[] } = {}): Promise<number[]> {
   const sel = selectExpr(iv)
   const outFps = e.fps ? e.fps : info.fpsStr
-  let graph = `[0:v:0]select='${sel}',setpts=N/FRAME_RATE/TB${e.scale ? `,scale=${e.scale}` : ''},fps=${outFps}[v]`
+  const over = o.over?.length ? o.over : null
+  // With pictures over it, a source of uneven frame rate is evened first: the kept frames are counted to
+  // time them, and the pictures' times are the cut video's.
+  let graph = `[0:v:0]${over ? `fps=${info.fpsStr},` : ''}select='${sel}',setpts=N/FRAME_RATE/TB${e.scale ? `,scale=${e.scale}` : ''},fps=${outFps}${over ? '[c];[c][1:v]overlay=0:0:eof_action=repeat' : ''}[v]`
   if (info.audio) graph += `;[0:a:0]asetnsamples=n=${Math.max(1, Math.round(info.audio.sampleRate / 100))}:p=0,aselect='${sel}',asetpts=N/SR/TB[a]`
   const gp = join(tmp, 'graph.txt')
   await writeFile(gp, graph)
-  const args = ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-i', src, '-/filter_complex', gp, '-map', '[v]',
+  const pictures: string[] = []
+  if (over) {
+    const lp = join(tmp, 'over.txt')
+    await writeFile(lp, timedList(over, kept(iv)))
+    pictures.push('-f', 'concat', '-safe', '0', '-i', lp)
+  }
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-i', src, ...pictures, '-/filter_complex', gp, '-map', '[v]',
+    ...(e.gop ? ['-g', String(e.gop)] : []),
     '-c:v', e.vcodec, '-crf', String(e.crf), '-preset', e.preset, '-pix_fmt', 'yuv420p', '-fps_mode', 'cfr', '-r', String(outFps)]
   if (info.audio) args.push('-map', '[a]', '-c:a', e.acodec, '-b:a', e.abitrate)
   args.push('-movflags', '+faststart', out)

@@ -9,6 +9,7 @@ import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, sceneTopLeft, type CardKin
 import { markerCardOn, setSlide, type Marker, type Reel } from '../../../shared/reel'
 import type { Match, ProjectSettings } from '../../../shared/types'
 import { cardMatch, cardObjects, slideCard, videoCard, type Card, type Video } from '../../../shared/video'
+import type { CardStatsSet } from '../../../shared/cardStats'
 import { playback } from '../playback'
 import type { AppLatest } from './appState'
 
@@ -147,6 +148,18 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
     const m = cardEdit.marker
     updateReel(m === null ? { ...sc, cardLayout: l, updatedAt: now } : { ...sc, markerCardLayouts: { ...sc.markerCardLayouts, [m]: l }, updatedAt: now })
   }
+  // The figures on this scene or marker card (undefined: none), as set in the card editor.
+  const cardStatsNow = (() => {
+    if (!cardEdit || cardEdit.slideId || cardEdit.sceneId === null) return undefined
+    const sc = reels.find(x => x.id === cardEdit.sceneId), m = cardEdit.marker
+    return m === null ? sc?.cardStats : sc?.markerCardStats?.[m]
+  })()
+  const setCardStats = (set: CardStatsSet | undefined) => {
+    const sc = reels.find(x => x.id === cardEdit?.sceneId)
+    if (!cardEdit || !sc) return
+    const m = cardEdit.marker, now = new Date().toISOString()
+    updateReel(m === null ? { ...sc, cardStats: set, updatedAt: now } : { ...sc, markerCardStats: { ...sc.markerCardStats, [m]: set }, updatedAt: now })
+  }
   // Whether this card is shown at all (the same switches as the overlay dialog and the scene editor).
   const cardShown = !cardEdit ? false : cardEdit.sceneId === null ? !!overlay.titleCard.videoCard
     : cardEdit.marker === null ? (reels.find(x => x.id === cardEdit.sceneId)?.sceneCard ?? overlay.titleCard.sceneCards)
@@ -221,7 +234,7 @@ export function useCardEdit({ latest, settings, video, reels, matches, overlay, 
   return {
     cardCounts, shareOnBothKinds,
     cardEdit, setCardEdit, focusEdit, setFocusEdit, cardTool, setCardTool, cardToolsOpen, setCardToolsOpen,
-    cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardShown, setCardShown, reflectCard,
+    cardEditCard, cardEditRef, cardAnnsRef, setCardAnns, cardScopeOf, setCardScope, hideOnCard, cardHiddenIds, cardTitleNow, setCardTitle, setCardLayout, cardStatsNow, setCardStats, cardShown, setCardShown, reflectCard,
     editCard, editingSlide, editingSource,
   }
 }

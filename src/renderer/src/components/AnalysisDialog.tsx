@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AttackCount, type AttackRef, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
+import { useEffect, useMemo, useState } from 'react'
+import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AfterRecTeam, type AttackCount, type AttackRef, type RecRow, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
@@ -7,6 +7,9 @@ import { ROLES, roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
+import { BlockSpots } from '../../../internal/BlockSpotsView'
+import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
+import { ChronoDist } from '../../../internal/ChronoDistView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
@@ -14,7 +17,7 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -23,7 +26,11 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
   ourCodes: string[] // the target team's codes
 }) {
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
-  const reports = ANALYSIS_REPORTS.filter(id => internal || !INTERNAL_REPORTS.includes(id))
+  const [spots, setSpots] = useState(false) // ブロック位置 needs its model on this computer
+  useEffect(() => { if (internal) void window.api.blockSpotsAvailable().then(setSpots, () => {}) }, [internal])
+  const [detector, setDetector] = useState(false) // レセプション位置 needs its model on this computer
+  useEffect(() => { if (internal) void window.api.receptionAvailable().then(setDetector, () => {}) }, [internal])
+  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)) && (spots || id !== 'blockPos') && (detector || id !== 'recSpots'))
   const [report, setReport] = useState<AnalysisReportId>(reports[0])
   // The target team's side in each match it played, the opponent's name for the row.
   const ours = useMemo(() => {
@@ -39,8 +46,8 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
       <div className="modal report-dialog analysis-dialog" role="dialog" aria-label={t('分析')} onClick={e => e.stopPropagation()}>
         <div className="report-bar">
           <h2>{t('分析')}</h2>
-          <div className="analysis-tabs" role="tablist">
-            {reports.map(id => <button key={id} role="tab" aria-selected={id === report} className={id === report ? 'active' : ''} onClick={() => setReport(id)}>{t(TITLES[id])}</button>)}
+          <div className="stage-tabs analysis-tabs" role="tablist">
+            {reports.map(id => <button key={id} role="tab" aria-selected={id === report} className={id === report ? 'on' : ''} onClick={() => setReport(id)}>{t(TITLES[id])}</button>)}
           </div>
           <span className="spacer" />
           <button onClick={onClose}>{t('閉じる')}</button>
@@ -51,6 +58,9 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
+            : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
+            : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
+            : internal && report === 'chrono' ? <ChronoDist list={ours} team={team} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
@@ -58,7 +68,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
+          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
         </div>
       </div>
     </div>
@@ -191,10 +201,52 @@ function RecAttack({ list, team }: { list: ReportMatch[]; team: string }) {
       </div>
       <Table caption={t('レシーバー別 — {0}', team)} cols={recCols}
         rows={r.receivers.map(x => ({ label: x.name, cells: [x.n, ...GRADES.map(g => x.grades[g]), percent(x.grades['#'] + x.grades['+'], x.n), percent(x.won, x.n)], picks: receiverPicks(list, x.key) }))} />
+      <AfterRec list={list} />
       <Table caption={t('アタッカー別（レセプションからの最初の攻撃）— {0}', team)} groups={groups} cols={atkCols}
         rows={r.attackers.map(x => ({ label: x.name, cells: [...ATTACK_GRADES.flatMap(g => three(x.grades[g])), ...three(x.all), ...three(x.trans)], picks: attackerPicks(list, x.key, ATTACK_GRADES, internal) }))} />
       <p className="hint">{t('攻撃は、レセプションのあと自チームが最初に打ったアタック（ツーアタックを含む）。効果率は（決定 − ミス − 被ブロック）÷ 打数。SO% は相手のサーブをレセプションしたラリーのうち取った割合。選手の表は対象チームだけ（全試合の合計）。アタッカー別はレセプションの評価ごと（/ と = のあとはレセプションからの攻撃がない）')}</p>
       <p className="hint">{t('切り返しは、レセプション以外（ディグ・チャンスボールなど）から打ったアタックの全部。')}{internal && ` ${t('ポジ率は、打数のうち + （ポジティブ）だった割合。')}`}</p>
+    </>
+  )
+}
+
+// The sets after a player's reception: whether they hit it and how, and who got the others.
+const rowName = (r: RecRow) => (r === 'front' ? t('前衛') : r === 'back' ? t('後衛') : t('リベロ'))
+function AfterRec({ list }: { list: ReportMatch[] }) {
+  const teams = useMemo(() => afterRecReport(list), [list])
+  const effTitle = t('（決定 − ミス − 被ブロック）÷ 打数')
+  const cols: Col[] = [
+    { head: t('位置') }, { head: t('本数') }, { head: '#+%', cls: 'pct', title: t('# と + の割合') }, { head: t('チーム打数'), title: t('このレセプションのあと、チームの誰かが打った本数') },
+    { head: t('打数') }, { head: t('打った割合'), cls: 'pct', title: t('チーム打数のうち本人が打った割合') }, { head: t('決定率'), cls: 'pct' }, { head: t('効果率'), cls: 'key', title: effTitle },
+    { head: t('打数') }, { head: t('効果率'), cls: 'key', title: effTitle },
+  ]
+  const groups = [{ head: '', span: 1 }, { head: t('レセプション'), span: 2 }, { head: t('そのあと'), span: 1 }, { head: t('本人'), span: 4 }, { head: t('他の人のレシーブ時'), span: 2 }]
+  const summary = (team: AfterRecTeam): Line[] => team.lines.map(x => {
+    const own = countAttacks(x.own), others = countAttacks(x.other)
+    const good = x.rec.filter(r => r.p.effect === '#' || r.p.effect === '+').length
+    const attacks = x.row !== 'libero'
+    return {
+      key: `${x.key}|${x.row}`, label: x.name,
+      cells: [rowName(x.row), x.rec.length, percent(good, x.rec.length), x.att.length,
+        ...(attacks ? [own.att, percent(own.att, x.att.length), percent(own.kill, own.att), efficiency(own), others.att, efficiency(others)] : ['', '', '', '', '', ''])],
+      picks: [null, attackRefsPick(x.rec), null, attackRefsPick(x.att), attackRefsPick(x.own), null, attackRefsPick(x.own, 'all', '#'), null, attackRefsPick(x.other), null],
+    }
+  })
+  const sets = (team: AfterRecTeam): Line[] => team.lines.map(x => ({
+    key: `${x.key}|${x.row}`, label: x.name,
+    cells: [rowName(x.row), x.att.length, ...team.attackers.map(a => { const n = x.to[a.key]?.length; return n ? `${n} (${percent(n, x.att.length)})` : '' })],
+    picks: [null, attackRefsPick(x.att), ...team.attackers.map(a => attackRefsPick(x.to[a.key] ?? []))],
+  }))
+  const unknown = teams.reduce((n, x) => n + x.unknown, 0)
+  return (
+    <>
+      {teams.map(team => (
+        <div key={team.own ? '' : team.code}>
+          <Table caption={t('レシーブ後の本人の攻撃 — {0}', team.code)} rowHead={t('レシーバー')} groups={groups} cols={cols} rows={summary(team)} />
+          <Table caption={t('レシーブ後のセット配分 — {0}', team.code)} rowHead={t('レシーバー')} cols={[{ head: t('位置') }, { head: t('チーム打数') }, ...team.attackers.map(a => ({ head: a.name }))]} rows={sets(team)} />
+        </div>
+      ))}
+      <p className="hint">{t('レシーブ後の表は、レセプションした選手がそのとき前衛か後衛かで分けます（リベロは 1 行）。本人の打数はレセプションからの最初の攻撃。「他の人のレシーブ時」は、味方がレセプションしたときに同じ位置（前衛・後衛）から打った本人の最初の攻撃。セット配分の割合はチーム打数のうち。相手チームは、ここの試合で対戦した分だけです')}{unknown > 0 && ` ${t('ラインアップがなく位置が分からないレセプション {0} 本は入っていません', unknown)}`}</p>
     </>
   )
 }

@@ -4,6 +4,7 @@
 // the rotation, in the team's colour; on the right, the distribution after each
 // reception (# / + / !) and after a # or + reception for the two setter calls used most, as small
 // tables. Made of objects the slide editor moves and restyles. Pure: no files, no DOM.
+import { codeColor, placeColor, type SeasonPlace } from './seasonColors'
 import type { Annotation } from './annotation'
 import { setChartWidth, setterCall } from './setChart'
 import { splitSets, type SetPlace, type SetSplit, type SetterSet, type SetView } from './setterBoard'
@@ -139,11 +140,11 @@ function table(title: string, head: { fill: string; text: string }, sp: SetSplit
     }))
   }
   cell(0, 0, title, { fill: head.fill, color: head.text, bold: true, span: 3, size: 14 })
-  cell(0, 1, 'N'); cell(1, 1, 'Pipe', { fill: '#0F172A', color: '#FFFFFF', bold: true }); cell(2, 1, 'SD')
+  cell(0, 1, 'N'); cell(1, 1, 'Pipe', { fill: placeColor('pipe', '#0F172A'), color: '#FFFFFF', bold: true }); cell(2, 1, 'SD')
   cell(0, 2, String(sp.total)); cell(1, 2, pct(sp.by.pipe.n, sp.total)); cell(2, 2, pct(sp.by.dump.n, sp.total))
   const three: SetPlace[] = ['right', 'middle', 'left'], top = Math.max(...three.map(k => sp.by[k].n))
   three.forEach((k, c) => {
-    cell(c, 3, PLACE_LABEL[k], { fill: PLACE_FILL[k], color: '#FFFFFF', bold: true })
+    cell(c, 3, PLACE_LABEL[k], { fill: placeColor(k as SeasonPlace, PLACE_FILL[k]!), color: '#FFFFFF', bold: true })
     const big = sp.total > 0 && sp.by[k].n === top
     cell(c, 4, pct(sp.by[k].n, sp.total), { bold: big, color: big ? '#DC2626' : '#0F172A' })
   })
@@ -169,8 +170,8 @@ function callGroupTable(title: string, fill: string, sp: SetSplit, x: number, y:
   cell(0, row(0), rh, 'N'); cell(1, row(0), rh, 'Pipe'); cell(2, row(0), rh, '')
   cell(0, row(1), rh, String(sp.total)); cell(1, row(1), rh, pct(sp.by.pipe.n, sp.total)); cell(2, row(1), rh, '')
   ;(['right', 'middle', 'left'] as SetPlace[]).forEach((p, c) => {
-    cell(c, row(2), rh, PLACE_LABEL[p], { color: PLACE_FILL[p] })
-    cell(c, row(3), rh, pct(sp.by[p].n, sp.total), { color: PLACE_FILL[p] })
+    cell(c, row(2), rh, PLACE_LABEL[p], { color: placeColor(p as SeasonPlace, PLACE_FILL[p]!) })
+    cell(c, row(3), rh, pct(sp.by[p].n, sp.total), { color: placeColor(p as SeasonPlace, PLACE_FILL[p]!) })
   })
   return out
 }
@@ -393,7 +394,10 @@ function courtView(so: SetterSet[], formation: FormationSpot[], look: DiscLook, 
   for (const [place, list] of cones ? [...byPlace.entries()].sort((a, b) => a[1].length - b[1].length) : []) {
     const c = mainCourse(list.flatMap(s => { const l = attackLine(s.attack); return l ? [l] : [] }))
     if (!c) continue
-    const color = PLACE_COLOR[place] ?? '#0F172A'
+    // The season's colour of the attack code hit most in this cone, else the place's.
+    const hit = new Map<string, number>()
+    for (const s of list) { const code = s.attack.code.slice(6, 8); hit.set(code, (hit.get(code) ?? 0) + 1) }
+    const color = codeColor([...hit].sort((a, b) => b[1] - a[1])[0][0]) ?? placeColor(place as SeasonPlace, PLACE_COLOR[place] ?? '#0F172A')
     const steps = 14, rim: [number, number][] = []
     for (let i = 0; i <= steps; i++) {
       const a = c.from + ((c.to - c.from) * i) / steps
@@ -449,7 +453,7 @@ function courtView(so: SetterSet[], formation: FormationSpot[], look: DiscLook, 
   const tw = 0.04 * LABEL_SCALE, nw = 0.056 * LABEL_SCALE, bh = 0.042 * LABEL_SCALE
   for (const [k, [cx, cy]] of LABEL) {
     const by = cy - bh / 2
-    const x0 = cx - (tw + nw) / 2, gg = uid(), color = PLACE_COLOR[k]!
+    const x0 = cx - (tw + nw) / 2, gg = uid(), color = placeColor(k as SeasonPlace, PLACE_COLOR[k]!)
     const box = (fill: string, w: number, o: Partial<TextBox> = {}): TextBox => ({ fill, fillOpacity: 1, stroke: null, strokeWidth: 0, padding: Math.round(3 * LABEL_SCALE), radius: Math.round(5 * LABEL_SCALE), width: w, height: bh, ...o })
     out.push(words(x0 + (tw + nw) / 2 + 0.003 * LABEL_SCALE, by + 0.005 * LABEL_SCALE, ' ', Math.round(22 * LABEL_SCALE), '#000000', { align: 'center', groupId: gg, box: box('#000000', tw + nw, { fillOpacity: 0.3 }) }))
     out.push(words(x0 + tw + nw / 2, by, pct(sp.by[k].n, total), Math.round(24 * LABEL_SCALE), '#0F172A', { align: 'center', groupId: gg, font: NUMBER_FONT, box: box('#FFFFFF', nw, { stroke: color, strokeWidth: 2 }) }))
@@ -478,7 +482,7 @@ function flatNet(out: Annotation[], at: (u: number, v: number) => [number, numbe
   const LABEL: [SetPlace, TeamPt][] = [['left', { u: -0.34, v: 0.5 }], ['middle', { u: 0.5, v: 0.6 }], ['right', { u: 1.34, v: 0.5 }], ['pipe', { u: 0.5, v: 0.68 }]]
   const tw = 0.04 * LABEL_SCALE, nw = 0.056 * LABEL_SCALE, bh = 0.042 * LABEL_SCALE
   for (const [k, pt] of LABEL) {
-    const [cx, cy] = team(pt), by = cy - bh / 2, x0 = cx - (tw + nw) / 2, gg = uid(), color = PLACE_COLOR[k]!
+    const [cx, cy] = team(pt), by = cy - bh / 2, x0 = cx - (tw + nw) / 2, gg = uid(), color = placeColor(k as SeasonPlace, PLACE_COLOR[k]!)
     const box = (fill: string, w: number, o: Partial<TextBox> = {}): TextBox => ({ fill, fillOpacity: 1, stroke: null, strokeWidth: 0, padding: Math.round(3 * LABEL_SCALE), radius: Math.round(5 * LABEL_SCALE), width: w, height: bh, ...o })
     out.push(words(x0 + (tw + nw) / 2 + 0.003 * LABEL_SCALE, by + 0.005 * LABEL_SCALE, ' ', Math.round(22 * LABEL_SCALE), '#000000', { align: 'center', groupId: gg, box: box('#000000', tw + nw, { fillOpacity: 0.3 }) }))
     out.push(words(x0 + tw + nw / 2, by, pct(sp.by[k].n, total), Math.round(24 * LABEL_SCALE), '#0F172A', { align: 'center', groupId: gg, font: NUMBER_FONT, box: box('#FFFFFF', nw, { stroke: color, strokeWidth: 2 }) }))

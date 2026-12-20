@@ -4,6 +4,7 @@
 // as a picture, the cone over it as a shape of its own that can be moved, how they came off, lines for
 // notes). The second sheet has the same numbers as a table. Pure: the courts and photos come in drawn.
 import { attackEff, attackPages, CONE_COLOR, type AttackCounts, type Attacker, type AttackScout } from './attackScout'
+import { FAN_NOTE } from './attackScoutHtml'
 import { cones, COURT_SHAPE, courtView, type ConeShape, type CourtShape } from './serveScoutHtml'
 import type { Pic } from './serveScoutXlsx'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
@@ -73,7 +74,7 @@ function chart(sh: Sheet, row: number, slot: number, title: string | null, c: Pa
 }
 
 // courts: by `${player key}|${chart id}`; photos: by player key; logo: at the top left of each page.
-export function attackScoutXlsx(r: AttackScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE): Uint8Array {
+export function attackScoutXlsx(r: AttackScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, fan = false): Uint8Array {
   const sh = sheet('Attack scouting', { fitPage: true, noGrid: true })
   for (let i = 0; i < SLOTS * (COLS + 1) - 1; i++) sh.widths.set(i, i % (COLS + 1) === COLS ? GAP_W : COL_W)
   const t = r.total, pages = attackPages(r.attackers)
@@ -109,7 +110,7 @@ export function attackScoutXlsx(r: AttackScout, courts: Record<string, Pic>, pho
       })
       row += BLOCK + 1
     }
-    put(sh, row, 0, 'Kill # · Err = · Blk / · Eff. = (# − = − /) ÷ attacks · High ball: tempo H · Zone1: start zone 9 · Pipe: start zone 8 · Rec #+ / Rec !: after the reception of the team, with that pass, not high balls · Transition: the other attacks, not high balls · High ball (by pass): all of them, reception and transition · Middles: their two attacks hit most · Cone: each course the attacks bunch along', { color: MUTED, size: 8 }, [1, 23])
+    put(sh, row, 0, 'Kill # · Err = · Blk / · Eff. = (# − = − /) ÷ attacks · High ball: tempo H · Zone1: start zone 9 · Pipe: start zone 8 · Rec #+ / Rec !: after the reception of the team, with that pass, not high balls · Transition: the other attacks, not high balls · High ball (by pass): all of them, reception and transition · Middles: their two attacks hit most · ' + (fan ? FAN_NOTE : 'Cone: each course the attacks bunch along'), { color: MUTED, size: 8 }, [1, 23])
     row += 1
     if (k < pages.length - 1) sh.breaks.push(row)
   })

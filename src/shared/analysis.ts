@@ -4,9 +4,9 @@ import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'block']
-export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block']
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block' | 'blockPos' | 'recSpots' | 'chrono'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'block', 'blockPos', 'recSpots', 'chrono']
+export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'blockPos', 'recSpots', 'chrono']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
 export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of) * 100).toFixed(places)}${places ? '' : '%'}` : '')
@@ -196,6 +196,80 @@ export function recAttackReport(list: ReportMatch[]): RecAttackReport {
   out.receivers = [...receivers.values()].sort((a, b) => b.n - a.n)
   out.attackers = [...attackers.values()].sort((a, b) => b.all.att + b.trans.att - a.all.att - a.trans.att)
   return out
+}
+
+// ---- the sets after a player's reception (レシーブ後のセット配分) --------------------------------------
+// For each receiver, apart for the rallies they were in the front row and in the back row (a libero,
+// who never attacks, in one line): their receptions, the team's first attack after them, their own of
+// those, and their own first attacks after a team mate's reception in the same row. And who got the
+// others (to). A table for the target team, then one for each opponent. The plays are kept, so the
+// numbers can be counted and shown.
+export type RecRow = 'front' | 'back' | 'libero'
+export interface AfterRecLine {
+  key: string; name: string; row: RecRow
+  rec: AttackRef[] // the receptions
+  att: AttackRef[] // the team's first attack after them
+  own: AttackRef[] // those the receiver hit
+  other: AttackRef[] // the receiver's first attacks after a team mate's reception
+  to: Record<string, AttackRef[]> // att by who hit it
+}
+export interface AfterRecTeam {
+  code: string; own: boolean // own: the target team
+  lines: AfterRecLine[]
+  attackers: { key: string; name: string }[] // who hit the attacks of att, the busiest first
+  unknown: number // receptions left out: the file has no lineups
+}
+
+export function afterRecReport(list: ReportMatch[]): AfterRecTeam[] {
+  type Team = { code: string; own: boolean; unknown: number; lines: Map<string, AfterRecLine>; other: Map<string, AttackRef[]>; attackers: Map<string, { key: string; name: string; n: number }> }
+  const teams = new Map<string, Team>()
+  for (const m of list) {
+    // The row a player was in: null when the play has no lineup of their side.
+    const rowOf = (p: Play, key: string, jersey: number): RecRow | null => {
+      if (m.d.players[`${p.side}${jersey}`]?.role === 'L') return 'libero'
+      if (p.front?.includes(key)) return 'front'
+      if (p.back?.includes(key)) return 'back'
+      return p.front?.length ? 'libero' : null // liberos are not in the lineups
+    }
+    for (const f of rallyFacts(m.d)) {
+      for (const s of [m.side, other(m.side)]) {
+        const r = f.rec[s]
+        if (!r || f.server !== other(s) || !isGrade(r.effect)) continue
+        const own = s === m.side, code = m.d.teams[s === '*' ? 0 : 1].code
+        const id = own ? '' : code.toUpperCase()
+        const team = teams.get(id) ?? { code, own, unknown: 0, lines: new Map(), other: new Map(), attackers: new Map() }
+        teams.set(id, team)
+        const row = rowOf(r, r.playerKey, r.jersey)
+        if (!row) { team.unknown++; continue }
+        const line = team.lines.get(`${r.playerKey}|${row}`) ?? { key: r.playerKey, name: playerName(m.d, r), row, rec: [], att: [], own: [], other: [], to: {} }
+        team.lines.set(`${r.playerKey}|${row}`, line)
+        line.rec.push({ m: m.id, p: r })
+        const a = f.first[s]
+        if (!a) continue
+        const ref = { m: m.id, p: a }
+        line.att.push(ref);
+        (line.to[a.playerKey] ??= []).push(ref)
+        const x = team.attackers.get(a.playerKey) ?? { key: a.playerKey, name: playerName(m.d, a), n: 0 }
+        x.n++; team.attackers.set(a.playerKey, x)
+        if (a.playerKey === r.playerKey) { line.own.push(ref); continue }
+        const aRow = rowOf(r, a.playerKey, a.jersey)
+        const k = `${a.playerKey}|${aRow}`, got = team.other.get(k) ?? []
+        got.push(ref); team.other.set(k, got)
+      }
+    }
+  }
+  const rows: RecRow[] = ['front', 'back', 'libero']
+  return [...teams.values()].sort((a, b) => Number(b.own) - Number(a.own) || a.code.localeCompare(b.code)).map(t => {
+    // A receiver's rows stay together, who received the most first.
+    const all = [...t.lines.values()], n = new Map<string, number>()
+    for (const l of all) n.set(l.key, (n.get(l.key) ?? 0) + l.rec.length)
+    for (const l of all) l.other = t.other.get(`${l.key}|${l.row}`) ?? []
+    return {
+      code: t.code, own: t.own, unknown: t.unknown,
+      lines: all.sort((a, b) => n.get(b.key)! - n.get(a.key)! || a.key.localeCompare(b.key) || rows.indexOf(a.row) - rows.indexOf(b.row)),
+      attackers: [...t.attackers.values()].sort((a, b) => b.n - a.n).map(({ key, name }) => ({ key, name })),
+    }
+  })
 }
 
 // ---- runs ---------------------------------------------------------------------------------------

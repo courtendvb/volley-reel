@@ -1,15 +1,20 @@
+import { cleanCodeTables, type CodeTable } from '../../../shared/codeTable'
+import { saveSeasons, setPickedSeason, useSeasons } from '../seasons'
+import { forgetLogos } from '../assets'
+import { changedColors } from '../../../shared/seasonColors'
 import { ReceptionPainter } from './ReceptionPainter'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { ChartPreview } from './ChartPreview'
 import { PaletteColor } from './PaletteColor'
 import { POINT_SCALE, cleanLineColors, cleanPointScale, type ChartLineColors } from '../../../shared/chart'
 import { LineColors } from './LineColors'
 import { HEADLINE_SIZE, type HeadlineStyle } from '../../../shared/annotation'
 import type { ProjectSettings } from '../../../shared/types'
-import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
+import { STRIKE_HEIGHTS, STRIKE_HEIGHT_RANGE, changedHeights, cleanStrikeHeights, defaultTabLook, type StrikeHeights } from '../../../shared/court'
 import { ACCENTS, applyAppearance, loadAppearance, type Appearance, type ThemeMode } from '../appearance'
 import { AppInfo } from './AppInfo'
 import { AddonPacks } from './AddonPacks'
+import { SeasonSettings } from './SeasonSettings'
 import { TeamLogos } from './TeamLogos'
 import { RosterEditor } from './RosterEditor'
 import { LANGS, getLang, t, type Lang } from '../../../shared/i18n'
@@ -68,11 +73,53 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   const [stopRecs, setStopRecsNow] = useState(setStopRecs)
   const [stopLook, setStopLookNow] = useState(setStopLook)
   const toggleRec = (e: string) => { const n = FREEZE_RECEPTION_CHOICES.filter(x => (x === e) !== stopRecs.includes(x)); setStopRecsNow(n); setSetStopRecs(n) }
-  const [lines, setLines] = useState<ChartLineColors>(settings?.lineColors ?? {})
-  const [points, setPoints] = useState<ChartLineColors>(settings?.pointColors ?? {})
-  const [pointScale, setPointScale] = useState(settings?.pointScale ?? 1)
+  // With a season the chart page is that season's: its own colours over the project's.
+  const [season, setSeason] = useState(settings?.codeTable ?? '')
+  const seasons = useSeasons()
+  const chosen = seasons.find(x => x.id === season)
+  const chartOf = (s: CodeTable | undefined) => ({
+    lines: s ? { A: { ...settings?.lineColors?.A, ...s.colors?.lines?.A }, S: { ...settings?.lineColors?.S, ...s.colors?.lines?.S } } : settings?.lineColors ?? {},
+    points: s ? { A: { ...settings?.pointColors?.A, ...s.colors?.points?.A }, S: { ...settings?.pointColors?.S, ...s.colors?.points?.S } } : settings?.pointColors ?? {},
+    pointScale: s?.colors?.pointScale ?? settings?.pointScale ?? 1,
+  })
+  const [lines, setLines] = useState<ChartLineColors>(() => chartOf(seasons.find(x => x.id === season)).lines)
+  const [points, setPoints] = useState<ChartLineColors>(() => chartOf(seasons.find(x => x.id === season)).points)
+  const [pointScale, setPointScale] = useState(() => chartOf(seasons.find(x => x.id === season)).pointScale)
+  // Another season picked, or the seasons just read: its colours are shown.
+  const shownFor = useRef('')
+  const read = useRef(chartOf(chosen))
+  // The heights page likewise.
+  const heightsOf = (s: CodeTable | undefined): StrikeHeights => ({ ...settings?.strikeHeights, ...s?.heights })
+  const [heights, setHeights] = useState<StrikeHeights>(() => heightsOf(chosen))
+  const readHeights = useRef(heights)
+  useEffect(() => {
+    const key = chosen ? chosen.id : ''
+    if (shownFor.current === key) return
+    shownFor.current = key
+    const next = chartOf(chosen)
+    setLines(next.lines); setPoints(next.points); setPointScale(next.pointScale)
+    read.current = next
+    readHeights.current = heightsOf(chosen)
+    setHeights(readHeights.current)
+  }, [chosen])
   const preview = useMemo(() => ({ lines, points, pointScale }), [lines, points, pointScale])
-  const [heights, setHeights] = useState<StrikeHeights>(settings?.strikeHeights ?? {})
+  // The library follows the season picked here, so that the logos, rosters and labels shown and changed
+  // are the one named; closed without saving, it goes back to the project's.
+  const saved = settings?.codeTable ?? ''
+  const [inLibrary, setInLibrary] = useState(saved)
+  const used = useRef(saved), kept = useRef(saved)
+  const show = async (id: string) => {
+    used.current = id
+    setPickedSeason(id)
+    await window.api.useSeason(id)
+    forgetLogos()
+    onTeamColors(await window.api.listTeamColors())
+  }
+  useEffect(() => { if (settings && season !== used.current) void show(season).then(() => setInLibrary(season)) }, [season])
+  useEffect(() => () => {
+    if (used.current !== kept.current) void show(kept.current).then(() => { setPickedSeason(null); onRoster() })
+    else setPickedSeason(null)
+  }, [])
   // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
   // a group takes the shared values; 「これを全プロジェクト共通にする」 keeps these and makes them the shared ones.
   const [only, setOnly] = useState<SharedGroup[]>(settings?.projectOnly ?? [])
@@ -91,7 +138,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       [t('このプロジェクト'), [['team', t('対象チーム')], ['heights', t('打点の高さ')]]],
       [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     ] as [string, [string, string][]][] : []),
-    ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
+    ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['season', t('シーズン')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
     [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['reports', t('資料を作る')], ['info', t('アプリの情報')]]],
   ]
 
@@ -99,7 +146,17 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     if (!settings) { onClose(); return }
     setSaving(true)
     try {
-      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale), strikeHeights: cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only })
+      // The chart page's changes go to the season where there is one, else to the project.
+      if (chosen) {
+        const was = read.current, has = chosen.colors
+        const colors = { ...has, lines: changedColors(has?.lines, was.lines, lines), points: changedColors(has?.points, was.points, points), ...(pointScale !== was.pointScale ? { pointScale } : {}) }
+        const next = { ...chosen, colors, heights: changedHeights(chosen.heights, readHeights.current, heights) }
+        if (JSON.stringify(cleanCodeTables([next])) !== JSON.stringify(cleanCodeTables([chosen]))) await saveSeasons(seasons.map(x => (x.id === chosen.id ? next : x)))
+      }
+      const own = chosen ? { lineColors: settings.lineColors, pointColors: settings.pointColors, pointScale: settings.pointScale }
+        : { lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale) }
+      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: chosen ? settings.strikeHeights : cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
+      kept.current = season
       onClose()
     } finally {
       setSaving(false)
@@ -165,7 +222,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         <section {...page('display')}>
           <span className="field-label wide">{t('表示の初期値')}</span>
           <ScopeChoice name={t('表示の初期値')} {...scope('overlay', () => setOverlay(shared.overlay))} />
-          <p className="hint">{t('スコアボード・テロップなどの表示の初期値。新しく作る動画はこの表示から始まり、動画を開いていないとき（左の一覧のプレーを見るとき）もこれで表示します。「動画の設定」の「初期値にする」ボタンで変えます（動画だけの配色は引き継ぎません）。')}</p>
+          <p className="hint">{t('スコアボード・テロップなどの表示の初期値。新しく作る動画はこの表示から始まり、左の一覧のプレーを見るときもこれで表示します。「動画の設定」の「初期値にする」ボタンで変えます（動画だけの配色は引き継ぎません）。')}</p>
         </section>
 
         <section {...page('display')}>
@@ -177,7 +234,8 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('lines')}>
           <span className="field-label wide">{t('チャートの色と点')}</span>
-          <ScopeChoice name={t('チャートの色と点')} {...scope('chart', () => { setLines(shared.lineColors ?? {}); setPoints(shared.pointColors ?? {}); setPointScale(shared.pointScale ?? 1) })} />
+          {chosen ? <p className="hint">{t('シーズン「{0}」の色です。ここで変えた評価の色は、サーブ・アタックの資料にも使います（変えていない評価は、資料では資料の標準の色です）。', chosen.name)}</p>
+            : <ScopeChoice name={t('チャートの色と点')} {...scope('chart', () => { setLines(shared.lineColors ?? {}); setPoints(shared.pointColors ?? {}); setPointScale(shared.pointScale ?? 1) })} />}
           {(['S', 'A'] as const).map(skill => (
             <div key={skill} className="chart-colors">
               <b>{skill === 'S' ? t('サーブ') : t('アタック')}</b>
@@ -199,6 +257,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('heights')}>
           <span className="field-label wide">{t('打点の高さ')}</span>
+          {chosen && <p className="hint">{t('シーズン「{0}」の高さです。このシーズンを使うすべてのプロジェクトで使います。', chosen.name)}</p>}
           {([['jumpServe', t('ジャンプサーブ')], ['floatServe', t('フローターサーブ')], ['attack', t('アタック')], ['set', t('セット')]] as [keyof StrikeHeights, string][]).map(([k, label]) => (
             <div key={k} className="filter-row">
               <label className="field-label" htmlFor={`strike-${k}`}>{label}</label>
@@ -214,13 +273,15 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('logos')}>
           <span className="field-label wide">{t('チームのロゴ・色')}</span>
-          <TeamLogos teams={teams} colors={teamColors} onColors={onTeamColors} />
+          {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで変えた内容は、そのシーズンのものになります。変えていないものは倉庫のままです。', chosen.name)}</p>}
+          <TeamLogos key={inLibrary} teams={teams} colors={teamColors} onColors={onTeamColors} />
           <p className="hint">{t('ロゴは、1 試合のクリップだけのタイトルカードに相手チームのものを出します。色は、動画のテロップ（背番号の札・サーブ速度・スコアボードの帯）とローテーション表示（6人の並び）のチームの色です（動画の設定で「この動画だけの配色」にした動画では使いません）。どちらも倉庫に保存し、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
         <section {...page('roster')}>
           <span className="field-label wide">{t('選手表')}</span>
-          <RosterEditor firstTeam={code} onChanged={onRoster} />
+          {chosen && <p className="hint">{t('シーズン「{0}」を使うこのプロジェクトで足したり外したりした選手は、そのシーズンだけのものになります。名前の直しは、すべてのシーズンに反映されます。', chosen.name)}</p>}
+          <RosterEditor key={inLibrary} firstTeam={code} onChanged={onRoster} />
           <p className="hint">{t('取り込んだスカウトファイルの選手の名前を直したり、選手表にない選手を足したり、選手を外したりできます。スカウトファイルは書き換えず、倉庫に保存して、すべてのプロジェクトで使います（すぐ保存されます）。')}</p>
         </section>
 
@@ -247,7 +308,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
 
         <section {...page('overlay')}>
           <span className="field-label wide">{t('タイプ割合のラベル')}</span>
-          <TypeRuleRows />
+          <TypeRuleRows key={inLibrary} />
           <p className="hint">{t('タイプ割合（アタック・サーブの種類の割合）で、どのコードをどのラベルにするかを決めます。コードは空白かカンマで区切って複数入れられます。割合は、その試合のその選手のプレーのうち、ここにあるコードのものが分母です。出し方は「動画の設定」の「画面に出すもの」で、選手テロップの中か、数字の独立表示かを選びます。このパソコンのすべてのプロジェクトに使います（すぐ保存され、設定を閉じると反映されます）。')}</p>
         </section>
 
@@ -323,6 +384,11 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
             </div>
           </div>
           <p className="hint">{t('ボタンや選択中の行の色と、画面の明るさ。このパソコンのすべてのプロジェクトに使います（すぐ反映・保存されます）。書き出す動画には影響しません。')}</p>
+        </section>
+
+        <section {...page('season')}>
+          <span className="field-label wide">{t('シーズン')}</span>
+          <SeasonSettings selected={settings ? season : null} onSelect={setSeason} />
         </section>
 
         <section {...page('info')}>

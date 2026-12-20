@@ -1,0 +1,500 @@
+// The custom report's parts (shared/customReport.ts), put together: the form (which parts, how wide,
+// in what order) and what is written into it for the team on screen. Text is kept when its box is left.
+// The parts show as a small map of each page, laid out as on the sheet; the one picked there (or on the
+// sheet) has its settings under the map, and only it.
+import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
+import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
+import { useEffect, useRef, useState } from 'react'
+import { kindLabel } from '../../../shared/attackScout'
+import { webLink } from '../../../shared/reportParts'
+import { TALL, MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
+import type { CourtLook } from '../../../shared/serveScoutHtml'
+import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
+import type { SheetPlayer } from '../../../shared/playerSheet'
+import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
+import { t } from '../../../shared/i18n'
+import { errorText } from '../format'
+
+const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
+
+const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト率'), bp: t('ブレイク率'), fbso: t('1 本目で得点（FBSO）'), kill: t('アタック決定率'), recGood: t('レセプション #+ 率'), ace: t('サーブエース率'), serveErr: t('サーブミス率') })
+const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
+const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
+const groupNames = (): Record<PartGroup, string> => ({ words: t('文字・画像・区切り'), team: t('チーム'), tables: t('選手の表'), charts: t('図'), sets: t('セット配分'), analysis: t('分析の表'), graphs: t('グラフ'), links: t('動画・リンク') })
+const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), roster: t('選手一覧'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り'), attackCombos: t('コンビ別のアタック'), insights: t('インサイト（傾向）'), setPlaces: t('ローテ別のセット位置'), versus: t('相手チームとの比較'), pointShare: t('得点・失点の内訳'), scoreFlow: t('セットごとの得点推移'), lateGame: t('20点以降の成績'), playerCard: t('選手カード'), qr: t('QRコード'), video: t('動画の再生ボタン') })
+const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
+const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
+const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
+const columnName = (type: BlockType, c: Column) => (type === 'attackTable' ? attackNames()[c as AttackColumn] : type === 'serveTable' ? serveNames()[c as ServeColumn] : receptionNames()[c as ReceptionColumn])
+const fontNames = (): Record<FontId, string> => ({ '': t('標準の書体'), meiryo: 'メイリオ', yugothic: '游ゴシック', mincho: '游明朝', biz: 'BIZ UDPゴシック', arial: 'Arial', georgia: 'Georgia' })
+export const rangeNames = (): Record<CourtRange, string> => ({ full: t('コート全体'), near: t('手前のコート'), far: t('奥のコート'), near3: t('手前から 3/4'), far3: t('奥から 3/4') })
+export const turnNames = (): Record<CourtTurn, string> => ({ front: t('正面から'), left: t('左斜め後ろから'), right: t('右斜め後ろから') })
+export const angleNames = (): Record<CourtAngle, string> => ({ top: t('角度: 上から'), tilt: t('角度: 斜め上から'), low: t('角度: 低めから'), eye: t('角度: 目線の高さから') })
+const countOf = (b: Block, p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
+
+async function smallPicture(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file)
+  const k = Math.min(1, PICTURE_PX / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k))
+  const g = c.getContext('2d')!
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height)
+  g.drawImage(bmp, 0, 0, c.width, c.height)
+  bmp.close()
+  return c.toDataURL('image/jpeg', 0.88)
+}
+
+export interface SavedReports {
+  list: SavedReport[]; open: string | null; canSave: boolean
+  onSave: () => void; onOpen: (id: string) => void; onClose: () => void; onDelete: (id: string) => void
+}
+export type EditMode = 'build' | 'write' // putting the parts together, or writing over the sheet
+
+const SAVED = 'saved:'
+const titled = (type: BlockType) => type === 'heading' || type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'qr' || type === 'video'
+// How a part looks on the page map: its family, as on the sheet.
+const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
+  : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' || type === 'qr' || type === 'video' ? 'figure' : 'data')
+
+export function CustomReportEditor({ templates, template, content, players, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, look, attackLook }: {
+  look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
+  saved: SavedReports
+  onDraw: (block: Block) => void // open a court part's drawing window
+  mode: EditMode; onMode: (mode: EditMode) => void
+  focus: string | null; onFocus: (id: string | null) => void // the part whose settings show
+  templates: ReportTemplate[]; template: ReportTemplate; content: ReportContent; players: SheetPlayer[]
+  matches: { key: string; label: string }[] // the team's matches, oldest first, for a score part to pick from
+  codes: { code: string; name: string; n: number }[]
+  choices: ReportTemplate[] // the forms to pick from (while a saved report is open, too)
+  onPick: (id: string) => void
+  onTemplates: (templates: ReportTemplate[], pick?: string, carry?: ReportContent) => void // carry: what the picked form starts with written in it
+  onContent: (content: ReportContent) => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const inspectorRef = useRef<HTMLElement>(null)
+  const menu = useRef<HTMLDetailsElement>(null)
+  // The settings of the part just picked come into view.
+  useEffect(() => { if (focus) inspectorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [focus])
+  // The menu closes on a click outside it, on Esc, and after one of its buttons.
+  useEffect(() => {
+    const away = (e: MouseEvent) => { const d = menu.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
+    const esc = (e: KeyboardEvent) => { const d = menu.current; if (e.key === 'Escape' && d?.open) { e.stopPropagation(); d.open = false } }
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc, true) }
+  }, [])
+  const put = (next: ReportTemplate) => onTemplates(templates.map(x => (x.id === template.id ? next : x)))
+  const putPage = (i: number, blocks: Block[]) => put({ ...template, pages: template.pages.map((p, k) => (k === i ? blocks : p)) })
+  const write = (key: string, value: string) => {
+    if ((content[key] ?? '') === value) return
+    const { [key]: _old, ...rest } = content
+    onContent(value ? { ...rest, [key]: value } : rest)
+  }
+  const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => { const id = newId(); onTemplates([...templates, { ...next, id }], id, carry) }
+  const remove = () => { const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id) }
+  // A part moved up or down; past its page's end, onto the page next to it.
+  const move = (page: number, i: number, d: number) => {
+    const blocks = [...template.pages[page]], to = i + d
+    if (to >= 0 && to < blocks.length) { [blocks[i], blocks[to]] = [blocks[to], blocks[i]]; putPage(page, blocks); return }
+    const next = page + d
+    if (next < 0 || next >= template.pages.length) return
+    const [b] = blocks.splice(i, 1)
+    put({ ...template, pages: template.pages.map((p, k) => (k === page ? blocks : k === next ? (d > 0 ? [b, ...p] : [...p, b]) : p)) })
+  }
+  const slots = (now: ChartSlot): [ChartSlot, string][] => {
+    const list: [ChartSlot, string][] = [
+      [EVERY_ATTACK, t('全アタック')],
+      ...ATTACK_SLOTS.map((id): [ChartSlot, string] => [id, kindLabel(id) ?? id]),
+      ...TOP_SLOTS.map((id, i): [ChartSlot, string] => [id, t('打数の多いコード {0} 番目', String(i + 1))]),
+      ...codes.map((c): [ChartSlot, string] => [CODE_SLOT + c.code, t('コード {0}', `${c.name === c.code ? c.code : `${c.code}: ${c.name}`} (${c.n})`)]),
+    ]
+    return list.some(([id]) => id === now) ? list : [...list, [now, t('コード {0}', `${now.slice(CODE_SLOT.length)} (0)`)]]
+  }
+  const slotChecks = (chosen: ChartSlot[], onPick: (next: ChartSlot[]) => void) => <div className="columns">
+    {[...new Map([...slots(EVERY_ATTACK), ...chosen.flatMap(x => slots(x))]).entries()].map(([id, label]) => <label key={id} className="check">
+      <input type="checkbox" checked={chosen.includes(id)} onChange={e => onPick(e.target.checked ? [...chosen, id] : chosen.filter(x => x !== id))} /> {label}
+    </label>)}
+  </div>
+  // The box starts again when what is kept changes (another form, another team).
+  const box = (key: string, label: string) => (
+    <textarea key={`${template.id}|${key}|${content[key] ?? ''}`} rows={3} defaultValue={content[key] ?? ''} aria-label={label} placeholder={label} onBlur={e => write(key, e.target.value)} />
+  )
+  // How one row's comments are written.
+  const rowLook = (key: string) => {
+    const look = rowStyle(content[key])
+    const put = (part: RowStyle) => write(key, styleValue({ ...look, ...part }))
+    const toggle = (label: string, title: string, on: boolean, part: RowStyle) => <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={() => put(part)}>{label}</button>
+    return <div className="look">
+      <div className="row">
+        <select className="grow" value={look.font ?? ''} aria-label={t('コメントの書体')} onChange={e => put({ font: (e.target.value || undefined) as FontId | undefined })}>
+          {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
+        </select>
+        <label className="top">{t('文字サイズ')}
+          <input key={`${template.id}|${key}`} type="number" min={FONT_PX.min} max={FONT_PX.max} defaultValue={look.size ?? ''} placeholder={String(FONT_PX.text)} onChange={e => {
+            const n = e.target.valueAsNumber
+            if (e.target.value === '') put({ size: undefined })
+            else if (n >= FONT_PX.min && n <= FONT_PX.max) put({ size: n })
+          }} />
+        </label>
+      </div>
+      <div className="bar">
+        {toggle(t('太字'), t('太字'), !!look.bold, { bold: !look.bold })}
+        {toggle(t('赤'), t('赤字'), look.color === 'red', { color: look.color === 'red' ? undefined : 'red' })}
+        {toggle(t('青'), t('青字'), look.color === 'blue', { color: look.color === 'blue' ? undefined : 'blue' })}
+        {toggle(t('中央'), t('中央寄せ'), look.align === 'center', { align: look.align === 'center' ? undefined : 'center' })}
+        {toggle(t('右'), t('右寄せ'), look.align === 'right', { align: look.align === 'right' ? undefined : 'right' })}
+      </div>
+    </div>
+  }
+
+  // The settings of the part picked, alone.
+  const inspector = (page: number, i: number) => {
+    const blocks = template.pages[page], b = blocks[i]
+    const putBlock = (part: Partial<Block>) => putPage(page, blocks.map((x, k) => (k === i ? { ...x, ...part } : x)))
+    const chart = b.type === 'attack' || b.type === 'serve'
+    const named = chart ? blockPlayers(b, players) : []
+    const shown = chart ? drawnPlayers(b, players, content) : []
+    const off = (content[offKey(b.id)] ?? '').split(',').filter(Boolean)
+    const last = page === template.pages.length - 1 && i === blocks.length - 1
+    return (
+      <section ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
+        <div className="row">
+          <b className="grow">{typeNames()[b.type]}</b>
+          <button className="icon" aria-label={t('上へ')} title={t('上へ')} disabled={page === 0 && i === 0} onClick={() => move(page, i, -1)}>↑</button>
+          <button className="icon" aria-label={t('下へ')} title={t('下へ')} disabled={last} onClick={() => move(page, i, 1)}>↓</button>
+          <button onClick={() => { putPage(page, blocks.filter((_, k) => k !== i)); onFocus(null) }}>{t('削除')}</button>
+        </div>
+        {widthsOf(b.type).length > 1 && <div className="row">
+          <span className="muted">{t('幅')}</span>
+          <div className="segmented" role="radiogroup" aria-label={t('幅')}>
+            {widthsOf(b.type).map(w => <button key={w} role="radio" aria-checked={b.width === w} className={b.width === w ? 'on' : ''} onClick={() => putBlock({ width: w as Width })}>{w}/4</button>)}
+          </div>
+        </div>}
+        {titled(b.type) && <input key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} placeholder={t('題名')} onBlur={e => { if (e.target.value !== (b.title ?? '')) putBlock({ title: e.target.value || undefined }) }} />}
+        {chart && <div className="segmented" role="radiogroup" aria-label={t('載せる選手')}>
+          {(['auto', PICKED] as const).map(v => {
+            const on = (b.who === PICKED) === (v === PICKED)
+            return <button key={v} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => putBlock({ who: v === PICKED ? PICKED : b.type === 'attack' ? BY_POSITION : 'most:8' })}>
+              {v === PICKED ? t('選手を指定') : b.type === 'attack' ? t('ポジションごと') : t('本数の多い順')}
+            </button>
+          })}
+        </div>}
+        {chart && b.who === PICKED && <div className="columns">
+          {players.filter(p => countOf(b, p)).sort((x, y) => countOf(b, y) - countOf(b, x)).map(p => <label key={p.key} className="check"><input type="checkbox" checked={!!b.keys?.includes(p.key)} onChange={e => {
+            const keys = e.target.checked ? [...(b.keys ?? []), p.key] : (b.keys ?? []).filter(k => k !== p.key)
+            putBlock({ keys: keys.length ? keys : undefined })
+          }} /> {p.jersey} {p.name}</label>)}
+        </div>}
+        {chart && b.who !== PICKED && !named.length && <p className="small muted">{t('この相手には当てはまる選手がいません。ポジションは上の「ポジション」で設定します')}</p>}
+        {b.type === 'attack' && b.who === BY_POSITION && named.length > 0 && !hasRoles(named) && <p className="small muted">{t('ポジションが未設定なので、打数の多い順に出しています。上の「ポジション」で設定できます')}</p>}
+        {b.type === 'sets' && <select value={b.table} aria-label={t('セット配分')} onChange={e => putBlock({ table: e.target.value as 'setPass' | 'setCall' })}>
+          <option value="setPass">{t('セット配分: レセプション別')}</option>
+          <option value="setCall">{t('セット配分: コール別')}</option>
+        </select>}
+        {(b.type === 'text' || b.type === 'memo') && box(b.id, t('本文'))}
+        {b.type === 'board' && <button className="primary" onClick={() => onDraw(b)}>{t('図を描く')}</button>}
+        {b.type === 'board' && <label className="top" title={t('コートと描いたものの大きさはそのままで、上下に見える範囲が変わります')}>{t('図の高さ')}
+          <input className="grow" type="range" min={TALL.min} max={TALL.max} step={5} defaultValue={b.tall ?? TALL.base} key={`${template.id}:${b.id}:tall`} onChange={e => putBlock({ tall: e.target.valueAsNumber === TALL.base ? undefined : e.target.valueAsNumber })} />
+          <span>{t('幅の {0}%', b.tall ?? TALL.base)}</span>
+        </label>}
+        {b.type === 'photo' && <select value={content[b.id] ?? ''} aria-label={t('選手')} onChange={e => write(b.id, e.target.value)}>
+          <option value="">{t('選手を選ぶ')}</option>
+          {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}
+        </select>}
+        {b.type === 'photo' && <p className="small muted">{t('写真は選手パックのものを使います。選手はこの相手ごとに選べます')}</p>}
+        {b.type === 'playerCard' && <select value={content[b.id] ?? ''} aria-label={t('選手')} onChange={e => write(b.id, e.target.value)}>
+          <option value="">{t('選手を選ぶ')}</option>
+          {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}
+        </select>}
+        {b.type === 'scoreFlow' && <select value={content[b.id] ?? ''} aria-label={t('試合')} onChange={e => write(b.id, e.target.value)}>
+          <option value="">{t('最新の試合')}</option>
+          {matches.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+        </select>}
+        {(b.type === 'qr' || b.type === 'video') && <>
+          <input key={`${template.id}|${b.id}|${content[b.id] ?? ''}`} type="url" defaultValue={content[b.id] ?? ''} aria-label={t('リンク（URL）')} placeholder="https://youtu.be/..." onBlur={e => write(b.id, e.target.value.trim())} />
+          {content[b.id] && !webLink(content[b.id]) && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('https:// で始まるリンクを入れてください')}</p>}
+          <p className="small muted">{b.type === 'video' ? t('YouTube などのリンクを入れます。PDF ではボタンを押すと開き、紙では QR コードを読み取って開きます') : t('リンクを QR コードにします。紙に印刷してもスマートフォンで開けます')}</p>
+        </>}
+        {b.type === 'insights' && <p className="small muted">{t('試合データから、はっきり出ている傾向を自動で選んで並べます')}</p>}
+        {b.type === 'setPlaces' && <p className="small muted">{t('いちばん多くトスを上げたセッターの、レセプションからのトスです')}</p>}
+        {b.type === 'image' && <div className="row">
+          <input className="grow" type="file" accept="image/*" aria-label={t('画像')} onChange={e => {
+            const file = e.target.files?.[0]
+            if (file) smallPicture(file).then(url => { setError(null); write(b.id, url) }).catch(x => setError(errorText(x)))
+          }} />
+          {content[b.id] && <button onClick={() => write(b.id, '')}>{t('画像を外す')}</button>}
+        </div>}
+        {b.type === 'image' && <label className="top">{t('画像の大きさ')}
+          <input className="grow" type="range" min={IMAGE_SCALE.min} max={IMAGE_SCALE.max} step={5} defaultValue={b.scale ?? IMAGE_SCALE.max} key={`${template.id}:${b.id}`} onChange={e => putBlock({ scale: e.target.valueAsNumber })} />
+          <span>{b.scale ?? IMAGE_SCALE.max}%</span>
+        </label>}
+        {error && <p className="small" style={{ color: 'var(--danger-text)' }}>{error}</p>}
+        {chart && <details>
+          <summary>{t('コメント（{0} 人）', String(shown.length))}</summary>
+          {b.type === 'serve' && shown.length > 0 && rowLook(styleKey(b.id))}
+          {shown.map(p => <div key={p.key} className="group">
+            {b.type === 'attack' && <><b>{p.jersey} {p.name}</b>{rowLook(styleKey(b.id, p.key))}</>}
+            {(b.type === 'attack' ? playerSlots(b, p, content) : [EVERY_ATTACK]).map(slot => {
+              const key = commentKey(b.id, p.key, slot)
+              return <div key={key}>{b.type === 'serve' ? `${p.jersey} ${p.name}` : slot !== EVERY_ATTACK && (slots(slot).find(([id]) => id === slot)?.[1] ?? slot)}{box(key, t('コメント'))}</div>
+            })}
+          </div>)}
+        </details>}
+        {(chart || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
+          <summary>{t('詳しい設定')}</summary>
+          {b.type === 'board' && <label className="top">{t('図の拡大率')}
+            <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
+            <span>{b.zoom ?? 100}%</span>
+          </label>}
+          {b.type === 'board' && b.pan && <button className="link" onClick={() => putBlock({ pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
+          {b.type === 'board' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('コートを下地にする')}</label>}
+          {b.type === 'board' && !b.plain && <div className="row">
+            <select className="grow" value={b.range ?? COURT_VIEW.range} aria-label={t('コートの範囲')} onChange={e => putBlock({ range: e.target.value === COURT_VIEW.range ? undefined : e.target.value as CourtRange })}>
+              {COURT_RANGES.map(r => <option key={r} value={r}>{rangeNames()[r]}</option>)}
+            </select>
+            <select className="grow" value={b.turn ?? 'front'} aria-label={t('コートを見る方向')} onChange={e => putBlock({ turn: e.target.value === 'front' ? undefined : e.target.value as CourtTurn })}>
+              {COURT_TURNS.map(x => <option key={x} value={x}>{turnNames()[x]}</option>)}
+            </select>
+            <select className="grow" value={b.angle ?? COURT_VIEW.angle} aria-label={t('コートの角度')} onChange={e => putBlock({ angle: e.target.value === COURT_VIEW.angle ? undefined : e.target.value as CourtAngle })}>
+              {COURT_ANGLES.map(a => <option key={a} value={a}>{angleNames()[a]}</option>)}
+            </select>
+          </div>}
+          {columnsOf(b.type).length > 0 && <>
+            <label className="top">
+              {t('本数の多い順に')}
+              <input key={`${template.id}:${b.id}`} type="number" min={1} max={MAX_TOP} defaultValue={b.top ?? defaultTop(b.type)} onChange={e => {
+                const n = e.target.valueAsNumber
+                if (Number.isInteger(n) && n >= 1 && n <= MAX_TOP) putBlock({ top: n === defaultTop(b.type) ? undefined : n })
+              }} onBlur={e => { e.target.value = String(b.top ?? defaultTop(b.type)) }} />
+              {t('人表示')}
+            </label>
+            <details>
+              <summary>{t('列を選ぶ（{0}/{1}）', String(columnsOf(b.type).length - (b.hide?.length ?? 0)), String(columnsOf(b.type).length))}</summary>
+              <div className="columns">
+                {columnsOf(b.type).map(c => <label key={c} className="check"><input type="checkbox" checked={!b.hide?.includes(c)} onChange={e => {
+                  const hide = columnsOf(b.type).filter(x => (x === c ? !e.target.checked : b.hide?.includes(x)))
+                  putBlock({ hide: hide.length ? hide : undefined })
+                }} /> {columnName(b.type, c)}</label>)}
+              </div>
+            </details>
+            {b.type === 'reception' && !b.hide?.includes('score') && <div className="points">
+              <span>{t('効果率の点数')}</span>
+              {GRADES.map(g => <label key={g}>{g} <input type="number" min={0} max={100} step={0.5} value={b.points?.[g] ?? GRADE_POINTS[g]} onChange={e => {
+                const points = { ...b.points }, v = e.target.valueAsNumber
+                if (Number.isFinite(v) && v !== GRADE_POINTS[g]) points[g] = v
+                else delete points[g]
+                putBlock({ points: Object.keys(points).length ? points : undefined })
+              }} /></label>)}
+            </div>}
+          </>}
+          {(b.type === 'attackCombos' || b.type === 'insights') && <label className="top">
+            {t('多い順に')}
+            <input key={`${template.id}:${b.id}`} type="number" min={1} max={MAX_TOP} defaultValue={b.top ?? defaultTop(b.type)} onChange={e => {
+              const n = e.target.valueAsNumber
+              if (Number.isInteger(n) && n >= 1 && n <= MAX_TOP) putBlock({ top: n === defaultTop(b.type) ? undefined : n })
+            }} onBlur={e => { e.target.value = String(b.top ?? defaultTop(b.type)) }} />
+            {t('件表示')}
+          </label>}
+          {b.type === 'video' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('QRコードも付ける')}</label>}
+          {b.type === 'basic' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('ラインナップも載せる')}</label>}
+          {b.type === 'trend' && <div className="columns">
+            {TREND_LINES.map(l => <label key={l} className="check"><input type="checkbox" checked={(b.lines ?? DEFAULT_LINES).includes(l)} onChange={e => {
+              const lines = TREND_LINES.filter(x => (x === l ? e.target.checked : (b.lines ?? DEFAULT_LINES).includes(x)))
+              putBlock({ lines: lines.length && lines.join() !== DEFAULT_LINES.join() ? lines : undefined })
+            }} /> {trendNames()[l]}</label>)}
+          </div>}
+          {b.type === 'attackPie' && <div className="row">
+            <select className="grow" value={b.split ?? 'player'} aria-label={t('分け方')} onChange={e => putBlock({ split: e.target.value === 'player' ? undefined : e.target.value as PieSplit })}>
+              {PIE_SPLITS.map(x => <option key={x} value={x}>{splitNames()[x]}</option>)}
+            </select>
+            <select className="grow" value={b.phase ?? 'all'} aria-label={t('数えるアタック')} onChange={e => putBlock({ phase: e.target.value === 'all' ? undefined : e.target.value as PiePhase })}>
+              {PIE_PHASES.map(x => <option key={x} value={x}>{phaseNames()[x]}</option>)}
+            </select>
+          </div>}
+          {b.type === 'rotationSets' && <div className="row">
+            <span>{t('数えるパス')}</span>
+            {SET_PASSES.map(g => <label key={g} className="check"><input type="checkbox" checked={!b.passes || b.passes.includes(g)} onChange={e => {
+              const passes = SET_PASSES.filter(x => (x === g ? e.target.checked : !b.passes || b.passes.includes(x)))
+              putBlock({ passes: passes.length && passes.length < SET_PASSES.length ? passes : undefined })
+            }} /> {g}</label>)}
+          </div>}
+          {b.type === 'serve' && b.who !== PICKED && <label className="top">
+            {t('本数の多い順に')}
+            <input key={`${template.id}:${b.id}`} type="number" min={1} max={MAX_TOP} defaultValue={b.who?.split(':')[1] ?? 8} onChange={e => {
+              const n = e.target.valueAsNumber
+              if (Number.isInteger(n) && n >= 1 && n <= MAX_TOP) putBlock({ who: `most:${n}` })
+            }} />
+            {t('人表示')}
+          </label>}
+          {b.type === 'attack' && b.who === PICKED && <details>
+            <summary>{t('アタックを選ぶ（{0}）', String((b.slots ?? [EVERY_ATTACK]).length))}</summary>
+            {slotChecks(b.slots ?? [EVERY_ATTACK], next => putBlock({ slots: next.length ? next : [EVERY_ATTACK] }))}
+          </details>}
+          {b.type === 'attack' && b.who === BY_POSITION && GROUP_ROLES.map(role => {
+            const g = groupOf(b, role)
+            const putGroup = (part: Group) => putBlock({ groups: { ...b.groups, [role]: { ...b.groups?.[role], ...part } } })
+            return <div key={role} className="group">
+              <label className="top">{t('{0} の本数の多い順に', role)}
+                <input key={`${template.id}:${b.id}:${role}`} type="number" min={0} max={MAX_TOP} defaultValue={g.top} onChange={e => {
+                  const n = e.target.valueAsNumber
+                  if (Number.isInteger(n) && n >= 0 && n <= MAX_TOP) putGroup({ top: n })
+                }} />
+                {t('人表示')}
+              </label>
+              {g.top > 0 && <details>
+                <summary>{t('{0} の図（{1}）', role, String(g.slots.length))}</summary>
+                {slotChecks(g.slots, next => putGroup({ slots: next.length && next.join() !== groupSlots(role).join() ? next : undefined }))}
+              </details>}
+            </div>
+          })}
+          {chart && (() => {
+            // The part's own look: each choice shows what the part draws, and one set back to the
+            // report's is no longer kept for the part.
+            const now = partLook(b, look, attackLook), base = partLook({ ...b, look: undefined }, look, attackLook)
+            const putLook = (part: PartLook) => {
+              const next: PartLook = { ...b.look, ...part }
+              for (const k of Object.keys(part) as (keyof PartLook)[]) if (part[k] === (k === 'fan' ? !!base.fan : base[k])) delete next[k]
+              if (part.fan !== undefined) for (const k of [...LOOK_SWITCHES.filter(x => x !== 'grid'), 'cone'] as const) delete next[k]
+              putBlock({ look: Object.keys(next).length ? next : undefined })
+            }
+            const switchName = { grid: t('コートの線'), lines: b.type === 'attack' ? t('打球の線') : t('サーブの線'), heat: t('ヒートマップ'), dots: t('落下点') }
+            return <details>
+              <summary>{t('図の見た目')}{b.look ? ` · ${t('この部品だけ変更')}` : ` · ${t('レポート全体と同じ')}`}</summary>
+              {b.type === 'attack' && <select value={now.fan ? 'fan' : 'coords'} aria-label={t('図の表示')} onChange={e => putLook({ fan: e.target.value === 'fan' })}>
+                <option value="coords">{t('表示: 座標')}</option>
+                <option value="fan">{t('表示: コーン配分')}</option>
+              </select>}
+              <div className="columns">
+                {LOOK_SWITCHES.filter(k => k === 'grid' || !now.fan).map(k => <label key={k} className="check"><input type="checkbox" checked={now[k]} onChange={e => putLook({ [k]: e.target.checked })} /> {switchName[k]}</label>)}
+              </div>
+              {!now.fan && <select value={now.cone} aria-label={t('コーン')} onChange={e => putLook({ cone: e.target.value as PartCone })}>
+                {PART_CONES.map(c => <option key={c} value={c}>{c === 'polygon' ? t('コーン: 多角形') : c === 'triangle' ? t('コーン: 三角形') : t('コーン: なし')}</option>)}
+              </select>}
+              {b.look && <button onClick={() => putBlock({ look: undefined })}>{t('レポート全体と同じに戻す')}</button>}
+            </details>
+          })()}
+          {chart && b.who !== PICKED && named.length > 0 && <details>
+            <summary>{t('表示する選手（{0}/{1}）', String(shown.length), String(named.length))}</summary>
+            <div className="columns">
+              {named.map(p => <label key={p.key} className="check"><input type="checkbox" checked={!off.includes(p.key)} onChange={e => write(offKey(b.id), (e.target.checked ? off.filter(k => k !== p.key) : [...off, p.key]).join(','))} /> {p.jersey} {p.name}</label>)}
+            </div>
+          </details>}
+          {b.type === 'attack' && b.who === BY_POSITION && shown.length > 0 && <details>
+            <summary>{t('選手ごとに図を変える')}</summary>
+            {shown.map(p => {
+              const own = ownSlotsKey(b.id, p.key)
+              return <details key={p.key}>
+                <summary>{p.jersey} {p.name} · {t('{0} 面', String(playerSlots(b, p, content).length))}{content[own] ? ` · ${t('この相手だけ変更')}` : ''}</summary>
+                {content[own] && <button onClick={() => write(own, '')}>{t('ひな形どおりに戻す')}</button>}
+                {slotChecks(playerSlots(b, p, content), next => write(own, next.join(',')))}
+              </details>
+            })}
+          </details>}
+          {isWritten(b.type) && <div className="row">
+            <select className="grow" value={b.font ?? ''} aria-label={t('書体')} onChange={e => putBlock({ font: (e.target.value || undefined) as FontId | undefined })}>
+              {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
+            </select>
+            <label className="top">{t('文字サイズ')}
+              <input key={`${template.id}:${b.id}`} type="number" min={FONT_PX.min} max={FONT_PX.max} defaultValue={b.fontSize ?? (b.type === 'heading' ? FONT_PX.heading : FONT_PX.text)} onChange={e => {
+                const n = e.target.valueAsNumber
+                if (n >= FONT_PX.min && n <= FONT_PX.max) putBlock({ fontSize: n })
+              }} />
+            </label>
+          </div>}
+          {b.type === 'memo' && <label className="top">{t('欄の高さ')}
+            <input className="grow" type="range" min={MEMO_MM.min} max={MEMO_MM.max} step={5} defaultValue={b.height ?? MEMO_MM.base} key={`${template.id}:${b.id}:height`} onChange={e => putBlock({ height: e.target.valueAsNumber === MEMO_MM.base ? undefined : e.target.valueAsNumber })} />
+            <span>{b.height ?? MEMO_MM.base} mm</span>
+          </label>}
+          {(b.type === 'text' || b.type === 'memo') && <div className="row">
+            <label className="check"><input type="checkbox" checked={!!b.ruled} onChange={e => putBlock({ ruled: e.target.checked || undefined })} /> {t('罫線を引く')}</label>
+            <div className="segmented" role="radiogroup" aria-label={t('文字の揃え')}>
+              {([[undefined, t('左')], ['center', t('中央')], ['right', t('右')]] as const).map(([v, label]) => <button key={label} role="radio" aria-checked={b.align === v} className={b.align === v ? 'on' : ''} onClick={() => putBlock({ align: v })}>{label}</button>)}
+            </div>
+          </div>}
+        </details>}
+      </section>
+    )
+  }
+
+  const at = template.pages.flatMap((blocks, page) => blocks.map((b, i) => ({ b, page, i }))).find(x => x.b.id === focus)
+  const isSaved = !!saved.open
+  return (
+    <div className="report-editor">
+      <div className="row">
+        <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
+          const v = e.target.value
+          onFocus(null)
+          if (v.startsWith(SAVED)) saved.onOpen(v.slice(SAVED.length))
+          else { if (isSaved) saved.onClose(); onPick(v) }
+        }}>
+          <optgroup label={t('ひな形')}>
+            {choices.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </optgroup>
+          {saved.list.length > 0 && <optgroup label={t('保存したレポート')}>
+            {saved.list.map(x => <option key={x.id} value={SAVED + x.id}>{x.name}</option>)}
+          </optgroup>}
+        </select>
+        <details ref={menu} className="doc-menu">
+          <summary aria-label={t('ひな形の操作')} title={t('名前・複製・保存・削除')}>…</summary>
+          <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
+            <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
+              <input key={template.id} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
+            </label>
+            <label className="field">{t('レポート全体の書体')}
+              <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
+                {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
+              </select>
+            </label>
+            <div className="field">{t('表の見出しの色')}
+              <span className="row">
+                <input type="color" aria-label={t('表の見出しの色')} value={(template.head ?? HEAD_COLOR).toLowerCase()} onChange={e => put({ ...template, head: e.target.value.toUpperCase() })} />
+                {template.head && <button onClick={() => { const { head: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
+              </span>
+            </div>
+            {!isSaved && <>
+              <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
+              <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>
+              <button onClick={() => add({ name: t('{0} のコピー', template.name), pages: template.pages }, content)}>{t('ひな形を複製')}</button>
+              <button className="danger" disabled={templates.length < 2} onClick={remove}>{t('ひな形を削除')}</button>
+            </>}
+            {isSaved && <button className="danger" onClick={() => saved.onDelete(saved.open!)}>{t('このレポートを削除')}</button>}
+          </div>
+        </details>
+      </div>
+      {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
+      <div className="segmented mode" role="radiogroup" aria-label={t('編集')}>
+        {(['build', 'write'] as const).map(m => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => onMode(m)}>{m === 'build' ? t('組み立て') : t('書き込み')}</button>)}
+      </div>
+      {mode === 'write'
+        ? <p className="hint">{t('紙面の図や表をクリックすると、拡大して書き込めます')}</p>
+        : <>
+          {template.pages.map((blocks, page) => (
+            <div key={page} className="page-map" role="group" aria-label={t('{0} ページ目', String(page + 1))}>
+              <div className="page-map-head">
+                <span>{t('{0} ページ目', String(page + 1))}</span>
+                {template.pages.length > 1 && <button className="link" onClick={() => put({ ...template, pages: template.pages.filter((_, k) => k !== page) })}>{t('ページを削除')}</button>}
+              </div>
+              <div className="page-map-grid">
+                {blocks.map(b => (
+                  <button key={b.id} className={`tile ${tileKind(b.type)}${b.id === focus ? ' on' : ''}`} aria-pressed={b.id === focus}
+                    style={{ gridColumn: `span ${widthsOf(b.type).length ? b.width : 4}` }} title={typeNames()[b.type]}
+                    onClick={() => onFocus(b.id === focus ? null : b.id)}>
+                    {b.type === 'divider' ? '' : (titled(b.type) && b.title) || typeNames()[b.type]}
+                  </button>
+                ))}
+                <select className="tile add" value="" aria-label={t('部品を追加')} title={t('部品を追加')} onChange={e => {
+                  const b = newBlock(e.target.value as BlockType)
+                  putPage(page, [...blocks, b]); onFocus(b.id)
+                }}>
+                  <option value="" disabled>{t('＋ 部品')}</option>
+                  {PART_GROUPS.map(g => <optgroup key={g.id} label={groupNames()[g.id]}>{g.types.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}</optgroup>)}
+                </select>
+              </div>
+            </div>
+          ))}
+          {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')}</button>}
+          {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます')}</p>}
+        </>}
+    </div>
+  )
+}

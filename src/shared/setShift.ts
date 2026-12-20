@@ -80,7 +80,7 @@ export const COLUMNS: Record<Exclude<SetBy, 'match'>, { keys: string[]; of: (r: 
   oppSetter: { keys: ['front', 'back'], of: r => (r.oppRot ? (FRONT_ROTATIONS.includes(r.oppRot) ? 'front' : 'back') : null) },
 }
 
-// A baseline and the lines compared with it. overall: for a column, every column's sets together (what its
+// A baseline and the lines compared with it. overall: for a column, every set looked at (what its
 // baseline is compared with).
 export interface ShiftGroup { title: string; base: ShiftLine; lines: ShiftLine[]; overall: ShiftLine | null }
 export interface SetShiftReport { groups: ShiftGroup[] }
@@ -88,9 +88,9 @@ export interface SetShiftReport { groups: ShiftGroup[] }
 export function setShiftReport(list: ReportMatch[], sel: SetSelect = DEFAULT_SELECT, by: SetBy = 'match', thresholds?: Partial<ShiftThresholds>): SetShiftReport {
   const rows = setRows(list).filter(r => isSelected(r, sel))
   const th = { thresholds }
-  const group = (title: string, part: SetRow[], overall: Record<SetPlace, number> | null): ShiftGroup => {
+  const group = (title: string, part: SetRow[], overall: Record<SetPlace, number> | null, vsWhole = false): ShiftGroup => {
     const counts = countRows(SET_PLACES, part)
-    const line = (label: string, of: SetRow[]): ShiftLine => { const c = countRows(SET_PLACES, of); return { label, counts: c, shift: distShift(SET_PLACES, c, counts, th) } }
+    const line = (label: string, of: SetRow[]): ShiftLine => { const c = countRows(SET_PLACES, of); return { label, counts: c, shift: distShift(SET_PLACES, c, vsWhole && overall ? overall : counts, th) } }
     return {
       title, base: { label: '', counts, shift: distShift(SET_PLACES, counts, overall, th) }, lines: list.map((m, i) => line(matchName(m), part.filter(r => r.match === i))),
       overall: overall ? { label: '', counts: overall, shift: distShift(SET_PLACES, overall, null, th) } : null,
@@ -98,8 +98,9 @@ export function setShiftReport(list: ReportMatch[], sel: SetSelect = DEFAULT_SEL
   }
   if (by === 'match') return { groups: [group('', rows, null)] }
   const { keys, of } = COLUMNS[by]
-  const overall = countRows(SET_PLACES, rows.filter(r => of(r) !== null))
-  return { groups: keys.map(k => group(k, rows.filter(r => of(r) === k), overall)) }
+  const overall = countRows(SET_PLACES, rows)
+  const vsWhole = SITUATION_BYS.includes(by as SituationBy) // a situation's matches are compared with the whole; a rotation's with the rotation in all matches
+  return { groups: keys.map(k => group(k, rows.filter(r => of(r) === k), overall, vsWhole)) }
 }
 
 // A split (score, the reception before, the serve, the other setter) seen rotation by rotation: a column for all
@@ -110,10 +111,11 @@ export const SITUATION_BYS: SituationBy[] = ['score', 'prev', 'serve', 'oppSette
 export interface RotationGrid { cols: string[]; base: ShiftLine[]; rows: { key: string; cells: ShiftLine[] }[] } // cols: 'all', then P1, P6, …
 export function setShiftGrid(list: ReportMatch[], sel: SetSelect, by: SituationBy, thresholds?: Partial<ShiftThresholds>): RotationGrid {
   const { keys, of } = COLUMNS[by]
-  const rows = setRows(list).filter(r => isSelected(r, sel) && of(r) !== null)
+  const all = setRows(list).filter(r => isSelected(r, sel))
+  const rows = all.filter(r => of(r) !== null)
   const cols = ['all', ...COLUMNS.rotation.keys]
-  const inCol = (c: string) => (c === 'all' ? rows : rows.filter(r => COLUMNS.rotation.of(r) === c))
-  const baseCounts = cols.map(c => countRows(SET_PLACES, inCol(c)))
+  const inCol = (c: string, from = rows) => (c === 'all' ? from : from.filter(r => COLUMNS.rotation.of(r) === c))
+  const baseCounts = cols.map(c => countRows(SET_PLACES, inCol(c, all))) // the whole, rotation by rotation
   return {
     cols,
     base: cols.map((c, i) => ({ label: '', counts: baseCounts[i], shift: distShift(SET_PLACES, baseCounts[i], null, { thresholds }) })),

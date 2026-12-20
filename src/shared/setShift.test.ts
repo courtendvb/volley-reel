@@ -69,6 +69,15 @@ describe('setShiftReport by situation', () => {
     d.plays.forEach(q => { if (q.rallyId === 2) q.awayRot = 3 })
     expect(by('oppSetter')).toMatchObject({ back: { right: 1, middle: 0 }, front: { right: 0, middle: 1 } })
   })
+  it('compares the matches of a situation with the whole, not with the column', () => {
+    const g = setShiftReport(list, DEFAULT_SELECT, 'serve').groups
+    expect(g[0].lines[0].shift!.tvd).toBeCloseTo(0.5, 10) // all right, against the whole's half right
+    expect(setShiftReport(list, DEFAULT_SELECT, 'rotation').groups[3].lines[0].shift!.tvd).toBeCloseTo(0, 10) // against that rotation in all matches
+  })
+  it('compares the situations of a rotation with that rotation\'s whole', () => {
+    const grid = setShiftGrid(list, DEFAULT_SELECT, 'serve')
+    expect(grid.base[grid.cols.indexOf('P4')].counts).toMatchObject({ right: 1, middle: 1 })
+  })
   it('compares a column with all columns together', () => {
     const g = setShiftReport(list, DEFAULT_SELECT, 'serve').groups[0]
     expect(g.overall!.counts).toMatchObject({ right: 1, middle: 1 })

@@ -13,7 +13,7 @@ type View = 'court' | 'table'
 const pct = (v: number) => `${Math.round(v * 100)}%`
 const signed = (v: number) => { const r = Math.round(v * 100); return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)}pt` }
 const repeatName = (r: Repeat) => ({ high: t('ほぼ固定'), mid: t('やや変化'), low: t('大きく変化') })[r]
-const byName = (b: SetBy) => ({ match: t('試合別'), rotation: t('ローテ別'), score: t('スコア状況別'), prev: t('相手のサーブラン別'), serve: t('相手のサーブ別'), oppSetter: t('相手セッターの前衛・後衛別') })[b]
+const byName = (b: SetBy) => ({ match: t('試合別'), rotation: t('ローテ別'), score: t('スコア状況別'), prev: t('相手のサーブラン別'), serve: t('相手のサーブ種類別'), oppSetter: t('相手セッターの前衛・後衛別') })[b]
 const colTitle = (by: SetBy, k: string) => ({
   rotation: k, early: t('自チーム 0–9 点'), mid: t('自チーム 10–19 点'), late: t('自チーム 20 点〜'),
   first: t('相手サーブ 1本目'), retry: t('相手サーブ 2本目以降'), jump: t('ジャンプサーブ'), float: t('フローター'), front: t('相手セッターが前衛（P2 P3 P4）'), back: t('相手セッターが後衛（P1 P6 P5）'),
@@ -140,6 +140,7 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
   const [byRot, setByRot] = useState(false) // a situation split, rotation by rotation
   const report = useMemo(() => setShiftReport(list, sel, by), [list, sel, by])
   const profile = useMemo(() => setterProfile(list, sel), [list, sel])
+  const ref = (g: { base: ShiftLine; overall: ShiftLine | null }) => (SITUATION_BYS.includes(by as SituationBy) && g.overall ? g.overall : g.base) // what a match's court is compared with: the whole for a situation, the column otherwise
   const situation = SITUATION_BYS.includes(by as SituationBy)
   const grid = useMemo(() => (situation && byRot ? setShiftGrid(list, sel, by as SituationBy) : null), [list, sel, by, situation, byRot])
   const setters = useMemo(() => setterList(list), [list])
@@ -190,19 +191,19 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
           <div className="shift-grid" style={{ gridTemplateColumns: `repeat(${report.groups.length}, max-content)` }}>
             {report.groups.map(g => <div key={g.title} className="shift-colhead"><h4>{colTitle(by, g.title)}</h4></div>)}
             {report.groups.map(g => <Court key={g.title + 'b'} line={g.base} base={g.overall} name={t('全試合')} />)}
-            {report.groups[0].lines.map((_, k) => report.groups[0].lines.length - 1 - k).filter(i => shown[i]).map(i => report.groups.map(g => <Court key={g.title + i} line={g.lines[i]} base={g.base} />))}
+            {report.groups[0].lines.map((_, k) => report.groups[0].lines.length - 1 - k).filter(i => shown[i]).map(i => report.groups.map(g => <Court key={g.title + i} line={g.lines[i]} base={ref(g)} />))}
           </div>
         ) : report.groups.map(g => (
           <div key={g.title} className="shift-group">
             {g.title && <h4>{colTitle(by, g.title)}</h4>}
-            <CompareTable lines={(by === 'match' ? g.lines : [...g.lines].reverse()).filter(l => shown[g.lines.indexOf(l)])} base={g.base} />
+            <CompareTable lines={(by === 'match' ? g.lines : [...g.lines].reverse()).filter(l => shown[g.lines.indexOf(l)])} base={ref(g)} />
           </div>
         ))}
         </>}
       </>}
-      {by !== 'match' && !grid && <p className="hint">{t('各列の一番上は、その条件の全試合の合計で、「ズレ」は全列を合わせた配分からのズレです。その下の試合は、その列の合計と比べています。得点は、そのラリーの前の自チームの得点。相手サーブ 1本目は、相手のサーブランの最初のサーブを受けたとき（直前のラリーが、こちらがレセプションで落としたものではないとき）、2本目以降は、直前のラリーでレセプションから決められなかったときです（切り返しのセットは入りません）。相手のサーブは、ジャンプサーブとフローター（ジャンプフローターを含む）に分けます')}</p>}
+      {by !== 'match' && !grid && <p className="hint">{t('各列の一番上は、その条件の全試合の合計で、「ズレ」は全体の配分からのズレです。その下の試合は、条件別では全体の配分と、ローテ別ではその列（そのローテ）の合計と比べています。得点は、そのラリーの前の自チームの得点。相手サーブ 1本目は、相手のサーブランの最初のサーブを受けたとき（直前のラリーが、こちらがレセプションで落としたものではないとき）、2本目以降は、直前のラリーでレセプションから決められなかったときです（切り返しのセットは入りません）。相手のサーブは、ジャンプサーブとフローター（ジャンプフローターを含む）に分けます')}</p>}
       {by === 'oppSetter' && <p className="hint">{t('相手セッターの前衛・後衛は、そのラリーの相手のローテーション（DVW の番号）から決めています。P2・P3・P4 が前衛、P1・P6・P5 が後衛です')}</p>}
-      {grid && <p className="hint">{t('一番左の列が全ローテーションの合計で、右にローテーションごとが並びます。各列の一番上は、その列のすべての条件の合計で、その下の各条件は、この合計と比べたズレです。試合ごとの行は出ません')}</p>}
+      {grid && <p className="hint">{t('一番左の列が全ローテーションの合計で、右にローテーションごとが並びます。各列の一番上は、そのローテの全体の配分（すべてのセット）で、その下の各条件は、これと比べたズレです。試合ごとの行は出ません')}</p>}
       <p className="hint">{t('上の表の「平均ズレ」は、各見方の各区分（試合・ローテ・条件）の配分が、全体の配分からどれだけずれているかを、セット数で重みを付けて平均したものです。「偶然の目安」は、同じセット数なら偶然だけで出るズレです。判定は、全体の配分どおりに配っていたとしてこれだけずれる確率（カイ二乗検定）が5%未満のときだけ「変わっている」とし、それ以外は「偶然の範囲」です。区分が細かいほどセットが少なくなり、変わっていても見つかりにくくなります（目安として、1つの条件に100セットほどあって、ようやく20ポイント前後の違いが見える程度です）')}</p>
       <p className="hint">{t('ズレ（TVD）は、配分の何％分を別の行き先に動かしたか（0〜100%）。5%まではほぼ固定、6〜12%はやや変化、13%以上は大きく変化。偏り（HHI）は各行き先の割合の2乗の和で、大きいほど特定の行き先に集中しています（均等なら 1÷行き先の数）。基準は、試合別なら全試合の配分、ローテ別ならそのローテの全試合の配分です（どちらもその試合を含みます）。セットが {0} 本未満の行は参考値です。表示は四捨五入のため、内訳が1%前後ずれることがあります', 15)}</p>
     </div>

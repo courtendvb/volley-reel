@@ -54,6 +54,25 @@ export function seasonMarks(skill: 'A' | 'S', effect: string): { color?: string;
   const color = lineOn(skill, effect), dot = pointOn(skill, effect)
   return { ...(color ? { color } : {}), ...(dot ? { dot } : {}) }
 }
+// ---- colours that read against each other ------------------------------------------------------
+const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const luminance = (hex: string) => {
+  const [r, g, b] = rgb(hex).map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export const contrast = (a: string, b: string) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+// The words on a colour: white, or dark where the colour is too light for white.
+export const inkOn = (fill: string) => (contrast(fill, '#FFFFFF') >= contrast(fill, '#0F172A') ? '#FFFFFF' : '#0F172A')
+// A colour as words or thin marks on `bg`: darkened until it reads (a pale season colour on white paper).
+export function readableOn(color: string, bg = '#FFFFFF', least = 3): string {
+  let c = color
+  for (let i = 0; i < 10 && contrast(c, bg) < least; i++) c = '#' + rgb(c).map(v => Math.round(v * 0.85).toString(16).padStart(2, '0')).join('')
+  return c.toUpperCase()
+}
+// Two colours too near to tell apart (a mark over its own colour, a frame beside the words).
+export const alike = (a: string, b: string) => { const [p, q] = [rgb(a), rgb(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 90 }
+// `mark` over `under`, or `other` where the two are alike.
+export const apartFrom = (mark: string, under: string, other: string) => (alike(mark, under) ? other : mark)
 export const codeColor = (code: string): string | undefined => codes[code.toUpperCase()]
 
 // The season's chart colours over the project's, evaluation by evaluation.

@@ -3,7 +3,7 @@
 // kinds of serve, courses and lines for notes), so the staff can carry on editing it; the second the
 // same numbers as a table. Pure: the courts and photos come in as pictures already drawn.
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, PER_ROW, sheetPages, SERVE_TYPES, TYPE_NAMES, type Server, type ServeScout } from './serveScout'
-import { cones, COURT_SHAPE, courtView, TYPE_COLOR, type ConeShape, type CourtShape } from './serveScoutHtml'
+import { cones, COURT_SHAPE, courtView, TYPE_COLOR, type ConeShape, type CourtShape, type TypeColors } from './serveScoutHtml'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
 import type { PlayerRole } from './types'
 
@@ -18,7 +18,7 @@ const ROW_PT = 15, HEAD = 3, COURT_ROWS = 8, TYPE_ROWS = 2, NOTE_ROWS = 4
 const BLOCK = HEAD + COURT_ROWS + TYPE_ROWS + 2 + NOTE_ROWS // a card's rows
 const TOP = 4 // a page's rows above the cards
 
-function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false): void {
+function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): void {
   const c = s.counts, notes = cardNotes(s), pct: CellStyle = { percent: true, align: 'center', bold: true, size: 11 }
   // The photo in the first column, beside the name and the numbers.
   put(sh, row, col, '', {}, [HEAD, 1])
@@ -53,7 +53,7 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
     for (const c of cones(s.lines, cone, shape)) {
       const ps = c.points.map(([px, py]): [number, number] => [x0 + px * sx, y0 + py * sy])
       const left = Math.min(...ps.map(p => p[0])), top = Math.min(...ps.map(p => p[1]))
-      const color = TYPE_COLOR[c.type]
+      const color = TC[c.type]
       sh.shapes.push({ name: `Cone ${s.jersey} ${TYPE_NAMES[c.type]}`, col, row: row + HEAD, x: left, y: top,
         w: Math.max(...ps.map(p => p[0])) - left, h: Math.max(...ps.map(p => p[1])) - top,
         points: ps.map(([px, py]) => [px - left, py - top]), fill: color, fillAlpha: 0.16, line: color, lineAlpha: 0.35 })
@@ -63,7 +63,7 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
   const tr = row + HEAD + COURT_ROWS
   for (let i = 0; i < TYPE_ROWS; i++) {
     const x = notes.types[i]
-    put(sh, tr + i, col, x ? `${TYPE_NAMES[x.type]}${notes.types.length > 1 ? ` (${Math.round(x.share * 100)}%)` : ''}` : '', x ? { bold: true, align: 'center', size: 11, border: { color: TYPE_COLOR[x.type], thick: true } } : {}, [1, COLS])
+    put(sh, tr + i, col, x ? `${TYPE_NAMES[x.type]}${notes.types.length > 1 ? ` (${Math.round(x.share * 100)}%)` : ''}` : '', x ? { bold: true, align: 'center', size: 11, border: { color: TC[x.type], thick: true } } : {}, [1, COLS])
   }
   // Where the serves in play went.
   const cr = tr + TYPE_ROWS, placed = COURSES.reduce((a, k) => a + (s.courses[k] ?? 0), 0)
@@ -79,7 +79,7 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
 
 // courts / photos: by player key. logo: the team's, at the top left of each page (none: the place is left empty).
 // cone: the cones' shape (none: no cones). withIdx: the serve index too (the team's own: src/internal/README.md).
-export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false): Uint8Array {
+export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): Uint8Array {
   const sh = sheet('Serve scouting', { fitPage: true, noGrid: true })
   for (let i = 0; i < PER_ROW * (COLS + 1) - 1; i++) sh.widths.set(i, i % (COLS + 1) === COLS ? GAP_W : COL_W)
   const t = r.total, when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
@@ -99,7 +99,7 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
       put(sh, row, 9 + i * 2, l as string, th, [1, 2])
       put(sh, row + 1, 9 + i * 2, v as number, { ...tv, percent: l === 'BP%' || l === 'S=' || l === 'Ace', index: l === 'Idx' }, [1, 2])
     })
-    SERVE_TYPES.forEach((k, i) => put(sh, row + i, 20, TYPE_NAMES[k], { bold: true, align: 'center', size: 9, border: { color: TYPE_COLOR[k], thick: true } }, [1, 3]))
+    SERVE_TYPES.forEach((k, i) => put(sh, row + i, 20, TYPE_NAMES[k], { bold: true, align: 'center', size: 9, border: { color: TC[k], thick: true } }, [1, 3]))
     sh.heights.set(row, 20); sh.heights.set(row + 1, 20)
   }
   // The pages: three rows of four cards each, a page break after each page.
@@ -109,7 +109,7 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
     row += TOP
     for (const line of rows) {
       for (let i = 0; i < BLOCK; i++) sh.heights.set(row + i, ROW_PT)
-      line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape, withIdx) })
+      line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape, withIdx, TC) })
       row += BLOCK + 1
     }
     put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8 }, [1, 23])

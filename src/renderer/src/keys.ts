@@ -1,4 +1,5 @@
 import { allSeasons, currentSeason, saveSeasons } from './seasons'
+import { cleanTypeColors, type TypeColors } from '../../shared/serveScoutHtml'
 import { RECEPTION_OPACITY, RECEPTION_OPACITY_MIN, cleanReception, type ReceptionAreas } from '../../shared/reception'
 import type { KeyboardEvent } from 'react'
 import { cleanSkillSec, type SkillSec } from '../../shared/reel'
@@ -88,3 +89,10 @@ export const setTypeRules = (r: TypeRules) => {
   if (season) void saveSeasons(allSeasons().map(x => (x.id === season.id ? { ...x, typeRules: r } : x))).catch(() => {})
   else try { localStorage.setItem('vr.typeRules', JSON.stringify(r)) } catch { /* not kept */ }
 }
+
+
+// The colours of the jump and float serves on the serve sheet (設定 → 資料を作る). Kept on this computer.
+export const serveColors = (): TypeColors => {
+  try { return cleanTypeColors(JSON.parse(localStorage.getItem('vr.serveColors') ?? 'null')) } catch { return cleanTypeColors(null) }
+}
+export const setServeColors = (c: TypeColors) => { try { localStorage.setItem('vr.serveColors', JSON.stringify(c)) } catch { /* not kept */ } }

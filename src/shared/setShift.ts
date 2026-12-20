@@ -138,7 +138,10 @@ export interface ProfileLine {
   worst: { key: string; shift: DistShift<SetPlace> } | null // the unit shifted most (one with enough sets first)
   whole: Record<SetPlace, number> // the sets of this view together: what each unit is compared with
   units: ProfileUnit[] // the units shifted by more than chance gives, the biggest shift first (with enough sets)
+  blur: Blur[] // how much the matches differ within each condition (for the match view: all of them)
 }
+// How much the matches differ from each other: each match's distribution against the pooled one of its condition, averaged by sets.
+export interface Blur { key: string; n: number; mean: number | null; chance: number; p: number | null; real: boolean }
 // A unit (a match, a rotation, a condition) that really differs from the whole: the move of every place, in points.
 export interface ProfileUnit { key: string; n: number; tvd: number; counts: Record<SetPlace, number>; deltas: { key: SetPlace; delta: number }[] }
 // What chance alone gives for n sets drawn from shares q: the mean absolute deviation of each share, halved and summed.
@@ -148,6 +151,17 @@ export const chanceTvd = (q: Record<SetPlace, number>, n: number): number => {
   return 0.5 * Math.sqrt(2 / Math.PI) * SET_PLACES.reduce((a, k) => { const p = q[k] / sum; return a + Math.sqrt((p * (1 - p)) / n) }, 0)
 }
 export const ALPHA = 0.05 // a shift this unlikely by chance (chi-square) is taken as real
+
+function blurOf(key: string, lines: ShiftLine[], pooled: Record<SetPlace, number>, thresholds?: Partial<ShiftThresholds>): Blur {
+  const units = lines.map(l => ({ l, n: SET_PLACES.reduce((a, k) => a + l.counts[k], 0) })).filter(u => u.n > 0)
+  const shifts = units.map(u => distShift(SET_PLACES, u.l.counts, pooled, { thresholds })!)
+  const total = units.reduce((a, u) => a + u.n, 0)
+  const mean = total && shifts[0]?.tvd != null ? units.reduce((a, u, i) => a + shifts[i].tvd! * u.n, 0) / total : null
+  const chance = total ? units.reduce((a, u) => a + chanceTvd(pooled, u.n) * u.n, 0) / total : 0
+  const places = SET_PLACES.filter(k => pooled[k] > 0).length, df = (units.length - 1) * Math.max(0, places - 1)
+  const p = units.length > 1 && df > 0 ? chiP(units.reduce((a, u) => a + chiSquare(SET_PLACES, u.l.counts, pooled).x, 0), df) : null
+  return { key, n: total, mean, chance, p, real: p !== null && p < ALPHA && shifts.some(x => !x.small) }
+}
 
 export function setterProfile(list: ReportMatch[], sel: SetSelect = DEFAULT_SELECT, thresholds?: Partial<ShiftThresholds>): ProfileLine[] {
   return SET_BYS.map(by => {
@@ -169,7 +183,8 @@ export function setterProfile(list: ReportMatch[], sel: SetSelect = DEFAULT_SELE
     const pView = live.length > 1 ? chiP(stat, (live.length - 1) * Math.max(0, places - 1)) : null
     const real = live.filter(u => !u.line.shift!.small && test(u) < ALPHA).sort((a, b) => b.line.shift!.tvd! - a.line.shift!.tvd!)
     const unit = (u: typeof live[number]): ProfileUnit => ({ key: u.key, n: weight(u), tvd: u.line.shift!.tvd!, counts: u.line.counts, deltas: distShift(SET_PLACES, u.line.counts, u.whole, { thresholds: { ...thresholds, top: SET_PLACES.length } })!.deltas })
-    return { by, whole: units[0]?.whole ?? countRows(SET_PLACES, []), units: real.map(unit), n: total, mean, chance, p: pView, real: pView !== null && pView < ALPHA && live.some(u => !u.line.shift!.small), worst: worst && { key: worst.key, shift: worst.line.shift! } }
+    const blur = by === 'match' ? [blurOf('', groups[0].lines, groups[0].base.counts, thresholds)] : groups.map(g => blurOf(g.title, g.lines, g.base.counts, thresholds))
+    return { by, blur, whole: units[0]?.whole ?? countRows(SET_PLACES, []), units: real.map(unit), n: total, mean, chance, p: pView, real: pView !== null && pView < ALPHA && live.some(u => !u.line.shift!.small), worst: worst && { key: worst.key, shift: worst.line.shift! } }
   })
 }
 

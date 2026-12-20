@@ -123,3 +123,22 @@ describe('setterProfile', () => {
     expect(chanceTvd(q, 100)).toBeCloseTo(0.5 * Math.sqrt(2 / Math.PI) * (0.049 + 0.0458 + 0.0458), 3)
   })
 })
+
+describe('setterProfile blur between matches', () => {
+  const ALL = { recs: ['#', '+', '!', '-'], trans: true }
+  const big = (tgt: string) => Array.from({ length: 20 }, (_, i) => rally(1 + i * 2, tgt, '#')).flat()
+  it('is the matches\' difference within the condition, one per condition', () => {
+    const l = setterProfile([match('a', big('B')), match('b', big('C'))], ALL).find(x => x.by === 'serve')!
+    // no serves in these fixtures: nothing to compare
+    expect(l.blur.every(b => b.mean === null)).toBe(true)
+    const m = setterProfile([match('a', big('B')), match('b', big('C'))], ALL).find(x => x.by === 'match')!
+    expect(m.blur).toHaveLength(1); expect(m.blur[0].mean).toBeCloseTo(0.5, 10); expect(m.blur[0].real).toBe(true)
+  })
+  it('sees a condition whose matches differ', () => {
+    const rs = (tgt: string, score: number) => Array.from({ length: 20 }, (_, i) => rally(1 + i * 2, tgt, '#').map(p => ({ ...p, score: { home: score, away: 0 } }))).flat()
+    const l = setterProfile([match('a', rs('B', 3)), match('b', rs('C', 3))], ALL).find(x => x.by === 'score')!
+    expect(l.blur.map(b => b.key)).toEqual(['early', 'mid', 'late'])
+    expect(l.blur[0].mean).toBeCloseTo(0.5, 10); expect(l.blur[0].real).toBe(true); expect(l.blur[1].mean).toBeNull()
+  })
+})
+

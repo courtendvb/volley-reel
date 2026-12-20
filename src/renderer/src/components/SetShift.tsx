@@ -93,24 +93,39 @@ function CompareTable({ lines, base }: { lines: ShiftLine[]; base: ShiftLine }) 
 function Profile({ lines, by, onPick }: { lines: ProfileLine[]; by: SetBy; onPick: (b: SetBy) => void }) {
   const live = lines.filter(l => l.mean !== null)
   if (!live.length) return null
-  const all = { mean: live.reduce((a, l) => a + l.mean!, 0) / live.length, chance: live.reduce((a, l) => a + l.chance, 0) / live.length }
-  const say = (mean: number, chance: number, real: boolean) => (real ? repeatName(repeatOf(mean)) : t('偶然の範囲'))
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null)
+  const say = (m: number, real: boolean) => (real ? repeatName(repeatOf(m)) : t('偶然の範囲'))
+  const cond = live.filter(l => l.by !== 'match') // the condition views: how far the conditions differ from the whole
+  const blurs = live.flatMap(l => l.blur).filter(x => x.mean !== null)
+  const allCond = mean(cond.map(l => l.mean!)), allBlur = mean(blurs.map(x => x.mean!))
   return (
     <table className="analysis-table shift-profile">
-      <caption>{t('このセッターの、自分の平均からのズレ（見方ごと）')}</caption>
-      <thead><tr><th>{t('見方')}</th><th className="key">{t('平均ズレ')}</th><th title={t('同じセット数なら偶然だけで出るズレの目安')}>{t('偶然の目安')}</th><th>{t('判定')}</th><th>{t('いちばん動いた所')}</th></tr></thead>
+      <caption>{t('条件による違いと、試合ごとのブレ（見方ごと）')}</caption>
+      <thead><tr>
+        <th>{t('見方')}</th>
+        <th className="key" title={t('条件ごとの配分が、全体の配分からどれだけ違うか')}>{t('条件による違い')}</th><th title={t('同じセット数なら偶然だけで出るズレの目安')}>{t('偶然の目安')}</th><th>{t('判定')}</th>
+        <th title={t('同じ条件の中で、試合ごとの配分が、その条件の合計からどれだけ違うか')}>{t('試合ごとのブレ')}</th>
+        <th>{t('いちばん動いた所')}</th>
+      </tr></thead>
       <tbody>
         {lines.map(l => (
           <tr key={l.by} className={l.by === by ? 'lead' : undefined} onClick={() => onPick(l.by)} style={{ cursor: 'pointer' }}>
             <th>{byName(l.by)}</th>
-            {l.mean === null ? <><td className="key">—</td><td /><td className="muted">{t('対象外')}</td><td /></> : <>
-              <td className="key"><span className="shift-bar" style={{ width: `${Math.min(100, (l.mean / 0.3) * 100)}%` }} />{pct(l.mean)}</td>
-              <td>{pct(l.chance)}</td><td>{say(l.mean, l.chance, l.real)}</td>
+            {l.mean === null ? <><td className="key">—</td><td /><td className="muted">{t('対象外')}</td><td /><td /></> : <>
+              {l.by === 'match' ? <><td className="key">—</td><td /><td /></> : <>
+                <td className="key"><span className="shift-bar" style={{ width: `${Math.min(100, (l.mean / 0.3) * 100)}%` }} />{pct(l.mean)}</td>
+                <td>{pct(l.chance)}</td><td>{say(l.mean, l.real)}</td></>}
+              <td className="shift-say">{l.blur.filter(x => x.mean !== null).map(x => (
+                <span key={x.key} className={`shift-chip${x.real ? ' down' : ''}`} title={`${t('偶然の目安')} ${pct(x.chance)}`}>{x.key ? `${colTitle(l.by, x.key)} ` : ''}{pct(x.mean!)}{x.real ? '' : ` ${t('偶然の範囲')}`}</span>
+              ))}</td>
               <td className="shift-say">{l.worst && <>{colTitle(l.by, l.worst.key)} {l.worst.shift.tvd !== null && <b>{pct(l.worst.shift.tvd)}</b>} <Deltas s={l.worst.shift} /> <Badge s={l.worst.shift} /></>}</td>
             </>}
           </tr>
         ))}
-        <tr className="total"><th>{t('総合')}</th><td className="key">{pct(all.mean)}</td><td>{pct(all.chance)}</td><td>{say(all.mean, all.chance, live.some(l => l.real))}</td><td /></tr>
+        <tr className="total"><th>{t('総合')}</th>
+          <td className="key">{allCond === null ? '—' : pct(allCond)}</td><td /><td>{allCond === null ? '' : say(allCond, cond.some(l => l.real))}</td>
+          <td>{allBlur === null ? '' : <>{pct(allBlur)} {say(allBlur, blurs.some(x => x.real))}</>}</td><td />
+        </tr>
       </tbody>
     </table>
   )
@@ -204,7 +219,7 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
       {by !== 'match' && !grid && <p className="hint">{t('各列の一番上は、その条件の全試合の合計で、「ズレ」は全体の配分からのズレです。その下の試合は、条件別では全体の配分と、ローテ別ではその列（そのローテ）の合計と比べています。得点は、そのラリーの前の自チームの得点。相手サーブ 1本目は、相手のサーブランの最初のサーブを受けたとき（直前のラリーが、こちらがレセプションで落としたものではないとき）、2本目以降は、直前のラリーでレセプションから決められなかったときです（切り返しのセットは入りません）。相手のサーブは、ジャンプサーブとフローター（ジャンプフローターを含む）に分けます')}</p>}
       {by === 'oppSetter' && <p className="hint">{t('相手セッターの前衛・後衛は、そのラリーの相手のローテーション（DVW の番号）から決めています。P2・P3・P4 が前衛、P1・P6・P5 が後衛です')}</p>}
       {grid && <p className="hint">{t('一番左の列が全ローテーションの合計で、右にローテーションごとが並びます。各列の一番上は、そのローテの全体の配分（すべてのセット）で、その下の各条件は、これと比べたズレです。試合ごとの行は出ません')}</p>}
-      <p className="hint">{t('上の表の「平均ズレ」は、各見方の各区分（試合・ローテ・条件）の配分が、全体の配分からどれだけずれているかを、セット数で重みを付けて平均したものです。「偶然の目安」は、同じセット数なら偶然だけで出るズレです。判定は、全体の配分どおりに配っていたとしてこれだけずれる確率（カイ二乗検定）が5%未満のときだけ「変わっている」とし、それ以外は「偶然の範囲」です。区分が細かいほどセットが少なくなり、変わっていても見つかりにくくなります（目安として、1つの条件に100セットほどあって、ようやく20ポイント前後の違いが見える程度です）')}</p>
+      <p className="hint">{t('上の表の「条件による違い」は、条件（ローテ・得点・サーブなど）ごとの配分が、全体の配分からどれだけ違うかを、「試合ごとのブレ」は、同じ条件の中で、試合ごとの配分がその条件の合計からどれだけ違うかを、それぞれセット数で重みを付けて平均したものです。「偶然の目安」は、同じセット数なら偶然だけで出るズレです。判定は、全体の配分どおり（ブレの方は、その条件の合計どおり）に配っていたとして、これだけずれる確率（カイ二乗検定）が5%未満のときだけ「変わっている」とし、それ以外は「偶然の範囲」です。区分が細かいほどセットが少なくなり、変わっていても見つかりにくくなります（目安として、1つの条件に100セットほどあって、ようやく20ポイント前後の違いが見える程度です）')}</p>
       <p className="hint">{t('ズレ（TVD）は、配分の何％分を別の行き先に動かしたか（0〜100%）。5%まではほぼ固定、6〜12%はやや変化、13%以上は大きく変化。偏り（HHI）は各行き先の割合の2乗の和で、大きいほど特定の行き先に集中しています（均等なら 1÷行き先の数）。基準は、試合別なら全試合の配分、ローテ別ならそのローテの全試合の配分です（どちらもその試合を含みます）。セットが {0} 本未満の行は参考値です。表示は四捨五入のため、内訳が1%前後ずれることがあります', 15)}</p>
     </div>
   )

@@ -1,6 +1,6 @@
 // This computer's settings for the app (settings.json in the user data folder): where the library
 // is, the recent projects, the interface language, whether the start record is sent (ping.ts). A self-check never writes them.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { RecentProject } from '../shared/types'
@@ -13,17 +13,45 @@ export interface AppSettings { libraryPath?: string; recentProjects?: RecentProj
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
-export function readSettings(): AppSettings {
-  try { return JSON.parse(readFileSync(settingsFile(), 'utf8')) } catch { return {} }
+// The file, else its .bak; null when neither can be read (a half-written or damaged file).
+function readStored(): AppSettings | null {
+  for (const f of [settingsFile(), `${settingsFile()}.bak`]) {
+    try { return JSON.parse(readFileSync(f, 'utf8')) } catch { /* the next one */ }
+  }
+  return null
 }
 
+export function readSettings(): AppSettings {
+  return readStored() ?? {}
+}
+
+// Written whole to a temp file and renamed into place, the old one kept as .bak: a crash mid-write can't
+// leave a half file. A file that exists but can't be read is never written over from nothing (that would
+// drop the library's place and every recent project): it is set aside as .broken first.
 export function saveSettings(patch: Partial<AppSettings>): void {
   if (process.env.VR_SMOKE) return // smoke runs never touch the user's settings
-  writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...patch }, null, 2))
+  const file = settingsFile()
+  const stored = readStored()
+  if (!stored && existsSync(file)) copyFileSync(file, `${file}.broken`)
+  if (existsSync(file) && stored) copyFileSync(file, `${file}.bak`)
+  writeFileSync(`${file}.tmp`, JSON.stringify({ ...stored, ...patch }, null, 2))
+  renameSync(`${file}.tmp`, file)
 }
 
+// How many projects the list remembers: a project pushed off it is still on disk, but gone from the home screen.
+const RECENT_LIMIT = 100
+
+// What is remembered, whether or not the folder is there now: a project on a drive that is unplugged or a
+// folder that is syncing comes back when it does, so a save of the list must not drop it.
+function storedRecent(): RecentProject[] {
+  return readSettings().recentProjects ?? []
+}
+
+const hasProject = (dir: string) => existsSync(join(dir, 'project.json')) || existsSync(join(dir, 'project.json.bak'))
+
+// What the home screen lists and the rest of the app looks through: those whose folder is there now.
 export function recentProjects(): RecentProject[] {
-  return (readSettings().recentProjects ?? []).filter(p => existsSync(join(p.path, 'project.json')))
+  return storedRecent().filter(p => hasProject(p.path))
 }
 
 // The recent projects as the home screen lists them: each with its target team and how many matches it
@@ -39,6 +67,11 @@ export function recentForHome(): RecentProject[] {
 }
 
 export function rememberProject(p: Project): void {
-  const rest = recentProjects().filter(r => r.path.toLowerCase() !== p.dir.toLowerCase())
-  saveSettings({ recentProjects: [{ path: p.dir, name: p.name, openedAt: new Date().toISOString() }, ...rest].slice(0, 12) })
+  const rest = storedRecent().filter(r => r.path.toLowerCase() !== p.dir.toLowerCase())
+  saveSettings({ recentProjects: [{ path: p.dir, name: p.name, openedAt: new Date().toISOString() }, ...rest].slice(0, RECENT_LIMIT) })
+}
+
+// A renamed project's new name in the list; the ones not there now keep their place.
+export function renameRecent(path: string, name: string): void {
+  saveSettings({ recentProjects: storedRecent().map(r => r.path.toLowerCase() === path.toLowerCase() ? { ...r, name } : r) })
 }

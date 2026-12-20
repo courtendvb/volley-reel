@@ -35,7 +35,7 @@ import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } f
 import { Library } from './library'
 import { CompareStore } from './compare'
 import { Project } from './project'
-import { readSettings, recentForHome, recentProjects, rememberProject, saveSettings } from './appSettings'
+import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
 import { readCodeFiles } from './codeTables'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
@@ -431,7 +431,7 @@ function registerIpc(): void {
     const f = await projectFile(path)
     if (!f) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
     await writeJSON(join(path, 'project.json'), { ...f, name: n })
-    saveSettings({ recentProjects: recentProjects().map(r => r.path.toLowerCase() === path.toLowerCase() ? { ...r, name: n } : r) })
+    renameRecent(path, n)
     return recentForHome()
   })
   // Undo of match:delete (the notice after it). The open project gets it back too.

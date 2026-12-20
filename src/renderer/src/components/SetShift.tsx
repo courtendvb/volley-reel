@@ -131,23 +131,6 @@ function Profile({ lines, by, onPick }: { lines: ProfileLine[]; by: SetBy; onPic
   )
 }
 
-// For the meeting: the whole's distribution, and where a condition really moves it, in points (only the ones
-// beyond what chance gives).
-function Meeting({ lines }: { lines: ProfileLine[] }) {
-  const share = (c: Record<SetPlace, number>) => { const n = SET_PLACES.reduce((a, k) => a + c[k], 0); return SET_PLACES.filter(k => c[k]).map(k => `${PLACE_NAMES[k]} ${pct(c[k] / n)}`).join('・') }
-  const blocks = lines.filter(l => l.mean !== null).map(l => ({
-    head: `${byName(l.by)}: ${t('全体')} ${share(l.whole)}`,
-    items: l.units.map(u => `${colTitle(l.by, u.key)}（n=${u.n}）: ${u.deltas.filter(d => Math.round(d.delta * 100) !== 0).map(d => `${PLACE_NAMES[d.key]} ${signed(d.delta)}`).join('・')}`),
-  })).filter(b => b.items.length)
-  const text = blocks.map(b => [b.head, ...b.items.map(i => '  ' + i)].join('\n')).join('\n')
-  return (
-    <div className="shift-meeting">
-      <h4>{t('ミーティング用（全体 → 条件）')}{blocks.length > 0 && <button onClick={() => void navigator.clipboard.writeText(text)}>{t('コピー')}</button>}</h4>
-      {blocks.length ? blocks.map(b => <div key={b.head}><b>{b.head}</b><ul>{b.items.map(i => <li key={i}>{i}</li>)}</ul></div>) : <p className="muted">{t('偶然を超えて変わった条件はありません')}</p>}
-    </div>
-  )
-}
-
 export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) {
   const [view, setView] = useState<View>('court')
   const [by, setBy] = useState<SetBy>('match')
@@ -182,7 +165,6 @@ export function SetShift({ list, team }: { list: ReportMatch[]; team: string }) 
         <label className="check" title={t('レセプション以外（ディグ・チャンスボールなど）からのセット')}><input type="checkbox" checked={sel.trans} onChange={e => setSel(x => ({ ...x, trans: e.target.checked }))} />{t('切り返し')}</label>
       </div>
       <Profile lines={profile} by={by} onPick={setBy} />
-      <Meeting lines={profile} />
       <p className="muted">{by === 'match' ? t('{0} のセットの行き先（全試合の配分と比べる）', team) : t('{0} のセットの行き先（{1}ごとの全試合の配分と比べる）', team, byName(by).replace(/別$/, ''))}</p>
       {empty ? <p className="muted">{t('セットのデータがありません')}</p> : <>
         {grid ? (() => {

@@ -104,16 +104,6 @@ describe('setterProfile', () => {
     expect(l.n).toBe(4); expect(l.mean).toBeCloseTo(0.5, 10); expect(l.worst).not.toBeNull()
     expect(l.real).toBe(false) // two sets each: far too few to say it is more than chance
   })
-  it('lists the units that differ by more than chance, with every move in points', () => {
-    const big = (tgt: string) => Array.from({ length: 20 }, (_, i) => rally(1 + i * 2, tgt, '#')).flat()
-    const mm = [match('a', big('B')), match('b', big('C'))]
-    const l = setterProfile(mm, ALL).find(x => x.by === 'match')!
-    expect(l.units.map(u => u.key.length > 0)).toEqual([true, true])
-    expect(l.units[0].tvd).toBeCloseTo(0.5, 10)
-    expect(l.units[0].deltas.map(d => Math.round(d.delta * 100)).sort((a, b) => a - b)).toEqual([-50, 50])
-    expect(l.whole).toMatchObject({ right: 20, middle: 20 })
-    expect(l.real).toBe(true); expect(l.p!).toBeLessThan(0.001)
-  })
   it('has nothing to compare for a setter who never played', () => {
     expect(setterProfile([m1, m2], { ...ALL, setter: '*99' }).every(l => l.mean === null && !l.real && l.worst === null)).toBe(true)
   })

@@ -27,8 +27,9 @@ import { ScopeChoice } from './ScopeChoice'
 import { SecInput } from './ReelPanel'
 import { SKILL_CODES, skillName } from '../../../shared/labels'
 import { DEFAULT_RANGE, type SkillSec } from '../../../shared/reel'
-import { setSkillSec, setSkillShift, setTypeRules, skillSec, skillShift, typeRules } from '../keys'
+import { serveColors, setServeColors, setSkillSec, setSkillShift, setTypeRules, skillSec, skillShift, typeRules } from '../keys'
 import { DEFAULT_TYPE_RULES, TYPE_ROWS_MAX, type AttackBy, type TypeRules } from '../../../shared/typeShare'
+import { TYPE_COLOR, cleanTypeColors, type TypeColors } from '../../../shared/serveScoutHtml'
 import { SKILL_SHIFT_MAX, type SkillShift } from '../../../shared/skillShift'
 
 // Fonts every computer of its kind has; the list a project's headline can pick from.
@@ -138,7 +139,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
       [t('見た目（共通かプロジェクトごと）'), [['headline', t('見出し')], ['lines', t('チャートの色と点')], ['display', t('表示の初期値と見た目')]]],
     ] as [string, [string, string][]][] : []),
     ...(library ? [[t('倉庫'), [['logos', t('チームのロゴ')], ['roster', t('選手表')], ['season', t('シーズン')], ['addons', t('アドオン')]]]] as [string, [string, string][]][] : []),
-    [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['info', t('アプリの情報')]]],
+    [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['reports', t('資料を作る')], ['info', t('アプリの情報')]]],
   ]
 
   const save = async () => {
@@ -356,6 +357,12 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           <ReceptionPainter />
         </section>
 
+        <section {...page('reports')}>
+          <span className="field-label wide">{t('資料を作る')}</span>
+          <ServeColorRows />
+          <p className="hint">{t('サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。')}</p>
+        </section>
+
         <section {...page('look')}>
           <span className="field-label wide">{t('アプリの見た目')}</span>
           <div className="filter-row">
@@ -398,6 +405,23 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           </> : <button className="primary" onClick={onClose}>{t('閉じる')}</button>}
         </div>
       </div>
+    </div>
+  )
+}
+
+// The jump and float colours of the serve sheet (資料を作る). Kept at once.
+function ServeColorRows() {
+  const [colors, setColors] = useState<TypeColors>(serveColors)
+  const keep = (next: TypeColors) => { setColors(next); setServeColors(next) }
+  return (
+    <div className="skill-secs">
+      {([['jump', t('ジャンプサーブ')], ['float', t('フローターサーブ')]] as [keyof TypeColors, string][]).map(([k, label]) => (
+        <div key={k} className="filter-row">
+          <span className="field-label">{label}</span>
+          <PaletteColor value={colors[k]} label={label} onChange={c => keep(cleanTypeColors({ ...colors, [k]: c }))} />
+        </div>
+      ))}
+      <div><button className="link" onClick={() => keep(TYPE_COLOR)}>{t('既定に戻す')}</button></div>
     </div>
   )
 }

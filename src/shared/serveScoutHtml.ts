@@ -13,6 +13,13 @@ export const rate = (n: number, of: number) => (of ? pc(n / of) : '–')
 export const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 export const TYPE_COLOR: Record<ServeType, string> = { jump: '#DC2626', float: '#EAB308' }
+// The colours chosen in 設定 → 資料を作る (a missing or malformed one: the usual).
+export type TypeColors = Record<ServeType, string>
+export const cleanTypeColors = (v: unknown): TypeColors => {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<ServeType, unknown>>
+  const ok = (x: unknown, d: string) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x.toUpperCase() : d)
+  return { jump: ok(o.jump, TYPE_COLOR.jump), float: ok(o.float, TYPE_COLOR.float) }
+}
 const NO_TYPE = '#94A3B8'
 export const ROLE_FILL: Record<PlayerRole, string> = { OP: '#DC2626', MB: '#16A34A', OH: '#2563EB', S: '#FACC15', L: '#64748B' }
 // Floats drawn first, jumps last (on top), as the hand-made sheets show the jump serves most.
@@ -94,7 +101,8 @@ export type ConeShape = 'polygon' | 'triangle' | 'none'
 // fan: the share of the shots in each of five equal angles from where they were hit, as the video's
 // overlay draws them (the attack sheet's).
 // shape: the court's perspective (CourtShape; missing: the usual).
-export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; shape?: CourtShape }
+// typeColors: the colours of the jump and float serves (missing: TYPE_COLOR).
+export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; shape?: CourtShape; typeColors?: TypeColors }
 export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone: 'polygon', heat: false }
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
@@ -226,11 +234,12 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
   const zones = `<g stroke="#334155" stroke-width="0.45">${seg(at(0, 1 / 3), at(1, 1 / 3))}</g><g stroke="#94A3B8" stroke-width="0.4">${seg(serverAt(0, 1 / 3), serverAt(1, 1 / 3))}</g>`
     + (look.grid ? `<g stroke="#334155" stroke-width="0.4">${seg(at(0, 2 / 3), at(1, 2 / 3))}${[1 / 3, 2 / 3].map(x => seg(at(x, 0), at(x, 1))).join('')}</g>` : '')
   // The cones under the lines, faint.
-  const cone = (withCones ? coneShapes(lines, look.cone, multi) : []).map(c => `<polygon points="${c.points.map(pt).join(' ')}" fill="${coneColor ?? TYPE_COLOR[c.type]}" fill-opacity="0.16" stroke="${coneColor ?? TYPE_COLOR[c.type]}" stroke-opacity="0.35" stroke-width="0.5" stroke-linejoin="round"/>`).join('')
+  const TC = look.typeColors ?? TYPE_COLOR
+  const cone = (withCones ? coneShapes(lines, look.cone, multi) : []).map(c => `<polygon points="${c.points.map(pt).join(' ')}" fill="${coneColor ?? TC[c.type]}" fill-opacity="0.16" stroke="${coneColor ?? TC[c.type]}" stroke-opacity="0.35" stroke-width="0.5" stroke-linejoin="round"/>`).join('')
   // Many serves: thinner, fainter lines, so where most of them went still shows.
   const n = lines.length, op = n > 300 ? 0.08 : n > 120 ? 0.14 : n > 40 ? 0.25 : n > 15 ? 0.4 : 0.6
   const marks = SERVE_ORDER.flatMap(t => lines.filter(l => l.type === t)).concat(lines.filter(l => !l.type)).map(l => {
-    const c = l.color ?? (l.type ? TYPE_COLOR[l.type] : NO_TYPE), [x2, y2] = at(l.x, l.depth), [x1, y1] = start(l)
+    const c = l.color ?? (l.type ? TC[l.type] : NO_TYPE), [x2, y2] = at(l.x, l.depth), [x1, y1] = start(l)
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
       + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
@@ -250,7 +259,7 @@ export function card(s: Server | null, photo?: string, look: CourtLook = COURT_L
   const role = s.role ? `<span class="role" style="background:${ROLE_FILL[s.role]};color:${s.role === 'S' ? '#0F172A' : '#FFFFFF'}">${s.role}</span>` : '<span class="role none">–</span>'
   const placed = COURSES.reduce((a, k) => a + (s.courses[k] ?? 0), 0)
   const courses = COURSES.map(k => `<span${k === 4 && notes.short ? ' class="hot"' : ''}><em>${COURSE_NAMES[k]}</em>${rate(s.courses[k] ?? 0, placed)}</span>`).join('')
-  const types = notes.types.map(x => `<div class="type" style="border-color:${TYPE_COLOR[x.type]}">${TYPE_NAMES[x.type]}${notes.types.length > 1 ? ` (${pc(x.share)})` : ''}</div>`)
+  const types = notes.types.map(x => `<div class="type" style="border-color:${(look.typeColors ?? TYPE_COLOR)[x.type]}">${TYPE_NAMES[x.type]}${notes.types.length > 1 ? ` (${pc(x.share)})` : ''}</div>`)
   while (types.length < 2) types.push('<div class="type none"></div>')
   const lines = [notes.main, notes.one ? 'Only one serve' : null].filter(Boolean).map(x => `<div class="note">${esc(x!)}</div>`)
   if (notes.short) lines.push(`<div class="note warn">※ ${notes.short === 'many' ? 'Many Short' : 'Short Serve'}</div>`)
@@ -270,7 +279,7 @@ export function card(s: Server | null, photo?: string, look: CourtLook = COURT_L
 export function serveScoutHtml(r: ServeScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
   const t = r.total, pages = sheetPages(r.servers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
-  const legend = (['float', 'jump'] as ServeType[]).map(k => `<span><i style="background:${TYPE_COLOR[k]}"></i>${TYPE_NAMES[k]}</span>`).join('')
+  const legend = (['float', 'jump'] as ServeType[]).map(k => `<span><i style="background:${(look.typeColors ?? TYPE_COLOR)[k]}"></i>${TYPE_NAMES[k]}</span>`).join('')
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Serve scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
     + `<table class="totals"><tr>${withIdx ? '<th>Idx</th>' : ''}<th>BP%</th><th>S=</th><th>Ace</th><th>TOTAL</th></tr><tr>${withIdx ? `<td>${serveIdx(t)}</td>` : ''}<td>${rate(t.brk, t.n)}</td><td>${rate(t.err, t.n)}</td><td${aceHot(t) ? ' class="ace"' : ''}>${rate(t.ace, t.n)}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}<span><i class="dot"></i>Ace</span><span><i class="cone"></i>Course</span><span><i class="short"></i>Short</span></div></header>`

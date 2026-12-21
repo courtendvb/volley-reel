@@ -7,7 +7,7 @@ import type { Annotation } from './annotation'
 import { respot } from './courtSpots'
 import { courtCamera, courtCorners, courtRoof, type CourtCamera, type CourtView, type P3 } from './reportBoard'
 
-export const DOLL_POSES = ['stand', 'receive', 'set', 'spike', 'ready', 'block', 'serve'] as const
+export const DOLL_POSES = ['stand', 'wait', 'receive', 'dive', 'set', 'approach', 'spike', 'ready', 'block', 'serve'] as const
 // ball: a ball in the same metres as the mannequins, its height off the floor set as a jump's is.
 export type DollPose = typeof DOLL_POSES[number] | 'ball'
 // pose; face: the way it looks, degrees turned from facing the far end (90: facing right); at: metres
@@ -26,9 +26,19 @@ interface Shape { head: P3; neck: P3; pelvis: P3; right: Side; left?: Side; legR
 const mirror = (s: Side): Side => s.map(([x, y, z]) => [-x, y, z]) as Side
 const SHAPES: Record<Exclude<DollPose, 'ball'>, Shape> = {
   stand: { head: [0, 1.78, 0], neck: [0, 1.58, 0], pelvis: [0, 1, 0], right: [[0.21, 1.5, 0], [0.26, 1.2, 0], [0.28, 0.92, 0.06]], legR: [[0.12, 0.98, 0], [0.13, 0.53, 0.03], [0.14, 0.06, 0]] },
+  // wait: low with the hands apart, before the ball comes to be received.
+  wait: { head: [0, 1.36, 0.3], neck: [0, 1.21, 0.17], pelvis: [0, 0.73, -0.2], right: [[0.21, 1.15, 0.13], [0.37, 0.89, 0.24], [0.33, 0.74, 0.49]], legR: [[0.14, 0.72, -0.2], [0.33, 0.47, 0.13], [0.42, 0.06, -0.06]] },
   receive: { head: [0, 1.33, 0.32], neck: [0, 1.2, 0.2], pelvis: [0, 0.74, -0.12], right: [[0.2, 1.15, 0.15], [0.14, 0.9, 0.42], [0.04, 0.74, 0.58]], legR: [[0.14, 0.74, -0.12], [0.32, 0.44, 0.18], [0.4, 0.06, 0.02]] },
-  set: { head: [0, 1.72, 0.04], neck: [0, 1.53, 0], pelvis: [0, 0.95, -0.03], right: [[0.21, 1.46, 0], [0.33, 1.62, 0.14], [0.1, 1.92, 0.14]],
+  // dive: stretched out low over the floor, one hand reaching for the ball.
+  dive: { head: [0, 0.52, 0.54], neck: [0, 0.42, 0.36], pelvis: [0, 0.27, -0.2],
+    right: [[0.2, 0.38, 0.3], [0.22, 0.26, 0.6], [0.16, 0.12, 0.88]], left: [[-0.2, 0.38, 0.3], [-0.4, 0.16, 0.42], [-0.34, 0.05, 0.68]],
+    legR: [[0.12, 0.26, -0.2], [0.17, 0.15, -0.64], [0.2, 0.1, -1.1]], legL: [[-0.12, 0.26, -0.2], [-0.24, 0.18, -0.62], [-0.22, 0.36, -1.05]] },
+  // set: on the floor at first; lifted, a jump set.
+  set: { head: [0, 1.72, 0.04], neck: [0, 1.53, 0], pelvis: [0, 0.95, -0.03], lift: 0, right: [[0.21, 1.46, 0], [0.33, 1.62, 0.14], [0.1, 1.92, 0.14]],
     legR: [[0.12, 0.94, -0.03], [0.15, 0.5, 0.16], [0.18, 0.06, 0.12]], legL: [[-0.12, 0.94, -0.03], [-0.15, 0.5, 0.04], [-0.18, 0.06, -0.08]] },
+  // approach: the last long step before a spike, both arms swung back.
+  approach: { head: [0, 1.6, 0.32], neck: [0, 1.42, 0.2], pelvis: [0, 0.88, 0], right: [[0.21, 1.34, 0.16], [0.3, 1.13, -0.08], [0.32, 1.1, -0.38]],
+    legR: [[0.12, 0.86, 0], [0.14, 0.6, 0.37], [0.15, 0.08, 0.42]], legL: [[-0.12, 0.86, 0], [-0.13, 0.46, -0.2], [-0.14, 0.14, -0.54]] },
   spike: { head: [0, 1.78, 0.05], neck: [0, 1.58, 0], pelvis: [0, 1, 0], lift: 0.6,
     right: [[0.22, 1.52, -0.03], [0.38, 1.78, -0.2], [0.3, 2.08, -0.12]], left: [[-0.2, 1.52, 0.03], [-0.28, 1.78, 0.22], [-0.2, 2.02, 0.38]],
     legR: [[0.12, 0.98, 0], [0.15, 0.56, 0.12], [0.15, 0.24, -0.25]], legL: [[-0.12, 0.98, 0], [-0.14, 0.58, 0.16], [-0.14, 0.2, -0.18]] },

@@ -171,6 +171,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
             <input type="range" min={ZOOM.min} max={ZOOM.max} step={5} value={Math.round((court.zoom ?? 1) * 100)} onChange={e => see({ ...court, zoom: e.target.valueAsNumber / 100 })} />
             <span>{Math.round((court.zoom ?? 1) * 100)}%</span>
           </label>
+          <label className="check"><input type="checkbox" checked={!!court.wood} onChange={e => see({ ...court, wood: e.target.checked || undefined })} /> {t('床を木目にする')}</label>
           <button className={hand ? 'on' : ''} aria-pressed={hand} onClick={() => setHand(h => !h)} title={t('ドラッグでコートを動かす（Space を押しながらでも）')}>{t('✋ 動かす')}</button>
           {court.pan && <button onClick={() => see({ ...court, pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           <span className="muted small">{t('マネキンはコート上の位置のまま描き直されます')}</span>

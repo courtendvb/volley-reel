@@ -890,6 +890,7 @@ export const ES: Record<string, string> = {
   "試合ごとのサイドアウト・ブレイク": "Side-out y break por partido",
   "✋ 動かす": "✋ Mover",
   "ドラッグでコートを動かす（Space を押しながらでも）": "Arrastra para mover la cancha (o mantén Espacio)",
+  "床を木目にする": "Piso de madera",
   "真ん中に戻す": "Volver al centro",
   "コートを図の真ん中に戻す": "Devolver la cancha al centro del dibujo",
   "重なり": "Orden",

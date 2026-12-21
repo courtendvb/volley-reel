@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { boardObjects, boardValue, changedInks, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, figureMark, frameOf, inkValue, keepInks, readInk } from './reportBoard'
 import { reframe, type Annotation } from './annotation'
+import { onCourt } from './courtDoll'
+import { readTemplates } from './customReport'
 
 describe('writing over a figure', () => {
   it('keeps the objects with the size of the cell, and nothing when there are none', () => {
@@ -73,6 +75,34 @@ describe('the court seen from each angle, as much of it as asked for', () => {
     }
     expect(height('top')).toBeLessThan(height('tilt'))
     expect(height('tilt')).toBeLessThan(height('low'))
+  })
+})
+
+describe('the wooden floor', () => {
+  const wood = (l: Annotation[]) => l.filter(a => a.id.startsWith('court-wood') && a.kind === 'polygon')
+  const bright = (a: Annotation) => { const n = parseInt((a as { fill: string }).fill.slice(1), 16); return (n >> 16) + ((n >> 8) & 255) + (n & 255) }
+  it('is painted only when asked for, within the court shown, the front zones darker than the back ones', () => {
+    expect(wood(courtLines())).toEqual([])
+    const view = { angle: 'tilt', range: 'near', wood: true } as const, { floor } = courtCamera(view), boards = wood(courtLines(view))
+    const along = (a: Annotation) => ('points' in a ? a.points : []).map(p => floor(p)!)
+    for (const a of boards) for (const [x, z] of along(a)) { expect(x).toBeGreaterThan(-1e-6); expect(x).toBeLessThan(9 + 1e-6); expect(z).toBeGreaterThan(-1e-6); expect(z).toBeLessThan(9 + 1e-6) }
+    const isFront = (a: Annotation) => along(a).every(([, z]) => z > 6 - 1e-6)
+    expect(Math.max(...boards.filter(isFront).map(bright))).toBeLessThan(Math.min(...boards.filter(a => !isFront(a)).map(bright)))
+    expect(courtLines(view)).toEqual(courtLines(view)) // the same boards every time
+  })
+  it('lies under the landings, the lines and everything drawn', () => {
+    const view = { angle: 'tilt', range: 'full', wood: true } as const
+    const spots = { id: 'spots', kind: 'polygon', color: '#000', width: 1, points: [[0, 0], [1, 0], [1, 1]], spots: {} } as unknown as Annotation
+    const order = onCourt(courtLines(view), [spots]).map(a => a.id)
+    expect(order.findLastIndex(id => id.startsWith('court-wood'))).toBeLessThan(order.indexOf('spots'))
+    expect(order.indexOf('spots')).toBeLessThan(order.indexOf('court-left-far'))
+    expect(new Set(order).size).toBe(order.length)
+  })
+  it('is kept in a part, and only when it is on', () => {
+    expect(courtViewOf(courtViewPart({ angle: 'tilt', range: 'full', wood: true })).wood).toBe(true)
+    expect('wood' in courtViewOf(courtViewPart({ angle: 'tilt', range: 'full' }))).toBe(false)
+    const board = readTemplates([{ id: 't', name: 'T', pages: [[{ id: 'a', type: 'board', width: 4, wood: true }, { id: 'b', type: 'text', width: 4, wood: true }]] }])[0].pages[0]
+    expect(board[0].wood).toBe(true); expect(board[1].wood).toBeUndefined()
   })
 })
 

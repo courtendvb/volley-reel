@@ -6,6 +6,7 @@ import type { PlayerRole } from './types'
 import { readPartScope, type PartScope } from './reportPartScope'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from './reportCharts'
 import { cleanRoles } from './roles'
+import { readSplit, type ServeSplit } from './serveSplit'
 import { DOT_SIZE } from './serveScoutHtml'
 import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
@@ -134,6 +135,7 @@ export interface Block {
   keys?: string[] // attack: the players, with who = PICKED
   slots?: ChartSlot[] // attack: the attacks drawn, one chart of each per player
   groups?: Partial<Record<GroupRole, Group>> // attack, with who = BY_POSITION
+  serveSplit?: ServeSplit // serve, two columns wide or more: several charts a player; none: one of every serve
   look?: PartLook // attack, serve: how its charts are drawn, where not as the report's
   plain?: boolean // board: drawn on nothing, not on a court; basic: without the starting six (a lineup part shows them); video: without its QR code
   zoom?: number // board: ZOOM; none: 100
@@ -242,9 +244,10 @@ function readBlock(v: unknown): Block | null {
   }
   const look = attack || b.type === 'serve' ? readLook(b.look, attack) : undefined
   const scope = readPartScope(b.scope, b.type!)
+  const serveSplit = b.type === 'serve' ? readSplit(b.serveSplit) : undefined
   return {
     ...(scope ? { scope } : {}),
-    ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
+    ...(serveSplit ? { serveSplit } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && COURT_PAINTS.includes(b.paint!) ? { paint: b.paint } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(lines.length && lines.join() !== DEFAULT_LINES.join() ? { lines } : {}), ...pie,

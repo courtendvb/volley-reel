@@ -37,6 +37,7 @@ export interface Server {
   types: Partial<Record<ServeType, number>> // serves of each type
   courses: Partial<Record<Course, number>> // in-play serves by where they went
   lines: ServeLine[] // the in-play serves with a known landing place
+  serves: { play: Play; won: boolean }[] // every serve counted above, for counting some of them alone (serverOf)
 }
 export interface ServeScout { code: string; name: string; matches: number; dates: string[]; total: ServeCounts; servers: Server[] }
 
@@ -86,7 +87,40 @@ export function serveLine(p: Play): ServeLine | null {
 }
 
 const zero = (): ServeCounts => ({ n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 })
+type Tally = Pick<Server, 'counts' | 'types' | 'courses' | 'lines' | 'serves'>
+const noServes = (): Tally => ({ counts: zero(), types: {}, courses: {}, lines: [], serves: [] })
 const count = (c: ServeCounts, p: Play, won: boolean) => { c.n++; if (won) c.brk++; c.idx += SERVE_WEIGHTS[p.effect] ?? 0; if (p.effect === '=') c.err++; else if (p.effect === '#') c.ace++; else if (p.effect === '/' || p.effect === '+') c.pos++ }
+
+function addServe(s: Tally, p: Play, won: boolean): void {
+  s.serves.push({ play: p, won })
+  count(s.counts, p, won)
+  const type = serveTypeOf(p.code)
+  if (type) s.types[type] = (s.types[type] ?? 0) + 1
+  const course = serveZoneMarker(p) as Course | null
+  if (course) s.courses[course] = (s.courses[course] ?? 0) + 1
+  const line = serveLine(p)
+  if (line) s.lines.push(line)
+}
+// The server with only some of their serves counted.
+export function serverOf(s: Server, keep: (p: Play) => boolean): Server {
+  const some: Server = { ...s, ...noServes() }
+  for (const x of s.serves) if (keep(x.play)) addServe(some, x.play, x.won)
+  return some
+}
+
+// Where servers stand, from their own right to their left, and the kinds of serve the codes tell apart.
+export const START_ZONES = [1, 9, 6, 7, 5] as const
+export type StartZone = typeof START_ZONES[number]
+export const SERVE_KINDS = ['jump', 'jumpFloat', 'standFloat'] as const
+export type ServeKind = typeof SERVE_KINDS[number]
+export const serveKindOf = (code: string): ServeKind | null => ({ Q: 'jump', M: 'jumpFloat', H: 'standFloat' } as const)[code.charAt(4)] ?? null
+// The start zone as coded; not coded, the one nearest the scout's click behind the end line.
+export function startZoneOf(p: Play): StartZone | null {
+  if (p.startZone) return START_ZONES.find(z => z === p.startZone) ?? null
+  if (!p.startClick || p.startClick.v >= 0.2) return null
+  const from = 1 - p.startClick.u
+  return [...START_ZONES].sort((a, b) => Math.abs(STAND[a] - from) - Math.abs(STAND[b] - from))[0]
+}
 
 // The team's servers over these matches (the team by its code). roles: positions set by hand in
 // the project, by player key, over the rosters'.
@@ -107,20 +141,14 @@ export function serveScout(dvws: ParsedDVW[], code: string, roles: Record<string
       const key = p.playerKey || pl?.key || `${side}${p.jersey}`
       let s = by.get(key)
       if (!s) {
-        s = { key, jersey: p.jersey, name: pl ? [pl.firstName, pl.lastName].filter(Boolean).join(' ') : '', role: null, player: pl ?? null, counts: zero(), types: {}, courses: {}, lines: [] }
+        s = { key, jersey: p.jersey, name: pl ? [pl.firstName, pl.lastName].filter(Boolean).join(' ') : '', role: null, player: pl ?? null, ...noServes() }
         by.set(key, s)
       }
       s.jersey = p.jersey // the latest match's number
       if (pl) s.player = pl
       s.role = roles[key] ?? pl?.role ?? s.role
       const won = p.rallyId !== null && winner.get(p.rallyId) === side
-      count(s.counts, p, won); count(total, p, won)
-      const type = serveTypeOf(p.code)
-      if (type) s.types[type] = (s.types[type] ?? 0) + 1
-      const course = serveZoneMarker(p) as Course | null
-      if (course) s.courses[course] = (s.courses[course] ?? 0) + 1
-      const line = serveLine(p)
-      if (line) s.lines.push(line)
+      addServe(s, p, won); count(total, p, won)
     }
   }
   if (!matches) return null

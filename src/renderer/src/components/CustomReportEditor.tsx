@@ -10,6 +10,7 @@ import { webLink } from '../../../shared/reportParts'
 import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
+import { MAX_CHARTS, resizeSplit, SPLIT_BY, splitValues, startSplit, unsplit } from '../../../shared/serveSplit'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
 import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
@@ -38,6 +39,7 @@ const fontNames = (): Record<FontId, string> => ({ '': t('標準の書体'), mei
 export const rangeNames = (): Record<CourtRange, string> => ({ full: t('コート全体'), near: t('手前のコート'), far: t('奥のコート'), near3: t('手前から 3/4'), far3: t('奥から 3/4') })
 export const turnNames = (): Record<CourtTurn, string> => ({ front: t('正面から'), left: t('左斜め後ろから'), right: t('右斜め後ろから') })
 export const angleNames = (): Record<CourtAngle, string> => ({ top: t('角度: 上から'), tilt: t('角度: 斜め上から'), low: t('角度: 低めから'), eye: t('角度: 目線の高さから') })
+const kindNames = (): Record<string, string> => ({ jump: t('ジャンプ'), jumpFloat: t('ジャンプフロート'), standFloat: t('フロート') })
 const countOf = (b: Block, p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
 
 async function smallPicture(file: File): Promise<string> {
@@ -281,6 +283,36 @@ export function CustomReportEditor({ templates, template, content, players: allP
         {chart && b.who !== PICKED && !named.length && <p className="small muted">{t('この相手には当てはまる選手がいません。ポジションは上の「ポジション」で設定します')}</p>}
         {b.type === 'attack' && b.who === BY_POSITION && named.length > 0 && !hasRoles(named) && <p className="small muted">{t('ポジションが未設定なので、打数の多い順に出しています。上の「ポジション」で設定できます')}</p>}
         {b.type === 'attack' && b.who === BY_POSITION && hasRoles(named) && named.some(p => !p.role) && <p className="small muted">{t('ポジション未設定の選手も打数の多い順に表示しています。上の「ポジション」で設定できます。')}</p>}
+        {b.type === 'serve' && b.width >= 2 && (() => {
+          const split = b.serveSplit, left = split ? shown.reduce((s, p) => s + (p.serve ? unsplit(p.serve, split) : 0), 0) : 0
+          return <>
+            <div className="row">
+              <span className="muted">{t('図の数')}</span>
+              <div className="segmented" role="radiogroup" aria-label={t('図の数')}>
+                {Array.from({ length: MAX_CHARTS[split?.by ?? 'zone'] }, (_, k) => k + 1).map(n => {
+                  const on = (split?.charts.length ?? 1) === n
+                  return <button key={n} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => putBlock({ serveSplit: resizeSplit(split, n) })}>{n}</button>
+                })}
+              </div>
+            </div>
+            {split && <>
+              <div className="row">
+                <span className="muted">{t('分け方')}</span>
+                <div className="segmented" role="radiogroup" aria-label={t('分け方')}>
+                  {SPLIT_BY.map(by => <button key={by} role="radio" aria-checked={split.by === by} className={split.by === by ? 'on' : ''} onClick={() => { if (by !== split.by) putBlock({ serveSplit: startSplit(by, split.charts.length) }) }}>{by === 'kind' ? t('サーブの種類') : t('スタートゾーン')}</button>)}
+                </div>
+              </div>
+              {split.charts.map((chart, k) => <div key={k} className="row split-chart" role="group" aria-label={t('図{0}', String(k + 1))}>
+                <b>{t('図{0}', String(k + 1))}</b>
+                {splitValues(split.by).map(v => <label key={v} className="check"><input type="checkbox" checked={chart.includes(v)} onChange={e => {
+                  const next = splitValues(split.by).filter(x => (x === v ? e.target.checked : chart.includes(x)))
+                  putBlock({ serveSplit: { ...split, charts: split.charts.map((c, at) => (at === k ? next : c)) } })
+                }} /> {split.by === 'zone' ? v : kindNames()[v]}</label>)}
+              </div>)}
+              {left > 0 && <p className="small muted">{t('どの図にも入らないサーブが {0} 本あります', String(left))}</p>}
+            </>}
+          </>
+        })()}
         {b.type === 'sets' && <select value={b.table} aria-label={t('セット配分')} onChange={e => putBlock({ table: e.target.value as 'setPass' | 'setCall' })}>
           <option value="setPass">{t('セット配分: レセプション別')}</option>
           <option value="setCall">{t('セット配分: コール別')}</option>

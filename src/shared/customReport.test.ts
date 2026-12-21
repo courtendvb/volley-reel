@@ -8,7 +8,8 @@ import { sheetPlayers } from './playerSheet'
 import { teamSummary } from './teamSummary'
 import { attackTable, efficiency } from './attackTable'
 import { serveTable } from './serveTable'
-import { zoneLanding } from './serveScout'
+import { serveScout, zoneLanding } from './serveScout'
+import { resizeSplit, splitServer, startSplit, unsplit } from './serveSplit'
 import { receptionScore, receptionTable } from './receptionTable'
 import type { ParsedDVW, Play } from './types'
 
@@ -373,5 +374,48 @@ describe('custom report', () => {
     const read = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 3, who: 'nobody', slot: 'x' }, { type: 'text' }]] }, { pages: [] }])
     expect(read).toEqual([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 4, who: 'positions', slots: ['every'] }]] }])
     expect(readContents({ 't|IRI': { a: 'x', b: 1 }, other: {} })).toEqual({ 't|IRI': { a: 'x' } })
+  })
+})
+
+describe('a serve part with several charts a player', () => {
+  const serve = (type: string, effect: string, startZone: number | null, u?: number): Partial<Play> =>
+    ({ ...play(1, 'a', 'S', 5, effect, type), startZone, endZone: effect === '=' ? null : 6, ...(u !== undefined ? { startClick: { u, v: 0 } } : {}) })
+  const sd = { ...d, plays: [serve('Q', '#', 1), serve('Q', '=', 9), serve('M', '-', 5), serve('H', '-', 7), serve('M', '-', null, 0.5), serve('T', '-', null)].map((p, i) => ({ id: i, setNum: 1, ...p })) } as unknown as ParsedDVW
+  const sp = sheetPlayers(serveScout([sd], 'IRI'), [], []), s = sp[0].serve!
+  const html = (b: Partial<Block>) => customReportHtml({
+    team: { name: 'Iran', matches: 1, dates: [] }, template: { id: 'x', name: 'x', pages: [[{ id: 's', type: 'serve', width: 2, who: 'most:8', ...b }]] },
+    players: sp, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([sd], 'IRI'), calls: ['', '', ''],
+  })
+  it('counts each chart\'s serves alone, by start zone and by kind', () => {
+    const right = splitServer(s, 'zone', ['1', '9'])
+    expect([right.counts.n, right.counts.ace, right.counts.err, right.lines.length]).toEqual([2, 1, 1, 1])
+    expect(splitServer(s, 'zone', ['5', '7']).counts.n).toBe(2)
+    expect(splitServer(s, 'zone', ['6']).counts.n).toBe(1) // not coded: from the click
+    expect(splitServer(s, 'kind', ['jumpFloat', 'standFloat']).counts.n).toBe(3)
+    expect(unsplit(s, startSplit('zone', 2))).toBe(1)
+    expect(s.counts.n).toBe(6)
+  })
+  it('draws the charts from two columns up, and one chart at a quarter', () => {
+    const serveSplit = { by: 'zone' as const, charts: [['1', '9'], ['7', '5']] }
+    const two = html({ serveSplit })
+    expect(two).toContain('From Zone1, 9')
+    expect(two).toContain('From Zone7, 5')
+    expect(two.match(/class="court-box"/g)).toHaveLength(2)
+    expect(two.match(/class="pname"/g)).toHaveLength(1)
+    expect(html({ serveSplit, width: 1 }).match(/class="court-box"/g)).toHaveLength(1)
+    expect(html({}).match(/class="court-box"/g)).toHaveLength(1)
+  })
+  it('keeps charts ticked by hand when their number changes', () => {
+    const own = { by: 'zone' as const, charts: [['1'], ['5']] }
+    expect(resizeSplit(own, 3)!.charts).toEqual([['1'], ['5'], []])
+    expect(resizeSplit(startSplit('zone', 2), 3)).toEqual(startSplit('zone', 3))
+    expect(resizeSplit(own, 1)).toBeUndefined()
+  })
+  it('is read back with known values only', () => {
+    const read = (serveSplit: unknown, type = 'serve') => readTemplates([{ id: 'x', name: 'x', pages: [[{ id: 's', type, width: 2, serveSplit }]] }])[0].pages[0][0].serveSplit
+    expect(read({ by: 'zone', charts: [['9', '1', '3'], 'x'] })).toEqual({ by: 'zone', charts: [['1', '9'], []] })
+    expect(read({ by: 'odd', charts: [[], []] })).toBeUndefined()
+    expect(read({ by: 'zone', charts: [['1']] })).toBeUndefined()
+    expect(read(startSplit('zone', 2), 'attack')).toBeUndefined()
   })
 })

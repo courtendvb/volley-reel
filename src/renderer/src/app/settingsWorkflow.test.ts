@@ -1,4 +1,4 @@
-﻿import { expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { commitSettingsFlow, hasVisibleModal } from './settingsWorkflow'
 it('blocks editor shortcuts only when at least one modal is visible', () => {
   const element = (length: number) => ({ getClientRects: () => ({ length }) })

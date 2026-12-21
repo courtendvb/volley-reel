@@ -1,4 +1,4 @@
-﻿// Owns only the renderer preparation phase. Once handed to main, the existing IPC cancellation
+// Owns only the renderer preparation phase. Once handed to main, the existing IPC cancellation
 // owns the encoder. A cancelled preparation can never hand off an already-built job later.
 export class ExportPreparation {
   private current: AbortController | null = null

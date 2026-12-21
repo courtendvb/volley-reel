@@ -1,4 +1,4 @@
-﻿import { expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { PlayRef } from '../../../shared/filter'
 import { displaySearchRows } from './displaySearchRows'
 const row = (matchId: string, line: number, deleted = false) => ({ matchId, play: { line, deleted } } as PlayRef)

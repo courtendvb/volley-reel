@@ -1,4 +1,4 @@
-﻿import { expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { PlayRef } from '../../../shared/filter'
 import { nextCorrectedPlay, planQuickAdvance } from './quickAdvance'
 const row = (id: number, line: number, matchId = 'm', inserted?: string) => ({ matchId, play: { id, line, inserted } } as PlayRef)

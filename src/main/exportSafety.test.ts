@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { ffmpegBin, ffprobeBin } from './ffmpegPath'
-import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { Exporter } from './export'
+import { clearOldWork, Exporter } from './export'
 import type { ExportJob } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
@@ -108,3 +108,16 @@ it.runIf(process.env.FFMPEG_DIR)('replaces existing files with playable normal a
   expect(width()).toBe(1920)
   expect((await readdir(dir)).sort()).toEqual(['old.mp4', 'source.mp4'])
 }, 20000)
+
+describe('Work folders left by an export that never finished', () => {
+  it('removes those a day old, and nothing else', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'vr-work-'))
+    try {
+      for (const f of ['.vr-export-work-old', '.vr-export-work-new', 'export-work']) await mkdir(join(root, f))
+      const day = new Date(Date.now() - 25 * 3600 * 1000)
+      for (const f of ['.vr-export-work-old', 'export-work']) await utimes(join(root, f), day, day)
+      await clearOldWork(root)
+      expect((await readdir(root)).sort()).toEqual(['.vr-export-work-new', 'export-work'])
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+})

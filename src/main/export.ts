@@ -4,7 +4,7 @@
 // Runs in the main process; the renderer only gets progress events, so the app stays usable.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/types'
@@ -28,6 +28,17 @@ class ExportCancelled extends Error {
 
 // Keep the final rename on the destination filesystem, even for projects on another drive.
 const stagingPath = (file: string) => join(dirname(file), '.vr-' + randomUUID() + '.mp4')
+
+const WORK = '.vr-export-work-'
+const OLD_WORK_MS = 24 * 3600 * 1000
+// The work folders of exports the app didn't live to finish. A day old at least: another window may be exporting.
+export async function clearOldWork(dir: string, now = Date.now()): Promise<void> {
+  for (const f of await readdir(dir).catch(() => [] as string[])) {
+    if (!f.startsWith(WORK)) continue
+    const path = join(dir, f), info = await stat(path).catch(() => null)
+    if (info?.isDirectory() && now - info.mtimeMs > OLD_WORK_MS) await rm(path, { recursive: true, force: true }).catch(() => {})
+  }
+}
 
 export class Exporter {
   private async publish(temp: string, target: string): Promise<number> {
@@ -63,7 +74,8 @@ export class Exporter {
       const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
       const total = job.items.reduce((s, it) => s + dur(it), 0)
       // Never clear a pre-existing folder (it may contain files the user has saved there).
-      workDir = await mkdtemp(join(dirname(workDir), '.vr-export-work-'))
+      await clearOldWork(dirname(workDir))
+      workDir = await mkdtemp(join(dirname(workDir), WORK))
       cleanWork = true
       if (!job.items.length) throw new Error(t('書き出すクリップがありません'))
       const enc = encoderArgs(job.fpsStr)

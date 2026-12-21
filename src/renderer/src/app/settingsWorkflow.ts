@@ -1,4 +1,4 @@
-﻿// The main editor must not handle commands while any visible modal owns the keyboard.
+// The main editor must not handle commands while any visible modal owns the keyboard.
 export function hasVisibleModal(elements: Iterable<{ getClientRects(): { length: number } }>): boolean {
   return Array.from(elements).some(el => el.getClientRects().length > 0)
 }

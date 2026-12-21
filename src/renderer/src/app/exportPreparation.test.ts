@@ -1,4 +1,4 @@
-﻿import { expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { ExportPreparation } from './exportPreparation'
 it('does not hand off a job that was cancelled while drawing its layers', () => {
   const p = new ExportPreparation(), first = p.begin()!

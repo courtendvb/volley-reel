@@ -1,4 +1,4 @@
-﻿import type { PlayRef } from '../../../shared/filter'
+import type { PlayRef } from '../../../shared/filter'
 
 // Deleted scout rows are shown only in the list, not in playback or bulk additions.
 // Their original source line puts them back where they can be restored by the user.

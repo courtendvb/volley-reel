@@ -1,4 +1,4 @@
-﻿import type { PlayRef } from '../../../shared/filter'
+import type { PlayRef } from '../../../shared/filter'
 
 // A line in a scout file remains identifiable after correction, even if play IDs shift.
 const key = (r: PlayRef) => JSON.stringify([r.matchId, r.play.line, r.play.inserted ?? null])

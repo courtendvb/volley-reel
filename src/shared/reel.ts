@@ -135,13 +135,30 @@ const touch = (r: Reel): Reel => ({ ...r, updatedAt: new Date().toISOString() })
 
 // A clip can carry several markers (it is then in each of those groups, and plays once per group);
 // a clip with none is in 'none'. groupOf gives the first one, for single-group displays.
+// Reels replace their group arrays on edits. Build membership once per group object, so looking
+// up every clip's marker badges does not scan all the marker lists once per clip.
+const groupIndexes = new WeakMap<Reel['groups'], { markers: Map<string, Marker[]>; none: Set<string> }>()
+function groupIndex(reel: Reel) {
+  const hit = groupIndexes.get(reel.groups)
+  if (hit) return hit
+  const markers = new Map<string, Marker[]>()
+  for (const m of MARKERS) for (const id of reel.groups[m]) {
+    const list = markers.get(id) ?? []
+    if (list.at(-1) !== m) list.push(m)
+    markers.set(id, list)
+  }
+  const index = { markers, none: new Set(reel.groups.none) }
+  groupIndexes.set(reel.groups, index)
+  return index
+}
+
 export function groupOf(reel: Reel, clipId: string): Group | null {
-  for (const g of [...MARKERS, 'none'] as Group[]) if (reel.groups[g].includes(clipId)) return g
-  return null
+  const index = groupIndex(reel)
+  return index.markers.get(clipId)?.[0] ?? (index.none.has(clipId) ? 'none' : null)
 }
 
 export function markersOf(reel: Reel, clipId: string): Marker[] {
-  return MARKERS.filter(m => reel.groups[m].includes(clipId))
+  return groupIndex(reel).markers.get(clipId)?.slice() ?? []
 }
 
 export function findClip(reel: Reel, matchId: string, playId: number): Clip | undefined {
@@ -301,8 +318,13 @@ export function newSlide(bg: SlideBg, durationSec = DEFAULT_SLIDE_SEC): Slide {
 // clipIds: the group's clips in display order ('none' is shown chronologically). 'head' has slides only.
 export function groupRows(reel: Reel, g: SlideGroup, clipIds: string[] = g === 'head' ? [] : reel.groups[g]): Row[] {
   const mine = (reel.slides ?? []).filter(s => s.group === g)
-  const at = (after: string | null): Row[] => mine.filter(s => s.after === after).map(slide => ({ kind: 'slide', slide }))
-  const rows: Row[] = at(null)
+  const byAfter = new Map<string | null, Row[]>()
+  for (const slide of mine) {
+    const rows = byAfter.get(slide.after) ?? []
+    rows.push({ kind: 'slide', slide }); byAfter.set(slide.after, rows)
+  }
+  const at = (after: string | null): Row[] => byAfter.get(after) ?? []
+  const rows: Row[] = [...at(null)]
   for (const id of clipIds) rows.push({ kind: 'clip', id }, ...at(id))
   // A slide whose clip isn't listed (keepSlides prevents it; a hand-edited file might not): at the end.
   const listed = new Set(clipIds)
@@ -397,10 +419,10 @@ export function playOrder(reel: Reel, when: (c: Clip) => [string, number], scope
 
 // Ungrouped clips as they are shown and played: in time order, unless the scene sorts them by tag.
 export function chronological(reel: Reel, ids: string[], when: (c: Clip) => [string, number]): Clip[] {
-  return ids.map(id => reel.clips[id]).sort((a, b) => {
-    const [da, ta] = when(a), [db, tb] = when(b)
-    return (reel.noneByTag ? byTag(a.tag, b.tag) : 0) || da.localeCompare(db) || ta - tb
-  })
+  return ids.map(id => { const clip = reel.clips[id]; return { clip, key: when(clip) } }).sort((a, b) => {
+    const [da, ta] = a.key, [db, tb] = b.key
+    return (reel.noneByTag ? byTag(a.clip.tag, b.clip.tag) : 0) || da.localeCompare(db) || ta - tb
+  }).map(x => x.clip)
 }
 
 // After a DVW is re-read: find each clip's play again and report those that can't be found
@@ -446,20 +468,53 @@ export function relinkCount(results: ReturnType<typeof relink>[], matchId: strin
 
 const NEAR_TIME_SEC = 2
 
+type TimedPlay = { play: Play; time: number }
+type PlayIndex = { exact: Map<string, Play | null>; groups: Map<string, TimedPlay[]> }
+// A parsed scout's plays are immutable. A new reading gets a new array, so old indexes can be
+// garbage-collected. Build lazily: clips whose ID still matches need no index at all.
+const playIndexes = new WeakMap<Play[], PlayIndex>()
+function playIndex(plays: Play[]): PlayIndex {
+  const cached = playIndexes.get(plays)
+  if (cached) return cached
+  const exact = new Map<string, Play | null>(), groups = new Map<string, TimedPlay[]>()
+  for (const play of plays) {
+    // An exact fingerprint is not unique if two rows have the same score, code and second.
+    exact.set(play.fingerprint, exact.has(play.fingerprint) ? null : play)
+    const time = parseFingerprint(play.fingerprint)?.time ?? play.time
+    if (!Number.isFinite(time)) continue
+    const key = JSON.stringify([play.setNum, play.code])
+    const group = groups.get(key) ?? []
+    group.push({ play, time }); groups.set(key, group)
+  }
+  for (const group of groups.values()) group.sort((a, b) => a.time - b.time)
+  const index = { exact, groups }
+  playIndexes.set(plays, index)
+  return index
+}
+
 function findPlay(d: ParsedDVW, fingerprint: string): { play: Play; how: RelinkHow } | null {
-  const exact = d.plays.find(p => p.fingerprint === fingerprint)
-  if (exact) return { play: exact, how: 'fingerprint' }
+  const index = playIndex(d.plays)
+  if (index.exact.has(fingerprint)) {
+    const play = index.exact.get(fingerprint)
+    return play ? { play, how: 'fingerprint' } : null
+  }
   const f = parseFingerprint(fingerprint)
   if (!f) return null
-  // By the file's time (in the fingerprint), not the play's: that one may be corrected for the skill (skillShift.ts).
-  const fileTime = (p: Play) => parseFingerprint(p.fingerprint)?.time ?? p.time
-  const same = d.plays.filter(p => p.code === f.code && p.setNum === f.setNum)
-  const atTime = same.filter(p => fileTime(p) === f.time)
-  if (atTime.length === 1) return { play: atTime[0], how: 'code+time' }
-  if (atTime.length > 1) return null
-  const near = same.map(p => ({ p, dt: Math.abs(fileTime(p) - f.time) })).filter(x => x.dt <= NEAR_TIME_SEC).sort((x, y) => x.dt - y.dt)
-  if (near.length === 1 || (near.length > 1 && near[0].dt < near[1].dt)) return { play: near[0].p, how: 'code+near-time' }
-  return null
+  // The fingerprint has the file's time, not the timestamp corrected by the skill shift.
+  const group = index.groups.get(JSON.stringify([f.setNum, f.code])) ?? []
+  let lo = 0, hi = group.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (group[mid].time < f.time - NEAR_TIME_SEC) lo = mid + 1
+    else hi = mid
+  }
+  let best: Play | null = null, delta = Infinity
+  for (let i = lo; i < group.length && group[i].time <= f.time + NEAR_TIME_SEC; i++) {
+    const dt = Math.abs(group[i].time - f.time)
+    if (dt < delta) { best = group[i].play; delta = dt }
+    else if (dt === delta) best = null // equal candidates: never guess
+  }
+  return best ? { play: best, how: delta === 0 ? 'code+time' : 'code+near-time' } : null
 }
 
 // `${setNum}|${home}-${away}|${code}|${time}` (see Play.fingerprint).

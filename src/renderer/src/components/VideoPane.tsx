@@ -98,19 +98,23 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
   const pick = (r: PlayRange) => { if (s.seq) playback.stopSequence(); range!.onChange(r) }
   return (
       <div className="transport">
-        <button onClick={() => { if (through) range!.onStart(through); else playback.toggle() }} disabled={empty}
-          title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}>{s.paused || through ? '▶' : '❚❚'}</button>
-        {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}>■</button>}
-        <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}>◀|</button>
-        <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}>|▶</button>
-        <input
-          type="range" min={0} max={s.duration || 0} step={0.01} value={s.time}
-          onChange={e => playback.seekWithin(+e.target.value)}
-          aria-label={t('再生位置')}
-        />
-        <span className="time">{formatTime(s.time, true)} / {formatTime(s.duration)}</span>
-        {/* One block, so a narrow bar moves them down together and never one button alone. */}
-        <div className="transport-end">
+        <div className="transport-position">
+          <span className="time current">{formatTime(s.time, true)}</span>
+          <input
+            type="range" min={0} max={s.duration || 0} step={0.01} value={s.time}
+            onChange={e => playback.seekWithin(+e.target.value)}
+            aria-label={t('再生位置')}
+          />
+          <span className="time">{formatTime(s.duration)}</span>
+        </div>
+        <div className="transport-actions">
+          <div className="transport-steps">
+            <button className="transport-play" onClick={() => { if (through) range!.onStart(through); else playback.toggle() }} disabled={empty}
+              title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}>{s.paused || through ? '▶' : '❚❚'}</button>
+            {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}>■</button>}
+            <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}>|◀</button>
+            <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}>▶|</button>
+          </div>
           {range && (
             <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
               <button role="radio" aria-checked={range.value === 'match'} className={range.value === 'match' ? 'on' : ''} onClick={() => pick('match')} title={t('試合の映像を、今の位置から再生')}>{t('試合')}</button>
@@ -118,10 +122,12 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
               <button role="radio" aria-checked={range.value === 'video'} className={range.value === 'video' ? 'on' : ''} onClick={() => pick('video')} title={t('動画を、最初から通しで再生')}>{t('動画')}</button>
             </div>
           )}
-          {look && <LookButton look={look.value} onLook={look.onChange} />}
-          {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
-            title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}
-          <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}>{max ? '🗗' : '⛶'}</button>
+          <div className="transport-end">
+            {look && <LookButton look={look.value} onLook={look.onChange} />}
+            {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
+              title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}
+            <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}>{max ? '🗗' : '⛶'}</button>
+          </div>
         </div>
       </div>
   )

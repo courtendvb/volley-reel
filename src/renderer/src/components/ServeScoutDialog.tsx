@@ -21,7 +21,7 @@ import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
 import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
-import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
+import { DEFAULT_TEMPLATE, contentKey, type ReportContent, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
 import { reportScopedData, scopeInput } from '../../../shared/reportScopedData'
 import { serveTable } from '../../../shared/serveTable'
@@ -34,12 +34,12 @@ import { askYes } from './AskDialog'
 import { BoardEditor, boardPicture, inkPicture, type Under } from './BoardEditor'
 import type { ChartCourt } from '../../../shared/chartDoll'
 import type { Annotation } from '../../../shared/annotation'
-import { boardObjects, boardValue, courtViewOf, courtViewPart, inkKey, inkValue, readInk, type CourtView } from '../../../shared/reportBoard'
+import { boardObjects, boardValue, changedInks, courtViewOf, courtViewPart, inkKey, inkValue, keepInks, readInk, type CourtView } from '../../../shared/reportBoard'
 import { CustomReportEditor, type EditMode } from './CustomReportEditor'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
-import { paginate } from '../reportPages'
+import { cellMark, inkedMarks, paginate } from '../reportPages'
 import { matchKey, pickedReportMatch } from '../../../shared/reportParts'
 import { changedReportSources, readyReportPdf, reportScope, reportSourceRevision, type DrawnReport } from '../../../shared/reportSource'
 import { t } from '../../../shared/i18n'
@@ -150,17 +150,23 @@ function chartCourtIn(el: Element): ChartCourt | undefined {
   const w = Math.min(r.width, r.height * aspect), h = w / aspect, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2
   return { shape: { persp: 2 * (end / net - 1), height: vb.height }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
 }
-function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (report: DrawnReport) => void
-  mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Under) => void
+type Picked = Under & { on: string } // on: the figures in it (reportBoard.ts figureMark)
+function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, content, onContent }: { html: string; zoom: number; onDrawn: (report: DrawnReport) => void
+  mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Picked) => void
+  content: ReportContent; onContent: (next: ReportContent) => void
 }) {
+  // What is written stays where it was put while the figures under it can change: said, never moved or taken off.
+  const [figures, setFigures] = useState<Record<string, string>>({})
+  const changed = useMemo(() => changedInks(content, figures), [content, figures])
+  const cellOf = (key: string) => `[data-ink="${key.replace(/["\\]/g, '\\$&')}"]`
   const [over, setOver] = useState<number[]>([])
   const drawingSeq = useRef(0)
   const frame = useRef<HTMLIFrameElement>(null)
   const page = html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)
   const sel = focus ? `[data-ink="${focus}"], [data-ink^="${focus}:"]` : ''
-  const marks = mode === 'write'
+  const marks = (changed.length ? `${changed.map(cellOf).join(', ')} { outline: 2px solid #DC2626; outline-offset: 2px; } ` : '') + (mode === 'write'
     ? '.cell { cursor: crosshair; } .cell:hover { outline: 2px dashed #4B61D1; outline-offset: 2px; }'
-    : `.cell { cursor: pointer; } .cell:hover { outline: 1px solid #A5B4FC; outline-offset: 2px; }${sel ? ` ${sel} { outline: 2px solid #4B61D1 !important; outline-offset: 2px; }` : ''}`
+    : `.cell { cursor: pointer; } .cell:hover { outline: 1px solid #A5B4FC; outline-offset: 2px; }${sel ? ` ${sel} { outline: 2px solid #4B61D1 !important; outline-offset: 2px; }` : ''}`)
   const marksRef = useRef(marks)
   marksRef.current = marks
   const putMarks = (doc: Document) => {
@@ -180,7 +186,7 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
     const head = el.ownerDocument.head.innerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
     const w = el.offsetWidth, h = el.offsetHeight
     // The cell alone, at its size on the page.
-    picking.current.onPick({ key: el.dataset.ink!, w, h, court: chartCourtIn(el), page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
+    picking.current.onPick({ key: el.dataset.ink!, on: cellMark(el), w, h, court: chartCourtIn(el), page: `<!doctype html><html><head>${head}<style>html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; } .page { width: ${w}px; min-height: 0; height: auto; margin: 0; padding: 0; box-shadow: none; display: block; } .grid { display: block; } .cell { margin: 0; }</style></head><body><div class="page"><div class="grid">${copy.outerHTML}</div></div></body></html>` })
   }
   const clicked = useRef(click)
   clicked.current = click
@@ -207,6 +213,7 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
       if (!isCurrent()) return
       const overflow = paginate(doc)
       setOver(overflow)
+      setFigures(inkedMarks(doc))
       onDrawn({ source, over: overflow, failed: false, html: '<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '') })
     }).catch(() => {
       if (isCurrent()) onDrawn({ source, over: [], failed: true, html: '' })
@@ -223,6 +230,11 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
   return (
     <div className="report-frame">
       {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、表の人数を減らしてください', over.join(', '))}</p>}
+      {changed.length > 0 && <div className="report-source-warning" role="status">
+        <span>{t('書き込みの後に、下の図表の内容が変わりました（{0} か所）。位置が合っているか確認してください', String(changed.length))}</span>
+        <button onClick={() => frame.current?.contentDocument?.querySelector(cellOf(changed[0]))?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{t('図表を見る')}</button>
+        <button onClick={() => onContent(keepInks(content, changed, figures))}>{t('このまま使う')}</button>
+      </div>}
       <iframe ref={frame} className="report-page" title={t('資料を作る')} sandbox="allow-same-origin" srcDoc={first} onLoad={draw} />
     </div>
   )
@@ -534,7 +546,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const [drawing, setDrawing] = useState<Block | null>(null) // the court part being drawn on
   const [mode, setMode] = useState<EditMode>('build')
   const [focus, setFocus] = useState<string | null>(null) // the part whose settings show
-  const [over, setOver] = useState<Under | null>(null)
+  const [over, setOver] = useState<Picked | null>(null)
   const inks = useMemo(() => Object.fromEntries(Object.entries(kind === 'custom' ? written ?? {} : {}).flatMap(([key, value]) => {
     const ink = key.endsWith(':ink') ? readInk(value) : null
     return ink ? [[key.slice(0, -4), inkPicture(ink)]] : []
@@ -785,14 +797,14 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               if (pick) setTemplateId(pick)
             }}
             onContent={next => editPaper({ template, content: next })} />
-          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} content={written ?? {}} onContent={next => editPaper({ template, content: next })} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
         {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={drawing.plain ? null : courtViewOf(drawing)} tall={drawing.tall ? drawing.tall / 100 : undefined} roles={roles} codeNames={codeNames} dvws={matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : []))} onClose={(list, view) => closeBoard(drawing, list, view)} />}
-        {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={null} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list)) }} />}
+        {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={null} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list, over.on)) }} />}
         <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
           ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
           : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>

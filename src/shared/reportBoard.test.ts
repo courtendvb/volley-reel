@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardObjects, boardValue, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, frameOf, inkValue, readInk } from './reportBoard'
+import { boardObjects, boardValue, changedInks, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtCamera, courtCorners, courtLines, courtViewOf, courtViewPart, figureMark, frameOf, inkValue, keepInks, readInk } from './reportBoard'
 import { reframe, type Annotation } from './annotation'
 
 describe('writing over a figure', () => {
@@ -7,6 +7,15 @@ describe('writing over a figure', () => {
     const mark = { id: 'a', kind: 'circle' as const, color: '#f00', x: 0.1, y: 0.1, w: 0.2, h: 0.2, width: 4 }
     expect(readInk(inkValue(300, 200, [mark]))).toEqual({ w: 300, h: 200, list: [mark] })
     expect(inkValue(300, 200, [])).toBe('')
+    // The figures it was drawn over: told apart when they change, and older writing (without them) never is.
+    const was = figureMark('1 Ota 40%\n 2 Ito 35%'), is = figureMark('2 Ito 50% 1 Ota 40%')
+    expect(figureMark('1 Ota  40% 2 Ito 35%')).toBe(was)
+    const content = { 'a:ink': inkValue(300, 200, [mark], was), 'b:ink': inkValue(300, 200, [mark]) }
+    expect(changedInks(content, { a: was, b: is })).toEqual([])
+    expect(changedInks(content, { a: is, b: is })).toEqual(['a'])
+    const kept = keepInks(content, ['a'], { a: is, b: is })
+    expect(changedInks(kept, { a: is, b: is })).toEqual([])
+    expect(readInk(kept['a:ink'])).toEqual({ w: 300, h: 200, list: [mark], on: is })
     expect(readInk('{"w":0,"h":1,"list":[]}')).toBeNull()
   })
 })

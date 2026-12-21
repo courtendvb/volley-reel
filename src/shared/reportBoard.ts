@@ -147,14 +147,37 @@ export const boardValue = (list: Annotation[]) => { const own = list.filter(a =>
 // What is written over a figure or table of the report: the objects, and the size of the cell they were
 // drawn on (the picture laid over it is made in that shape). Kept under `<cell>:ink` in the content.
 export const inkKey = (cell: string) => `${cell}:ink`
-export interface Ink { w: number; h: number; list: Annotation[] }
+// on: the figures it was drawn over (figureMark), to tell when they have changed since; missing in older ones.
+export interface Ink { w: number; h: number; list: Annotation[]; on?: string }
 export function readInk(value: string | undefined): Ink | null {
   try {
-    const v = JSON.parse(value || 'null') as { w?: unknown; h?: unknown; list?: unknown } | null
+    const v = JSON.parse(value || 'null') as { w?: unknown; h?: unknown; list?: unknown; on?: unknown } | null
     const size = (n: unknown): n is number => typeof n === 'number' && n > 0 && n <= 4000
     if (!v || !size(v.w) || !size(v.h)) return null
     const list = boardObjects(JSON.stringify(v.list ?? []))
-    return list.length ? { w: v.w, h: v.h, list } : null
+    return list.length ? { w: v.w, h: v.h, list, ...(typeof v.on === 'string' ? { on: v.on } : {}) } : null
   } catch { return null }
 }
-export const inkValue = (w: number, h: number, list: Annotation[]) => (list.some(a => !a.locked) ? JSON.stringify({ w, h, list: list.filter(a => !a.locked) }) : '')
+export const inkValue = (w: number, h: number, list: Annotation[], on?: string) => (list.some(a => !a.locked) ? JSON.stringify({ w, h, list: list.filter(a => !a.locked), ...(on ? { on } : {}) }) : '')
+
+// A short mark of the words and numbers in a cell: another mark, other figures. Not a security hash.
+export function figureMark(text: string): string {
+  let a = 0x811c9dc5
+  for (const c of text.replace(/\s+/g, ' ').trim()) a = Math.imul(a ^ c.codePointAt(0)!, 0x01000193)
+  return (a >>> 0).toString(16).padStart(8, '0')
+}
+// The cells whose figures are no longer those they were written over (a circle on a table's third row may
+// now be round another player). now: the marks of the cells as they are drawn.
+export function changedInks(content: Record<string, string>, now: Record<string, string>): string[] {
+  return Object.keys(now).filter(cell => {
+    const on = readInk(content[inkKey(cell)])?.on
+    return on !== undefined && on !== now[cell]
+  })
+}
+// The same content with those cells' writing taken as right for the figures there now.
+export function keepInks(content: Record<string, string>, cells: string[], now: Record<string, string>): Record<string, string> {
+  return { ...content, ...Object.fromEntries(cells.flatMap(cell => {
+    const ink = readInk(content[inkKey(cell)])
+    return ink && now[cell] ? [[inkKey(cell), inkValue(ink.w, ink.h, ink.list, now[cell])]] : []
+  })) }
+}

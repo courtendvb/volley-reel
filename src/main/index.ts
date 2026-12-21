@@ -25,6 +25,8 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
+import { assertSafeOutputs, matchSourcePaths } from './outputSafety'
+import { printPdf } from './printPdf'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
@@ -72,6 +74,7 @@ if (process.env.VR_SMOKE_MEM) app.commandLine.appendSwitch('js-flags', '--expose
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 let library: Library | null = null
+const startupNotices: string[] = []
 let project: Project | null = null
 let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
@@ -170,11 +173,20 @@ app.whenReady().then(async () => {
   // Packs shipped with the app: resources/packs when installed, vendor/packs in development. A
   // self-check reads them only when given (VR_PACKS_DIR), so its results don't depend on them.
   Library.bundledPacks = process.env.VR_PACKS_DIR || (process.env.VR_SMOKE ? null : app.isPackaged ? join(process.resourcesPath, 'packs') : join(app.getAppPath(), 'vendor', 'packs'))
-  if (libPath) library = await Library.open(libPath)
+  if (libPath) {
+    try {
+      // An unplugged or unsynced library should not prevent startup or be replaced by an empty one.
+      if (!process.env.VR_SMOKE && !existsSync(libPath)) throw new Error(t('フォルダが見つかりません'))
+      library = await Library.open(libPath)
+    } catch (e) {
+      if (process.env.VR_SMOKE) throw e
+      startupNotices.push(t('前回の倉庫を開けませんでした: {0}（{1}）。接続を確認してから倉庫を選び直してください。', libPath, (e as Error).message))
+    }
+  }
   const last = process.env.VR_PROJECT
   if (process.env.VR_SMOKE && process.env.VR_SMOKE_CORRUPT && last) corruptFirstReel(last)
   if (process.env.VR_SMOKE) registerSmokeIpc(smokeContext)
-  if (last && library && existsSync(join(last, 'project.json'))) project = await Project.open(last, library)
+  if (last && library && (existsSync(join(last, 'project.json')) || existsSync(join(last, 'project.json.bak')))) project = await Project.open(last, library)
   else if (last && library && process.env.VR_SMOKE) { await mkdir(last, { recursive: true }); project = await Project.create(last, library, { name: 'smoke', ourTeamCodes: ['HTH', 'HTA'], matchIds: [] }) }
 
   win = new BrowserWindow({
@@ -457,7 +469,7 @@ function registerIpc(): void {
   // A project's folder goes to the trash (it can be put back from there); the open one can't go.
   ipcMain.handle('project:delete', async (_e, path: string) => {
     if (project && project.dir.toLowerCase() === path.toLowerCase()) throw new Error(t('開いているプロジェクトは削除できません。先にホームへ戻ってください'))
-    if (!existsSync(join(path, 'project.json'))) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
+    if (!existsSync(join(path, 'project.json')) && !existsSync(join(path, 'project.json.bak'))) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
     await shell.trashItem(path)
     return recentForHome()
   })
@@ -552,13 +564,14 @@ function registerIpc(): void {
   // Starts in the background and returns at once; progress and the result arrive as export:event.
   ipcMain.handle('export:start', (e, job: ExportJob) => {
     const p = proj()
+    if (job.projectPath && normalize(job.projectPath) !== normalize(p.dir)) throw new Error(t('書き出しの準備中にプロジェクトが変更されました。もう一度試してください。'))
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     const narrationOf = (f: string) => { const q = join(p.dir, 'narration', basename(f)); return existsSync(q) ? q : undefined }
     const soundOf = (id: string) => { const m = p.getMatch(id); return m?.sourceVideoPath && existsSync(m.sourceVideoPath) ? m.sourceVideoPath : m?.videoPath }
     void exporter.run(job, join(p.dir, 'export-work'), id => p.getMatch(id)?.videoPath, { narration: narrationOf, sound: soundOf }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
-    })
+    }, () => matchSourcePaths(library?.list() ?? []))
   })
   // A comparison to MP4: each side's source made playable, then one ffmpeg run in the background (export:event, export:cancel).
   // Where a comparison's MP4 goes: no project is open, so the save dialog starts where the last one was saved (first: Videos).
@@ -574,6 +587,8 @@ function registerIpc(): void {
   ipcMain.handle('compare:export', async (e, job: CompareExportJob) => {
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
+    const protectedPaths = () => [...matchSourcePaths(library?.list() ?? []), ...[job.left.source, job.right.source].flatMap(s => s.kind === 'file' ? [s.path] : [])]
+    await assertSafeOutputs([job.outPath], protectedPaths())
     const side = async (s: CompareExportSide): Promise<CompareRunSide> => {
       const file = await asUserWork(() => compareFile(s.source, p => e.sender.send('import:progress', p)))
       const info = await probe(file)
@@ -585,7 +600,7 @@ function registerIpc(): void {
     if (durationSec < 0.5) throw new Error(t('再生位置から先の長さが足りません。位置を戻してください'))
     void exporter.runCompare({ left, right, layout: job.layout, overlayAlpha: Math.min(1, Math.max(0, job.overlayAlpha)), durationSec, outPath: job.outPath }, ev => {
       if (!e.sender.isDestroyed()) e.sender.send('export:event', ev)
-    })
+    }, protectedPaths)
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
 
@@ -602,7 +617,9 @@ function registerIpc(): void {
       filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
-    return { path: r.filePath, scoutPath: scoutPathFor(r.filePath, kind), scoutExists: existsSync(scoutPathFor(r.filePath, kind)) }
+    const scoutPath = scoutPathFor(r.filePath, kind), reportPath = rallyCutReportPath(r.filePath)
+    await assertSafeOutputs([r.filePath, scoutPath, reportPath], matchSourcePaths(lib().list()))
+    return { path: r.filePath, scoutPath, scoutExists: existsSync(scoutPath), reportExists: existsSync(reportPath) }
   })
   ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
     mayExport()
@@ -624,7 +641,7 @@ function registerIpc(): void {
     if (!segs) throw new Error(t('{0} が見つからないか読めません。ラリーだけの動画を作ったときに隣にできたファイルです', basename(f)))
     return segs
   })
-  ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
+  ipcMain.handle('project:notices', () => [...startupNotices.splice(0), ...(project?.takeNotices() ?? library?.notices.splice(0) ?? [])])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)
@@ -726,12 +743,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('マッチレポートを PDF に書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } })
-    try {
-      await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-      const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
-      await writeFile(r.filePath, pdf)
-    } finally { w.destroy() }
+    await writeFile(r.filePath, await printPdf(html))
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())

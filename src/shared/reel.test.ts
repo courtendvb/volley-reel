@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
+import type { Play } from './types'
 import {
   addClips, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
   setServeSpeed, setSkillTime, setClipCourt, setOverlayOverride, toggleMarker, trimClip, findOverlaps, rangeDefaults, DEFAULT_RANGE, MIN_CLIP_SEC, parseFingerprint, type Reel,
@@ -27,6 +28,13 @@ function reelWith(ids: number[]): { reel: Reel; c: string[] } {
 }
 
 describe('adding clips', () => {
+
+  it('deduplicates a repeated play in one bulk addition and preserves input order', () => {
+    const result = addClips(newReel('r'), [...items([0, 2, 0, 4]), ...items([0], 'B')])
+    expect(result.ids[0]).toBe(result.ids[2])
+    expect(result.ids[0]).not.toBe(result.ids[4])
+    expect(result.reel.groups.none).toEqual([result.ids[0], result.ids[1], result.ids[3], result.ids[4]])
+  })
   it('puts new clips in the unmarked group and skips plays already in the reel', () => {
     const { reel, c } = reelWith([0, 2])
     const again = addClips(reel, items([2, 4]))
@@ -251,6 +259,41 @@ describe('range defaults and trimming', () => {
   })
 })
 
+
+describe('large scene indexing', () => {
+  it('relinks thousands of shifted clips without changing their identity or marker order', () => {
+    // Repeated codes in a long scout make a linear code/time scan per clip especially expensive.
+    const plays: Play[] = Array.from({ length: 10000 }, (_, id) => ({ ...d.plays[0], id, time: id * 4, fingerprint: `1|0-0|${d.plays[0].code}|${id * 4}` }))
+    const { reel, ids } = addClips(newReel('large'), plays.slice(0, 6000).map(play => ({ matchId: 'A', play })), 1)
+    const shifted = [{ ...plays[0], id: 0, code: 'extra', fingerprint: 'extra' }, ...plays.map((p, id) => ({ ...p, id: id + 1, fingerprint: `1|1-0|${p.code}|${p.time}` }))]
+    const fixed = relink(reel, { A: { ...d, plays: shifted } })
+    expect(fixed.missing.size).toBe(0)
+    expect(fixed.reel.groups[1]).toEqual(ids)
+    expect(fixed.reel.clips[ids[5999]].playId).toBe(6000)
+    for (const id of ids) expect(markersOf(fixed.reel, id)).toEqual([1])
+  })
+  it('does not guess between duplicate exact fingerprints after the old ID no longer matches', () => {
+    const { reel, c } = reelWith([2])
+    const play = d.plays[2]
+    const changed = { ...d, plays: [{ ...play, id: 0 }, { ...play, id: 1 }] }
+    expect(relink(reel, { A: changed }).missing.has(c[0])).toBe(true)
+  })
+  it('invalidates marker lookup when a reel changes and does not expose the cached marker array', () => {
+    const { reel, c } = reelWith([0])
+    const one = toggleMarker(reel, c[0], 1)
+    const list = markersOf(one, c[0]); list.push(2)
+    expect(markersOf(one, c[0])).toEqual([1])
+    expect(markersOf(toggleMarker(one, c[0], 2), c[0])).toEqual([1, 2])
+    expect(groupOf(reel, c[0])).toBe('none')
+  })
+  it('computes sort keys only once per clip', () => {
+    const { reel } = reelWith([3, 2, 1, 0])
+    let calls = 0
+    const rows = chronological(reel, reel.groups.none, c => { calls++; return [c.matchId, c.playId] })
+    expect(rows.map(c => c.playId)).toEqual([0, 1, 2, 3])
+    expect(calls).toBe(4)
+  })
+})
 describe('relink after scout fixes', () => {
   const ids = (r: Reel) => Object.values(r.clips).map(c => c.playId)
 

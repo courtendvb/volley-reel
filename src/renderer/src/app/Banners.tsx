@@ -21,10 +21,11 @@ interface Props {
   onReloadSlides: (paths: string[]) => void
   onLaterSlides: () => void
   exportState: ExportState | null
+  onCancelExport: () => void
   onCloseExport: () => void
 }
 
-export function Banners({ progress, update, updateLater, updateBusy, onRestart, onUpdateLater, error, onError, notice, onNotice, staleSlides, onReloadSlides, onLaterSlides, exportState, onCloseExport }: Props) {
+export function Banners({ progress, update, updateLater, updateBusy, onRestart, onUpdateLater, error, onError, notice, onNotice, staleSlides, onReloadSlides, onLaterSlides, exportState, onCancelExport, onCloseExport }: Props) {
   return (
     <>
       {progress && (
@@ -72,7 +73,7 @@ export function Banners({ progress, update, updateLater, updateBusy, onRestart, 
             <>
               <progress value={exportState.ratio} max={1} />
               <span className="muted">{Math.round(exportState.ratio * 100)}%</span>
-              <button onClick={() => void api.cancelExport()}>{t('キャンセル')}</button>
+              <button onClick={onCancelExport}>{t('キャンセル')}</button>
             </>
           )}
           {exportState.status === 'done' && exportState.outPath && <button onClick={() => void api.showInFolder(exportState.outPath!)}>{t('フォルダを開く')}</button>}

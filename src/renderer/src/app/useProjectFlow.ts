@@ -55,7 +55,10 @@ export function useProjectFlow(h: Host) {
   useEffect(() => {
     void api.getLibrary().then(setLibrary)
     void api.recentProjects().then(setRecent)
-    void api.getProject().then(p => p && loadProject(p))
+    void api.getProject().then(async p => {
+      if (p) await loadProject(p)
+      else { const notes = await api.takeNotices(); if (notes.length) setNotice(notes.join(' / ')) }
+    }).catch(e => setError((e as Error).message))
     return api.onImportProgress(setProgress)
   }, [])
 
@@ -64,6 +67,7 @@ export function useProjectFlow(h: Host) {
   // Only the latest call applies its results, so overlapping loads can't overwrite newer state.
   // Resolves to what relink did and the fresh parses (null when another load took over or no project).
   const loadGen = useRef(0)
+  const leaving = useRef(false)
   const scoutTimes = useRef<Record<string, number | null>>({}) // each loaded match's scout file, as last read
   const loadProject = useCallback(async (p: ProjectInfo | null): Promise<{ relinked: ReturnType<typeof relink>[]; parsed: Record<string, ParsedDVW> } | null> => {
     const gen = ++loadGen.current
@@ -136,14 +140,18 @@ export function useProjectFlow(h: Host) {
   useEffect(() => {
     const check = async () => {
       const was = scoutTimes.current, ids = Object.keys(was)
-      if (checking.current || !ids.length) return
+      if (checking.current || leaving.current || !ids.length) return
+      const gen = loadGen.current
       checking.current = true
       try {
         const now = await api.scoutTimes(ids)
+        if (gen !== loadGen.current || leaving.current) return
         const changed = ids.filter(id => now[id] !== null && now[id] !== was[id])
         if (!changed.length) return
         if (!await flushAll()) return
+        if (gen !== loadGen.current || leaving.current) return
         const p = await api.getProject()
+        if (gen !== loadGen.current || leaving.current) return
         const r = await loadProject(p)
         if (!r || !p) return
         const lib = changed.some(id => !p.matches.some(m => m.id === id)) ? await api.getLibrary() : null
@@ -171,12 +179,17 @@ export function useProjectFlow(h: Host) {
     resetView(); await loadProject(p); setRecent(await api.recentProjects())
   })
   const goHome = async () => {
-    if (!await flushAll()) return // nothing pending is lost on the way out
-    playback.stopSequence()
-    await api.closeProject()
-    resetView()
-    setProject(null); setReels([]); setReelId(null); setVideos([]); setVideoId(null); setDvws({})
-    setLibrary(await api.getLibrary()); setRecent(await api.recentProjects())
+    if (leaving.current) return
+    leaving.current = true
+    try {
+      if (!await flushAll()) return // nothing pending is lost on the way out
+      loadGen.current++ // stop a pending scout reload before closing the project
+      playback.stopSequence()
+      await api.closeProject()
+      resetView()
+      await loadProject(null)
+      setLibrary(await api.getLibrary()); setRecent(await api.recentProjects())
+    } catch (e) { setError((e as Error).message) } finally { leaving.current = false }
   }
   const chooseLibrary = () => guard(async () => { const l = await api.chooseLibrary(); if (l) { setLibrary(l); setProject(null) } })
   const scanFolders = (again?: boolean) => guard(async () => { const r = await api.scanFolders(again); if (r) setScan(r) })
@@ -267,8 +280,9 @@ export function useProjectFlow(h: Host) {
   const saveSettings = async (s: ProjectSettings, merge = true, quiet = false) => {
     const prev = latest.current.settings
     const change = prev ? settingsChange(prev, s) : {}
+    const saved = await api.saveSettings(s)
     if (Object.keys(change).length && !quiet) record({ kind: 'settings', value: change }, merge)
-    setProject(await api.saveSettings(s))
+    setProject(saved)
   }
 
   const renameProject = (name: string) => guard(async () => {

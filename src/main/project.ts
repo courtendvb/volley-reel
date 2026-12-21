@@ -20,15 +20,14 @@ import type { Match, ParsedDVW, PlayerRole, ProjectInfo, ProjectSettings } from 
 import { cleanRoles } from '../shared/roles'
 import type { Library } from './library'
 import { SHARED_GROUPS, SHARED_GROUP_NAMES, cleanGroups, cleanShared, groupsWithValues, resolveShared, splitShared, validTheme, type SharedGroup } from '../shared/sharedSettings'
-import { readJSON, safeId, writeJSON } from './store'
+import { archiveJSON, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 
 // A scene's or video's file into deleted/, its .bak first: a list read at the same moment then finds
 // no backup to bring the deleted file back from (readJSON restores a missing file from its .bak).
 async function moveToDeleted(dir: string, id: string): Promise<void> {
   const f = join(dir, `${safeId(id)}.json`), to = join(dir, 'deleted', `${safeId(id)}-${Date.now()}.json`)
-  if (existsSync(`${f}.bak`)) await rename(`${f}.bak`, `${to}.bak`)
-  if (existsSync(f)) await rename(f, to)
+  await archiveJSON(f, to)
 }
 
 const DEFAULT_SETTINGS: ProjectSettings = { ourTeamCodes: ['HTH'] }
@@ -68,7 +67,7 @@ export class Project {
   private constructor(readonly dir: string, private library: Library) {}
 
   static async create(dir: string, library: Library, init: { name: string; ourTeamCodes: string[]; matchIds: string[] }): Promise<Project> {
-    if (existsSync(join(dir, 'project.json'))) throw new Error(t('このフォルダにはすでにプロジェクトがあります。「開く」で開いてください'))
+    if (existsSync(join(dir, 'project.json')) || existsSync(join(dir, 'project.json.bak'))) throw new Error(t('このフォルダにはすでにプロジェクトがあります。「開く」で開いてください'))
     const p = new Project(dir, library)
     await makeFolders(dir)
     p.file = { version: 2, name: init.name.trim() || basename(dir), ourTeamCodes: cleanCodes(init.ourTeamCodes).slice(0, 1), playerAliases: {}, projectOnly: [], matchIds: [...new Set(init.matchIds)], scenesVersion: 1 }
@@ -218,14 +217,13 @@ export class Project {
 
   async listVideos(): Promise<Video[]> {
     const out: Video[] = []
-    for (const f of await readdir(join(this.dir, 'videos'))) {
-      if (!f.endsWith('.json')) continue
+    for (const f of await liveNames(join(this.dir, 'videos'))) {
       try {
         const { data, fromBackup } = await readJSON<Video>(join(this.dir, 'videos', f))
         if (fromBackup) this.notices.push(t('動画「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
         out.push(data)
       } catch {
-        if (!existsSync(join(this.dir, 'videos', f))) continue // deleted while the list was read
+        if (!existsSync(join(this.dir, 'videos', f)) && !existsSync(join(this.dir, 'videos', `${f}.bak`))) continue // deleted while the list was read
         this.notices.push(t('動画のファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }
@@ -309,14 +307,13 @@ export class Project {
   // One file per reel (design §5), so a bad write can only ever cost one reel.
   async listReels(): Promise<Reel[]> {
     const out: Reel[] = []
-    for (const f of await readdir(join(this.dir, 'reels'))) {
-      if (!f.endsWith('.json')) continue
+    for (const f of await liveNames(join(this.dir, 'reels'))) {
       try {
         const { data, fromBackup } = await readJSON<Reel>(join(this.dir, 'reels', f))
         if (fromBackup) this.notices.push(t('シーン「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
         out.push(withAllMarkers(data))
       } catch {
-        if (!existsSync(join(this.dir, 'reels', f))) continue // deleted while the list was read
+        if (!existsSync(join(this.dir, 'reels', f)) && !existsSync(join(this.dir, 'reels', `${f}.bak`))) continue // deleted while the list was read
         this.notices.push(t('シーンのファイル {0} が読めませんでした（ファイルはそのまま残しています）', f))
       }
     }

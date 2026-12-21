@@ -5,9 +5,9 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
-import { kindLabel } from '../../../shared/attackScout'
+import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { TALL, MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -15,6 +15,12 @@ import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
+import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
+import { ReportPartPicker } from './ReportPartPicker'
+import { ReportPresetPicker } from './ReportPresetPicker'
+import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, type PartScope } from '../../../shared/reportPartScope'
+import type { PartData } from '../../../shared/reportScopedData'
+import { GRADES as RALLY_GRADES, type Grade as RallyGrade } from '../../../shared/analysis'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
@@ -58,7 +64,8 @@ const titled = (type: BlockType) => type === 'heading' || type === 'text' || typ
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
   : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' || type === 'qr' || type === 'video' ? 'figure' : 'data')
 
-export function CustomReportEditor({ templates, template, content, players, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, look, attackLook, teamColor }: {
+export function CustomReportEditor({ templates, template, content, players: allPlayers, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor, partData }: {
+  partData: PartData
   teamColor?: string // the team's colour (from the library), the lineup's players' where none is chosen
   look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
   saved: SavedReports
@@ -66,14 +73,20 @@ export function CustomReportEditor({ templates, template, content, players, matc
   mode: EditMode; onMode: (mode: EditMode) => void
   focus: string | null; onFocus: (id: string | null) => void // the part whose settings show
   templates: ReportTemplate[]; template: ReportTemplate; content: ReportContent; players: SheetPlayer[]
-  matches: { key: string; label: string }[] // the team's matches, oldest first, for a score part to pick from
+  matches: { key: string; label: string; name?: string; dated: boolean }[] // the team's matches, oldest first, for a score part to pick from
   codes: { code: string; name: string; n: number }[]
   choices: ReportTemplate[] // the forms to pick from (while a saved report is open, too)
   onPick: (id: string) => void
   onTemplates: (templates: ReportTemplate[], pick?: string, carry?: ReportContent) => void // carry: what the picked form starts with written in it
   onContent: (content: ReportContent) => void
+  onEdit: (paper: ReportPaper) => void
+  history: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void; epoch: number }
+  onConfirmDelete: (title: string, body: string) => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [showPresets, setShowPresets] = useState(false)
+  const [partPage, setPartPage] = useState<number | null>(null)
+  useEffect(() => { setPartPage(null) }, [template.pages, mode])
   const inspectorRef = useRef<HTMLElement>(null)
   const menu = useRef<HTMLDetailsElement>(null)
   // The settings of the part just picked come into view.
@@ -85,15 +98,59 @@ export function CustomReportEditor({ templates, template, content, players, matc
     document.addEventListener('mousedown', away); document.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc, true) }
   }, [])
-  const put = (next: ReportTemplate) => onTemplates(templates.map(x => (x.id === template.id ? next : x)))
+  const put = (next: ReportTemplate) => onEdit({ template: next, content })
   const putPage = (i: number, blocks: Block[]) => put({ ...template, pages: template.pages.map((p, k) => (k === i ? blocks : p)) })
   const write = (key: string, value: string) => {
     if ((content[key] ?? '') === value) return
     const { [key]: _old, ...rest } = content
     onContent(value ? { ...rest, [key]: value } : rest)
   }
-  const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => { const id = newId(); onTemplates([...templates, { ...next, id }], id, carry) }
-  const remove = () => { const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id) }
+  // An image may finish decoding after another edit, an undo or a switch of document.
+  const imageContext = useRef({ template, history: history.epoch, write })
+  imageContext.current = { template, history: history.epoch, write }
+  const alive = useRef(true), imageRequests = useRef(new Map<string, number>())
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const loadImage = (b: Block, file: File) => {
+    const seq = (imageRequests.current.get(b.id) ?? 0) + 1, epoch = history.epoch
+    imageRequests.current.set(b.id, seq)
+    const current = () => alive.current && imageRequests.current.get(b.id) === seq && imageContext.current.history === epoch && imageContext.current.template.pages.some(p => p.some(x => x.id === b.id))
+    void smallPicture(file).then(url => { if (current()) { setError(null); imageContext.current.write(b.id, url) } }).catch(x => { if (current()) setError(errorText(x)) })
+  }
+  const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => {
+    let id = newId(), name = next.name
+    while (templates.some(x => x.id === id)) id = newId()
+    for (let n = 2; templates.some(x => x.name === name); n++) name = `${next.name} (${n})`
+    onTemplates([...templates, { ...next, id, name }], id, carry)
+  }
+  const remove = async () => {
+    if (templates.length < 2 || !await onConfirmDelete(t('ひな形「{0}」を削除しますか？', template.name), t('このひな形は倉庫全体で使われています。保存済みレポートは削除されません。'))) return
+    const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id); onFocus(null)
+  }
+  const duplicateTemplate = () => {
+    const copy = copyReportTemplate(template, content)
+    add({ ...copy.template, name: t('{0} のコピー', template.name) }, copy.content); onFocus(null)
+  }
+  const duplicatePage = (page: number) => {
+    if (template.pages.length >= MAX_PAGES) return
+    const copy = copyReportParts([template.pages[page]], content, template.pages.flat())
+    const pages = [...template.pages]; pages.splice(page + 1, 0, copy.pages[0])
+    onEdit({ template: { ...template, pages }, content: { ...content, ...copy.content } }); onFocus(copy.pages[0][0]?.id ?? null)
+  }
+  const deletePage = async (page: number) => {
+    if (template.pages.length < 2 || !await onConfirmDelete(t('{0} ページ目を削除しますか？', String(page + 1)), t('この編集画面を離れるまでは「元に戻す」で復元できます。'))) return
+    const ids = template.pages[page].map(b => b.id)
+    onEdit({ template: { ...template, pages: template.pages.filter((_, i) => i !== page) }, content: withoutReportParts(content, ids) })
+    if (focus && ids.includes(focus)) onFocus(null)
+  }
+  const duplicatePart = (page: number, i: number) => {
+    const copy = copyReportParts([[template.pages[page][i]]], content, template.pages.flat())
+    const b = copy.pages[0][0], blocks = [...template.pages[page]]; blocks.splice(i + 1, 0, b)
+    onEdit({ template: { ...template, pages: template.pages.map((p, k) => k === page ? blocks : p) }, content: { ...content, ...copy.content } }); onFocus(b.id)
+  }
+  const deletePart = (page: number, i: number) => {
+    const id = template.pages[page][i].id
+    onEdit({ template: { ...template, pages: template.pages.map((p, k) => k === page ? p.filter((_, j) => j !== i) : p) }, content: withoutReportParts(content, [id]) }); onFocus(null)
+  }
   // A part moved up or down; past its page's end, onto the page next to it.
   const move = (page: number, i: number, d: number) => {
     const blocks = [...template.pages[page]], to = i + d
@@ -104,11 +161,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
     put({ ...template, pages: template.pages.map((p, k) => (k === page ? blocks : k === next ? (d > 0 ? [b, ...p] : [...p, b]) : p)) })
   }
   const slots = (now: ChartSlot): [ChartSlot, string][] => {
+    const scope = focus ? partData[focus] : undefined
+    const scopeCodes = scope ? scope.stats ? attackCodes(scope.stats.book) : [] : codes
     const list: [ChartSlot, string][] = [
       [EVERY_ATTACK, t('全アタック')],
       ...ATTACK_SLOTS.map((id): [ChartSlot, string] => [id, kindLabel(id) ?? id]),
       ...TOP_SLOTS.map((id, i): [ChartSlot, string] => [id, t('打数の多いコード {0} 番目', String(i + 1))]),
-      ...codes.map((c): [ChartSlot, string] => [CODE_SLOT + c.code, t('コード {0}', `${c.name === c.code ? c.code : `${c.code}: ${c.name}`} (${c.n})`)]),
+      ...scopeCodes.map((c): [ChartSlot, string] => [CODE_SLOT + c.code, t('コード {0}', `${c.name === c.code ? c.code : `${c.code}: ${c.name}`} (${c.n})`)]),
     ]
     return list.some(([id]) => id === now) ? list : [...list, [now, t('コード {0}', `${now.slice(CODE_SLOT.length)} (0)`)]]
   }
@@ -153,19 +212,51 @@ export function CustomReportEditor({ templates, template, content, players, matc
   const inspector = (page: number, i: number) => {
     const blocks = template.pages[page], b = blocks[i]
     const putBlock = (part: Partial<Block>) => putPage(page, blocks.map((x, k) => (k === i ? { ...x, ...part } : x)))
+    const scoped = partData[b.id]
+    const players = scoped ? scoped.stats?.players ?? [] : allPlayers
+    const exact = exactPartMatches(content, b.id)
+    const scoreKey = matches.find(m => m.key === content[b.id])?.key ?? (matches.filter(m => m.label === content[b.id]).length === 1 ? matches.find(m => m.label === content[b.id])!.key : content[b.id] ?? '')
+    const putScope = (part: PartScope) => putBlock({ scope: readPartScope({ ...b.scope, ...part }, b.type) })
+    const setMatchMode = (value: string) => {
+      const { [partMatchKey(b.id)]: _old, ...rest } = content
+      if (value === 'exact') {
+        onEdit({ template, content: { ...rest, [partMatchKey(b.id)]: JSON.stringify(scoped?.ids ?? matches.map(m => m.key)) } })
+        return
+      }
+      const scope = readPartScope({ ...b.scope, recent: value === 'all' ? undefined : Number(value) }, b.type)
+      onEdit({ template: { ...template, pages: template.pages.map((p, at) => at === page ? p.map((x, k) => k === i ? { ...x, scope } : x) : p) }, content: rest })
+    }
     const chart = b.type === 'attack' || b.type === 'serve'
     const named = chart ? blockPlayers(b, players) : []
     const shown = chart ? drawnPlayers(b, players, content) : []
     const off = (content[offKey(b.id)] ?? '').split(',').filter(Boolean)
     const last = page === template.pages.length - 1 && i === blocks.length - 1
     return (
-      <section ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
+      <section key={`${b.id}:${history.epoch}`} ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
         <div className="row">
           <b className="grow">{typeNames()[b.type]}</b>
           <button className="icon" aria-label={t('上へ')} title={t('上へ')} disabled={page === 0 && i === 0} onClick={() => move(page, i, -1)}>↑</button>
           <button className="icon" aria-label={t('下へ')} title={t('下へ')} disabled={last} onClick={() => move(page, i, 1)}>↓</button>
-          <button onClick={() => { putPage(page, blocks.filter((_, k) => k !== i)); onFocus(null) }}>{t('削除')}</button>
+          <button onClick={() => duplicatePart(page, i)} title={t('部品を複製')} aria-label={t('部品を複製')}>{t('複製')}</button>
+          <button onClick={() => deletePart(page, i)} title={t('削除した部品は元に戻せます')}>{t('削除')}</button>
         </div>
+        {supportsPartScope(b.type) && <div className="report-part-scope">
+          <label className="row"><span>{t('部品の集計対象')}</span>
+            <select className="grow" value={exact !== undefined ? 'exact' : String(b.scope?.recent ?? 'all')} onChange={e => setMatchMode(e.target.value)}>
+              <option value="all">{t('レポート全体と同じ')}</option>
+              {RECENT_COUNTS.map(n => <option key={n} value={n}>{t('直近{0}試合', n)}</option>)}
+              <option value="exact">{t('試合を指定')}</option>
+            </select>
+          </label>
+          {exact !== undefined && <div className="report-part-matches">
+            {matches.map(m => <label className="check" key={m.key} title={m.name}><input type="checkbox" checked={exact.includes(m.key)} onChange={e => write(partMatchKey(b.id), JSON.stringify(e.target.checked ? [...exact, m.key] : exact.filter(id => id !== m.key)))} />
+              <span>{m.label}{m.name && matches.some(x => x !== m && x.label === m.label) ? ` (${m.name})` : ''}</span></label>)}
+            {exact.some(id => !matches.some(m => m.key === id)) && <button onClick={() => write(partMatchKey(b.id), JSON.stringify(exact.filter(id => matches.some(m => m.key === id))))}>{t('対象外の試合指定を解除')}</button>}
+          </div>}
+          {scoped && <span className="small" style={{ color: scoped.invalid ? 'var(--danger-text)' : undefined }}>{scoped.label}{scoped.invalid ? ` · ${t('部品の対象試合を確認してください')}` : ''}</span>}
+          {exact !== undefined ? <span className="small muted">{t('試合の指定は、このチームの書き込みとして保存します')}</span>
+            : b.scope?.recent && matches.some(m => !m.dated) && <span className="small muted">{t('日付未設定の試合は直近集計の対象外')}</span>}
+        </div>}
         {widthsOf(b.type).length > 1 && <div className="row">
           <span className="muted">{t('幅')}</span>
           <div className="segmented" role="radiogroup" aria-label={t('幅')}>
@@ -189,6 +280,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
         </div>}
         {chart && b.who !== PICKED && !named.length && <p className="small muted">{t('この相手には当てはまる選手がいません。ポジションは上の「ポジション」で設定します')}</p>}
         {b.type === 'attack' && b.who === BY_POSITION && named.length > 0 && !hasRoles(named) && <p className="small muted">{t('ポジションが未設定なので、打数の多い順に出しています。上の「ポジション」で設定できます')}</p>}
+        {b.type === 'attack' && b.who === BY_POSITION && hasRoles(named) && named.some(p => !p.role) && <p className="small muted">{t('ポジション未設定の選手も打数の多い順に表示しています。上の「ポジション」で設定できます。')}</p>}
         {b.type === 'sets' && <select value={b.table} aria-label={t('セット配分')} onChange={e => putBlock({ table: e.target.value as 'setPass' | 'setCall' })}>
           <option value="setPass">{t('セット配分: レセプション別')}</option>
           <option value="setCall">{t('セット配分: コール別')}</option>
@@ -208,9 +300,10 @@ export function CustomReportEditor({ templates, template, content, players, matc
           <option value="">{t('選手を選ぶ')}</option>
           {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}
         </select>}
-        {b.type === 'scoreFlow' && <select value={content[b.id] ?? ''} aria-label={t('試合')} onChange={e => write(b.id, e.target.value)}>
+        {b.type === 'scoreFlow' && <select value={scoreKey} aria-label={t('試合')} onChange={e => write(b.id, e.target.value)}>
           <option value="">{t('最新の試合')}</option>
-          {matches.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+          {scoreKey && !matches.some(m => m.key === scoreKey) && <option value={scoreKey} disabled>{t('部品の対象試合を確認してください')}</option>}
+          {matches.map(m => <option key={m.key} value={m.key}>{m.label}{m.name ? ` (${m.name})` : ''}</option>)}
         </select>}
         {(b.type === 'qr' || b.type === 'video') && <>
           <input key={`${template.id}|${b.id}|${content[b.id] ?? ''}`} type="url" defaultValue={content[b.id] ?? ''} aria-label={t('リンク（URL）')} placeholder="https://youtu.be/..." onBlur={e => write(b.id, e.target.value.trim())} />
@@ -222,7 +315,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
         {b.type === 'image' && <div className="row">
           <input className="grow" type="file" accept="image/*" aria-label={t('画像')} onChange={e => {
             const file = e.target.files?.[0]
-            if (file) smallPicture(file).then(url => { setError(null); write(b.id, url) }).catch(x => setError(errorText(x)))
+            if (file) loadImage(b, file)
           }} />
           {content[b.id] && <button onClick={() => write(b.id, '')}>{t('画像を外す')}</button>}
         </div>}
@@ -242,8 +335,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
             })}
           </div>)}
         </details>}
-        {(chart || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
+        {(chart || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
+          {supportsRallyScope(b.type) && <div className="report-part-scope">
+            <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putScope({ rotation: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
+            <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
+          </div>}
           {b.type === 'board' && <label className="top">{t('図の拡大率')}
             <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
             <span>{b.zoom ?? 100}%</span>
@@ -425,7 +523,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
   const at = template.pages.flatMap((blocks, page) => blocks.map((b, i) => ({ b, page, i }))).find(x => x.b.id === focus)
   const isSaved = !!saved.open
   return (
-    <div className="report-editor">
+    <div className="report-editor" onKeyDown={e => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || (e.target as Element).closest('input, textarea, select, [contenteditable]')) return
+      const key = e.key.toLowerCase()
+      if (key !== 'z' && key !== 'y') return
+      e.preventDefault(); e.stopPropagation()
+      if (key === 'y' || e.shiftKey) { if (history.canRedo) history.redo() } else if (history.canUndo) history.undo()
+    }}>
       <div className="row">
         <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
           const v = e.target.value
@@ -444,7 +548,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
           <summary aria-label={t('ひな形の操作')} title={t('名前・複製・保存・削除')}>…</summary>
           <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
             <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
-              <input key={template.id} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
+              <input key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
             </label>
             <label className="field">{t('レポート全体の書体')}
               <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
@@ -468,15 +572,22 @@ export function CustomReportEditor({ templates, template, content, players, matc
             </div>
             {!isSaved && <>
               <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
-              <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>
-              <button onClick={() => add({ name: t('{0} のコピー', template.name), pages: template.pages }, content)}>{t('ひな形を複製')}</button>
-              <button className="danger" disabled={templates.length < 2} onClick={remove}>{t('ひな形を削除')}</button>
+              <button onClick={duplicateTemplate} title={t('書体・色・部品と現在の相手への書き込みも複製します')}>{t('ひな形を複製')}</button>
+              <button className="danger" disabled={templates.length < 2} onClick={() => void remove()}>{t('ひな形を削除')}</button>
             </>}
             {isSaved && <button className="danger" onClick={() => saved.onDelete(saved.open!)}>{t('このレポートを削除')}</button>}
           </div>
         </details>
       </div>
       {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
+      {!isSaved && !showPresets && <button onClick={() => { setShowPresets(true); setPartPage(null) }}>{t('新しいひな形')}</button>}
+      {showPresets && !isSaved ? <ReportPresetPicker names={typeNames()} onCreate={next => {
+        add(next); setShowPresets(false); onMode('build'); onFocus(null)
+      }} onClose={() => setShowPresets(false)} /> : <>
+      <div className="row report-history" aria-label={t('レポートの編集履歴')} role="group">
+        <button disabled={!history.canUndo} onClick={history.undo} title={t('レポートの編集を元に戻す (Ctrl+Z)')}>↶ {t('編集を元に戻す')}</button>
+        <button disabled={!history.canRedo} onClick={history.redo} title={t('レポートの編集をやり直す (Ctrl+Shift+Z)')}>↷ {t('編集をやり直す')}</button>
+      </div>
       <div className="segmented mode" role="radiogroup" aria-label={t('編集')}>
         {(['build', 'write'] as const).map(m => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => onMode(m)}>{m === 'build' ? t('組み立て') : t('書き込み')}</button>)}
       </div>
@@ -487,29 +598,32 @@ export function CustomReportEditor({ templates, template, content, players, matc
             <div key={page} className="page-map" role="group" aria-label={t('{0} ページ目', String(page + 1))}>
               <div className="page-map-head">
                 <span>{t('{0} ページ目', String(page + 1))}</span>
-                {template.pages.length > 1 && <button className="link" onClick={() => put({ ...template, pages: template.pages.filter((_, k) => k !== page) })}>{t('ページを削除')}</button>}
+                <div className="page-actions">
+                  <button className="icon" disabled={page === 0} onClick={() => put(moveReportPage(template, page, page - 1))} title={t('ページを前へ')} aria-label={t('ページを前へ')}>↑</button>
+                  <button className="icon" disabled={page === template.pages.length - 1} onClick={() => put(moveReportPage(template, page, page + 1))} title={t('ページを後へ')} aria-label={t('ページを後へ')}>↓</button>
+                  <button disabled={template.pages.length >= MAX_PAGES} onClick={() => duplicatePage(page)} title={t('ページを複製')} aria-label={t('ページを複製')}>{t('複製')}</button>
+                  <button disabled={template.pages.length < 2} onClick={() => void deletePage(page)} title={t('ページを削除')} aria-label={t('ページを削除')}>{t('削除')}</button>
+                </div>
               </div>
               <div className="page-map-grid">
                 {blocks.map(b => (
                   <button key={b.id} className={`tile ${tileKind(b.type)}${b.id === focus ? ' on' : ''}`} aria-pressed={b.id === focus}
-                    style={{ gridColumn: `span ${widthsOf(b.type).length ? b.width : 4}` }} title={typeNames()[b.type]}
+                    style={{ gridColumn: `span ${b.width}` }} title={typeNames()[b.type]}
                     onClick={() => onFocus(b.id === focus ? null : b.id)}>
                     {b.type === 'divider' ? '' : (titled(b.type) && b.title) || typeNames()[b.type]}
                   </button>
                 ))}
-                <select className="tile add" value="" aria-label={t('部品を追加')} title={t('部品を追加')} onChange={e => {
-                  const b = newBlock(e.target.value as BlockType)
-                  putPage(page, [...blocks, b]); onFocus(b.id)
-                }}>
-                  <option value="" disabled>{t('＋ 部品')}</option>
-                  {PART_GROUPS.map(g => <optgroup key={g.id} label={groupNames()[g.id]}>{g.types.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}</optgroup>)}
-                </select>
+                {partPage === page ? <ReportPartPicker names={typeNames()} groups={groupNames()} onPick={type => {
+                  const b = newBlock(type)
+                  putPage(page, [...blocks, b]); onFocus(b.id); setPartPage(null)
+                }} onClose={() => setPartPage(null)} /> : <button className="tile add" aria-label={t('部品を追加')} onClick={() => setPartPage(page)}>{t('＋ 部品')}</button>}
               </div>
             </div>
           ))}
           {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')}</button>}
           {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます')}</p>}
         </>}
+      </>}
     </div>
   )
 }

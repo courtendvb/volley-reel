@@ -27,6 +27,7 @@ const DRAW_STEPS = 15
 const EMPHASIS_STEPS = 12 // moments of one swell or ring, each its own layer shown at that moment of every one
 
 export interface Deps {
+  signal?: AbortSignal // stop preparing layers before the encoder starts
   range: (c: Clip, sceneId: string) => { in: number; out: number } | null // a scene's own length defaults apply
   overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null } | null
   matches: Record<string, Match>
@@ -75,6 +76,7 @@ export async function cardImages(cards: Card[], overlay: OverlaySettings, heatOp
 }
 
 export async function buildExportJob(plan: PlanItem[], overlay: OverlaySettings, d: Deps, outPath: string, chapters?: Chapter[], chaptersText = false): Promise<ExportJob> {
+  d.signal?.throwIfAborted()
   const clips = plan.flatMap(p => (p.kind === 'clip' ? [p.clip] : []))
   const { width: W, height: H, fpsStr } = exportFormat(clips, d.matches, overlay)
   const sceneIds = [...new Set(plan.flatMap(p => (p.kind === 'clip' ? [p.sceneId] : [])))]
@@ -84,6 +86,7 @@ export async function buildExportJob(plan: PlanItem[], overlay: OverlaySettings,
   const slides = plan.flatMap(p => (p.kind === 'card' && p.card.slide?.bg.kind === 'image' ? [p.card.slide.bg.assetId] : []))
   const images = await preloadAssets([...slides, ...all.flatMap(a => (a.kind === 'image' ? [a.assetId] : []))])
   try {
+    d.signal?.throwIfAborted()
     return { ...await buildItems(plan, overlay, d, outPath, W, H, fpsStr, images.lookup, chapters), ...(chaptersText ? { chaptersText: true } : {}) }
   } finally {
     images.release()
@@ -91,13 +94,15 @@ export async function buildExportJob(plan: PlanItem[], overlay: OverlaySettings,
 }
 
 async function buildItems(plan: PlanItem[], overlay: OverlaySettings, d: Deps, outPath: string, W: number, H: number, fpsStr: string, assetImage: ImageLookup, chapters?: Chapter[]): Promise<ExportJob> {
+  d.signal?.throwIfAborted()
   // One canvas for every layer of the job (each layer is drawn, encoded to PNG, then cleared).
-  const png = pngOn(new OffscreenCanvas(W, H))
+  const png = pngOn(new OffscreenCanvas(W, H), d.signal)
   if (overlay.playerCaption.photo) await preloadPackPhotos(plan.map(p => (p.kind === 'clip' ? d.overlayData(p.clip)?.caption.photo : null)))
   const items: ExportItem[] = []
   const firstItem: number[] = [] // per plan index: the job item it starts at (a skipped clip starts at the next)
   const counts = planCounts(plan)
   for (const [at, p] of plan.entries()) {
+    d.signal?.throwIfAborted()
     firstItem.push(items.length)
     if (p.kind === 'card') {
       items.push({ kind: 'card', durationSec: p.durationSec, png: await png(ctx => {
@@ -141,14 +146,16 @@ export interface RallySpec {
 const rallyClip = (matchId: string, playId: number, timing?: ClipTiming): Clip => ({ id: `rally-${playId}`, matchId, playId, fingerprint: '', inSec: null, outSec: null, annotations: [], ...(timing ? { timing } : {}) })
 
 export async function buildRallyJob(spec: RallySpec, overlay: OverlaySettings, d: Deps, outPath: string): Promise<ExportJob> {
+  d.signal?.throwIfAborted()
   const { width: W, height: H, fpsStr } = exportFormat([rallyClip(spec.matchId, 0)], d.matches, overlay)
-  const png = pngOn(new OffscreenCanvas(W, H))
+  const png = pngOn(new OffscreenCanvas(W, H), d.signal)
   const timing: ClipTiming = { holds: spec.holds }
   const rally = pieces(spec.in, spec.out, timing)
   const none: ImageLookup = () => null
   if (overlay.playerCaption.photo) await preloadPackPhotos(spec.display.map(w => d.overlayData(rallyClip(spec.matchId, w.playId))?.caption.photo))
   const layers: ExportLayer[] = []
   const put = async (w: FollowWindow & { shares?: boolean }, part: 'court' | 'display', dd: Deps) => {
+    d.signal?.throwIfAborted()
     const r = { in: Math.max(spec.in, w.from), out: Math.min(spec.out, w.to) }
     if (!(r.out > r.in)) return
     const got = (await clipLayers(rallyClip(spec.matchId, w.playId, timing), '', 'none', r, overlay, dd, W, H, png, none, null, part)).layers
@@ -409,15 +416,17 @@ async function movingLayers(list: Annotation[], w: { from: number; to: number; f
 
 type Png = (draw: (ctx: OffscreenCanvasRenderingContext2D) => void) => Promise<Uint8Array>
 
-function pngOn(canvas: OffscreenCanvas): Png {
+function pngOn(canvas: OffscreenCanvas, signal?: AbortSignal): Png {
   const ctx = canvas.getContext('2d')!
   return async draw => {
+    signal?.throwIfAborted()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.save()
     draw(ctx)
     ctx.restore()
     const blob = await canvas.convertToBlob({ type: 'image/png' })
+    signal?.throwIfAborted()
     return new Uint8Array(await blob.arrayBuffer())
   }
 }

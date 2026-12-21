@@ -24,7 +24,7 @@ import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
 import { needsPrepare, prepare, probe } from './media'
-import { fmt, readJSON, safeId, writeJSON } from './store'
+import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
@@ -543,8 +543,7 @@ export class Library {
         lib.notices.push(t('全プロジェクト共通の設定が読めませんでした（アプリの標準を使います）'))
       }
     }
-    for (const f of await readdir(join(dir, 'matches'))) {
-      if (!f.endsWith('.json')) continue
+    for (const f of await liveNames(join(dir, 'matches'))) {
       try {
         const { data: m, fromBackup } = await readJSON<Match>(join(dir, 'matches', f))
         if (fromBackup) lib.notices.push(t('試合「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', m.name))
@@ -798,12 +797,9 @@ export class Library {
   async deleteMatch(id: string): Promise<void> {
     if (!this.matches.has(id)) return
     const f = join(this.dir, 'matches', `${safeId(id)}.json`)
-    if (existsSync(f)) {
-      await mkdir(join(this.dir, 'matches', 'deleted'), { recursive: true })
-      const gone = join(this.dir, 'matches', 'deleted', `${safeId(id)}-${Date.now()}.json`)
-      await rename(f, gone)
-      this.deleted.set(id, gone)
-    }
+    await mkdir(join(this.dir, 'matches', 'deleted'), { recursive: true })
+    const gone = join(this.dir, 'matches', 'deleted', `${safeId(id)}-${Date.now()}.json`)
+    if (await archiveJSON(f, gone)) this.deleted.set(id, gone)
     this.matches.delete(id)
   }
 

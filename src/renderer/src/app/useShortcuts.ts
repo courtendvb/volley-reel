@@ -1,3 +1,4 @@
+import { hasVisibleModal } from './settingsWorkflow'
 // The keyboard shortcuts (the list in ShortcutsDialog). The handler is registered once and reads
 // what it acts on from `h`, as of the last render.
 import { useEffect, useRef, type RefObject } from 'react'
@@ -67,6 +68,8 @@ export function useShortcuts(handlers: ShortcutHandlers) {
       if (next) h.activateClip(r.clips[next.id], next.g)
     }
     const onKey = (e: KeyboardEvent) => {
+      // Modal dialogs own the keyboard; a marker, undo or Delete must never edit the scene behind one.
+      if (e.defaultPrevented || hasVisibleModal(document.querySelectorAll('.modal-backdrop'))) return
       const h = hRef.current, latest = h.latest.current
       const t = e.target
       if ((t instanceof HTMLInputElement && t.type !== 'range' && t.type !== 'checkbox') || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || h.paused || composing(e)) return

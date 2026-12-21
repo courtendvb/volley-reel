@@ -48,6 +48,7 @@ export function ExportConfirmHost() {
       <div className="modal export-confirm" role="dialog" aria-modal="true" aria-labelledby="xc-title" onClick={e => e.stopPropagation()}>
         <h2 id="xc-title">{t('この内容で書き出しますか？')}</h2>
         <p className="xc-sum">{open.title} — {t('{0} クリップ・タイトルカード {1} 枚・{2}', o.clips, o.cards, formatLength(sec))}{open.files ? t('（{0} 本のファイル）', o.scenes.length) : ''}</p>
+        {!!o.omitted && <p className="warning" role="alert">{t('{0} クリップは元のプレーまたは時刻範囲が見つからないため書き出されません。', o.omitted)}</p>}
         <div className="xc-list">
           {o.videoCard && <div className="xc-row xc-video"><b>{t('動画')}</b><Card {...o.videoCard} set={open.switches.video} rename={v => open.switches.title({}, v)} /></div>}
           {o.scenes.map((s, i) => (

@@ -1,3 +1,4 @@
+import { keyName } from '../../../shared/keys'
 // The report's drawing window: the video's drawing tools over a court (a court part) or over a figure or
 // table of the sheet, kept when it is closed.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -152,7 +153,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
       <div ref={box} tabIndex={-1} className="modal board-dialog report-board" role="dialog" aria-label={cell ? t('書き込み') : t('コート図')}>
         <div className="row">
           <b className="grow">{cell ? t('書き込み') : t('コート図')}</b>
-          <span className="muted small">{t('Delete で削除・Ctrl+Z で元に戻す・Ctrl+D で複製')}</span>
+          <span className="muted small">{keyName(t('Delete で削除・Ctrl+Z で元に戻す・Ctrl+D で複製'))}</span>
           <button className={wide ? 'on' : ''} aria-pressed={wide} onClick={() => setWide(w => !w)} title={t('描く場所を窓いっぱいに広げる')}>{wide ? t('元の大きさ') : t('広げる')}</button>
           <button className="primary" onClick={done}>{t('完了')}</button>
         </div>

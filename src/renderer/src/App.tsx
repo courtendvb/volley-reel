@@ -117,6 +117,8 @@ import { usePlaySearch } from './app/usePlaySearch'
 import { useSlideFiles } from './app/useSlideFiles'
 import { useExport } from './app/useExport'
 import { useShortcuts } from './app/useShortcuts'
+import { nextCorrectedPlay, planQuickAdvance, type QuickAdvance } from './app/quickAdvance'
+import { displaySearchRows } from './app/displaySearchRows'
 import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
 import { AskHost } from './components/AskDialog'
@@ -488,10 +490,10 @@ export function App() {
   // The one-line window goes on through the list: after a save, the play to open next (found again once the match
   // is read again, since ids shift when plays are added or taken out).
   // court: the sub-court panel's run (only the selection moves on; the panel shows the selected play).
-  const quickNext = useRef<{ matchId: string; line: number; inserted?: string; dir: 1 | -1; read?: boolean; court?: boolean } | null>(null)
+  const quickNext = useRef<QuickAdvance | null>(null)
   const quickMove = (from: PlayRef, dir: 1 | -1, court = false) => {
-    const res = (latest.current.listRefs ?? latest.current.results).filter(x => !x.play.deleted), i = res.findIndex(x => x.matchId === from.matchId && x.play.id === from.play.id)
-    const n = res[i + dir]
+    const rows = latest.current.listRefs ?? latest.current.results
+    const n = nextCorrectedPlay(rows, planQuickAdvance(rows, from, dir, court))
     if (n && n.play.line !== undefined) { jump(n); if (!court) setQuickCode(n) }
   }
   // The selected play's clicks on a court from above, play after play (CourtFixPanel), and whether its zones follow.
@@ -519,9 +521,9 @@ export function App() {
       const info = await run()
       if (info) setProject(info)
       const d = await api.parseMatch(matchId)
+      if (quickNext.current) quickNext.current.read = true // the list it waits for is the one this reading makes
       setDvws(prev => ({ ...prev, [matchId]: d }))
       setCodeEditing(null); setQuickCode(null)
-      if (quickNext.current) quickNext.current.read = true // the list it waits for is the one this reading makes
     } catch (err) { quickNext.current = null; setError(String(err)) } finally { setScoutBusy(false) }
   }
   // The rosters were fixed by hand: every match read so far is read again with the new names.
@@ -610,7 +612,7 @@ export function App() {
     const codes = new Set(Object.values(targetDvws).flatMap(d => d.plays.filter(p => p.skill === 'E').map(setterCall)).filter(Boolean))
     return [...codes].sort().map(code => ({ code, ...(names[code] ? { name: names[code] } : {}) }))
   }, [targetDvws])
-  const { refsByMatch, scopeRefs, results, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches, pin?.pin ?? null)
+  const { refsByMatch, scopeRefs, results, deletedResults, people, details, teamFilterLimited, dirUnknown, matchRank, matchLabels } = usePlaySearch(project, dvws, matchIds, matchOrder, filter, sceneMatches, pin?.pin ?? null)
   // The analysis mode's points: the searched plays of the skill it shows, each with its point of the kind picked.
   const analysing = courtFix && subMode === 'analysis'
   const subSkill = useMemo(() => (analysing ? mainSkill(filter.skills, results.map(r => r.play)) : null), [analysing, filter.skills, results])
@@ -637,6 +639,7 @@ export function App() {
     const inside = kept ? new Set(kept.map(x => x.ref)) : null
     return inside ? results.filter(r => inside.has(r)) : results
   }, [results, areaOn, subShown, analysing, subOff])
+  const displayRefs = useMemo(() => listRefs === results && !analysing ? displaySearchRows(listRefs, deletedResults, matchRank) : listRefs, [listRefs, results, analysing, deletedResults, matchRank])
   // The scene and marker group of the clip on screen (while 通し plays, the one playing), for the 範囲 of the marks.
   const rangeScene = (playingClipId ? reels.find(r => r.clips[playingClipId]) : null) ?? reel ?? null
   const rangeGroup = rangeScene && playingClipId && rangeScene.clips[playingClipId] ? groupOf(rangeScene, playingClipId) : activeGroup
@@ -837,11 +840,8 @@ export function App() {
   useEffect(() => {
     const q = quickNext.current
     if (!q?.read) return
-    const rows = listRefs.filter(x => !x.play.deleted)
-    const i = rows.findIndex(r => r.matchId === q.matchId && r.play.line === q.line && (r.play.inserted ?? null) === (q.inserted ?? null))
-    if (i < 0) return
     quickNext.current = null
-    const n = rows[i + q.dir]
+    const n = nextCorrectedPlay(listRefs, q)
     if (n && n.play.line !== undefined) { jump(n); if (!q.court) setQuickCode(n) }
   }, [listRefs]) // eslint-disable-line react-hooks/exhaustive-deps
   // The league the insights are set beside, for an insight video made again too (once it is loaded).
@@ -1192,7 +1192,7 @@ export function App() {
   }, [activeScoped, activeMatch?.court?.corners, activeMatch?.width, activeMatch?.height])
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
-  const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
+  const { exportState, setExportState, cancelExport, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
     { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf }, latest, currentPlan, gridStyleRef, fillCards, {
       video: on => { const o = latest.current.overlay; setOverlay({ ...o, titleCard: { ...o.titleCard, videoCard: on } }) },
       scene: (id, on) => { const s = latest.current.reels.find(x => x.id === id); if (s) updateReel({ ...s, sceneCard: on, updatedAt: new Date().toISOString() }) },
@@ -1368,7 +1368,7 @@ export function App() {
             cells={selectedPlay.cells} code={selectedPlay.code} near={r.teamCode} far={other} ownNear={!match.court || nearSide(match.court, selectedPlay) === selectedPlay.side}
             label={`S${selectedPlay.setNum} ${selectedPlay.score.home}-${selectedPlay.score.away}  #${selectedPlay.jersey} ${r.name}  ${shortSkillName(selectedPlay.skill)} · ${shortEffectName(selectedPlay.skill, selectedPlay.effect)}`}
             zonesToo={courtFixZones} onZonesToo={setCourtFixZones}
-            onSave={(start, end, to, dir) => { if (dir) quickNext.current = { matchId: r.matchId, line: r.play.line!, ...(r.play.inserted ? { inserted: r.play.inserted } : {}), dir, court: true }; saveCode(r, to, 'edit', { start, end }) }}
+            onSave={(start, end, to, dir) => { if (dir) quickNext.current = planQuickAdvance(listRefs, r, dir, true); saveCode(r, to, 'edit', { start, end }) }}
             onMove={dir => quickMove(r, dir, true)} onClose={() => setCourtFix(false)} />
         )
   }
@@ -1510,7 +1510,7 @@ export function App() {
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}
         error={error} onError={setError} notice={notice} onNotice={setNotice}
         staleSlides={staleSlides} onReloadSlides={paths => void reloadSlideFiles(paths)} onLaterSlides={() => void laterSlides()}
-        exportState={exportState} onCloseExport={() => setExportState(null)} />
+        exportState={exportState} onCancelExport={cancelExport} onCloseExport={() => setExportState(null)} />
       {actionNotice && (
         <div className="banner notice action-notice">
           <span>{actionNotice.text}</span>
@@ -1617,18 +1617,18 @@ export function App() {
             {courtFixOn && (
               <>
                 <FilterPanel quick filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
-                  range={listRange} skillSec={soleSec} onRange={null} shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(results)} saved={[]} onSaved={() => {}} />
+                  range={listRange} skillSec={soleSec} onRange={null} shown={listRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(listRefs)} saved={[]} onSaved={() => {}} />
                 <div className="filter-folded"><button className="small" onClick={() => setFilterModal(true)}>{t('フィルター')}…</button><span className="muted small">{listRefs.filter(x => !x.play.deleted).length} / {scopeRefs.length}</span>
                   <span className="spacer" />
-                  <button className="small" disabled={!listRefs.some(x => !x.play.deleted)} onClick={() => addPlays(listRefs.filter(x => !x.play.deleted))}>{t('結果をシーンに追加')}</button></div>
+                  <button className="small" disabled={!listRefs.length || listRefs.length === scopeRefs.length} title={listRefs.length === scopeRefs.length ? t('条件で絞り込んでから追加してください') : undefined} onClick={() => addPlays(listRefs)}>{t('結果をシーンに追加')}</button></div>
               </>
             )}
             {pin && <div className="pin-note"><span title={pin.label}>{t('分析の数字: {0}', pin.label)}</span><span className="spacer" /><button className="small" onClick={() => setPinned(null)}>{t('絞り込みを解除')}</button></div>}
             {(() => { const panel = (<FilterPanel
               filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
               range={listRange} skillSec={soleSec} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
-              shown={results.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
-              onAddAll={() => addPlays(results)}
+              shown={listRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
+              onAddAll={() => addPlays(listRefs)}
               saved={settings?.filters ?? []} onSaved={filters => { if (settings) void saveSettings({ ...settings, filters }, false) }}
             />)
               return courtFixOn
@@ -1636,11 +1636,11 @@ export function App() {
                 : panel })()}
             {Object.keys(dvws).length
               ? <>
-                <PlayList refs={listRefs} matches={matches} showMatch={matchIds.length !== 1 && (project?.matches.length ?? 0) > 1}
+                <PlayList refs={displayRefs} matches={matches} showMatch={matchIds.length !== 1 && (project?.matches.length ?? 0) > 1}
                   currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
                   editor={quickCode ? { matchId: quickCode.matchId, playId: quickCode.play.id, node: (
-                    <QuickCodeInput key={`${quickCode.matchId}:${quickCode.play.id}:${quickCode.play.code}`} code={quickCode.play.code}
-                      onSave={(to, dir) => { quickNext.current = { matchId: quickCode.matchId, line: quickCode.play.line!, ...(quickCode.play.inserted ? { inserted: quickCode.play.inserted } : {}), dir }; saveCode(quickCode, to, 'edit') }}
+                    <QuickCodeInput busy={scoutBusy} key={`${quickCode.matchId}:${quickCode.play.id}:${quickCode.play.code}`} code={quickCode.play.code}
+                      onSave={(to, dir) => { quickNext.current = planQuickAdvance(listRefs, quickCode, dir); saveCode(quickCode, to, 'edit') }}
                       onMove={dir => quickMove(quickCode, dir)} onClose={() => { setQuickCode(null); focusPane.current = 'list' }} />
                   ) } : undefined} />
               </>
@@ -1952,7 +1952,7 @@ export function App() {
             </div>
             <div className="right-pane" hidden={rightTab !== 'export'}>
             <ExportPanel targets={listThrough ? [...exportTargets, listRallyTarget()] : exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={key => key === 'rally' ? exportListRally() : void exportTarget(key)}
-              onCancel={() => void api.cancelExport()} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
+              onCancel={cancelExport} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
             </div>
           </div>
         </main>
@@ -2005,7 +2005,7 @@ export function App() {
         <MatchReportDialog totals={analysisMatches} matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={x => { if (settings) void saveSettings({ ...settings, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={async x => { const current = latest.current.settings; if (!current) throw new Error("Report project is no longer open"); await saveSettings({ ...current, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
       {analysisOpen && project && (
         <AnalysisDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {
@@ -2035,7 +2035,7 @@ export function App() {
       )}
       {settingsOpen && (settings || !project) && (
         <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
-          onLanguage={l => void (async () => { if (!await flushAll()) return; await api.setLanguage(l); location.reload() })()} />
+          onLanguage={async l => { if (latest.current.exportState?.status === 'running' || latest.current.exportState?.status === 'preparing') throw new Error(t('書き出し中は言語を変更できません。')); if (!await flushAll()) return false; await api.setLanguage(l); location.reload(); return true }} />
       )}
       <AskHost />
       <ExportConfirmHost />

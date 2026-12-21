@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -63,6 +63,35 @@ describe('downloadChecked', () => {
   it('throws on a failed response', async () => {
     const dest = join(mkdtempSync(join(tmpdir(), 'vr-mac-')), 'u.zip')
     await expect(downloadChecked('http://x/u.zip', dest, sha, async () => new Response('no', { status: 404 }))).rejects.toThrow(/404/)
+  })
+
+  it('preserves an existing download if the stream fails midway', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vr-mac-')), dest = join(dir, 'u.zip')
+    writeFileSync(dest, 'previous')
+    let sent = false
+    const fail = async () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) controller.error(new Error('connection lost'))
+        else { sent = true; controller.enqueue(body.subarray(0, 100)) }
+      },
+    }))
+    await expect(downloadChecked('http://x/u.zip', dest, sha, fail)).rejects.toThrow('connection lost')
+    expect(readFileSync(dest, 'utf8')).toBe('previous')
+    expect(readdirSync(dir)).toEqual(['u.zip'])
+  })
+
+  it('preserves a previously downloaded zip when the replacement checksum is wrong', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vr-mac-')), dest = join(dir, 'u.zip')
+    writeFileSync(dest, 'previous')
+    await expect(downloadChecked('http://x/u.zip', dest, 'wrong', fetchOk)).rejects.toThrow(/sha512/)
+    expect(readFileSync(dest, 'utf8')).toBe('previous')
+    expect(readdirSync(dir)).toEqual(['u.zip'])
+  })
+
+  it('reports file creation errors without leaving a partial download', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vr-mac-'))
+    await expect(downloadChecked('http://x/u.zip', join(dir, 'missing', 'u.zip'), sha, fetchOk)).rejects.toThrow()
+    expect(readdirSync(dir)).toEqual([])
   })
 })
 

@@ -98,6 +98,14 @@ describe('saved reports', () => {
     expect(back.template.pages).toHaveLength(DEFAULT_TEMPLATE.pages.length)
     expect(readSavedReports([])).toBeUndefined()
   })
+  it('preserves checked source revisions and the report season while reading old reports', () => {
+    const saved = { id: 'abc', name: 'IRI', team: 'IRI', template: DEFAULT_TEMPLATE, matches: ['m1', 'm2'], sourceRevisions: { m1: '0123456789abcdef', m2: 'invalid', another: '0123456789abcdef' }, codeTableId: '' }
+    expect(readSavedReports([saved])![0]).toMatchObject({ sourceRevisions: { m1: '0123456789abcdef' }, codeTableId: '' })
+    expect(readSavedReports([saved])![0].sourceRevisions).toEqual({ m1: '0123456789abcdef' })
+    const { sourceRevisions: _rev, codeTableId: _table, ...old } = saved
+    expect(readSavedReports([old])![0].sourceRevisions).toBeUndefined()
+    expect(readSavedReports([old])![0].codeTableId).toBeUndefined()
+  })
 })
 
 describe('serve table', () => {
@@ -183,6 +191,11 @@ describe('custom report', () => {
     expect(at('positions')).toEqual([5, 6])
     expect(at('picked', 'attack', ['IRI6'])).toEqual([6])
     expect(blockPlayers(block('positions'), players.map(p => ({ ...p, role: null })))).toHaveLength(2) // no positions: the most used
+  })
+
+  it('keeps attackers with no assigned position when some positions are known', () => {
+    const mixed = players.map(p => ({ ...p, role: p.jersey === 5 ? 'OH' as const : null }))
+    expect(blockPlayers(block('positions'), mixed).map(p => p.jersey)).toEqual([5, 6])
   })
 
   it('reads the older choices of players as the two there are now', () => {

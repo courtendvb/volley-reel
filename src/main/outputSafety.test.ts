@@ -1,0 +1,71 @@
+import { afterEach, expect, it } from 'vitest'
+import { link, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assertSafeOutputs, publishFiles } from './outputSafety'
+
+const dirs: string[] = []
+afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
+async function fixture() {
+  const dir = await mkdtemp(join(tmpdir(), 'vr-output-'))
+  dirs.push(dir)
+  const source = join(dir, 'source.mp4'), alias = join(dir, 'alias.mp4')
+  await writeFile(source, 'original')
+  return { dir, source, alias }
+}
+
+it('rejects canonically equivalent Unicode names on normalization-insensitive volumes', async () => {
+  const { dir } = await fixture()
+  const source = join(dir, 'équipe.mp4')
+  await writeFile(source, 'original')
+  await expect(assertSafeOutputs([join(dir, 'e\u0301quipe.mp4')], [source])).rejects.toThrow()
+  expect(await readFile(source, 'utf8')).toBe('original')
+})
+
+it('rejects identical, normalized and case-variant source paths', async () => {
+  const { dir, source } = await fixture()
+  for (const output of [source, join(dir, '..', dir.split(/[\\/]/).pop()!, 'source.mp4'), source.toUpperCase()]) {
+    await expect(assertSafeOutputs([output], [source])).rejects.toThrow()
+  }
+  await expect(assertSafeOutputs([join(dir, 'safe.mp4')], [source])).resolves.toBeUndefined()
+  expect(await readFile(source, 'utf8')).toBe('original')
+})
+
+it('rejects hard-linked source paths', async ctx => {
+  const { source, alias } = await fixture()
+  try { await link(source, alias) } catch (e) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes((e as NodeJS.ErrnoException).code ?? '')) { ctx.skip(); return }
+    throw e
+  }
+  await expect(assertSafeOutputs([alias], [source])).rejects.toThrow()
+})
+
+it('validates every target before publishing any of a set', async () => {
+  const { dir, source } = await fixture()
+  const a = join(dir, 'a'), b = join(dir, 'b'), blocked = join(dir, 'directory')
+  await writeFile(a, 'new video'); await writeFile(b, 'new scout'); await mkdir(blocked)
+  await expect(publishFiles([{ staged: a, target: source }, { staged: b, target: blocked }])).rejects.toThrow()
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(a, 'utf8')).toBe('new video')
+})
+
+it('publishes a complete set and removes old output backups on success', async () => {
+  const { dir, source } = await fixture()
+  const staged = join(dir, 'new'), scout = join(dir, 'scout.dvw'), stagedScout = join(dir, 'scout-new')
+  await writeFile(staged, 'new video'); await writeFile(stagedScout, 'new scout'); await writeFile(scout, 'old scout')
+  await publishFiles([{ staged, target: source }, { staged: stagedScout, target: scout }])
+  expect(await readFile(source, 'utf8')).toBe('new video')
+  expect(await readFile(scout, 'utf8')).toBe('new scout')
+  expect((await readdir(dir)).sort()).toEqual(['scout.dvw', 'source.mp4'])
+})
+
+it('restores previous outputs if a later rename fails', async () => {
+  const { dir, source } = await fixture()
+  const staged = join(dir, 'new'), scout = join(dir, 'scout.dvw')
+  await writeFile(staged, 'new video'); await writeFile(scout, 'old scout')
+  // The second rename fails because the first has consumed the staged path.
+  await expect(publishFiles([{ staged, target: source }, { staged, target: scout }])).rejects.toThrow()
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(scout, 'utf8')).toBe('old scout')
+  expect((await readdir(dir)).sort()).toEqual(['scout.dvw', 'source.mp4'])
+})

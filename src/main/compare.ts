@@ -3,12 +3,12 @@
 // is first prepared into a cache copy, the way a library match's video is.
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cleanCompare, type CompareFile, type CompareSession } from '../shared/videoCompare'
 import type { ImportProgress } from '../shared/types'
 import { needsPrepare, prepare, probe } from './media'
-import { readJSON, safeId, writeJSON } from './store'
+import { jsonNames, readJSON, safeId, withFileQueue, writeJSON } from './store'
 import { t } from '../shared/i18n'
 
 export class CompareStore {
@@ -46,8 +46,7 @@ export class CompareStore {
     const dir = this.sessions()
     if (!existsSync(dir)) return []
     const out: CompareSession[] = []
-    for (const f of await readdir(dir)) {
-      if (!f.endsWith('.json')) continue
+    for (const f of await jsonNames(dir)) {
       try { const c = cleanCompare((await readJSON<unknown>(join(dir, f))).data); if (c) out.push(c) } catch { /* unreadable: left out */ }
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -61,6 +60,9 @@ export class CompareStore {
   }
 
   async remove(id: string): Promise<void> {
-    for (const ext of ['json', 'json.bak']) await rm(join(this.sessions(), `${safeId(id)}.${ext}`), { force: true })
+    const file = join(this.sessions(), `${safeId(id)}.json`)
+    await withFileQueue(file, async () => {
+      for (const path of [`${file}.bak`, file]) await rm(path, { force: true })
+    })
   }
 }

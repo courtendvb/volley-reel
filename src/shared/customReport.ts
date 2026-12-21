@@ -3,6 +3,7 @@
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
 import type { PlayerRole } from './types'
+import { readPartScope, type PartScope } from './reportPartScope'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from './reportCharts'
 import { cleanRoles } from './roles'
 import { DOT_SIZE } from './serveScoutHtml'
@@ -127,6 +128,7 @@ export const columnsOf = (type: BlockType): readonly Column[] => (type === 'rece
 
 export interface Block {
   id: string; type: BlockType; width: Width
+  scope?: PartScope
   title?: string // a heading's words, a text's or memo's or picture's caption
   who?: string // attack, serve
   keys?: string[] // attack: the players, with who = PICKED
@@ -168,9 +170,10 @@ export const MAX_TOP = 99
 export const defaultTop = (type: BlockType) => (type === 'playerSummary' ? 12 : type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
+export const defaultBlockWidth = (type: BlockType): Width => type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' || type === 'qr' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' || type === 'video' ? 2 : 4
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' || type === 'qr' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' || type === 'video' ? 2 : 4,
+  width: defaultBlockWidth(type),
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 
@@ -237,7 +240,9 @@ function readBlock(v: unknown): Block | null {
     if (top !== undefined || own.length) groups[role] = { ...(top !== undefined ? { top } : {}), ...(own.length ? { slots: own } : {}) }
   }
   const look = attack || b.type === 'serve' ? readLook(b.look, attack) : undefined
+  const scope = readPartScope(b.scope, b.type!)
   return {
+    ...(scope ? { scope } : {}),
     ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
@@ -281,6 +286,8 @@ export interface SavedReport {
   template: ReportTemplate // its id is the report's
   content: ReportContent
   team: string; matches: string[]; calls: [string, string, string]
+  sourceRevisions?: Record<string, string> // the effective scouts last checked for this report; absent in older reports
+  codeTableId?: string // the report's own season, absent in older reports
   roles: Record<string, PlayerRole> // the team's positions as they were
   view: { look: Record<string, unknown>; attackView: 'coords' | 'fan'; photos: boolean } // how the courts are drawn
 }
@@ -297,6 +304,8 @@ export function readSavedReports(v: unknown): SavedReport[] | undefined {
       id: template.id, name, savedAt: text(r.savedAt, 10) ?? '', template, team,
       content: readContents({ c: r.content })?.c ?? {},
       matches: Array.isArray(r.matches) ? r.matches.filter(m => typeof m === 'string') : [],
+      ...(r.sourceRevisions && typeof r.sourceRevisions === 'object' && !Array.isArray(r.sourceRevisions) ? { sourceRevisions: Object.fromEntries(Object.entries(r.sourceRevisions).filter(([id, value]) => typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) && Array.isArray(r.matches) && r.matches.includes(id))) } : {}),
+      ...(typeof r.codeTableId === 'string' ? { codeTableId: r.codeTableId } : {}),
       calls: [0, 1, 2].map(i => text(r.calls?.[i], 20) ?? '') as [string, string, string],
       roles: cleanRoles(r.roles) ?? {},
       view: { look: r.view?.look && typeof r.view.look === 'object' ? r.view.look : {}, attackView: r.view?.attackView === 'fan' ? 'fan' as const : 'coords' as const, photos: r.view?.photos !== false },

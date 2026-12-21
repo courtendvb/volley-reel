@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { ffmpegBin, ffprobeBin } from './ffmpegPath'
-import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { Exporter } from './export'
+import { clearOldWork, Exporter } from './export'
 import type { ExportJob } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
@@ -59,6 +59,40 @@ it.each(['done', 'error', 'cancelled'])('publishes a comparison only on success 
   expect(await readdir(dir)).toEqual(['old.mp4'])
 })
 
+it('refuses to overwrite a normal export input or another library source', async () => {
+  const { exporter, events, job, dir, outPath } = await fixture()
+  job.items = [{ kind: 'clip', matchId: 'source', in: 0, out: 1, layers: [] }]
+  const files = { narration: () => undefined, sound: () => undefined }
+  await exporter.run(job, join(dir, 'work'), () => outPath, files, events)
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  await exporter.run(job, join(dir, 'work'), () => 'another.mp4', files, events, () => [outPath])
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('refuses to overwrite either comparison source', async () => {
+  const { exporter, events, compare, outPath, side, dir } = await fixture()
+  side.file = outPath
+  const encode = vi.fn()
+  Object.assign(exporter, { ffmpeg: encode })
+  await compare()
+  expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+  expect(encode).not.toHaveBeenCalled()
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('leaves an existing export work folder intact', async () => {
+  const { exporter, run, dir } = await fixture()
+  const existing = join(dir, 'work')
+  await writeFile(existing, 'user file')
+  const pending = run(existing)
+  exporter.cancel()
+  await pending
+  expect(await readFile(existing, 'utf8')).toBe('user file')
+})
+
 it.runIf(process.env.FFMPEG_DIR)('replaces existing files with playable normal and comparison MP4s', async () => {
   const { events, run, compare, dir, outPath, job, side } = await fixture()
   const png = execFileSync(ffmpegBin(), ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x180', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-'])
@@ -74,3 +108,16 @@ it.runIf(process.env.FFMPEG_DIR)('replaces existing files with playable normal a
   expect(width()).toBe(1920)
   expect((await readdir(dir)).sort()).toEqual(['old.mp4', 'source.mp4'])
 }, 20000)
+
+describe('Work folders left by an export that never finished', () => {
+  it('removes those a day old, and nothing else', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'vr-work-'))
+    try {
+      for (const f of ['.vr-export-work-old', '.vr-export-work-new', 'export-work']) await mkdir(join(root, f))
+      const day = new Date(Date.now() - 25 * 3600 * 1000)
+      for (const f of ['.vr-export-work-old', 'export-work']) await utimes(join(root, f), day, day)
+      await clearOldWork(root)
+      expect((await readdir(root)).sort()).toEqual(['.vr-export-work-new', 'export-work'])
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+})

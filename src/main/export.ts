@@ -4,7 +4,7 @@
 // Runs in the main process; the renderer only gets progress events, so the app stays usable.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { ExportEvent, ExportItem, ExportJob, ExportLayer } from '../shared/types'
@@ -20,6 +20,7 @@ import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
+import { assertSafeOutputs, publishFiles } from './outputSafety'
 
 class ExportCancelled extends Error {
   constructor() { super('cancelled') }
@@ -27,6 +28,17 @@ class ExportCancelled extends Error {
 
 // Keep the final rename on the destination filesystem, even for projects on another drive.
 const stagingPath = (file: string) => join(dirname(file), '.vr-' + randomUUID() + '.mp4')
+
+const WORK = '.vr-export-work-'
+const OLD_WORK_MS = 24 * 3600 * 1000
+// The work folders of exports the app didn't live to finish. A day old at least: another window may be exporting.
+export async function clearOldWork(dir: string, now = Date.now()): Promise<void> {
+  for (const f of await readdir(dir).catch(() => [] as string[])) {
+    if (!f.startsWith(WORK)) continue
+    const path = join(dir, f), info = await stat(path).catch(() => null)
+    if (info?.isDirectory() && now - info.mtimeMs > OLD_WORK_MS) await rm(path, { recursive: true, force: true }).catch(() => {})
+  }
+}
 
 export class Exporter {
   private async publish(temp: string, target: string): Promise<number> {
@@ -44,7 +56,7 @@ export class Exporter {
   // videoOf maps a match id to the file to read (the playable source or its prepared copy).
   // files.narration maps a voice-over's file name to its path (undefined: the file is gone); files.sound maps a match id to the
   // video that has its sound (the source: a prepared copy may have lost it).
-  async run(job: ExportJob, workDir: string, videoOf: (matchId: string) => string | undefined, files: { narration: (file: string) => string | undefined; sound: (matchId: string) => string | undefined }, emit: (e: ExportEvent) => void): Promise<void> {
+  async run(job: ExportJob, workDir: string, videoOf: (matchId: string) => string | undefined, files: { narration: (file: string) => string | undefined; sound: (matchId: string) => string | undefined }, emit: (e: ExportEvent) => void, protectedPaths: () => string[] = () => []): Promise<void> {
     if (this.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     this.running = true
     this.cancelled = false
@@ -52,12 +64,19 @@ export class Exporter {
     const elapsed = () => (Date.now() - t0) / 1000
     const temp = stagingPath(job.outPath)
     let result: ExportEvent | null = null
+    let cleanWork = false
+    const chaptersPath = job.chapters?.length && job.chaptersText ? job.outPath.replace(/\.mp4$/i, '') + t(' チャプター.txt') : null
+    const chaptersTemp = chaptersPath ? `${temp}.txt` : null
+    const check = () => assertSafeOutputs([job.outPath, ...(chaptersPath ? [chaptersPath] : [])], [...protectedPaths(), ...job.items.flatMap(it => it.kind === 'clip' ? [videoOf(it.matchId), files.sound(it.matchId)] : [])])
     try {
+      await check()
       // A clip with a voice-over lasts as long as the voice when that is longer: its picture repeats.
       const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
       const total = job.items.reduce((s, it) => s + dur(it), 0)
-      await rm(workDir, { recursive: true, force: true })
-      await mkdir(workDir, { recursive: true })
+      // Never clear a pre-existing folder (it may contain files the user has saved there).
+      await clearOldWork(dirname(workDir))
+      workDir = await mkdtemp(join(dirname(workDir), WORK))
+      cleanWork = true
       if (!job.items.length) throw new Error(t('書き出すクリップがありません'))
       const enc = encoderArgs(job.fpsStr)
       // The voice-overs (none: the video stays silent, as without the setting).
@@ -129,14 +148,20 @@ export class Exporter {
         ...(withSound ? ['-map', '0:v', '-map', '1:a'] : chapterList ? ['-map', '0'] : []),
         ...(chapterList ? ['-map_metadata', String(metaAt), '-map_chapters', String(metaAt)] : []),
         '-c', 'copy', '-movflags', '+faststart', temp], () => {})
-      const sizeBytes = await this.publish(temp, job.outPath)
-      result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
-      if (job.chapters?.length && job.chaptersText) {
+      if (job.chapters?.length && chaptersPath && chaptersTemp) {
         // "<video> チャプター.txt" beside the MP4, ready to paste into a YouTube description.
         const ch = chapterText(chapterList!, segStart[segments.length])
-        const chaptersPath = job.outPath.replace(/\.mp4$/i, '') + t(' チャプター.txt')
-        await writeFile(chaptersPath, ch.text, 'utf8')
-        result = { ...result, chaptersPath, chapterCount: job.chapters.length, shortChapters: ch.short }
+        await writeFile(chaptersTemp, ch.text, 'utf8')
+        await check()
+        const { size } = await stat(temp)
+        if (!size) throw new Error(t('動画ファイルが空です。'))
+        if (this.cancelled) throw new ExportCancelled()
+        await publishFiles([{ staged: temp, target: job.outPath }, { staged: chaptersTemp, target: chaptersPath }])
+        result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes: size, chaptersPath, chapterCount: job.chapters.length, shortChapters: ch.short }
+      } else {
+        await check()
+        const sizeBytes = await this.publish(temp, job.outPath)
+        result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
       }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) {
@@ -147,15 +172,16 @@ export class Exporter {
     } finally {
       this.child = null
       await rm(temp, { force: true }).catch(() => {})
+      if (chaptersTemp) await rm(chaptersTemp, { force: true }).catch(() => {})
       // The next scene can start as soon as the result is emitted. Clean up first.
-      await rm(workDir, { recursive: true, force: true }).catch(() => {})
+      if (cleanWork) await rm(workDir, { recursive: true, force: true }).catch(() => {})
       this.running = false
       if (result) emit(result)
     }
   }
 
   // A video comparison (shared/compareExport.ts): one ffmpeg run, reported like any export.
-  async runCompare(run: CompareRun, emit: (e: ExportEvent) => void): Promise<void> {
+  async runCompare(run: CompareRun, emit: (e: ExportEvent) => void, protectedPaths: () => string[] = () => []): Promise<void> {
     if (this.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     this.running = true
     this.cancelled = false
@@ -164,8 +190,11 @@ export class Exporter {
     const temp = stagingPath(run.outPath)
     let result: ExportEvent
     try {
+      const check = () => assertSafeOutputs([run.outPath], [run.left.file, run.right.file, ...protectedPaths()])
+      await check()
       emit({ type: 'progress', ratio: 0, item: 0, items: 1, elapsedSec: 0 })
       await this.ffmpeg(compareArgs({ ...run, outPath: temp }), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
+      await check()
       result = { type: 'done', outPath: run.outPath, elapsedSec: elapsed(), footageSec: run.durationSec, sizeBytes: await this.publish(temp, run.outPath) }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }

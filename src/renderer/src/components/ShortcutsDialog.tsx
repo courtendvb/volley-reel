@@ -1,6 +1,6 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../../../shared/i18n'
-import { keyName } from '../../../shared/keys'
+import { IS_MAC, keyName } from '../../../shared/keys'
 import { arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec } from '../keys'
 
 // Every keyboard shortcut in one place, by what they are for. Keep in sync with useShortcuts.
@@ -40,7 +40,7 @@ const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
     title: t('編集'),
     keys: [
       ['Ctrl + Z', t('直前の操作を元に戻す')],
-      ['Ctrl + Y', t('やり直す')],
+      [IS_MAC ? '⌘⇧Z' : 'Ctrl + Y', t('やり直す')],
       ['Ctrl + C / Ctrl + V', t('図形をコピー / 貼り付け')],
       ['Delete', t('選択中の図形を削除')],
       ['← / ↑ / → / ↓', t('選択中の図形を少し動かす（Shift で大きく）')],
@@ -88,9 +88,11 @@ function Keys({ text }: { text: string }) {
 }
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null)
+  useEffect(() => { close.current?.focus() }, [])
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal shortcuts" role="dialog" aria-label={t('ショートカット一覧')} onClick={e => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={onClose} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === '?' && !(e.target instanceof HTMLInputElement))) { e.preventDefault(); onClose() } }}>
+      <div className="modal shortcuts" role="dialog" aria-modal="true" aria-label={t('ショートカット一覧')} onClick={e => e.stopPropagation()}>
         <h2>{t('ショートカット一覧')}</h2>
         <div className="shortcut-groups">
           {groups().map(g => (
@@ -103,7 +105,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <p className="hint">{t('文字を入力している間は、キー操作は入力欄に送られます。← → の秒数はここで変えられます（このパソコンのすべてのプロジェクトに使い、すぐ保存されます）。')}</p>
-        <div className="modal-actions"><button className="primary" onClick={onClose}>{t('閉じる')}</button></div>
+        <div className="modal-actions"><button ref={close} className="primary" onClick={onClose}>{t('閉じる')}</button></div>
       </div>
     </div>
   )

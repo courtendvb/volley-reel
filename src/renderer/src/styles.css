@@ -403,6 +403,10 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .report-editor .look .bar button { padding: 1px var(--space-2); font-size: var(--fs-label); }
 .report-editor .look .bar button[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .report-editor .saved-open { margin: calc(-1 * var(--space-2)) 0 0; color: var(--primary); }
+.report-editor .report-part-scope { display: grid; gap: var(--space-2); }
+.report-editor .report-part-matches { display: grid; gap: var(--space-1); max-height: 160px; overflow-y: auto; }
+.report-editor .report-part-matches .check { align-items: flex-start; }
+.report-source-warning { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); color: var(--danger-text); font-size: var(--fs-body); }
 .report-editor .segmented.mode { display: flex; }
 .report-editor .segmented.mode button { flex: 1; height: var(--control-md); font-size: var(--fs-body); }
 /* The form's own menu: name, typeface, save, copy, delete. */
@@ -417,6 +421,10 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 /* Each page as a small sheet: its parts as tiles, as wide as they are on the page. */
 .report-editor .page-map { display: flex; flex-direction: column; gap: var(--space-2); }
 .report-editor .page-map-head { display: flex; align-items: baseline; justify-content: space-between; color: var(--sub); font-size: var(--fs-label); }
+.report-editor .page-map-head > span { flex: none; }
+.report-editor .page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.report-editor .page-actions button { min-width: 0; height: var(--control-sm); padding: 0 var(--space-2); font-size: var(--fs-caption); white-space: nowrap; }
+.report-editor .report-history { flex-wrap: wrap; }
 .report-editor .page-map-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: 0 1px 0 var(--border); }
 .report-editor .tile { min-width: 0; height: var(--control-sm); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: 3px; background: var(--soft); color: var(--text); font-size: var(--fs-caption); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-editor .tile:hover { border-color: var(--border-strong); }
@@ -427,10 +435,23 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .report-editor .tile.rule { height: 8px; padding: 0; background: transparent; border: 0; border-top: 1.5px solid var(--text); border-radius: 0; align-self: center; }
 .report-editor .tile.on { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
 .report-editor .tile.add { grid-column: span 4; height: var(--control-sm); padding: 0 var(--space-3); border: 1px dashed var(--border-strong); background: transparent; color: var(--sub); cursor: pointer; }
+.report-part-picker { grid-column: span 4; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.report-part-picker input { min-width: 0; }
+.report-part-results { max-height: 245px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.report-part-results section { display: flex; flex-direction: column; gap: var(--space-1); }
+.report-part-results .part-choice { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); text-align: left; white-space: normal; min-height: var(--control-sm); padding: var(--space-1) var(--space-3); }
+.part-width { flex: none; display: grid; grid-template-columns: repeat(4, 6px); gap: 2px; }
+.part-width i { display: block; height: 9px; border: 1px solid var(--border-strong); border-radius: 1px; }
+.part-width i.filled { background: var(--primary); border-color: var(--primary); }
+.report-preset-picker { display: flex; flex-direction: column; gap: var(--space-3); }
+.report-preset-picker p { margin: 0; }
+.report-preset-picker .preset-map .tile { display: flex; align-items: center; height: auto; min-height: var(--control-sm); white-space: normal; padding: var(--space-1) var(--space-2); line-height: 1.3; overflow-wrap: anywhere; }
 .report-editor .add-page { align-self: flex-start; }
 /* The settings of the part picked. */
 .report-editor .inspector { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 2px solid var(--primary); }
 .report-editor .inspector > .row:first-child b { font-size: var(--fs-title); }
+.report-editor .inspector > .row:first-child { flex-wrap: wrap; }
+.report-editor .inspector > .row:first-child button { white-space: nowrap; }
 .report-editor .inspector .icon { width: var(--control-md); padding: 0; }
 .report-editor .inspector .segmented { align-self: flex-start; }
 .board-backdrop { z-index: 20; }
@@ -469,8 +490,8 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .play-row .marks { display: flex; gap: var(--space-1); justify-content: flex-end; }
 /* A row shows only the markers it has; the row under the mouse and the selected one show all six,
    reaching a little over the skill column on the row's own background. */
-.play-row:not(:hover, .selected) .mark:not(.on) { display: none; }
-.play-row:is(:hover, .selected) .marks { margin-left: -22px; padding-left: var(--space-2); background: inherit; position: relative; z-index: 1; }
+.play-row:not(:hover, :focus-within, .selected) .mark:not(.on) { display: none; }
+.play-row:is(:hover, :focus-within, .selected) .marks { margin-left: -22px; padding-left: var(--space-2); background: inherit; position: relative; z-index: 1; }
 .play-row .mark { padding: 0; width: 16px; height: 20px; border-radius: var(--radius-sm); font-size: var(--fs-caption); line-height: 1; color: var(--sub); }
 .play-row .mark:hover { color: var(--primary); border-color: var(--primary); }
 .play-row .mark.on { color: #fff; font-weight: 600; }
@@ -745,9 +766,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .pack-crop .modal-actions { align-self: stretch; }
 .modal.settings { width: min(900px, 94vw); height: 86vh; }
 .settings-body { flex: 1; min-height: 0; display: flex; gap: var(--space-6); }
-.settings-nav { flex: none; min-width: 170px; display: flex; flex-direction: column; gap: var(--space-5); overflow-y: auto; padding-right: var(--space-5); border-right: 1px solid var(--border); }
+.settings-nav { flex: none; min-width: 170px; max-width: 230px; display: flex; flex-direction: column; gap: var(--space-5); overflow-y: auto; padding-right: var(--space-5); border-right: 1px solid var(--border); }
 .settings-nav-group { display: flex; flex-direction: column; gap: var(--space-1); }
-.settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; } /* the menu widens to its longest group name rather than break it */
+.settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); overflow-wrap: anywhere; }
 .settings-nav button { padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
 .settings-nav button:hover { background: var(--soft); }
 .settings-nav-note { margin: 0; padding: 0 var(--space-4); }
@@ -1731,3 +1752,10 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .shift-profile .shift-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, #38BDF8 35%, transparent); z-index: 0; }
 .shift-meeting h4 { display: flex; gap: var(--space-4); align-items: center; margin: 0 0 var(--space-2); }
 .shift-meeting ul { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
+
+@media (max-width: 700px) {
+  .settings-body { flex-direction: column; }
+  .settings-nav { flex-direction: row; min-width: 0; max-width: none; max-height: 150px; overflow: auto; padding: 0 0 var(--space-3); border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-nav-group { flex: 0 0 146px; }
+  .settings-nav-note { min-width: 150px; }
+}

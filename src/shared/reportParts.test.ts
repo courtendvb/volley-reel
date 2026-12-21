@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { comboLines, comboTable, isLate, lateCounts, pickedMatch, pointCounts, qrPart, scoreFlow, setFlows, versusCounts, videoPart, webLink } from './reportParts'
+import { comboLines, comboTable, isLate, lateCounts, pickedMatch, pickedReportMatch, pointCounts, qrPart, scoreFlow, setFlows, versusCounts, videoPart, webLink } from './reportParts'
 import { rallyFacts } from './analysis'
 import type { ReportMatch } from './report'
 import { attackBook } from './attackScout'
@@ -11,6 +11,12 @@ import { sheetPlayers } from './playerSheet'
 import { receptionTable } from './receptionTable'
 import { serveTable } from './serveTable'
 import { teamSummary } from './teamSummary'
+import { REPORT_PRESETS, createReportPreset } from './reportPresets'
+import { serveScout } from './serveScout'
+import { setCounts } from './setScout'
+import { lineupCourt } from './lineupCourt'
+import { resolvePartScope, partMatchKey, readPartScope } from './reportPartScope'
+import { reportScopedData, scopeInput } from './reportScopedData'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
 // a reception error (=) by the away team; an away attack error; an away attack blocked by the home team.
@@ -52,6 +58,85 @@ const home: ReportMatch[] = [{ d, side: '*', label: 'vs AWAY', id: 'm1' }]
 const away: ReportMatch[] = [{ d, side: 'a', label: 'vs HOME', id: 'm1' }]
 
 describe('more report parts', () => {
+  it('narrows individual parts to dated recent matches or exact project IDs without widening', () => {
+    const matches = [...away, { ...away[0], id: 'm2', d: { ...d, date: '2026-12-01' } }, { ...away[0], id: 'm3', d: { ...d, date: null } }]
+    const b = { ...newBlock('attackTable'), scope: { recent: 1 } }
+    const key = partMatchKey(b.id)
+    expect(resolvePartScope(b, {}, matches)?.ids).toEqual(['m2'])
+    expect(resolvePartScope(b, { [key]: '["m1"]' }, matches)?.ids).toEqual(['m1'])
+    for (const value of ['[]', 'bad json', '["missing"]', '["m1","missing"]']) expect(resolvePartScope(b, { [key]: value }, matches)?.invalid).toBe(true)
+    expect(resolvePartScope(b, {}, [matches[2]])?.invalid).toBe(true)
+    expect(readPartScope({ recent: 3, rotation: 2, reception: '#' }, 'serveTable')).toEqual({ recent: 3 })
+    expect(readPartScope({ recent: 3 }, 'text')).toBeUndefined()
+    expect(readTemplates([{ id: 'test', name: 'scope', pages: [[b]] }])[0].pages[0][0].scope).toEqual({ recent: 1 })
+  })
+  it('says on the sheet, briefly and in its own language, which plays a part counts', () => {
+    const b = { ...newBlock('attackTable'), id: 'b' }, on = (ids: string[]) => ({ 'b:matches': JSON.stringify(ids) })
+    const many = ['2026-10-01', '2026-10-09', '2026-10-20'].map((date, i) => ({ ...away[0], id: `m${i}`, label: `${date} vs X`, d: { ...away[0].d, date } }))
+    expect(resolvePartScope({ ...b, scope: { recent: 3 } }, {}, many)!.caption).toBe('Last 3 matches')
+    expect(resolvePartScope({ ...b, scope: { recent: 1 } }, {}, many)!.caption).toBe('Last match')
+    expect(resolvePartScope(b, on(['m1']), many)!.caption).toBe('2026-10-09 vs X')
+    expect(resolvePartScope(b, on(['m0', 'm2']), many)!.caption).toBe('2 matches (01/10/2026 – 20/10/2026)') // not every name, over every chart
+    expect(resolvePartScope({ ...b, scope: { reception: '#' } }, {}, away)!.caption).toMatch(/^# pass · \d+ rall/)
+  })
+  it('counts the matches again only when what a part counts changes', () => {
+    const b = { ...newBlock('attackTable'), id: 'b', scope: { recent: 1 } }, words = { ...newBlock('text'), id: 'w' }
+    const template = { id: 't', name: 't', pages: [[b, words]] }, key = (x: typeof template, c: Record<string, string>) => JSON.stringify(scopeInput(x, c))
+    const was = key(template, {})
+    expect(key({ ...template, name: 'renamed', pages: [[{ ...b, top: 9 }, { ...words, title: 'New' }]] }, { w: 'A comment', 'b:ink': 'x' })).toBe(was)
+    expect(key(template, { 'b:matches': '["m1"]' })).not.toBe(was)
+    expect(key({ ...template, pages: [[{ ...b, scope: { recent: 3 } }, words]] }, {})).not.toBe(was)
+  })
+  it('says so when a table has rallies but none of what it counts', () => {
+    const b = { ...newBlock('attackTable'), id: 'b' }, data = reportScopedData([{ ...b, scope: { reception: '#' } }], {}, away, 'OPP', {}, {})
+    const bare = { b: { ...data.b, stats: { ...data.b.stats!, attackers: [] } } }
+    const html = customReportHtml({ ...data.b.stats!, team: data.b.stats!.book, template: { id: 't', name: 't', pages: [[b]] }, calls: ['', '', ''], partData: bare })
+    expect(html).toMatch(/<b>Attack<\/b><\/div><div class="nothing">No plays match these conditions/) // still says which part it is
+  })
+  it('uses whole completed rallies for the selected team, and shares scoped data across parts', () => {
+    const b = { ...newBlock('attackTable'), scope: { reception: '#' as const } }
+    const c = { ...newBlock('attackPie'), scope: b.scope }
+    const template = { id: 'test', name: 'scope', pages: [[b, c]] }
+    const original = d.plays.length
+    const scoped = reportScopedData(template.pages.flat(), {}, away, 'OPP', {}, {})
+    expect(scoped[b.id].matches[0].d.rallies).toHaveLength(2)
+    expect(scoped[b.id].matches[0].d.plays.some(p => p.side === '*')).toBe(true)
+    expect(scoped[b.id].stats?.attackers[0].all.n).toBe(2)
+    expect(scoped[b.id].stats).toBe(scoped[c.id].stats)
+    expect(d.plays).toHaveLength(original)
+    const rotation = rallyFacts(d).find(f => f.rec.a?.effect === '#')!.rot.a!
+    const combined = resolvePartScope({ ...b, scope: { reception: '#', rotation } }, {}, away)!
+    expect(combined.matches[0].d.rallies).toHaveLength(rallyFacts(d).filter(f => f.rec.a?.effect === '#' && f.rot.a === rotation).length)
+    const none = resolvePartScope({ ...b, scope: { reception: '!' } }, {}, away)
+    expect(none?.emptyRallies).toBe(true)
+    expect(none?.invalid).toBe(false)
+    const data = scoped[b.id].stats!
+    const html = customReportHtml({ ...data, team: data.book, template, calls: ['', '', ''], partData: scoped })
+    expect(html).toContain('# pass · 2 rallies')
+    expect(html).toContain('class="part-scope"')
+    const content = { [partMatchKey(b.id)]: '["unavailable"]' }
+    const invalid = reportScopedData(template.pages.flat(), content, away, 'OPP', {}, {})
+    expect(invalid[b.id].stats).toBeUndefined()
+    expect(customReportHtml({ ...data, team: data.book, template, calls: ['', '', ''], partData: invalid })).toContain('部品の対象試合を確認してください')
+  })
+  it('resolves legacy score labels uniquely and never replaces a missing explicit match with the latest', () => {
+    expect(pickedReportMatch(away, 'm1')).toBe(away[0])
+    expect(pickedReportMatch(away, away[0].label)).toBe(away[0])
+    expect(pickedReportMatch(away, 'missing')).toBeNull()
+    expect(pickedReportMatch([...away, { ...away[0], id: 'm2' }], away[0].label)).toBeNull()
+  })
+  it('renders every ready-made form with parsed scout data using the editor HTML generator', () => {
+    const team = 'OPP', book = attackBook([d], team), scout = serveScout([d], team), sets = setCounts([d], team)
+    const players = sheetPlayers(scout, [...book.hitters.values()].map(h => h.a), sets)
+    for (const preset of REPORT_PRESETS) {
+      const template = { id: 'test', ...createReportPreset(preset, s => s) }
+      const content = Object.fromEntries(template.pages.flat().filter(b => b.type === 'playerCard').map(b => [b.id, players[0].key]))
+      const html = customReportHtml({ team: book, template, content, players, book, receivers: receptionTable([d], team), attackers: attackTable([d], team), servers: serveTable([d], team), sets, lineup: lineupCourt([d], team), summary: teamSummary([d], team), calls: ['', '', ''], matches: away })
+      expect(html, preset.id).toContain('<!doctype html>')
+      expect(html.match(/<div class="page">/g), preset.id).toHaveLength(template.pages.length)
+      expect(html, preset.id).not.toMatch(/(?:width|height|style)="[^"]*NaN/)
+    }
+  })
   it('sorts each point by how it was won', () => {
     expect(pointCounts(home)).toEqual({ won: { attack: 0, block: 1, serve: 1, error: 3, total: 5 }, lost: { attack: 1, block: 0, serve: 0, error: 0, total: 1 } })
     expect(pointCounts(away).won).toEqual(pointCounts(home).lost)

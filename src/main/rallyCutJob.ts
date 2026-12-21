@@ -9,7 +9,8 @@ import { ffmpegBin, ffprobeBin } from './ffmpegPath'
 import { cutCopy, cutEncode, measureStarts, planCut, probeCut, startPoints, type Bins, type Timed } from './rallyCut.ts'
 import type { Library } from './library'
 import { t } from '../shared/i18n'
-import { rallyCutReportPath, remap, rewriteScout, rewriteVsm, samePath, scoutRallies, segments, type RallyCutEstimate, type RallyCutEvent, type RallyCutJob } from '../shared/rallyCut.ts'
+import { rallyCutReportPath, remap, rewriteScout, rewriteVsm, scoutRallies, segments, type RallyCutEstimate, type RallyCutEvent, type RallyCutJob } from '../shared/rallyCut.ts'
+import { assertSafeOutputs, matchSourcePaths, publishFiles } from './outputSafety'
 
 const bins = (): Bins => ({ ffmpeg: ffmpegBin(), ffprobe: ffprobeBin() })
 
@@ -39,7 +40,7 @@ export class RallyCutter {
     const ctl = new AbortController()
     this.ctl = ctl
     let tmp: string | null = null
-    let writing = false // set once the checks that the output is not a source file have passed
+    let staging: string | null = null
     try {
       const m = lib.getMatch(job.matchId)
       if (!m) throw new Error(t('試合が見つかりません: {0}', job.matchId))
@@ -47,7 +48,9 @@ export class RallyCutter {
       if (!existsSync(src)) throw new Error(t('{0}: 動画が見つかりません（{1}）', m.name, src))
       const scout = await lib.correctedScout(job.matchId)
       const scoutPath = scoutPathFor(job.outPath, scout.kind)
-      if ([src, m.dvwPath, m.videoPath].some(p => samePath(p, job.outPath) || samePath(p, scoutPath))) throw new Error(t('元の動画やスカウトファイルには上書きできません。別の名前にしてください'))
+      const reportPath = rallyCutReportPath(job.outPath)
+      const check = () => assertSafeOutputs([job.outPath, scoutPath, reportPath], matchSourcePaths([m, ...lib.list()]))
+      await check()
       const rs = scoutRallies(scout.text)
       if (!rs.length) throw new Error(t('{0} にラリーが見つかりません', basename(m.dvwPath)))
 
@@ -61,7 +64,9 @@ export class RallyCutter {
       const { iv, sum } = planCut(rs, info.duration, { offset: m.offsetSec, pre: clampMargin(job.pre), post: clampMargin(job.post) }, starts?.times)
 
       tmp = await mkdtemp(join(tmpdir(), 'vr-rallycut-'))
-      writing = true
+      // Keep all three new files on the destination filesystem, away from existing outputs.
+      staging = await mkdtemp(join(dirname(job.outPath), '.vr-rallycut-'))
+      const stagedVideo = join(staging, 'video.mp4'), stagedScout = join(staging, `scout.${scout.kind}`), stagedReport = join(staging, 'segments.json')
       emit({ kind: 'progress', stage: 'cut', ratio: 0 })
       const onProgress = (ratio: number) => emit({ kind: 'progress', stage: 'cut', ratio })
       let lengths: number[]
@@ -76,28 +81,32 @@ export class RallyCutter {
           if (over.length && at - over[over.length - 1].at < 0.001) over[over.length - 1].path = path
           else over.push({ at, path })
         }
-        lengths = await cutEncode(b, src, iv, info, job.outPath, tmp, { vcodec: 'libx264', crf: 20, preset: 'veryfast', gop: Math.round(info.fps * 2), acodec: 'aac', abitrate: '192k' }, { signal, onProgress, over })
-      } else lengths = await cutCopy(b, src, iv, info, job.outPath, tmp, starts!, { signal, onProgress })
+        lengths = await cutEncode(b, src, iv, info, stagedVideo, tmp, { vcodec: 'libx264', crf: 20, preset: 'veryfast', gop: Math.round(info.fps * 2), acodec: 'aac', abitrate: '192k' }, { signal, onProgress, over })
+      } else lengths = await cutCopy(b, src, iv, info, stagedVideo, tmp, starts!, { signal, onProgress })
 
       emit({ kind: 'progress', stage: 'scout' })
-      const segs = boards ? segments(iv, lengths) : (await measureStarts(b, job.outPath, segments(iv, lengths), signal)).segs
+      const segs = boards ? segments(iv, lengths) : (await measureStarts(b, stagedVideo, segments(iv, lengths), signal)).segs
       const rw = scout.kind === 'vsm' ? rewriteVsm(scout.text, segs, m.offsetSec, job.outPath) : rewriteScout(scout.text, segs, m.offsetSec)
-      await writeFile(scoutPath, Buffer.from(rw.text, scout.encoding))
+      await writeFile(stagedScout, Buffer.from(rw.text, scout.encoding))
       // The report beside it, as the command line writes it: the library reads it to tell the cut from the full video.
       const pre = clampMargin(job.pre), post = clampMargin(job.post)
-      await writeFile(rallyCutReportPath(job.outPath), JSON.stringify({
+      await writeFile(stagedReport, JSON.stringify({
         source: { video: src, scout: m.dvwPath }, output: { mp4: job.outPath, scout: scoutPath }, mode: boards ? 'encode' : 'copy', scoreboard: !!boards || !!m.rallyCut?.scoreboard, offset: m.offsetSec, pre, post, mergeGap: 0,
         sourceDuration: info.duration, fps: info.fpsStr, summary: sum, note: 'scout times in the output are seconds of the cut video (read with offset 0)',
         segments: segs, scoutWarnings: rw.warnings,
       }, null, 2))
-      writing = false // both files are whole: kept even if taking them into the library fails
 
       const warnings: string[] = []
       const plays = rw.warnings.filter(w => w.contact).length
       if (plays) warnings.push(t('カットした部分にあるプレーが {0} 件ありました。近い方のラリーの端に寄せています', plays))
-      const out = await probeCut(b, job.outPath)
+      const out = await probeCut(b, stagedVideo)
       const expect = segs.length ? segs[segs.length - 1].outEnd : 0
       if (Math.abs(out.vDuration - expect) > 0.1) warnings.push(t('動画の長さが見込みと {0} 秒ずれています', (out.vDuration - expect).toFixed(2)))
+
+      await check()
+      // Cancellation is honored up to publication. Once committed, keep the complete set even if import fails.
+      if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+      await publishFiles([{ staged: stagedVideo, target: job.outPath }, { staged: stagedScout, target: scoutPath }, { staged: stagedReport, target: reportPath }])
 
       let matchId: string | null = null
       if (job.addToProject) {
@@ -108,12 +117,11 @@ export class RallyCutter {
       const [srcBytes, outBytes] = await Promise.all([src, job.outPath].map(p => stat(p).then(s => s.size, () => 0)))
       emit({ kind: 'done', videoPath: job.outPath, scoutPath, matchId, duration: sum.duration, kept: expect, srcBytes, outBytes, warnings, spans: segs.map(g => ({ start: g.outStart, end: g.outEnd })) })
     } catch (e) {
-      // A half-written video is no use: it goes (the scout file is written only after the video is whole).
-      if (writing) await rm(job.outPath, { force: true }).catch(() => {})
       if ((e as Error).name === 'AbortError') emit({ kind: 'cancelled' })
       else emit({ kind: 'error', message: (e as Error).message })
     } finally {
       if (tmp) await rm(tmp, { recursive: true, force: true }).catch(() => {})
+      if (staging) await rm(staging, { recursive: true, force: true }).catch(() => {})
       this.ctl = null
     }
   }

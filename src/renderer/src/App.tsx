@@ -355,6 +355,7 @@ export function App() {
   const [rightFolded, setRightFolded] = useState(() => { try { return localStorage.getItem('vr.rightFolded') === '1' } catch { return false } })
   useEffect(() => { try { localStorage.setItem('vr.rightFolded', rightFolded ? '1' : '0') } catch { /* not kept */ } }, [rightFolded])
   // The one panel under the video (StageTabs), or none for the biggest video; kept on this computer.
+  const [viewCourt, setViewCourt] = useState(true)
   const [stagePanel, setStagePanel] = useState<StagePanel | null>(() => { try { const v = localStorage.getItem('vr.stagePanel'); return v === 'none' ? null : (STAGE_PANELS as readonly string[]).includes(v ?? '') ? v as StagePanel : v === 'display' || v === 'court' ? 'view' : 'edit' } catch { return 'edit' } })
   useEffect(() => { try { localStorage.setItem('vr.stagePanel', stagePanel ?? 'none') } catch { /* not kept */ } }, [stagePanel])
   // An object picked on the video (or a headline's 書式) opens the objects panel, unless the trim panel is up (its lanes show the object's times).
@@ -1807,51 +1808,58 @@ export function App() {
             {focusEdit && courtFixPanel()}
             {!cardEdit && match && (
               <div className="stage-panel view-panel" hidden={stagePanel !== 'view' && !courtFitting}>
-              {/* 表示: the grid first, the court's marks (CourtBar), then the whole video's and this clip's overlays, set less often. */}
-              <div className="ann-row view-top">
-                {match.court && <GridQuick style={gridStyle} onStyle={setGridStyle} />}
-                <span className="spacer" />
-                <span className="muted small">{t('ここの表示は書き出しにも出ます')}</span>
+              <div className="view-switch">
+                <div className="segmented" role="group" aria-label={t('表示')}>
+                  <button className={viewCourt || courtFitting ? 'on' : ''} aria-pressed={viewCourt || courtFitting} onClick={() => setViewCourt(true)}>{t('コート・演出')}</button>
+                  <button className={!viewCourt && !courtFitting ? 'on' : ''} aria-pressed={!viewCourt && !courtFitting} disabled={courtFitting} onClick={() => setViewCourt(false)}>{t('スコア・テロップ')}</button>
+                </div>
+                {match.court && (viewCourt || courtFitting) && <GridQuick style={gridStyle} onStyle={setGridStyle} />}
               </div>
-              {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
-              {internal && match.court && dvws[match.id] && <BlockMarkSettings />}
-              <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
-                  if (!on) { endFitting(match.id); return }
-                  if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
-                  setCourtFitting(true)
-                }}
-                style={pinClip?.overlayOverride?.court ? clipCourtStyle(sharedCourt, selectedPlay?.skill, pinClip.overlayOverride.court) : sharedCourt}
-                onStyle={next => {
-                  const pin = pinClip?.overlayOverride?.court, r = latest.current.reel
-                  if (pinClip && pin) {
-                    // Pinned: what the clip has of its own goes to the clip, the rest (the grid, its colour...) to the tab.
-                    const split = splitClipStyle(next, sharedCourt, selectedPlay?.skill)
-                    setGridStyle(pinMarker !== null && pinMarkerCourt ? splitClipStyle(split.tab, gridStyle, null).tab : split.tab)
-                    if (r) updateReel(setClipCourt(r, pinClip.id, split.pin))
-                    return
-                  }
-                  if (pinMarker === null || !pinMarkerCourt) { setGridStyle(next); return }
-                  const split = splitMarkerStyle(next, gridStyle)
-                  setGridStyle(split.tab)
-                  if (r && JSON.stringify(split.pin) !== JSON.stringify(pinMarkerStyle(sharedCourt))) updateReel(setMarkerCourt(r, pinMarker, split.pin))
-                }}
-                pin={pinClip ? { on: !!pinClip.overlayOverride?.court, onChange: on => {
-                  const r = latest.current.reel
-                  if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(sharedCourt, selectedPlay?.skill) : undefined))
-                } } : undefined}
-                markerPin={pinMarker !== null ? { on: !!pinMarkerCourt, onChange: on => {
-                  const r = latest.current.reel
-                  if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
-                } } : undefined}
-                onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
-              <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
-                {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
-              <div className="ann-row clip-overlay">
-                <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
-                <span className="spacer" />
-                {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
+              <div className="view-section" hidden={!viewCourt && !courtFitting}>
+                <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
+                    if (!on) { endFitting(match.id); return }
+                    if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
+                    setCourtFitting(true)
+                  }}
+                  style={pinClip?.overlayOverride?.court ? clipCourtStyle(sharedCourt, selectedPlay?.skill, pinClip.overlayOverride.court) : sharedCourt}
+                  onStyle={next => {
+                    const pin = pinClip?.overlayOverride?.court, r = latest.current.reel
+                    if (pinClip && pin) {
+                      // Pinned: what the clip has of its own goes to the clip, the rest (the grid, its colour...) to the tab.
+                      const split = splitClipStyle(next, sharedCourt, selectedPlay?.skill)
+                      setGridStyle(pinMarker !== null && pinMarkerCourt ? splitClipStyle(split.tab, gridStyle, null).tab : split.tab)
+                      if (r) updateReel(setClipCourt(r, pinClip.id, split.pin))
+                      return
+                    }
+                    if (pinMarker === null || !pinMarkerCourt) { setGridStyle(next); return }
+                    const split = splitMarkerStyle(next, gridStyle)
+                    setGridStyle(split.tab)
+                    if (r && JSON.stringify(split.pin) !== JSON.stringify(pinMarkerStyle(sharedCourt))) updateReel(setMarkerCourt(r, pinMarker, split.pin))
+                  }}
+                  pin={pinClip ? { on: !!pinClip.overlayOverride?.court, onChange: on => {
+                    const r = latest.current.reel
+                    if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(sharedCourt, selectedPlay?.skill) : undefined))
+                  } } : undefined}
+                  markerPin={pinMarker !== null ? { on: !!pinMarkerCourt, onChange: on => {
+                    const r = latest.current.reel
+                    if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
+                  } } : undefined}
+                  onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
+                <div className="view-preview-only">
+                  {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
+                  {internal && match.court && dvws[match.id] && <BlockMarkSettings />}
+                </div>
               </div>
-              {clipOverlayRow()}
+              <div className="view-section" hidden={viewCourt || courtFitting}>
+                <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
+                  {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
+                <div className="ann-row clip-overlay">
+                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                  <span className="spacer" />
+                  {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
+                </div>
+                {clipOverlayRow()}
+              </div>
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && activeInfo.def && activeInfo.ref && active.matchId === matchId && (

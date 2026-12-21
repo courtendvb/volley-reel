@@ -2,6 +2,8 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "コート・演出": "Cancha y efectos",
+  "スコア・テロップ": "Marcador y rótulos",
   "部品の集計対象": "Datos de la sección",
   "直近{0}試合": "Últimos {0} partidos",
   "試合を指定": "Elegir partidos",

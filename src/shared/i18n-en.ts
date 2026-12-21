@@ -1,6 +1,8 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "コート・演出": "Court & effects",
+  "スコア・テロップ": "Score & captions",
   "部品の集計対象": "Part data scope",
   "直近{0}試合": "Last {0} matches",
   "試合を指定": "Choose matches",

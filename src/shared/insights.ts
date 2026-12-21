@@ -24,7 +24,7 @@ import { isLang, t, type Lang } from './i18n'
 import { DEFAULT_TEXT_BOX, HEADLINE_SIZE, type Annotation, type HeadlineStyle } from './annotation'
 import { nearSide, zoneCell, zoneCellQuad, type CourtFit } from './courtGeometry'
 import { situationInsights, type InsightLookups } from './insightSituations'
-import { MIN_N, MIN_LIFT, ALPHA, MAX_P, binomTail, groupBy, normalTail, pct, rallyKey, tally, worth, zScore, isClutch, isPoorPass, POOR_WEIGHT, SERVE_ZONE, SERVE_ZONES, serveKind, type Tally } from './insightStats'
+import { MIN_N, MIN_LIFT, ALPHA, MAX_P, binomTail, groupBy, normalTail, pct, rallyKey, tally, twoShares, worth, zScore, isClutch, isPoorPass, POOR_WEIGHT, SERVE_ZONE, SERVE_ZONES, serveKind, type Tally } from './insightStats'
 
 export type { InsightLookups, League } from './insightSituations'
 export { leagueOf, LEAGUE_TEAMS } from './insightSituations'
@@ -353,16 +353,20 @@ function sideOutInsights(s: Tally, receptions: PlayRef[], serverOf: (r: PlayRef)
 function clutchInsights(s: Tally, attacks: PlayRef[]): Insight[] {
   const kill = (r: PlayRef) => r.play.effect === '#'
   return [...groupBy(attacks, personOf)].flatMap(([who, all]): Insight[] => {
-    const ctx = all.filter(r => isClutch(r.play)), kills = ctx.filter(kill)
-    if (ctx.length >= all.length || ctx.length < MIN_N) return []
+    const ctx = all.filter(r => isClutch(r.play)), other = all.filter(r => !isClutch(r.play))
+    if (ctx.length < MIN_N || other.length < MIN_N) return []
+    const kills = ctx.filter(kill), otherKills = other.filter(kill).length
     tally(s, 'clutch', 2) // up and down
-    const b = all.filter(kill).length / all.length, share = kills.length / ctx.length
+    const b = otherKills / other.length, share = kills.length / ctx.length
     const up = worth(kills.length, ctx.length, b)
     if (!up && !worth(kills.length, ctx.length, b, false)) return []
-    const missed = ctx.filter(r => !kill(r)), p = binomTail(kills.length, ctx.length, b, up)
+    const missed = ctx.filter(r => !kill(r))
+    const { z, p } = up
+      ? twoShares(kills.length, ctx.length, otherKills, other.length)
+      : twoShares(missed.length, ctx.length, other.length - otherKills, other.length)
     return [{
       key: `clutch|${who}|${up ? 'up' : 'down'}`, subject: `clutch|${who}`, person: who, kind: 'clutch', n: ctx.length, hits: up ? kills.length : missed.length, share, base: b,
-      z: zScore(kills.length, ctx.length, b), p, adjP: p, refs: up ? kills : missed, others: up ? missed : kills, ...(up ? {} : { low: true }),
+      z: up ? z : -z, p, adjP: p, refs: up ? kills : missed, others: up ? missed : kills, ...(up ? {} : { low: true }),
       mark: up ? t('決まったアタック') : t('決まらなかったアタック'),
       headline: up ? t('{0} は終盤の接戦で決定率 {1}', playerLabel(all[0]), pct(share)) : t('{0} は終盤の接戦で決定率が {1} に落ちる', playerLabel(all[0]), pct(share)),
       detail: t('{0} 本中 {1} 本が決まった（ふだんは {2}）', ctx.length, kills.length, pct(b)),

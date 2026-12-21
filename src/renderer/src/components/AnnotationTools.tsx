@@ -390,9 +390,9 @@ export function AnnotationTools(p: Props) {
           </Group>
           const now: DollPose = doll?.pose ?? p.style.doll ?? 'receive'
           const redo = (change: { pose?: DollPose; face?: number; lift?: number }) => { if (sel && doll) update(p.dolls!.redo(sel, change)) }
-          const names: Record<Exclude<DollPose, 'ball'>, string> = { stand: t('立ち'), receive: t('レシーブ'), set: t('トス'), spike: t('スパイク'), ready: t('ブロック構え'), block: t('ブロック'), serve: t('サーブ') }
+          const names: Record<Exclude<DollPose, 'ball'>, string> = { stand: t('立ち'), wait: t('レシーブ構え'), receive: t('レシーブ'), dive: t('フライング'), set: t('トス'), approach: t('助走'), spike: t('スパイク'), ready: t('ブロック構え'), block: t('ブロック'), serve: t('サーブ') }
           return <Group title={t('マネキン')}>
-            <div className="segmented" role="radiogroup" aria-label={t('姿勢')}>
+            <div className="segmented doll-poses" role="radiogroup" aria-label={t('姿勢')}>
               {DOLL_POSES.map(pose => <button key={pose} role="radio" aria-checked={now === pose} className={now === pose ? 'on' : ''} disabled={p.disabled}
                 onClick={() => { redo({ pose }); p.onStyle({ ...p.style, doll: pose }) }}>{names[pose]}</button>)}
             </div>

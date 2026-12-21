@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BALL, DOLL_POSES, jumps, makeDoll, onCourt, redoll, redollAll } from './courtDoll'
+import { BALL, DOLL_POSES, jumps, liftOf, makeDoll, onCourt, redoll, redollAll } from './courtDoll'
 import { courtCamera, courtLines, type CourtView } from './reportBoard'
 import type { Annotation } from './annotation'
 
@@ -116,7 +116,7 @@ describe('a mannequin zoomed, turned and lifted', () => {
     const s = makeDoll(view, courtCamera(view).at([4.5, 0, 5]), 'stand', 's')!
     expect(Math.abs(s.kind === 'polygon' ? s.doll!.shade![1] : 1)).toBeLessThan(1e-9)
   })
-  it('jumps as high as it is set, for a spike or a block only', () => {
+  it('jumps as high as it is set, for a pose that jumps only', () => {
     const cam = courtCamera(view), a = makeDoll(view, cam.at([4.5, 0, 8]), 'block', 'a')!
     const high = redoll(a, view, { lift: 1 }), low = redoll(a, view, { lift: 0 })
     const head = (x: Annotation) => (x.kind === 'polygon' ? x.points[0][1] : 0)
@@ -124,6 +124,17 @@ describe('a mannequin zoomed, turned and lifted', () => {
     expect(high.kind === 'polygon' && high.doll!.lift).toBe(1)
     const stood = redoll(high, view, { pose: 'stand' })
     expect(stood.kind === 'polygon' && stood.doll!.lift).toBeUndefined()
+  })
+  it('sets from the floor unless it is lifted into a jump set', () => {
+    const a = makeDoll(view, courtCamera(view).at([4.5, 0, 8]), 'set', 'a')!
+    if (a.kind !== 'polygon') throw new Error()
+    expect(jumps('set')).toBe(true)
+    expect(liftOf(a.doll!)).toBe(0)
+    const up = redoll(a, view, { lift: 0.4 }), flat = redoll(a, view, { lift: 0 })
+    if (up.kind !== 'polygon' || flat.kind !== 'polygon') throw new Error()
+    expect(flat.points).toEqual(a.points)
+    expect(up.points[0][1]).toBeLessThan(a.points[0][1])
+    expect(up.points[15]).toEqual(a.points[15])
   })
 
   it('keeps a mannequin as thick turned as seen straight down the court', () => {

@@ -3,13 +3,13 @@ import { keyName } from '../../../shared/keys'
 // table of the sheet, kept when it is closed.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawAnnotation, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
-import { PAN_MOST, frameOf, boardObjects, courtCorners, COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
+import { PAN_MOST, frameOf, boardObjects, courtCorners, courtRoof, COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
 import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
 import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
 import { chartCamera, type ChartCourt } from '../../../shared/chartDoll'
 import { freshIds, pasteCopies } from '../../../shared/annotation'
-import { spotPlayers, spotsFrom, spotsObject, spotsOf, type SpotSkill } from '../../../shared/courtSpots'
+import { spotPlayers, spotsFrom, spotsObject, spotsOf, type SpotLook, type SpotSkill } from '../../../shared/courtSpots'
 import { attackBook, playerSlots, slotPlays } from '../../../shared/attackScout'
 import { playClicks } from '../../../shared/court'
 import { EVERY_ATTACK } from '../../../shared/customReport'
@@ -110,7 +110,8 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
   const done = () => onClose(court ? fromView(list, court) : framed(list, 1 / plainK), court)
   // A player's serves or attacks, where they landed: on the floor, under the lines and everything drawn, and picked.
   const [spotSkill, setSpotSkill] = useState<SpotSkill>('A')
-  const [heat, setHeat] = useState(true)
+  const [asked, setLook] = useState<SpotLook>('heat')
+  const look = spotSkill === 'S' && asked === 'lines' ? 'dots' : asked // a serve's way is not drawn
   const [who, setWho] = useState('')
   const players = useMemo(() => (dvws && court ? spotPlayers(dvws, spotSkill) : []), [dvws, spotSkill, !!court]) // eslint-disable-line react-hooks/exhaustive-deps
   const teams = [...new Set(players.map(p => p.team))]
@@ -122,9 +123,9 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
   const kinds = useMemo(() => (book ? playerSlots(book, who).map(k => ({ ...k, n: slotPlays(book, who, k.slot)!.plays.filter(p => playClicks(p).end).length })).filter(k => k.n > 0) : []), [book, who])
   const kind = kinds.some(k => k.slot === slot) ? slot : EVERY_ATTACK
   const putSpots = () => {
-    if (!dvws || !corners || !players.some(p => p.key === who)) return
+    if (!dvws || !court || !corners || !players.some(p => p.key === who)) return
     const plays = book && kind !== EVERY_ATTACK ? slotPlays(book, who, kind)?.plays ?? [] : null
-    const a = spotsObject(crypto.randomUUID(), corners, plays ? spotsFrom(plays, heat) : spotsOf(dvws, who, spotSkill, heat))
+    const a = spotsObject(crypto.randomUUID(), corners, plays ? spotsFrom(plays, look) : spotsOf(dvws, who, spotSkill, look), courtRoof(court))
     change([...list, a]); setTool('select'); select(a.id) // on the floor over those put before (onCourt keeps it under the lines)
   }
   const box = useRef<HTMLDivElement>(null)
@@ -191,8 +192,9 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
           {kinds.length > 1 && <select value={kind} aria-label={t('アタックの種類')} onChange={e => setSlot(e.target.value)}>
             {kinds.map(k => <option key={k.slot} value={k.slot}>{`${k.slot === EVERY_ATTACK ? t('全アタック') : k.label}（${k.n}）`}</option>)}
           </select>}
-          <select value={heat ? 'heat' : 'dots'} aria-label={t('描き方')} onChange={e => setHeat(e.target.value === 'heat')}>
+          <select value={look} aria-label={t('描き方')} onChange={e => setLook(e.target.value as SpotLook)}>
             <option value="heat">{t('ヒートマップ')}</option><option value="dots">{t('落下点')}</option>
+            {spotSkill === 'A' && <option value="lines">{t('打点からのライン')}</option>}
           </select>
           <button disabled={!players.some(p => p.key === who)} onClick={putSpots}>{t('コートに描く')}</button>
         </div>}

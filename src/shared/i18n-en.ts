@@ -895,6 +895,7 @@ export const EN: Record<string, string> = {
   "試合ごとのサイドアウト・ブレイク": "Side-out and break point by match",
   "✋ 動かす": "✋ Move",
   "ドラッグでコートを動かす（Space を押しながらでも）": "Drag to move the court (or hold Space)",
+  "打点からのライン": "Lines from the hit",
   "床の塗り": "Floor paint",
   "床: 塗らない": "Floor: lines only",
   "床: 木目": "Floor: wood",

@@ -95,7 +95,13 @@ export const courtCamera = (view: CourtView): CourtCamera => camera(view)
 // The court's four corners on the picture, as a court fitted to a video gives them (far left, far right,
 // near left, near right): so the shapes laid on a video's court can be laid on this one.
 export function courtCorners(view: CourtView): [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] {
-  const { at } = camera(view), pt = (x: number, z: number) => { const [u, v] = at([x, 0, z]); return { x: u, y: v } }
+  return cornersAt(view, 0)
+}
+// The same corners BOX_Z metres above the floor: with these, where anything in the air is on the picture.
+export const BOX_Z = 3
+export const courtRoof = (view: CourtView) => cornersAt(view, BOX_Z)
+function cornersAt(view: CourtView, up: number): ReturnType<typeof courtCorners> {
+  const { at } = camera(view), pt = (x: number, z: number) => { const [u, v] = at([x, up, z]); return { x: u, y: v } }
   return [pt(0, 18), pt(9, 18), pt(0, 0), pt(9, 0)]
 }
 

@@ -429,7 +429,7 @@ export function boardSlide(columns: BoardPlayer[], skill: BoardSkill, opts: Boar
     const view = slideCourt(opts.drawing), p = columns[0], ink = isLight(opts.background) ? '#0F172A' : '#FFFFFF'
     const out: Annotation[] = courtLines(view) // their own ids: a mannequin beyond the net is drawn before 'court-centre'
     if (p && opts.drawing?.spot) {
-      out.unshift(spotsObject(uid(), courtCorners(view), spotsFrom(p.plays, !!opts.drawing.heat)))
+      out.unshift(spotsObject(uid(), courtCorners(view), spotsFrom(p.plays, opts.drawing.heat ? 'heat' : 'dots')))
       const what = `${opts.drawing.spot === 'S' ? 'SERVES' : 'ATTACKS'} (${p.plays.length})`
       out.push(words(0.03, 0.04, `#${p.player.jersey} ${p.player.lastName.toUpperCase()}`, 40, ink), words(0.03, 0.11, `${/^\d+$/.test(p.team) ? p.teamName : p.team} · ${what}`, 26, ink, { bold: false }))
     }

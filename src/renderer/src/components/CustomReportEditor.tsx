@@ -15,6 +15,7 @@ import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
+import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
@@ -58,7 +59,7 @@ const titled = (type: BlockType) => type === 'heading' || type === 'text' || typ
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
   : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' || type === 'qr' || type === 'video' ? 'figure' : 'data')
 
-export function CustomReportEditor({ templates, template, content, players, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, look, attackLook, teamColor }: {
+export function CustomReportEditor({ templates, template, content, players, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor }: {
   teamColor?: string // the team's colour (from the library), the lineup's players' where none is chosen
   look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
   saved: SavedReports
@@ -72,6 +73,9 @@ export function CustomReportEditor({ templates, template, content, players, matc
   onPick: (id: string) => void
   onTemplates: (templates: ReportTemplate[], pick?: string, carry?: ReportContent) => void // carry: what the picked form starts with written in it
   onContent: (content: ReportContent) => void
+  onEdit: (paper: ReportPaper) => void
+  history: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void; epoch: number }
+  onConfirmDelete: (title: string, body: string) => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
   const inspectorRef = useRef<HTMLElement>(null)
@@ -85,15 +89,54 @@ export function CustomReportEditor({ templates, template, content, players, matc
     document.addEventListener('mousedown', away); document.addEventListener('keydown', esc, true)
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc, true) }
   }, [])
-  const put = (next: ReportTemplate) => onTemplates(templates.map(x => (x.id === template.id ? next : x)))
+  const put = (next: ReportTemplate) => onEdit({ template: next, content })
   const putPage = (i: number, blocks: Block[]) => put({ ...template, pages: template.pages.map((p, k) => (k === i ? blocks : p)) })
   const write = (key: string, value: string) => {
     if ((content[key] ?? '') === value) return
     const { [key]: _old, ...rest } = content
     onContent(value ? { ...rest, [key]: value } : rest)
   }
+  // An image may finish decoding after another edit, an undo or a switch of document.
+  const imageContext = useRef({ template, history: history.epoch, write })
+  imageContext.current = { template, history: history.epoch, write }
+  const alive = useRef(true), imageRequests = useRef(new Map<string, number>())
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const loadImage = (b: Block, file: File) => {
+    const seq = (imageRequests.current.get(b.id) ?? 0) + 1, epoch = history.epoch
+    imageRequests.current.set(b.id, seq)
+    const current = () => alive.current && imageRequests.current.get(b.id) === seq && imageContext.current.history === epoch && imageContext.current.template.pages.some(p => p.some(x => x.id === b.id))
+    void smallPicture(file).then(url => { if (current()) { setError(null); imageContext.current.write(b.id, url) } }).catch(x => { if (current()) setError(errorText(x)) })
+  }
   const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => { const id = newId(); onTemplates([...templates, { ...next, id }], id, carry) }
-  const remove = () => { const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id) }
+  const remove = async () => {
+    if (templates.length < 2 || !await onConfirmDelete(t('ひな形「{0}」を削除しますか？', template.name), t('このひな形は倉庫全体で使われています。保存済みレポートは削除されません。'))) return
+    const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id); onFocus(null)
+  }
+  const duplicateTemplate = () => {
+    const copy = copyReportTemplate(template, content)
+    add({ ...copy.template, name: t('{0} のコピー', template.name) }, copy.content); onFocus(null)
+  }
+  const duplicatePage = (page: number) => {
+    if (template.pages.length >= MAX_PAGES) return
+    const copy = copyReportParts([template.pages[page]], content, template.pages.flat())
+    const pages = [...template.pages]; pages.splice(page + 1, 0, copy.pages[0])
+    onEdit({ template: { ...template, pages }, content: { ...content, ...copy.content } }); onFocus(copy.pages[0][0]?.id ?? null)
+  }
+  const deletePage = async (page: number) => {
+    if (template.pages.length < 2 || !await onConfirmDelete(t('{0} ページ目を削除しますか？', String(page + 1)), t('この編集画面を離れるまでは「元に戻す」で復元できます。'))) return
+    const ids = template.pages[page].map(b => b.id)
+    onEdit({ template: { ...template, pages: template.pages.filter((_, i) => i !== page) }, content: withoutReportParts(content, ids) })
+    if (focus && ids.includes(focus)) onFocus(null)
+  }
+  const duplicatePart = (page: number, i: number) => {
+    const copy = copyReportParts([[template.pages[page][i]]], content, template.pages.flat())
+    const b = copy.pages[0][0], blocks = [...template.pages[page]]; blocks.splice(i + 1, 0, b)
+    onEdit({ template: { ...template, pages: template.pages.map((p, k) => k === page ? blocks : p) }, content: { ...content, ...copy.content } }); onFocus(b.id)
+  }
+  const deletePart = (page: number, i: number) => {
+    const id = template.pages[page][i].id
+    onEdit({ template: { ...template, pages: template.pages.map((p, k) => k === page ? p.filter((_, j) => j !== i) : p) }, content: withoutReportParts(content, [id]) }); onFocus(null)
+  }
   // A part moved up or down; past its page's end, onto the page next to it.
   const move = (page: number, i: number, d: number) => {
     const blocks = [...template.pages[page]], to = i + d
@@ -159,12 +202,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
     const off = (content[offKey(b.id)] ?? '').split(',').filter(Boolean)
     const last = page === template.pages.length - 1 && i === blocks.length - 1
     return (
-      <section ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
+      <section key={`${b.id}:${history.epoch}`} ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
         <div className="row">
           <b className="grow">{typeNames()[b.type]}</b>
           <button className="icon" aria-label={t('上へ')} title={t('上へ')} disabled={page === 0 && i === 0} onClick={() => move(page, i, -1)}>↑</button>
           <button className="icon" aria-label={t('下へ')} title={t('下へ')} disabled={last} onClick={() => move(page, i, 1)}>↓</button>
-          <button onClick={() => { putPage(page, blocks.filter((_, k) => k !== i)); onFocus(null) }}>{t('削除')}</button>
+          <button onClick={() => duplicatePart(page, i)} title={t('部品を複製')} aria-label={t('部品を複製')}>{t('複製')}</button>
+          <button onClick={() => deletePart(page, i)} title={t('削除した部品は元に戻せます')}>{t('削除')}</button>
         </div>
         {widthsOf(b.type).length > 1 && <div className="row">
           <span className="muted">{t('幅')}</span>
@@ -223,7 +267,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
         {b.type === 'image' && <div className="row">
           <input className="grow" type="file" accept="image/*" aria-label={t('画像')} onChange={e => {
             const file = e.target.files?.[0]
-            if (file) smallPicture(file).then(url => { setError(null); write(b.id, url) }).catch(x => setError(errorText(x)))
+            if (file) loadImage(b, file)
           }} />
           {content[b.id] && <button onClick={() => write(b.id, '')}>{t('画像を外す')}</button>}
         </div>}
@@ -426,7 +470,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
   const at = template.pages.flatMap((blocks, page) => blocks.map((b, i) => ({ b, page, i }))).find(x => x.b.id === focus)
   const isSaved = !!saved.open
   return (
-    <div className="report-editor">
+    <div className="report-editor" onKeyDown={e => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || (e.target as Element).closest('input, textarea, select, [contenteditable]')) return
+      const key = e.key.toLowerCase()
+      if (key !== 'z' && key !== 'y') return
+      e.preventDefault(); e.stopPropagation()
+      if (key === 'y' || e.shiftKey) { if (history.canRedo) history.redo() } else if (history.canUndo) history.undo()
+    }}>
       <div className="row">
         <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
           const v = e.target.value
@@ -445,7 +495,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
           <summary aria-label={t('ひな形の操作')} title={t('名前・複製・保存・削除')}>…</summary>
           <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
             <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
-              <input key={template.id} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
+              <input key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
             </label>
             <label className="field">{t('レポート全体の書体')}
               <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
@@ -470,14 +520,18 @@ export function CustomReportEditor({ templates, template, content, players, matc
             {!isSaved && <>
               <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
               <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>
-              <button onClick={() => add({ name: t('{0} のコピー', template.name), pages: template.pages }, content)}>{t('ひな形を複製')}</button>
-              <button className="danger" disabled={templates.length < 2} onClick={remove}>{t('ひな形を削除')}</button>
+              <button onClick={duplicateTemplate} title={t('書体・色・部品と現在の相手への書き込みも複製します')}>{t('ひな形を複製')}</button>
+              <button className="danger" disabled={templates.length < 2} onClick={() => void remove()}>{t('ひな形を削除')}</button>
             </>}
             {isSaved && <button className="danger" onClick={() => saved.onDelete(saved.open!)}>{t('このレポートを削除')}</button>}
           </div>
         </details>
       </div>
       {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
+      <div className="row report-history" aria-label={t('レポートの編集履歴')} role="group">
+        <button disabled={!history.canUndo} onClick={history.undo} title={t('レポートの編集を元に戻す (Ctrl+Z)')}>↶ {t('編集を元に戻す')}</button>
+        <button disabled={!history.canRedo} onClick={history.redo} title={t('レポートの編集をやり直す (Ctrl+Shift+Z)')}>↷ {t('編集をやり直す')}</button>
+      </div>
       <div className="segmented mode" role="radiogroup" aria-label={t('編集')}>
         {(['build', 'write'] as const).map(m => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => onMode(m)}>{m === 'build' ? t('組み立て') : t('書き込み')}</button>)}
       </div>
@@ -488,7 +542,12 @@ export function CustomReportEditor({ templates, template, content, players, matc
             <div key={page} className="page-map" role="group" aria-label={t('{0} ページ目', String(page + 1))}>
               <div className="page-map-head">
                 <span>{t('{0} ページ目', String(page + 1))}</span>
-                {template.pages.length > 1 && <button className="link" onClick={() => put({ ...template, pages: template.pages.filter((_, k) => k !== page) })}>{t('ページを削除')}</button>}
+                <div className="page-actions">
+                  <button className="icon" disabled={page === 0} onClick={() => put(moveReportPage(template, page, page - 1))} title={t('ページを前へ')} aria-label={t('ページを前へ')}>↑</button>
+                  <button className="icon" disabled={page === template.pages.length - 1} onClick={() => put(moveReportPage(template, page, page + 1))} title={t('ページを後へ')} aria-label={t('ページを後へ')}>↓</button>
+                  <button disabled={template.pages.length >= MAX_PAGES} onClick={() => duplicatePage(page)} title={t('ページを複製')} aria-label={t('ページを複製')}>{t('複製')}</button>
+                  <button disabled={template.pages.length < 2} onClick={() => void deletePage(page)} title={t('ページを削除')} aria-label={t('ページを削除')}>{t('削除')}</button>
+                </div>
               </div>
               <div className="page-map-grid">
                 {blocks.map(b => (

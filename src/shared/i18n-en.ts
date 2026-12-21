@@ -1,6 +1,21 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "編集を元に戻す": "Undo edit",
+  "編集をやり直す": "Redo edit",
+  "ひな形「{0}」を削除しますか？": "Delete the form “{0}”?",
+  "このひな形は倉庫全体で使われています。保存済みレポートは削除されません。": "This form is shared by the library. Saved reports will not be deleted.",
+  "{0} ページ目を削除しますか？": "Delete page {0}?",
+  "この編集画面を離れるまでは「元に戻す」で復元できます。": "You can undo this until you leave this editor.",
+  "部品を複製": "Duplicate part",
+  "削除した部品は元に戻せます": "You can undo a deleted part",
+  "書体・色・部品と現在の相手への書き込みも複製します": "Duplicate fonts, colors, parts and the current team's notes",
+  "レポートの編集履歴": "Report editing history",
+  "レポートの編集を元に戻す (Ctrl+Z)": "Undo report edit (Ctrl+Z)",
+  "レポートの編集をやり直す (Ctrl+Shift+Z)": "Redo report edit (Ctrl+Shift+Z)",
+  "ページを前へ": "Move page earlier",
+  "ページを後へ": "Move page later",
+  "ページを複製": "Duplicate page",
   "レポートを保存しています…": "Saving report…",
   "レポートを保存できませんでした。再試行してください。": "Could not save the report. Try again.",
   "未保存の変更を破棄して閉じますか？": "Discard unsaved changes and close?",

@@ -418,6 +418,10 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 /* Each page as a small sheet: its parts as tiles, as wide as they are on the page. */
 .report-editor .page-map { display: flex; flex-direction: column; gap: var(--space-2); }
 .report-editor .page-map-head { display: flex; align-items: baseline; justify-content: space-between; color: var(--sub); font-size: var(--fs-label); }
+.report-editor .page-map-head > span { flex: none; }
+.report-editor .page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.report-editor .page-actions button { min-width: 0; height: var(--control-sm); padding: 0 var(--space-2); font-size: var(--fs-caption); white-space: nowrap; }
+.report-editor .report-history { flex-wrap: wrap; }
 .report-editor .page-map-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: 0 1px 0 var(--border); }
 .report-editor .tile { min-width: 0; height: var(--control-sm); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: 3px; background: var(--soft); color: var(--text); font-size: var(--fs-caption); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-editor .tile:hover { border-color: var(--border-strong); }
@@ -432,6 +436,8 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 /* The settings of the part picked. */
 .report-editor .inspector { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 2px solid var(--primary); }
 .report-editor .inspector > .row:first-child b { font-size: var(--fs-title); }
+.report-editor .inspector > .row:first-child { flex-wrap: wrap; }
+.report-editor .inspector > .row:first-child button { white-space: nowrap; }
 .report-editor .inspector .icon { width: var(--control-md); padding: 0; }
 .report-editor .inspector .segmented { align-self: flex-start; }
 .board-backdrop { z-index: 20; }

@@ -45,6 +45,7 @@ import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
 import { errorText } from '../format'
 import { reportPersistence, type ReportSaveStatus } from '../app/reportPersistence'
+import { emptyReportHistory, recordReportEdit, redoReportEdit, undoReportEdit, type ReportPaper } from '../../../shared/reportEdits'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' | 'player' | 'custom' // which sheet
@@ -421,6 +422,31 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const [templateId, setTemplateId] = useState(forms[0].id)
   const template = open?.template ?? forms.find(x => x.id === templateId) ?? forms[0]
   const written = open ? open.content : report.content[contentKey(template.id, team)]
+  // History is intentionally local to the currently edited paper. Switching to another
+  // team, template or saved report cannot undo changes in a different document.
+  const editKey = kind !== 'custom' ? 'inactive' : open ? `saved:${open.id}` : `template:${contentKey(template.id, team)}`
+  const editHistory = useRef({ key: editKey, value: emptyReportHistory() })
+  if (editHistory.current.key !== editKey) editHistory.current = { key: editKey, value: emptyReportHistory() }
+  const [editEpoch, setEditEpoch] = useState(0)
+  const paper = (): ReportPaper => ({ template, content: written ?? {} })
+  const applyPaper = (next: ReportPaper) => {
+    if (open) putOpen({ template: next.template, name: next.template.name, content: next.content })
+    else keepReport({ ...report, templates: forms.map(f => f.id === template.id ? next.template : f), content: { ...report.content, [contentKey(template.id, team)]: next.content } })
+  }
+  const editPaper = (next: ReportPaper) => {
+    const history = recordReportEdit(editHistory.current.value, paper(), next)
+    if (history === editHistory.current.value) return
+    editHistory.current.value = history
+    applyPaper(next)
+  }
+  const historyStep = (redo: boolean) => {
+    const step = (redo ? redoReportEdit : undoReportEdit)(editHistory.current.value, paper())
+    if (!step) return
+    editHistory.current.value = step.history
+    applyPaper(step.paper)
+    if (focus && !step.paper.template.pages.some(p => p.some(b => b.id === focus))) setFocus(null)
+    setEditEpoch(n => n + 1) // refresh controls with an uncontrolled draft value
+  }
   // How the courts are drawn goes with a saved report.
   useEffect(() => {
     if (!open) return
@@ -511,7 +537,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const writeContent = (key: string, value: string) => {
     const { [key]: _old, ...rest } = written ?? {}
     const next = value ? { ...rest, [key]: value } : rest
-    if (open) putOpen({ content: next }); else keepReport({ ...report, templates: forms, content: { ...report.content, [contentKey(template.id, team)]: next } })
+    editPaper({ template, content: next })
   }
   // The court drawing window closed: what was drawn, and the way the court was seen at the end, kept together.
   const closeBoard = (b: Block, list: Annotation[], view: CourtView | null) => {
@@ -519,8 +545,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const { [b.id]: _old, ...rest } = written ?? {}, value = boardValue(list)
     const content = value ? { ...rest, [b.id]: value } : rest
     const next = view ? { ...template, pages: template.pages.map(p => p.map(x => (x.id === b.id ? { ...x, ...courtViewPart(view) } : x))) } : template
-    if (open) putOpen({ content, template: next })
-    else keepReport({ ...report, templates: forms.map(f => (f.id === template.id ? next : f)), content: { ...report.content, [contentKey(template.id, team)]: content } })
+    editPaper({ content, template: next })
   }
   const boards = useMemo(() => Object.fromEntries(kind === 'custom' ? template.pages.flat().filter(b => b.type === 'board').map(b => [b.id, boardPicture(written?.[b.id], b.plain ? null : courtViewOf(b), b.tall ? b.tall / 100 : undefined)]) : []), [kind, template, written])
   const html = useMemo(() => {
@@ -738,16 +763,22 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           </div>
         </details>
         {kind === 'custom' ? <div className="report-custom">
-          <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
+          <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
+            history={{ canUndo: !!editHistory.current.value.past.length, canRedo: !!editHistory.current.value.future.length, undo: () => historyStep(false), redo: () => historyStep(true), epoch: editEpoch }}
+            onEdit={editPaper} onConfirmDelete={async (title, body) => {
+              if (full) await document.exitFullscreen().catch(() => {})
+              return askYes({ title, body, yes: t('削除'), danger: true })
+            }}
             look={look} attackLook={attackView === 'fan' ? fanLook : look} teamColor={teamTint} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
             saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {
-              if (open) { putOpen({ template: next[0], name: next[0].name }); return }
+              if (!pick) { const current = next.find(f => f.id === template.id); if (current) editPaper({ template: current, content: written ?? {} }); return }
+              if (open) return
               keepReport({ ...report, templates: next, content: pick && carry ? { ...report.content, [contentKey(pick, team)]: carry } : report.content })
               if (pick) setTemplateId(pick)
             }}
-            onContent={next => (open ? putOpen({ content: next }) : keepReport({ ...report, templates: forms, content: { ...report.content, [contentKey(template.id, team)]: next } }))} />
+            onContent={next => editPaper({ template, content: next })} />
           {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />

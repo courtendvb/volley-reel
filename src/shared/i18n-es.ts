@@ -2,6 +2,21 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "編集を元に戻す": "Deshacer edición",
+  "編集をやり直す": "Rehacer edición",
+  "ひな形「{0}」を削除しますか？": "¿Eliminar la plantilla «{0}»?",
+  "このひな形は倉庫全体で使われています。保存済みレポートは削除されません。": "Esta plantilla se comparte en toda la biblioteca. Los informes guardados no se eliminarán.",
+  "{0} ページ目を削除しますか？": "¿Eliminar la página {0}?",
+  "この編集画面を離れるまでは「元に戻す」で復元できます。": "Puedes deshacerlo hasta salir de este editor.",
+  "部品を複製": "Duplicar elemento",
+  "削除した部品は元に戻せます": "Puedes deshacer la eliminación del elemento",
+  "書体・色・部品と現在の相手への書き込みも複製します": "Duplica las fuentes, colores, elementos y notas del equipo actual",
+  "レポートの編集履歴": "Historial de edición del informe",
+  "レポートの編集を元に戻す (Ctrl+Z)": "Deshacer edición (Ctrl+Z)",
+  "レポートの編集をやり直す (Ctrl+Shift+Z)": "Rehacer edición (Ctrl+Shift+Z)",
+  "ページを前へ": "Mover página hacia delante",
+  "ページを後へ": "Mover página hacia atrás",
+  "ページを複製": "Duplicar página",
   "レポートを保存しています…": "Guardando informe…",
   "レポートを保存できませんでした。再試行してください。": "No se pudo guardar el informe. Inténtalo de nuevo.",
   "未保存の変更を破棄して閉じますか？": "¿Descartar los cambios sin guardar y cerrar?",

@@ -84,9 +84,10 @@ const PLACE_NAMES = { left: 'Zone4', middle: 'Quick', right: 'Zone2/1', pipe: 'P
 const PLACE_ORDER = ['left', 'middle', 'right', 'pipe', 'dump', 'other'] as const
 const POSITION_ORDER = ['Outside', 'Opposite', 'Middle', 'Setter', 'Other']
 
-// roleOf: a player's position by their key (the positions set by hand first).
-export function pieSlices(list: ReportMatch[], split: PieSplit, phase: PiePhase, roleOf: (key: string) => PlayerRole | null = () => null): Slice[] {
-  const by = new Map<string, number>()
+// roleOf: a player's position by their key (the positions set by hand first). names: the players as the
+// sheet's tables write them, by key. A player is one slice under their key, however each scout spells them.
+export function pieSlices(list: ReportMatch[], split: PieSplit, phase: PiePhase, roleOf: (key: string) => PlayerRole | null = () => null, names: Map<string, string> = new Map()): Slice[] {
+  const by = new Map<string, number>(), named = new Map<string, string>()
   const add = (label: string) => by.set(label, (by.get(label) ?? 0) + 1)
   for (const m of list) {
     m.d.plays.forEach((p, i) => {
@@ -94,15 +95,16 @@ export function pieSlices(list: ReportMatch[], split: PieSplit, phase: PiePhase,
       if (phase === 'rec' && p.phase !== 'r') return
       if (phase === 'trans' && p.phase === 'r') return
       if (split === 'player') {
-        const x = m.d.players[`${p.side}${p.jersey}`]
-        add(`${p.jersey} ${x?.lastName || x?.firstName || ''}`.trim())
+        const x = m.d.players[`${p.side}${p.jersey}`], key = p.playerKey || x?.key || `${p.side}${p.jersey}`
+        named.set(key, names.get(key) ?? `${p.jersey} ${x?.lastName || x?.firstName || ''}`.trim())
+        add(key)
       } else if (split === 'position') add(POSITION_NAMES[roleOf(p.playerKey) ?? 'L'] ?? 'Other')
       else add(PLACE_NAMES[placeOf(m.d.plays, i) ?? 'other'])
     })
   }
   const order = (s: Slice) => (split === 'place' ? PLACE_ORDER.findIndex(k => PLACE_NAMES[k] === s.label) : split === 'position' ? POSITION_ORDER.indexOf(s.label) : 0)
   const colorOf = (label: string) => { const k = PLACE_ORDER.find(x => PLACE_NAMES[x] === label); return split === 'place' && k && k !== 'other' ? placeColor(k, SET_COLORS[k]) : undefined }
-  const out = [...by].map(([label, n]) => ({ label, n, ...(colorOf(label) ? { color: colorOf(label) } : {}) }))
+  const out = [...by].map(([label, n]) => ({ label: named.get(label) ?? label, n, ...(colorOf(label) ? { color: colorOf(label) } : {}) }))
   return split === 'player' ? out.sort((a, b) => b.n - a.n) : out.sort((a, b) => order(a) - order(b))
 }
 // Where an attack was set: by the set before it in the rally (its code, or where it was hit from).

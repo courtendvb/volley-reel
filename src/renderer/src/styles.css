@@ -469,8 +469,8 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .play-row .marks { display: flex; gap: var(--space-1); justify-content: flex-end; }
 /* A row shows only the markers it has; the row under the mouse and the selected one show all six,
    reaching a little over the skill column on the row's own background. */
-.play-row:not(:hover, .selected) .mark:not(.on) { display: none; }
-.play-row:is(:hover, .selected) .marks { margin-left: -22px; padding-left: var(--space-2); background: inherit; position: relative; z-index: 1; }
+.play-row:not(:hover, :focus-within, .selected) .mark:not(.on) { display: none; }
+.play-row:is(:hover, :focus-within, .selected) .marks { margin-left: -22px; padding-left: var(--space-2); background: inherit; position: relative; z-index: 1; }
 .play-row .mark { padding: 0; width: 16px; height: 20px; border-radius: var(--radius-sm); font-size: var(--fs-caption); line-height: 1; color: var(--sub); }
 .play-row .mark:hover { color: var(--primary); border-color: var(--primary); }
 .play-row .mark.on { color: #fff; font-weight: 600; }

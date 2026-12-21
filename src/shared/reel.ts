@@ -153,11 +153,19 @@ export function addClips(reel: Reel, items: { matchId: string; play: Play }[], g
   const clips = { ...reel.clips }
   const groups = { ...reel.groups, [group]: [...reel.groups[group]] }
   const ids: string[] = []
+  const byPlay = new Map<string, Map<number, Clip>>()
+  for (const c of Object.values(clips)) {
+    const match = byPlay.get(c.matchId) ?? new Map<number, Clip>()
+    if (!match.has(c.playId)) match.set(c.playId, c)
+    byPlay.set(c.matchId, match)
+  }
   for (const { matchId, play } of items) {
-    const existing = Object.values(clips).find(c => c.matchId === matchId && c.playId === play.id)
+    const match = byPlay.get(matchId) ?? new Map<number, Clip>()
+    const existing = match.get(play.id)
     if (existing) { ids.push(existing.id); continue }
     const c: Clip = { id: uid(), matchId, playId: play.id, fingerprint: play.fingerprint, inSec: null, outSec: null, annotations: [], ...(mode ? { mode } : {}), ...(keySec ? { keySec } : {}) }
     clips[c.id] = c
+    match.set(play.id, c); byPlay.set(matchId, match)
     groups[group].push(c.id)
     ids.push(c.id)
   }

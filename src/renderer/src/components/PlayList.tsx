@@ -48,7 +48,7 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
     let head = null as { kind: 'match'; matchId: string; count: number } | null
     for (const r of refs) {
       if (showMatch && head?.matchId !== r.matchId) { head = { kind: 'match', matchId: r.matchId, count: 0 }; out.push(head) }
-      if (head) head.count++
+      if (head && !r.play.deleted) head.count++
       out.push({ kind: 'play', r })
     }
     return out
@@ -92,7 +92,7 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
         key={r.play.deleted ? `${r.matchId}:d${r.play.line}` : `${r.matchId}:${r.play.id}`} r={r} top={i * ROW} odd={i % 2 === 1} tone={showMatch ? tones.get(r.matchId) : undefined}
         videoTime={r.play.time + (matches[r.matchId]?.offsetSec ?? 0)}
         selected={i === selIndex} now={r.matchId === currentMatchId && r.play.id === nowId} onJump={onJump} poss={poss}
-        marks={reelGroups.get(`${r.matchId}:${r.play.id}`) ?? null} onMark={onMark} onEditCode={onEditCode}
+        marks={r.play.deleted ? null : reelGroups.get(`${r.matchId}:${r.play.id}`) ?? null} onMark={onMark} onEditCode={onEditCode}
         editor={editor && !r.play.deleted && editor.matchId === r.matchId && editor.playId === r.play.id ? editor.node : undefined}
       />,
     )
@@ -161,8 +161,8 @@ const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, 
         {MARKERS.map(m => {
           const on = !!marks && marks.split(',').includes(String(m))
           return (
-            <button key={m} className={`mark${on ? ' on' : ''}`} style={on ? { background: MARKER_COLORS[m], borderColor: MARKER_COLORS[m] } : undefined}
-              title={on ? t('マーカー {0} を外す', m) : t('今のシーンにマーカー {0} で入れる（ほかのマーカーと同時にも付けられます）', m)}
+            <button key={m} className={`mark${on ? ' on' : ''}`} aria-pressed={on} style={on ? { background: MARKER_COLORS[m], borderColor: MARKER_COLORS[m] } : undefined}
+              aria-label={on ? t('マーカー {0} を外す', m) : t('今のシーンにマーカー {0} で入れる（ほかのマーカーと同時にも付けられます）', m)} title={on ? t('マーカー {0} を外す', m) : t('今のシーンにマーカー {0} で入れる（ほかのマーカーと同時にも付けられます）', m)}
               onClick={e => { e.stopPropagation(); onMark(r, m) }}>{m}</button>
           )
         })}

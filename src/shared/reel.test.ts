@@ -27,6 +27,13 @@ function reelWith(ids: number[]): { reel: Reel; c: string[] } {
 }
 
 describe('adding clips', () => {
+
+  it('deduplicates a repeated play in one bulk addition and preserves input order', () => {
+    const result = addClips(newReel('r'), [...items([0, 2, 0, 4]), ...items([0], 'B')])
+    expect(result.ids[0]).toBe(result.ids[2])
+    expect(result.ids[0]).not.toBe(result.ids[4])
+    expect(result.reel.groups.none).toEqual([result.ids[0], result.ids[1], result.ids[3], result.ids[4]])
+  })
   it('puts new clips in the unmarked group and skips plays already in the reel', () => {
     const { reel, c } = reelWith([0, 2])
     const again = addClips(reel, items([2, 4]))

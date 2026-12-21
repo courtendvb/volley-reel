@@ -437,10 +437,14 @@ describe('insights', () => {
     ]
     const clutch = findInsights(attacks, 'opp', noWon).filter(i => i.kind === 'clutch')
     expect(clutch.map(i => i.headline).sort()).toEqual(['#4 N4 は終盤の接戦で決定率が 8% に落ちる', '#9 N9 は終盤の接戦で決定率 92%'])
+    expect(clutch.find(i => i.key.endsWith('up'))?.base).toBeCloseTo(12 / 30)
+    const sparse = attacks.filter(r => r.play.jersey === 9 && isClutch(r.play))
+    sparse.push(...times(9, () => ref({ skill: 'A', jersey: 9, effect: '=', phase: 't' })))
+    expect(findInsights(sparse, 'opp', noWon).some(i => i.kind === 'clutch')).toBe(false)
     const down = clutch.find(i => i.key.endsWith('down'))!
     expect(down.z).toBeLessThan(0)
     expect(down.refs.every(r => r.play.effect !== '#')).toBe(true)
-    expect(down.detail).toBe('12 本中 1 本が決まった（ふだんは 38%）')
+    expect(down.detail).toBe('12 本中 1 本が決まった（ふだんは 50%）')
   })
 
   it('keeps one habit per subject, the surest first', () => {

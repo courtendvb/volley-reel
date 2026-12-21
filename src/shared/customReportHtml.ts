@@ -344,7 +344,7 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'attackPie') {
     const roles = new Map(players.map(p => [p.key, p.role]))
     const what = `${{ player: 'by player', position: 'by position', place: 'by set place' }[b.split ?? 'player']}${b.phase === 'rec' ? ' · after reception' : b.phase === 'trans' ? ' · transition' : ''}`
-    return cell(b, title(nameOf(b)) + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null), b.width >= 2))
+    return cell(b, title(nameOf(b)) + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null, tableNames(attackers)), b.width >= 2))
   }
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]

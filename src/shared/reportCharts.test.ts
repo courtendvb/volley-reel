@@ -36,6 +36,12 @@ describe('report graphs', () => {
     expect(trendSvg(trendPoints(list.slice(0, 1)), ['so'], false)).toContain('SO% <b>100%</b>')
   })
 
+  it('keeps a player whose name differs between the scouts as one slice, named as the tables name them', () => {
+    const other = { ...list[1], d: { ...list[1].d, players: { ...list[1].d.players, '*4': { lastName: 'Itoh' } } } } as unknown as ReportMatch
+    expect(pieSlices([list[0], other], 'player', 'all')).toEqual([{ label: '4 Itoh', n: 2 }, { label: '7 Mori', n: 2 }])
+    expect(pieSlices([list[0], other], 'player', 'all', undefined, new Map([['*4', '4 Ito']]))[0]).toEqual({ label: '4 Ito', n: 2 })
+  })
+
   it('shares the attacks out by player, position or set place, of the phase asked for', () => {
     expect(pieSlices(list, 'player', 'all')).toEqual([{ label: '4 Ito', n: 2 }, { label: '7 Mori', n: 2 }])
     expect(pieSlices(list, 'player', 'trans')).toEqual([{ label: '7 Mori', n: 2 }])

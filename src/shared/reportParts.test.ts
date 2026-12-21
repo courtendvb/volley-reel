@@ -11,6 +11,10 @@ import { sheetPlayers } from './playerSheet'
 import { receptionTable } from './receptionTable'
 import { serveTable } from './serveTable'
 import { teamSummary } from './teamSummary'
+import { REPORT_PRESETS, createReportPreset } from './reportPresets'
+import { serveScout } from './serveScout'
+import { setCounts } from './setScout'
+import { lineupCourt } from './lineupCourt'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
 // a reception error (=) by the away team; an away attack error; an away attack blocked by the home team.
@@ -52,6 +56,18 @@ const home: ReportMatch[] = [{ d, side: '*', label: 'vs AWAY', id: 'm1' }]
 const away: ReportMatch[] = [{ d, side: 'a', label: 'vs HOME', id: 'm1' }]
 
 describe('more report parts', () => {
+  it('renders every ready-made form with parsed scout data using the editor HTML generator', () => {
+    const team = 'OPP', book = attackBook([d], team), scout = serveScout([d], team), sets = setCounts([d], team)
+    const players = sheetPlayers(scout, [...book.hitters.values()].map(h => h.a), sets)
+    for (const preset of REPORT_PRESETS) {
+      const template = { id: 'test', ...createReportPreset(preset, s => s) }
+      const content = Object.fromEntries(template.pages.flat().filter(b => b.type === 'playerCard').map(b => [b.id, players[0].key]))
+      const html = customReportHtml({ team: book, template, content, players, book, receivers: receptionTable([d], team), attackers: attackTable([d], team), servers: serveTable([d], team), sets, lineup: lineupCourt([d], team), summary: teamSummary([d], team), calls: ['', '', ''], matches: away })
+      expect(html, preset.id).toContain('<!doctype html>')
+      expect(html.match(/<div class="page">/g), preset.id).toHaveLength(template.pages.length)
+      expect(html, preset.id).not.toMatch(/(?:width|height|style)="[^"]*NaN/)
+    }
+  })
   it('sorts each point by how it was won', () => {
     expect(pointCounts(home)).toEqual({ won: { attack: 0, block: 1, serve: 1, error: 3, total: 5 }, lost: { attack: 1, block: 0, serve: 0, error: 0, total: 1 } })
     expect(pointCounts(away).won).toEqual(pointCounts(home).lost)

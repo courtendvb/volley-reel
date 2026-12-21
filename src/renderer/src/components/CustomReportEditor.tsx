@@ -7,7 +7,7 @@ import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type
 import { useEffect, useRef, useState } from 'react'
 import { kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { TALL, MEMO_MM, HEAD_COLOR, PART_GROUPS, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -16,6 +16,8 @@ import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../sha
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
 import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
+import { ReportPartPicker } from './ReportPartPicker'
+import { ReportPresetPicker } from './ReportPresetPicker'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
@@ -78,6 +80,9 @@ export function CustomReportEditor({ templates, template, content, players, matc
   onConfirmDelete: (title: string, body: string) => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [showPresets, setShowPresets] = useState(false)
+  const [partPage, setPartPage] = useState<number | null>(null)
+  useEffect(() => { setPartPage(null) }, [template.pages, mode])
   const inspectorRef = useRef<HTMLElement>(null)
   const menu = useRef<HTMLDetailsElement>(null)
   // The settings of the part just picked come into view.
@@ -107,7 +112,12 @@ export function CustomReportEditor({ templates, template, content, players, matc
     const current = () => alive.current && imageRequests.current.get(b.id) === seq && imageContext.current.history === epoch && imageContext.current.template.pages.some(p => p.some(x => x.id === b.id))
     void smallPicture(file).then(url => { if (current()) { setError(null); imageContext.current.write(b.id, url) } }).catch(x => { if (current()) setError(errorText(x)) })
   }
-  const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => { const id = newId(); onTemplates([...templates, { ...next, id }], id, carry) }
+  const add = (next: Omit<ReportTemplate, 'id'>, carry?: ReportContent) => {
+    let id = newId(), name = next.name
+    while (templates.some(x => x.id === id)) id = newId()
+    for (let n = 2; templates.some(x => x.name === name); n++) name = `${next.name} (${n})`
+    onTemplates([...templates, { ...next, id, name }], id, carry)
+  }
   const remove = async () => {
     if (templates.length < 2 || !await onConfirmDelete(t('ひな形「{0}」を削除しますか？', template.name), t('このひな形は倉庫全体で使われています。保存済みレポートは削除されません。'))) return
     const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id); onFocus(null)
@@ -519,7 +529,6 @@ export function CustomReportEditor({ templates, template, content, players, matc
             </div>
             {!isSaved && <>
               <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
-              <button onClick={() => add({ name: t('新しいひな形'), pages: [[]] })}>{t('新しいひな形')}</button>
               <button onClick={duplicateTemplate} title={t('書体・色・部品と現在の相手への書き込みも複製します')}>{t('ひな形を複製')}</button>
               <button className="danger" disabled={templates.length < 2} onClick={() => void remove()}>{t('ひな形を削除')}</button>
             </>}
@@ -528,6 +537,10 @@ export function CustomReportEditor({ templates, template, content, players, matc
         </details>
       </div>
       {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
+      {!isSaved && !showPresets && <button onClick={() => { setShowPresets(true); setPartPage(null) }}>{t('新しいひな形')}</button>}
+      {showPresets && !isSaved ? <ReportPresetPicker names={typeNames()} onCreate={next => {
+        add(next); setShowPresets(false); onMode('build'); onFocus(null)
+      }} onClose={() => setShowPresets(false)} /> : <>
       <div className="row report-history" aria-label={t('レポートの編集履歴')} role="group">
         <button disabled={!history.canUndo} onClick={history.undo} title={t('レポートの編集を元に戻す (Ctrl+Z)')}>↶ {t('編集を元に戻す')}</button>
         <button disabled={!history.canRedo} onClick={history.redo} title={t('レポートの編集をやり直す (Ctrl+Shift+Z)')}>↷ {t('編集をやり直す')}</button>
@@ -552,24 +565,22 @@ export function CustomReportEditor({ templates, template, content, players, matc
               <div className="page-map-grid">
                 {blocks.map(b => (
                   <button key={b.id} className={`tile ${tileKind(b.type)}${b.id === focus ? ' on' : ''}`} aria-pressed={b.id === focus}
-                    style={{ gridColumn: `span ${widthsOf(b.type).length ? b.width : 4}` }} title={typeNames()[b.type]}
+                    style={{ gridColumn: `span ${b.width}` }} title={typeNames()[b.type]}
                     onClick={() => onFocus(b.id === focus ? null : b.id)}>
                     {b.type === 'divider' ? '' : (titled(b.type) && b.title) || typeNames()[b.type]}
                   </button>
                 ))}
-                <select className="tile add" value="" aria-label={t('部品を追加')} title={t('部品を追加')} onChange={e => {
-                  const b = newBlock(e.target.value as BlockType)
-                  putPage(page, [...blocks, b]); onFocus(b.id)
-                }}>
-                  <option value="" disabled>{t('＋ 部品')}</option>
-                  {PART_GROUPS.map(g => <optgroup key={g.id} label={groupNames()[g.id]}>{g.types.map(x => <option key={x} value={x}>{typeNames()[x]}</option>)}</optgroup>)}
-                </select>
+                {partPage === page ? <ReportPartPicker names={typeNames()} groups={groupNames()} onPick={type => {
+                  const b = newBlock(type)
+                  putPage(page, [...blocks, b]); onFocus(b.id); setPartPage(null)
+                }} onClose={() => setPartPage(null)} /> : <button className="tile add" aria-label={t('部品を追加')} onClick={() => setPartPage(page)}>{t('＋ 部品')}</button>}
               </div>
             </div>
           ))}
           {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')}</button>}
           {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます')}</p>}
         </>}
+      </>}
     </div>
   )
 }

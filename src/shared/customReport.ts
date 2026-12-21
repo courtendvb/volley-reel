@@ -168,9 +168,10 @@ export const MAX_TOP = 99
 export const defaultTop = (type: BlockType) => (type === 'playerSummary' ? 12 : type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
+export const defaultBlockWidth = (type: BlockType): Width => type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' || type === 'qr' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' || type === 'video' ? 2 : 4
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
-  width: type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' || type === 'qr' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' || type === 'video' ? 2 : 4,
+  width: defaultBlockWidth(type),
   ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
 })
 

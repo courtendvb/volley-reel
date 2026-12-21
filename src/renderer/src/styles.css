@@ -1286,29 +1286,32 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .report-page { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #FFFFFF; }
 .report-page.report-loading { margin: 0; display: flex; align-items: center; justify-content: center; background: var(--surface, #FFFFFF); }
 
-/* 分析: a tab per report, its tables as in the scouting sheet (percent green, sums grey, the key
-   percent red on light blue, each side's points purple). */
+/* 分析: a tab per report. In its tables only the key percent carries colour (a tint of the accent). */
 /* The analysis tabs use the tab look (.stage-tabs) in the dialog head; the head draws no second line. */
 .analysis-tabs { flex: 1; min-width: 0; align-self: stretch; align-items: flex-end; border-bottom: 0; }
 .analysis-tabs > button { padding: var(--space-3) var(--space-5); }
 .analysis-tabs + .spacer { display: none; } /* the tabs take the free width; a dialog with no tabs (ローテーション) keeps its spacer */
 .analysis-dialog .report-bar > :not(.analysis-tabs):not(.spacer) { flex: none; white-space: nowrap; } /* the title and 閉じる never break; the tabs wrap instead */
 .analysis-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-6); padding-bottom: var(--space-4); }
-.analysis-table { border-collapse: collapse; font-size: var(--fs-body); font-variant-numeric: tabular-nums; align-self: flex-start; }
-.analysis-table caption { text-align: center; font-weight: 600; padding: var(--space-2); border: 1px solid var(--border-strong); border-bottom: 0; }
-.analysis-table th, .analysis-table td { border: 1px solid var(--border); padding: var(--space-1) var(--space-4); text-align: right; white-space: nowrap; }
-.analysis-table thead th { color: var(--sub); font-weight: 500; text-align: center; }
+/* Lines run across only, and colour is kept for the key percent. Collapsed borders do not travel with a sticky
+   cell, so the borders are separate and each cell draws its own bottom line. The heads and the row names stay in
+   sight while the window scrolls (.analysis-body is what scrolls). */
+.analysis-table { --cell: var(--surface); border-collapse: separate; border-spacing: 0; font-size: var(--fs-body); font-variant-numeric: tabular-nums; align-self: flex-start; }
+.analysis-table caption { position: sticky; left: 0; width: max-content; text-align: left; font-size: var(--fs-title); font-weight: 600; padding: 0 0 var(--space-2); }
+.analysis-table th, .analysis-table td { border: 0; border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-4); text-align: right; white-space: nowrap; background: var(--cell); }
+.analysis-table thead { position: sticky; top: 0; z-index: 2; }
+.analysis-table thead th { color: var(--sub); font-weight: 500; }
+.analysis-table thead tr:last-child th { border-bottom-color: var(--border-strong); }
+.analysis-table tr > th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; }
 .analysis-table tbody th { text-align: left; font-weight: 500; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
-.analysis-table tr.total th, .analysis-table tr.total td { border-top: 2px solid var(--border-strong); font-weight: 600; }
-.analysis-table .pct { color: var(--skill-r); }
-.analysis-table .sum { background: color-mix(in srgb, var(--faint) 22%, transparent); }
-.analysis-table .key { background: color-mix(in srgb, #38BDF8 18%, transparent); color: var(--danger-strong); font-weight: 700; text-align: center; }
-.analysis-table thead .key { color: var(--danger-strong); font-weight: 700; }
-.analysis-table .side { color: var(--skill-b); }
-.analysis-table thead th.group { color: var(--text); font-weight: 600; border-bottom-color: var(--border-strong); }
+.analysis-table tbody tr:hover { --cell: var(--soft); }
+.analysis-table .key { background: var(--primary-light); color: var(--text); font-weight: 600; }
+.analysis-table .side { color: var(--sub); }
+.analysis-table tr.total th, .analysis-table tr.total td { border-top: 1px solid var(--border-strong); border-bottom: 0; font-weight: 700; }
+/* Column groups: a gap before each group instead of a line. */
+.analysis-table thead th.group { color: var(--text); font-weight: 600; text-align: center; }
+.analysis-table .group-start { padding-left: var(--space-7); }
 .attack-detail { display: flex; flex-direction: column; gap: var(--space-6); }
-.attack-detail .analysis-table caption { text-align: left; }
-.attack-detail .analysis-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface, #FFFFFF); }
 .attack-detail-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .attack-detail-picker .check { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .attack-detail-picker .segmented { display: inline-flex; }
@@ -1316,7 +1319,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .attack-detail-picker .segmented button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .attack-detail-picker .segmented button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin-left: -1px; }
 .attack-detail-picker .segmented button.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); font-weight: 600; position: relative; }
-.analysis-table tr.lead th, .analysis-table tr.lead td { border-top: 2px solid var(--border-strong); font-weight: 600; }
+.analysis-table tr.lead th, .analysis-table tr.lead td { border-top: 1px solid var(--border-strong); font-weight: 600; }
 .analysis-table tr.sub th { padding-left: var(--space-6); color: var(--sub); font-weight: 400; }
 .attack-detail-picker .sep { width: 1px; align-self: stretch; background: var(--border); }
 .analysis-pair { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
@@ -1536,8 +1539,10 @@ button.warn { border-color: var(--amber); color: var(--danger-text); }
 }
 .pin-note { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: color-mix(in srgb, #38BDF8 14%, transparent); border-bottom: 1px solid var(--border); font-size: var(--fs-caption); }
 .pin-note > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
-.analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 30%, transparent); text-decoration-style: solid; }
+/* A number that shows its plays: underlined while the pointer is on its row, in the accent under the pointer. */
+td.jump { cursor: pointer; text-underline-offset: 3px; }
+tr:hover > td.jump { text-decoration: underline dotted; }
+.analysis-table td.jump:hover { background: var(--primary-light); color: var(--primary); text-decoration-style: solid; }
 .block-table td.jump:hover { filter: brightness(0.9); text-decoration-style: solid; }
 .filter-folded { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); }
 
@@ -1698,10 +1703,11 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
    wraps to that width rather than widen the window. */
 .modal.report-dialog.rotation-dialog { width: fit-content; max-width: 96vw; height: auto; }
 .rotation-dialog .analysis-body > .hint { width: 0; min-width: 100%; }
-.rotation-dialog .analysis-table caption { font-size: 1.25rem; padding: var(--space-3); }
+.rotation-dialog .analysis-table caption { font-size: 1.1rem; color: var(--sub); }
+.rotation-dialog .analysis-body, .rotation-dialog .analysis-pair { gap: var(--space-7); }
+.rotation-team { display: flex; flex-direction: column; gap: var(--space-3); }
+.rotation-team h3 { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .rotation-dialog .analysis-table th, .rotation-dialog .analysis-table td { padding: var(--space-2) var(--space-5); }
-.rotation-dialog .analysis-table td.jump { text-decoration: none; font-weight: 600; }
-.rotation-dialog .analysis-table td.jump:hover { background: color-mix(in srgb, #38BDF8 38%, transparent); }
 .rotation-dialog * { transition: none !important; animation: none !important; }
 .court-hidden-on { margin: var(--space-1) 0 0; }
 
@@ -1768,7 +1774,8 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .shift-chip.up { color: var(--skill-r); }
 .shift-chip.down { color: var(--danger-strong); }
 .shift-badge { padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--sub); font-size: var(--fs-label); }
-.shift-table .shift-say { text-align: left; }
+.analysis-table tr.shift-base th, .analysis-table tr.shift-base td { border-top: 0; border-bottom: 1px solid var(--border-strong); } /* the baseline is the first row, not the last */
+.analysis-table .shift-say { text-align: left; white-space: normal; }
 .shift-court .shift-name { min-width: 0; max-width: 150px; }
 .shift-group h4 { margin: var(--space-4) 0 var(--space-2); }
 .shift-grid { display: grid; gap: var(--space-4); align-items: start; }
@@ -1776,7 +1783,7 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .shift-court.empty { opacity: 0.45; }
 .shift-profile { margin-bottom: var(--space-2); }
 .shift-profile .key { position: relative; }
-.shift-profile .shift-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, #38BDF8 35%, transparent); z-index: 0; }
+.shift-profile .shift-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--primary) 26%, transparent); z-index: 0; }
 .shift-meeting h4 { display: flex; gap: var(--space-4); align-items: center; margin: 0 0 var(--space-2); }
 .shift-meeting ul { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
 

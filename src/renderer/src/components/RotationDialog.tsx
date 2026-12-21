@@ -24,7 +24,7 @@ export function RotationDialog({ matches, dvws, ourCodes, onClose, onPick }: {
     }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? ''))
   }, [matches, dvws, ourCodes])
   const team = ourCodes[0] ?? ''
-  const sides: { who: Who; name: string }[] = [{ who: 'team', name: team }, { who: 'opp', name: t('相手チーム') }]
+  const sides: { who: Who; name: string }[] = [{ who: 'team', name: `${t('自チーム')} ${team}` }, { who: 'opp', name: t('相手チーム') }]
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal report-dialog analysis-dialog rotation-dialog" role="dialog" aria-label={t('ローテーション')} onClick={e => e.stopPropagation()}>
@@ -44,22 +44,26 @@ export function RotationDialog({ matches, dvws, ourCodes, onClose, onPick }: {
   )
 }
 
-// The side-out and the break table of one team, side by side.
+// One team under its name: the side-out and the break table side by side.
 function Pair({ list, who, name, onPick }: { list: ReportMatch[]; who: Who; name: string; onPick: (p: AnalysisPick, label: string) => void }) {
   const rows = useMemo(() => rotationTable(list, who), [list, who])
   return (
-    <div className="analysis-pair">
-      {(['sideOut', 'break'] as const).map(phase => <PhaseTable key={phase} list={list} who={who} rows={rows} phase={phase} onPick={onPick} caption={`${t(PHASE_NAME[phase])} — ${name}`} />)}
-    </div>
+    <section className="rotation-team">
+      <h3>{name}</h3>
+      <div className="analysis-pair">
+        {(['sideOut', 'break'] as const).map(phase => <PhaseTable key={phase} list={list} who={who} rows={rows} phase={phase} onPick={onPick} team={name} />)}
+      </div>
+    </section>
   )
 }
 
-function PhaseTable({ list, who, rows, phase, caption, onPick }: { list: ReportMatch[]; who: Who; rows: RotationTableRow[]; phase: Phase; caption: string; onPick: (p: AnalysisPick, label: string) => void }) {
+function PhaseTable({ list, who, rows, phase, team, onPick }: { list: ReportMatch[]; who: Who; rows: RotationTableRow[]; phase: Phase; team: string; onPick: (p: AnalysisPick, label: string) => void }) {
+  const caption = t(PHASE_NAME[phase])
   const line = (r: RotationTableRow) => {
     const c = r[phase], label = r.rot === null ? 'TOTAL' : `P${r.rot}`, label_ = label
     // A cell's rallies are looked up only when it is clicked: the table itself stays cheap to draw.
     const cell = (i: number, head: string, n: number, cls?: string) => {
-      const on = n > 0, label = `${caption} — ${label_} — ${head}`
+      const on = n > 0, label = `${caption} — ${team} — ${label_} — ${head}`
       const go = () => { const p: Pick = rotationTablePicks(list, who, r.rot, phase)[i]; if (p) onPick(p, label) }
       return <td className={[cls, on ? 'jump' : ''].filter(Boolean).join(' ') || undefined} onClick={on ? go : undefined}>{n}</td>
     }

@@ -77,7 +77,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）')}</p>}
+          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
         </div>
       </div>
     </div>
@@ -85,24 +85,27 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
 }
 
 // ---- a table of any report ---------------------------------------------------------------------
-// cls: the column's look (pct green, sum grey, key red on blue, side purple); groups: a header row
-// above the columns, each spanning some of them.
+// cls: what the column is (pct a percent, sum a sum, key the percent to read first, side points of a side); groups:
+// a header row above the columns, each spanning some of them, with a gap before each.
 type Cell = string | number
 interface Col { head: string; cls?: string; title?: string }
 interface Line { label: string; cells: Cell[]; title?: string; picks?: Pick[]; key?: string; cls?: string } // picks: what each cell shows when clicked; key: when labels repeat
 function Table({ caption, groups, cols, rows, total, rowHead = '' }: { caption: string; groups?: { head: string; span: number }[]; cols: Col[]; rows: Line[]; total?: Line; rowHead?: string }) {
+  const starts = new Set<number>() // the columns that open a group
+  groups?.reduce((at, g) => { starts.add(at); return at + g.span }, 0)
+  const cls = (i: number) => [cols[i]?.cls, starts.has(i) ? 'group-start' : ''].filter(Boolean).join(' ') || undefined
   const line = (r: Line, isTotal = false) => (
     <tr key={r.key ?? r.label} className={[isTotal ? 'total' : '', r.cls ?? ''].join(' ').trim() || undefined}>
       <th title={r.title ?? r.label}>{r.label}</th>
-      {r.cells.map((c, i) => <JTd key={i} cls={cols[i]?.cls} pick={r.picks?.[i]} label={`${caption} — ${r.label} — ${cols[i]?.head ?? ''}`}>{c}</JTd>)}
+      {r.cells.map((c, i) => <JTd key={i} cls={cls(i)} pick={r.picks?.[i]} label={`${caption} — ${r.label} — ${cols[i]?.head ?? ''}`}>{c}</JTd>)}
     </tr>
   )
   return (
     <table className="analysis-table">
       <caption>{caption}</caption>
       <thead>
-        {groups && <tr><th />{groups.map((g, i) => <th key={i} colSpan={g.span} className="group">{g.head}</th>)}</tr>}
-        <tr><th>{rowHead}</th>{cols.map((c, i) => <th key={i} className={c.cls} title={c.title}>{c.head}</th>)}</tr>
+        {groups && <tr><th />{groups.map((g, i) => <th key={i} colSpan={g.span} className="group group-start">{g.head}</th>)}</tr>}
+        <tr><th>{rowHead}</th>{cols.map((c, i) => <th key={i} className={cls(i)} title={c.title}>{c.head}</th>)}</tr>
       </thead>
       <tbody>{rows.map(r => line(r))}{total && line(total, true)}</tbody>
     </table>

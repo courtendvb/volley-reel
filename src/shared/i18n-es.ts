@@ -1561,7 +1561,7 @@ export const ES: Record<string, string> = {
   "書き出しています…": "Guardando…",
   "DVW を読み込んだ試合がありません": "No hay partidos con su DVW leído",
   "クリックすると、そのプレーだけをプレー一覧に出します": "Haz clic para mostrar solo esas jugadas en la lista de jugadas",
-  "数字をクリックすると、そのプレーだけをプレー一覧に出します（下線の数字が押せます）": "Haz clic en un número para mostrar solo esas jugadas en la lista (los números subrayados se pueden pulsar)",
+  "数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）": "Haz clic en un número para mostrar solo esas jugadas en la lista (pasa el ratón por una fila para subrayar los números que se pueden pulsar)",
   "分析の数字: {0}": "Desde el análisis: {0}",
   "絞り込みを解除": "Quitar",
   "数字をクリックすると、そのプレーだけをプレー一覧に出します": "Haz clic en un número para mostrar solo esas jugadas en la lista de jugadas",

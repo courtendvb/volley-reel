@@ -25,7 +25,7 @@ export function blockPlayers(b: Block, players: SheetPlayer[]): SheetPlayer[] {
   const count = (p: SheetPlayer) => (b.type === 'serve' ? p.serve?.counts.n : p.attack?.counts.n) ?? 0
   const have = players.filter(p => count(p) > 0).sort((a, c) => count(c) - count(a))
   if (b.who === PICKED) return have.filter(p => b.keys?.includes(p.key))
-  if (b.who === BY_POSITION) return hasRoles(have) ? GROUP_ROLES.flatMap(r => have.filter(p => p.role === r).slice(0, groupOf(b, r).top)) : have.slice(0, NO_ROLE_TOP)
+  if (b.who === BY_POSITION) return hasRoles(have) ? [...GROUP_ROLES.flatMap(r => have.filter(p => p.role === r).slice(0, groupOf(b, r).top)), ...have.filter(p => !p.role).slice(0, NO_ROLE_TOP)] : have.slice(0, NO_ROLE_TOP)
   return have.slice(0, Number(b.who?.split(':')[1]) || 8)
 }
 const NO_ROLE_TOP = 6

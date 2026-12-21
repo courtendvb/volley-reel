@@ -281,6 +281,8 @@ export interface SavedReport {
   template: ReportTemplate // its id is the report's
   content: ReportContent
   team: string; matches: string[]; calls: [string, string, string]
+  sourceRevisions?: Record<string, string> // the effective scouts last checked for this report; absent in older reports
+  codeTableId?: string // the report's own season, absent in older reports
   roles: Record<string, PlayerRole> // the team's positions as they were
   view: { look: Record<string, unknown>; attackView: 'coords' | 'fan'; photos: boolean } // how the courts are drawn
 }
@@ -297,6 +299,8 @@ export function readSavedReports(v: unknown): SavedReport[] | undefined {
       id: template.id, name, savedAt: text(r.savedAt, 10) ?? '', template, team,
       content: readContents({ c: r.content })?.c ?? {},
       matches: Array.isArray(r.matches) ? r.matches.filter(m => typeof m === 'string') : [],
+      ...(r.sourceRevisions && typeof r.sourceRevisions === 'object' && !Array.isArray(r.sourceRevisions) ? { sourceRevisions: Object.fromEntries(Object.entries(r.sourceRevisions).filter(([id, value]) => typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) && Array.isArray(r.matches) && r.matches.includes(id))) } : {}),
+      ...(typeof r.codeTableId === 'string' ? { codeTableId: r.codeTableId } : {}),
       calls: [0, 1, 2].map(i => text(r.calls?.[i], 20) ?? '') as [string, string, string],
       roles: cleanRoles(r.roles) ?? {},
       view: { look: r.view?.look && typeof r.view.look === 'object' ? r.view.look : {}, attackView: r.view?.attackView === 'fan' ? 'fan' as const : 'coords' as const, photos: r.view?.photos !== false },

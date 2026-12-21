@@ -189,6 +189,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
         </div>}
         {chart && b.who !== PICKED && !named.length && <p className="small muted">{t('この相手には当てはまる選手がいません。ポジションは上の「ポジション」で設定します')}</p>}
         {b.type === 'attack' && b.who === BY_POSITION && named.length > 0 && !hasRoles(named) && <p className="small muted">{t('ポジションが未設定なので、打数の多い順に出しています。上の「ポジション」で設定できます')}</p>}
+        {b.type === 'attack' && b.who === BY_POSITION && hasRoles(named) && named.some(p => !p.role) && <p className="small muted">{t('ポジション未設定の選手も打数の多い順に表示しています。上の「ポジション」で設定できます。')}</p>}
         {b.type === 'sets' && <select value={b.table} aria-label={t('セット配分')} onChange={e => putBlock({ table: e.target.value as 'setPass' | 'setCall' })}>
           <option value="setPass">{t('セット配分: レセプション別')}</option>
           <option value="setCall">{t('セット配分: コール別')}</option>

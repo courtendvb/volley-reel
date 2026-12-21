@@ -40,9 +40,11 @@ import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
 import { paginate } from '../reportPages'
 import { matchKey } from '../../../shared/reportParts'
+import { changedReportSources, readyReportPdf, reportScope, reportSourceRevision, type DrawnReport } from '../../../shared/reportSource'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
 import { errorText } from '../format'
+import { reportPersistence, type ReportSaveStatus } from '../app/reportPersistence'
 
 const api = window.api
 type Kind = 'serve' | 'attack' | 'setter' | 'rotation' | 'player' | 'custom' // which sheet
@@ -146,10 +148,11 @@ function chartCourtIn(el: Element): ChartCourt | undefined {
   const w = Math.min(r.width, r.height * aspect), h = w / aspect, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2
   return { shape: { persp: 2 * (end / net - 1), height: vb.height }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
 }
-function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (html: string) => void
+function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { html: string; zoom: number; onDrawn: (report: DrawnReport) => void
   mode: EditMode; focus: string | null; onFocus: (id: string) => void; onPick: (cell: Under) => void
 }) {
   const [over, setOver] = useState<number[]>([])
+  const drawingSeq = useRef(0)
   const frame = useRef<HTMLIFrameElement>(null)
   const page = html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)
   const sel = focus ? `[data-ink="${focus}"], [data-ink^="${focus}:"]` : ''
@@ -186,20 +189,26 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick }: { ht
   const draw = () => {
     const doc = frame.current?.contentDocument
     if (!doc?.querySelector('.page')) return // still loading: onLoad draws
+    const seq = ++drawingSeq.current, source = html, currentPage = latest.current
     if (listening.current !== doc) { listening.current = doc; doc.addEventListener('click', e => clicked.current(e)) }
     if (shown.current !== latest.current) {
       doc.head.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').head.innerHTML
       shown.current = latest.current
     }
     putMarks(doc)
-    const lay = () => {
-      doc.body.innerHTML = new DOMParser().parseFromString(latest.current, 'text/html').body.innerHTML
-      setOver(paginate(doc))
-      onDrawn('<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, ''))
-    }
-    lay()
-    const late = [...doc.images].filter(i => !i.complete) // pictures take their room late
-    if (late.length) void Promise.all(late.map(i => i.decode().catch(() => {}))).then(lay)
+    doc.body.innerHTML = new DOMParser().parseFromString(currentPage, 'text/html').body.innerHTML
+    doc.body.getBoundingClientRect() // start loading the fonts used by this layout
+    // Measure only after fonts and pictures have their final dimensions. Discard an old layout
+    // if the user changed the report while those resources were loading.
+    const isCurrent = () => seq === drawingSeq.current && frame.current?.contentDocument === doc && latest.current === currentPage
+    void Promise.all([doc.fonts.ready, ...Array.from(doc.images, i => i.decode())]).then(() => {
+      if (!isCurrent()) return
+      const overflow = paginate(doc)
+      setOver(overflow)
+      onDrawn({ source, over: overflow, failed: false, html: '<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '') })
+    }).catch(() => {
+      if (isCurrent()) onDrawn({ source, over: [], failed: true, html: '' })
+    })
   }
   useEffect(draw, [page])
   // The marks change without the sheet being laid out again; the part picked comes into view.
@@ -233,18 +242,31 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   runs: Record<string, TeamRuns>; onRuns: (runs: Record<string, TeamRuns>) => void
   layouts: SheetLayouts; onLayouts: (layouts: SheetLayouts) => void // the player sheet's, kept in the project
-  report: ReportState; onReport: (report: ReportState) => void // the custom report's forms and what is written in them
+  report: ReportState; onReport: (report: ReportState) => Promise<void> // the custom report's forms and what is written in them
   codeTable: string; onCodeTable: (id: string) => void // the attack code table the project reads with ('': none)
   onClose: () => void
 }) {
   const matches = useSame(givenMatches), ourCodes = useSame(givenCodes)
   const [report, setReport] = useState(savedReport)
+  const [persistStatus, setPersistStatus] = useState<ReportSaveStatus>('saved')
+  const persistRef = useRef<ReportSaveStatus>('saved')
+  const onReportRef = useRef(onReport)
+  onReportRef.current = onReport
+  const persistence = useRef<ReturnType<typeof reportPersistence<ReportState>> | null>(null)
+  if (!persistence.current) persistence.current = reportPersistence(next => onReportRef.current(next), status => { persistRef.current = status; setPersistStatus(status) })
+  const persist = (next: ReportState) => { void persistence.current!(next) }
+  const closeDialog = async () => {
+    if (persistRef.current === 'saved') { onClose(); return }
+    if (persistRef.current === 'saving') return
+    if (full) await document.exitFullscreen().catch(() => {})
+    if (await askYes({ title: t('未保存の変更を破棄して閉じますか？'), body: t('保存できなかったレポートの変更は失われます。'), yes: t('保存せず終了'), danger: true }) && persistRef.current === 'failed') onClose()
+  }
   const [openId, setOpenId] = useState<string | null>(null) // the saved report being worked on
   const [picked, setKind] = useState<Kind>('serve')
   const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const open = kind === 'custom' ? report.saved.find(x => x.id === openId) : undefined
   // A saved report keeps the positions it was made with.
-  const roles = useSame(open ? { ...givenRoles, ...open.roles } : givenRoles)
+  const roles = useSame(open ? open.roles : givenRoles)
   // Every team in the project's matches: the target team first, then by how many matches they played.
   const teams = useMemo(() => {
     const ours = ourCodes.map(c => c.toUpperCase()), by = new Map<string, { code: string; name: string; n: number }>()
@@ -297,22 +319,22 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     }
     return [...by.values()].sort((a, b) => a.jersey - b.jersey)
   }, [played, dvws, team])
-  const keepReport = (next: ReportState) => { setReport(next); setSaved(null); onReport(next) }
+  const keepReport = (next: ReportState) => { setReport(next); setSaved(null); persist(next) }
   const putOpen = (part: Partial<SavedReport>) => keepReport({ ...report, saved: report.saved.map(x => (x.id === openId ? { ...x, ...part } : x)) })
   const setRole = (key: string, role: PlayerRole | '') => {
+    if (open) {
+      const { [key]: _kept, ...kept } = open.roles
+      putOpen({ roles: role ? { ...kept, [key]: role } : kept })
+      return
+    }
     const { [key]: _old, ...rest } = givenRoles
     onRoles(role ? { ...rest, [key]: role } : rest); setSaved(null)
-    if (!open) return
-    const { [key]: _kept, ...kept } = open.roles
-    putOpen({ roles: role ? { ...kept, [key]: role } : kept })
   }
-  // The matches counted: a saved report's own (all of the team's if none of them is here any more).
-  const scope = open ? (played.every(m => open.matches.includes(m.id)) ? null : open.matches) : ticked
+  // Saved reports keep their exact selection, even if a scout is no longer available.
+  const scope = open ? open.matches : ticked
   const pickScope = (next: string[] | null) => { if (open) putOpen({ matches: next ?? played.map(m => m.id) }); else { setScope(next); setSaved(null) } }
-  const chosen = useMemo(() => {
-    const some = scope ? played.filter(m => scope.includes(m.id)) : played
-    return (some.length ? some : played).map(m => dvws[m.id])
-  }, [played, scope, dvws])
+  const selection = useMemo(() => reportScope(played, scope), [played, scope])
+  const chosen = useMemo(() => selection.matches.map(m => dvws[m.id]), [selection, dvws])
   // The team's side in each chosen match, oldest first, for the custom report's analysis parts.
   const sides = useMemo(() => chosen.flatMap((d): ReportMatch[] => {
     const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
@@ -323,7 +345,12 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const tables = useSeasons()
   const [tableId, setTableId] = useState(projectTable)
-  const season = tables.find(x => x.id === tableId)
+  const effectiveTableId = open?.codeTableId ?? tableId
+  const season = tables.find(x => x.id === effectiveTableId)
+  const tableMissing = !!open?.codeTableId && !season
+  const sourceRevisions = useMemo(() => kind === 'custom' ? Object.fromEntries(selection.matches.map(m => [m.id, reportSourceRevision(dvws[m.id], season)])) : {}, [kind, selection, dvws, season])
+  const changedSources = open ? changedReportSources(open.sourceRevisions, sourceRevisions) : []
+  const sourceBlocked = !!selection.missing.length || !!changedSources.length || tableMissing
   setSeason(season) // the sheets' colours (App hands over the same once the settings are saved)
   const codeNames = useMemo(() => attackNames(season), [season])
   const r = useMemo(() => serveScout(chosen, team, roles), [chosen, team, roles, season])
@@ -406,13 +433,14 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     let name = base
     for (let n = 2; report.saved.some(x => x.name === name); n++) name = `${base} (${n})`
     const theirs = Object.fromEntries(roster.flatMap(p => { const role = roles[p.key] ?? p.role; return role ? [[p.key, role]] : [] }))
-    const made: SavedReport = { id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: (scope ? played.filter(m => scope.includes(m.id)) : played).map(m => m.id), calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
+    if (!selection.matches.length || selection.missing.length) return
+    const made: SavedReport = { id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: selection.matches.map(m => m.id), sourceRevisions, codeTableId: effectiveTableId, calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
     keepReport({ ...report, saved: [made, ...report.saved] }); setOpenId(id)
   }
   const openReport = (id: string) => {
     const x = report.saved.find(y => y.id === id)
     if (!x) return
-    setTeam(x.team); setOpenId(id); setSaved(null)
+    setTeam(x.team); setOpenId(id); setScope(null); setSaved(null)
     setLook({ ...COURT_LOOK, ...x.view.look }); setAttackView(x.view.attackView); setWithPhotos(x.view.photos)
   }
   const deleteReport = async (id: string) => {
@@ -504,12 +532,15 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
   }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
-  const name = `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
-  const drawn = useRef('') // the custom report as laid out on its pages
+  const name = open?.name ?? `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
+  const [drawn, setDrawn] = useState<DrawnReport | null>(null)
+  const currentDrawn = drawn?.source === html ? drawn : null
+  const pdfReady = !sourceBlocked && (kind !== 'custom' || (persistStatus === 'saved' && readyReportPdf(html, currentDrawn)))
   const save = async (to: 'pdf' | 'xlsx') => {
+    if (!html || loading || sourceBlocked || (to === 'pdf' && !pdfReady)) return
     setBusy(to); setError(null)
     try {
-      if (to === 'pdf') setSaved(await api.saveReportPdf(kind === 'custom' && drawn.current ? drawn.current : html, name))
+      if (to === 'pdf') setSaved(await api.saveReportPdf(kind === 'custom' ? currentDrawn!.html : html, name))
       else if (kind === 'rotation' && rr) {
         const charts: Record<number, Pic> = {}
         for (const x of rr.rotations) charts[x.rot] = await courtPng(rotationChart(x, rotation.look, runs[x.rot]))
@@ -530,7 +561,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
   }
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closeDialog}>
       <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('資料を作る')} onClick={e => e.stopPropagation()}>
         <div className="report-bar" style={{ flexWrap: 'wrap', rowGap: 6, whiteSpace: 'nowrap' }}>
           <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料を作る')}</h2>
@@ -572,7 +603,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
           </select>}
-          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tables.some(x => x.id === tableId) ? tableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) }}>
+          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tableMissing || season ? effectiveTableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { if (open) putOpen({ codeTableId: e.target.value }); else { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) } }}>
+            {tableMissing && <option value={effectiveTableId} disabled>{t('シーズン表が見つかりません')}</option>}
             <option value="">{t('シーズン: なし')}</option>
             {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
           </select>}
@@ -580,13 +612,13 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
           </select>
           <details ref={pickBox} className="match-pick">
-            <summary aria-label={t('試合')} title={t('試合にチェックを入れて、いくつでも選べます')}>{chosen.length === played.length ? t('全試合（{0}）', String(played.length)) : chosen.length === 1 ? played.find(m => scope?.includes(m.id))?.name : t('{0} 試合を選択中', String(chosen.length))}</summary>
+            <summary aria-label={t('試合')} title={t('試合にチェックを入れて、いくつでも選べます')}>{!selection.missing.length && chosen.length === played.length ? t('全試合（{0}）', String(played.length)) : chosen.length === 1 ? played.find(m => scope?.includes(m.id))?.name : t('{0} 試合を選択中', String(chosen.length))}</summary>
             <div className="match-pick-list">
-              <label className="check"><input type="checkbox" checked={!scope} onChange={() => pickScope(null)} /> {t('全試合（{0}）', String(played.length))}</label>
+              <label className="check"><input type="checkbox" checked={!selection.missing.length && chosen.length === played.length} onChange={() => pickScope(null)} /> {t('全試合（{0}）', String(played.length))}</label>
               {played.map(m => <label key={m.id} className="check"><input type="checkbox" checked={!scope || scope.includes(m.id)} onChange={() => {
                 const was = scope ?? played.map(x => x.id), now = was.includes(m.id) ? was.filter(id => id !== m.id) : [...was, m.id]
                 if (!now.length) return // at least one match stays ticked
-                pickScope(now.length === played.length ? null : now)
+                pickScope(now.length === played.length && played.every(m => now.includes(m.id)) ? null : now)
               }} /> {m.name}</label>)}
             </div>
           </details>
@@ -621,11 +653,27 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           <button onClick={toggleFull} aria-pressed={full} title={full ? t('全画面をやめる（Esc）') : t('レポートを画面いっぱいに表示します（Esc で戻る）')}>{full ? t('全画面をやめる') : t('全画面')}</button>
           {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
           {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
-          {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
-          <button className="primary" disabled={!html || !!busy || loading} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
-          <button onClick={onClose}>{t('閉じる')}</button>
+          {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading || sourceBlocked} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
+          <button className="primary" disabled={!html || !!busy || loading || !pdfReady} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
+          <button disabled={persistStatus === 'saving'} onClick={closeDialog}>{t('閉じる')}</button>
           </span>
         </div>
+        {persistStatus === 'saving' && <p className="small muted" role="status">{t('レポートを保存しています…')}</p>}
+        {persistStatus === 'failed' && <div className="report-source-warning" role="alert">
+          <span>{t('レポートを保存できませんでした。再試行してください。')}</span>
+          <button onClick={() => persist(report)}>{t('再試行')}</button>
+        </div>}
+        {!!selection.missing.length && <div className="report-source-warning" role="alert">
+          <span>{t('対象試合が {0} 件見つかりません。集計対象を確認するまで書き出せません。', String(selection.missing.length))}</span>
+          {!!selection.matches.length && <button onClick={() => pickScope(selection.matches.map(m => m.id))}>{t('見つかった対象試合だけで集計する')}</button>}
+        </div>}
+        {!selection.missing.length && !!changedSources.length && <div className="report-source-warning" role="alert">
+          <span>{open?.sourceRevisions ? t('保存時と異なるスカウトデータが {0} 件あります。現在の集計を確認してください。', String(changedSources.length)) : t('保存時のスカウトデータを確認できないレポートです。現在の集計を確認してください。')}</span>
+          <button disabled={tableMissing || loading || !currentDrawn || currentDrawn.failed || persistStatus !== 'saved'} onClick={() => putOpen({ sourceRevisions, codeTableId: effectiveTableId })}>{t('現在の集計を確認済みにする')}</button>
+        </div>}
+        {tableMissing && <div className="report-source-warning" role="alert">{t('保存時のシーズン表が見つかりません。シーズン表を選び直してください。')}</div>}
+        {kind === 'custom' && html && !loading && !currentDrawn && <p className="small muted" role="status">{t('PDF出力用の紙面を確認しています…')}</p>}
+        {kind === 'custom' && currentDrawn?.failed && <p className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('紙面の作成に失敗しました。画像や設定を確認してください。')}</p>}
         {kind === 'rotation' && <details className="preset-roles">
           <summary title={t('右の枠を 1 つずつ差し替えます（6 ローテーション共通）')}>{t('表の枠')}</summary>
           <div className="preset-role-list">
@@ -676,7 +724,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         </details>}
         <details className="preset-roles">
           <summary title={t('DVW の選手表にポジションがないときは、ここで選びます')}>{t('ポジション（{0} 人）', roster.length)}{roster.some(p => !(roles[p.key] ?? p.role)) && <span className="muted small"> {t('— 未設定の選手がいます')}</span>}</summary>
-          <p className="hint">{t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（プリセットのポジションと同じものです）。')}</p>
+          <p className="hint">{open ? t('ここで変更したポジションは、この保存済みレポートだけに反映されます。') : t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（プリセットのポジションと同じものです）。')}</p>
           <div className="preset-role-list">
             {roster.map(p => (
               <label key={p.key} className="preset-role">
@@ -692,7 +740,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         {kind === 'custom' ? <div className="report-custom">
           <CustomReportEditor templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
             look={look} attackLook={attackView === 'fan' ? fanLook : look} teamColor={teamTint} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
-            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
+            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {
               if (open) { putOpen({ template: next[0], name: next[0].name }); return }
@@ -700,7 +748,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               if (pick) setTemplateId(pick)
             }}
             onContent={next => (open ? putOpen({ content: next }) : keepReport({ ...report, templates: forms, content: { ...report.content, [contentKey(template.id, team)]: next } }))} />
-          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={h => { drawn.current = h }} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>

@@ -1,6 +1,21 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "レポートを保存しています…": "Saving report…",
+  "レポートを保存できませんでした。再試行してください。": "Could not save the report. Try again.",
+  "未保存の変更を破棄して閉じますか？": "Discard unsaved changes and close?",
+  "保存できなかったレポートの変更は失われます。": "Any report changes that could not be saved will be lost.",
+  "保存時のシーズン表が見つかりません。シーズン表を選び直してください。": "The saved season table is missing. Select a season table again.",
+  "シーズン表が見つかりません": "Season table missing",
+  "対象試合が {0} 件見つかりません。集計対象を確認するまで書き出せません。": "{0} selected matches are missing. Confirm the match selection before exporting.",
+  "見つかった対象試合だけで集計する": "Use only the available selected matches",
+  "保存時と異なるスカウトデータが {0} 件あります。現在の集計を確認してください。": "Scout data has changed for {0} matches since saving. Review the current report.",
+  "保存時のスカウトデータを確認できないレポートです。現在の集計を確認してください。": "The scout data used when this report was saved cannot be verified. Review the current report.",
+  "現在の集計を確認済みにする": "Confirm current statistics",
+  "PDF出力用の紙面を確認しています…": "Checking the PDF layout…",
+  "紙面の作成に失敗しました。画像や設定を確認してください。": "Could not prepare the page. Check the images and settings.",
+  "ポジション未設定の選手も打数の多い順に表示しています。上の「ポジション」で設定できます。": "Players without a position are also shown by attack count. Assign positions above.",
+  "ここで変更したポジションは、この保存済みレポートだけに反映されます。": "Position changes here apply only to this saved report.",
   "書き出し中は言語を変更できません。": "The language cannot be changed during an export.",
   "設定を保存できませんでした。もう一度試してください。": "Could not save the settings. Try again.",
   "設定を保存できませんでした: {0}": "Could not save settings: {0}",

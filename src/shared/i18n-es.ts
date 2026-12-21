@@ -2,6 +2,21 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "レポートを保存しています…": "Guardando informe…",
+  "レポートを保存できませんでした。再試行してください。": "No se pudo guardar el informe. Inténtalo de nuevo.",
+  "未保存の変更を破棄して閉じますか？": "¿Descartar los cambios sin guardar y cerrar?",
+  "保存できなかったレポートの変更は失われます。": "Se perderán los cambios del informe que no se hayan podido guardar.",
+  "保存時のシーズン表が見つかりません。シーズン表を選び直してください。": "Falta la tabla de temporada guardada. Selecciona otra tabla de temporada.",
+  "シーズン表が見つかりません": "Falta la tabla de temporada",
+  "対象試合が {0} 件見つかりません。集計対象を確認するまで書き出せません。": "Faltan {0} partidos seleccionados. Confirma la selección antes de exportar.",
+  "見つかった対象試合だけで集計する": "Usar solo los partidos seleccionados disponibles",
+  "保存時と異なるスカウトデータが {0} 件あります。現在の集計を確認してください。": "Han cambiado los datos de {0} partidos desde que se guardó el informe. Revisa el informe actual.",
+  "保存時のスカウトデータを確認できないレポートです。現在の集計を確認してください。": "No se pueden verificar los datos usados al guardar este informe. Revisa el informe actual.",
+  "現在の集計を確認済みにする": "Confirmar estadísticas actuales",
+  "PDF出力用の紙面を確認しています…": "Comprobando el diseño del PDF…",
+  "紙面の作成に失敗しました。画像や設定を確認してください。": "No se pudo preparar la página. Revisa las imágenes y los ajustes.",
+  "ポジション未設定の選手も打数の多い順に表示しています。上の「ポジション」で設定できます。": "También se muestran los jugadores sin posición, por número de ataques. Asigna las posiciones arriba.",
+  "ここで変更したポジションは、この保存済みレポートだけに反映されます。": "Los cambios de posición aquí solo afectan a este informe guardado.",
   "書き出し中は言語を変更できません。": "No se puede cambiar el idioma durante una exportación.",
   "設定を保存できませんでした。もう一度試してください。": "No se pudieron guardar los ajustes. Inténtalo de nuevo.",
   "設定を保存できませんでした: {0}": "No se pudieron guardar los ajustes: {0}",

@@ -123,11 +123,11 @@ export const redollAll = (list: Annotation[], view: CourtView) => {
 // behind the net too). The mannequins keep the places they were stacked in, the farther drawn first.
 // view: the court's, when known: then a drawing lying wholly on the floor beyond the net (a line, an arrow,
 // a shape drawn there) is behind the net as well, as it would be seen.
-const WOOD_PART = /^court-wood/ // the painted floor, under everything
+const PAINT_PART = /^court-paint/ // the painted floor, under everything
 const NET_PART = /^court-(net|mesh|post|cable|antenna)/
 export function onCourt(lines: Annotation[], list: Annotation[], view?: DollStage): Annotation[] {
   const along = (a: Annotation) => (a.kind === 'polygon' && a.doll ? a.doll.at[1] : null)
-  const net = lines.filter(a => NET_PART.test(a.id)), wood = lines.filter(a => WOOD_PART.test(a.id)), floorLines = lines.filter(a => !NET_PART.test(a.id) && !WOOD_PART.test(a.id))
+  const net = lines.filter(a => NET_PART.test(a.id)), paint = lines.filter(a => PAINT_PART.test(a.id)), floorLines = lines.filter(a => !NET_PART.test(a.id) && !PAINT_PART.test(a.id))
   const spots = list.filter(a => a.kind === 'polygon' && !!a.spots), rest = list.filter(a => !spots.includes(a))
   const dolls = rest.filter(a => along(a) !== null).sort((a, b) => along(b)! - along(a)!)
   let k = 0
@@ -135,7 +135,7 @@ export function onCourt(lines: Annotation[], list: Annotation[], view?: DollStag
   const cut = net.length ? stacked.reduce((at, a, i) => (along(a)! > 9 ? i + 1 : at), 0) : 0
   const far = net.length && view ? beyondNet(cameraOf(view)) : () => false
   const front = stacked.slice(cut).filter(a => along(a) === null && far(a))
-  return [...wood, ...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...stacked.slice(cut).filter(a => !front.includes(a))]
+  return [...paint, ...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...stacked.slice(cut).filter(a => !front.includes(a))]
 }
 // Whether a drawing lies on the floor on the far side of the net, every point of it: the side away from the
 // camera. Text by where it stands.

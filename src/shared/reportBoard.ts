@@ -19,8 +19,10 @@ export type CourtTurn = typeof COURT_TURNS[number]
 // pan: how far the court is moved on the picture, as shares of its width and height; missing: in the middle.
 // tall: a court part's picture as tall as this over its width (the report's is 0.75): the court and what is
 // drawn keep their size on the page, a taller picture shows more above and below them (frameOf).
-// wood: the court's floor painted as boards, the front zones darker than the back ones; missing: bare lines.
-export interface CourtView { angle: CourtAngle; range: CourtRange; zoom?: number; turn?: CourtTurn; aspect?: number; pan?: [number, number]; tall?: number; wood?: true }
+// paint: the court's floor painted under everything, the front zones darker than the back ones; missing: bare lines.
+export const COURT_PAINTS = ['wood', 'gray', 'blue', 'orange'] as const
+export type CourtPaint = typeof COURT_PAINTS[number]
+export interface CourtView { angle: CourtAngle; range: CourtRange; zoom?: number; turn?: CourtTurn; aspect?: number; pan?: [number, number]; tall?: number; paint?: CourtPaint }
 // A picture's width and height (its height always BOARD.h, what line widths and text sizes go by), and how
 // much smaller everything is drawn on it than on the report's 4:3 for the same size on the page.
 export function frameOf(tall?: number): { w: number; h: number; k: number } {
@@ -97,14 +99,31 @@ export function courtCorners(view: CourtView): [{ x: number; y: number }, { x: n
   return [pt(0, 18), pt(9, 18), pt(0, 0), pt(9, 0)]
 }
 
-// The wooden floor: boards along the court, 30 across, their ends staggered, each a little lighter or darker
-// than the next with a line of grain in it. The same boards every time it is drawn.
-const WOOD = { front: { board: [207, 138, 84], seam: '#A9683A' }, back: { board: [238, 210, 164], seam: '#CDA873' } }
+// The floor's plain colours. The back ones are pale, so that the mannequins (tan), the landings and what is
+// written stand out on them.
+const PLAIN: Record<Exclude<CourtPaint, 'wood'>, { front: string; back: string }> = {
+  gray: { front: '#A9B2BF', back: '#E7EAEF' },
+  blue: { front: '#86AFD8', back: '#DCE9F6' },
+  orange: { front: '#E08A5B', back: '#FBEDE2' },
+}
+const ZONES = [[0, 6, 'back'], [6, 12, 'front'], [12, 18, 'back']] as const // metres along the court
+function plainFloor(view: CourtView, look: { front: string; back: string }): Annotation[] {
+  const { z0, z1, at } = camera(view)
+  return ZONES.flatMap(([from, to, zone]): Annotation[] => {
+    const a = Math.max(from, z0), b = Math.min(to, z1)
+    return a >= b ? [] : [{ id: `court-paint-${from}`, kind: 'polygon', color: look[zone], width: 0.6, fill: look[zone], fillOpacity: 1, locked: true, points: ([[0, 0, a], [9, 0, a], [9, 0, b], [0, 0, b]] as P3[]).map(at) }]
+  })
+}
+// The wooden floor, walnut in front and white ash behind: boards along the court, 30 across, their ends
+// staggered, each a little lighter or darker than the next with a line of grain in it. The same boards
+// every time it is drawn.
+const WOOD = { front: { board: [142, 100, 72], seam: '#6B4830' }, back: { board: [236, 230, 219], seam: '#CFC6B6' } }
 const BOARD_WIDE = 0.3, BOARD_LONG = 2.4
 const chance = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x) } // 0-1
 function woodFloor(view: CourtView): Annotation[] {
   const { z0, z1, at } = camera(view), out: Annotation[] = []
-  for (const [from, to, look] of [[0, 6, WOOD.back], [6, 12, WOOD.front], [12, 18, WOOD.back]] as const) {
+  for (const [from, to, zone] of ZONES) {
+    const look = WOOD[zone]
     const a = Math.max(from, z0), b = Math.min(to, z1)
     if (a >= b) continue
     for (let i = 0; i < 9 / BOARD_WIDE - 1e-9; i++) {
@@ -113,10 +132,10 @@ function woodFloor(view: CourtView): Annotation[] {
         const s = Math.max(a, from + start + n * BOARD_LONG), e = Math.min(b, from + start + (n + 1) * BOARD_LONG)
         if (e <= s) continue
         const id = `${from}-${i}-${n}`, tint = 0.93 + 0.12 * chance(i + 7, from * 10 + n)
-        out.push({ id: `court-wood-${id}`, kind: 'polygon', color: look.seam, width: 0.6, fill: `#${look.board.map(c => Math.min(255, Math.round(c * tint)).toString(16).padStart(2, '0')).join('')}`, fillOpacity: 1, locked: true,
+        out.push({ id: `court-paint-${id}`, kind: 'polygon', color: look.seam, width: 0.6, fill: `#${look.board.map(c => Math.min(255, Math.round(c * tint)).toString(16).padStart(2, '0')).join('')}`, fillOpacity: 1, locked: true,
           points: ([[x, 0, s], [r, 0, s], [r, 0, e], [x, 0, e]] as P3[]).map(at) })
         const g = x + BOARD_WIDE * (0.25 + 0.5 * chance(i, from * 10 + n + 3)), sway = BOARD_WIDE * 0.16
-        out.push({ id: `court-wood-grain-${id}`, kind: 'polyline', color: look.seam, width: 0.6, opacity: 0.45, locked: true,
+        out.push({ id: `court-paint-grain-${id}`, kind: 'polyline', color: look.seam, width: 0.6, opacity: 0.45, locked: true,
           points: ([0, 0.25, 0.5, 0.75, 1].map((q, j) => [g + (j % 2 ? sway : -sway) * chance(i + j, n), 0, s + (e - s) * q]) as P3[]).map(at) })
       }
     }
@@ -150,16 +169,16 @@ export function courtLines(view: CourtView = COURT_VIEW): Annotation[] {
     line('antenna-l', [[0, NET.top - NET.depth, 9], [0, NET.top + NET.antenna, 9]], 3, '#DC2626'), line('antenna-r', [[9, NET.top - NET.depth, 9], [9, NET.top + NET.antenna, 9]], 3, '#DC2626'),
   ]
   // Far to near, so the net stands over the far court and the near court's lines over the net's feet.
-  const all = [...(view.wood ? woodFloor(view) : []), ...floor(true), ...across('centre', 9, 6), ...net, ...floor(false)], { k } = frameOf(view.tall)
+  const all = [...(!view.paint ? [] : view.paint === 'wood' ? woodFloor(view) : plainFloor(view, PLAIN[view.paint])), ...floor(true), ...across('centre', 9, 6), ...net, ...floor(false)], { k } = frameOf(view.tall)
   return k === 1 ? all : all.map(a => (a.kind === 'text' || a.kind === 'image' ? a : { ...a, width: a.width * k })) // as thick on the page
 }
 // A view as a court part keeps it: only what is not the usual.
-export const courtViewPart = (v: CourtView) => ({ turn: v.turn && v.turn !== 'front' ? v.turn : undefined, angle: v.angle === COURT_VIEW.angle ? undefined : v.angle, range: v.range === COURT_VIEW.range ? undefined : v.range, zoom: v.zoom && Math.round(v.zoom * 100) !== 100 ? Math.round(v.zoom * 100) : undefined, pan: panPart(v.pan), wood: v.wood })
+export const courtViewPart = (v: CourtView) => ({ turn: v.turn && v.turn !== 'front' ? v.turn : undefined, angle: v.angle === COURT_VIEW.angle ? undefined : v.angle, range: v.range === COURT_VIEW.range ? undefined : v.range, zoom: v.zoom && Math.round(v.zoom * 100) !== 100 ? Math.round(v.zoom * 100) : undefined, pan: panPart(v.pan), paint: v.paint })
 const panPart = (p: [number, number] | undefined): [number, number] | undefined => {
   const r = (x: number) => Math.round(Math.max(-PAN_MOST, Math.min(PAN_MOST, x)) * 1000) / 1000
   return p && (r(p[0]) || r(p[1])) ? [r(p[0]), r(p[1])] : undefined
 }
-export const courtViewOf = (b: { angle?: CourtAngle; range?: CourtRange; zoom?: number; turn?: CourtTurn; pan?: [number, number]; tall?: number; wood?: true }): CourtView => ({ angle: b.angle ?? COURT_VIEW.angle, range: b.range ?? COURT_VIEW.range, ...(b.zoom ? { zoom: b.zoom / 100 } : {}), ...(b.turn && b.turn !== 'front' ? { turn: b.turn } : {}), ...(panPart(b.pan) ? { pan: panPart(b.pan) } : {}), ...(b.tall ? { tall: b.tall / 100 } : {}), ...(b.wood ? { wood: true as const } : {}) })
+export const courtViewOf = (b: { angle?: CourtAngle; range?: CourtRange; zoom?: number; turn?: CourtTurn; pan?: [number, number]; tall?: number; paint?: CourtPaint }): CourtView => ({ angle: b.angle ?? COURT_VIEW.angle, range: b.range ?? COURT_VIEW.range, ...(b.zoom ? { zoom: b.zoom / 100 } : {}), ...(b.turn && b.turn !== 'front' ? { turn: b.turn } : {}), ...(panPart(b.pan) ? { pan: panPart(b.pan) } : {}), ...(b.tall ? { tall: b.tall / 100 } : {}), ...(b.paint ? { paint: b.paint } : {}) })
 
 const KINDS = ['text', 'arrow', 'circle', 'rect', 'freehand', 'polyline', 'polygon']
 // What a part has drawn on it, read back; anything unreadable is left out.

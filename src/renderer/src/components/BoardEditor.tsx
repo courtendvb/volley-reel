@@ -3,7 +3,7 @@ import { keyName } from '../../../shared/keys'
 // table of the sheet, kept when it is closed.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawAnnotation, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
-import { PAN_MOST, frameOf, boardObjects, courtCorners, COURT_ANGLES, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
+import { PAN_MOST, frameOf, boardObjects, courtCorners, COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
 import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
 import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
@@ -27,6 +27,7 @@ const toView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [
 const fromView = (list: Annotation[], v: CourtView) => { const [x, y] = v.pan ?? [0, 0], k = frameOf(v.tall).k; return list.map(a => (own(a) ? zoomAbout(reframe(translate(a, -x, -y), 1 / k), 1 / (v.zoom ?? 1)) : a)) }
 const framed = (list: Annotation[], k: number) => (k === 1 ? list : list.map(a => reframe(a, k))) // drawn on nothing
 const shown = (list: Annotation[], court: CourtView) => redollAll(toView(list, court), court)
+const paintNames = (): Record<CourtPaint, string> => ({ wood: t('床: 木目'), gray: t('床: グレー'), blue: t('床: ブルー'), orange: t('床: オレンジ') })
 const clampPan = (p: number) => Math.max(-PAN_MOST, Math.min(PAN_MOST, p))
 
 // The drawing as a picture, for the sheet and its PDF; tall: its height over its width (CourtView.tall).
@@ -171,7 +172,10 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
             <input type="range" min={ZOOM.min} max={ZOOM.max} step={5} value={Math.round((court.zoom ?? 1) * 100)} onChange={e => see({ ...court, zoom: e.target.valueAsNumber / 100 })} />
             <span>{Math.round((court.zoom ?? 1) * 100)}%</span>
           </label>
-          <label className="check"><input type="checkbox" checked={!!court.wood} onChange={e => see({ ...court, wood: e.target.checked || undefined })} /> {t('床を木目にする')}</label>
+          <select value={court.paint ?? ''} aria-label={t('床の塗り')} onChange={e => see({ ...court, paint: (e.target.value || undefined) as CourtPaint | undefined })}>
+            <option value="">{t('床: 塗らない')}</option>
+            {COURT_PAINTS.map(p => <option key={p} value={p}>{paintNames()[p]}</option>)}
+          </select>
           <button className={hand ? 'on' : ''} aria-pressed={hand} onClick={() => setHand(h => !h)} title={t('ドラッグでコートを動かす（Space を押しながらでも）')}>{t('✋ 動かす')}</button>
           {court.pan && <button onClick={() => see({ ...court, pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           <span className="muted small">{t('マネキンはコート上の位置のまま描き直されます')}</span>

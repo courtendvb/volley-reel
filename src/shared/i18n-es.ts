@@ -2,6 +2,9 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "左の欄の幅を調整": "Cambiar el ancho del panel izquierdo",
+  "右の欄の幅を調整": "Cambiar el ancho del panel derecho",
+  "ダブルクリックで元の幅に戻す": "Doble clic para restablecer el ancho",
   "フォルダが見つかりません": "No se encontró la carpeta",
   "前回の倉庫を開けませんでした: {0}（{1}）。接続を確認してから倉庫を選び直してください。": "No se pudo abrir la biblioteca anterior: {0} ({1}). Comprueba la conexión y vuelve a seleccionar la biblioteca.",
   "削除を保存できませんでした: {0}": "No se pudo guardar la eliminación: {0}",

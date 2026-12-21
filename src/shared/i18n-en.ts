@@ -1,6 +1,9 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "左の欄の幅を調整": "Resize left panel",
+  "右の欄の幅を調整": "Resize right panel",
+  "ダブルクリックで元の幅に戻す": "Double-click to reset width",
   "フォルダが見つかりません": "Folder not found",
   "前回の倉庫を開けませんでした: {0}（{1}）。接続を確認してから倉庫を選び直してください。": "Could not open your previous library: {0} ({1}). Check the connection, then select the library again.",
   "削除を保存できませんでした: {0}": "Could not save the deletion: {0}",

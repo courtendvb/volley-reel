@@ -30,28 +30,29 @@ const once = <T>(make: (list: ReportMatch[]) => T) => {
 }
 
 // ---- attack by combination ----------------------------------------------------------------------
-export interface ComboLine { code: string; name: string; att: number; kill: number; err: number; blo: number; hitters: { name: string; n: number }[] }
+export interface ComboLine { code: string; name: string; att: number; kill: number; err: number; blo: number; hitters: { key: string; name: string; n: number }[] }
 // The team's attacks by the combination coded (the code's 7th and 8th characters), most used first;
 // those coded with none are one line ('').
 export const comboLines = once((list: ReportMatch[]): ComboLine[] => {
-  const by = new Map<string, { name: string; refs: Play[]; hitters: Map<string, number> }>()
+  const by = new Map<string, { name: string; refs: Play[]; hitters: Map<string, { name: string; n: number }> }>()
   for (const p of attackDetailReport(list)) for (const c of p.combos) {
-    const x = by.get(c.code) ?? { name: c.name, refs: [], hitters: new Map<string, number>() }
+    const x = by.get(c.code) ?? { name: c.name, refs: [], hitters: new Map<string, { name: string; n: number }>() }
     if (!x.name && c.name) x.name = c.name
     x.refs.push(...c.refs.map(r => r.p))
-    x.hitters.set(shortName(p.name), (x.hitters.get(shortName(p.name)) ?? 0) + c.refs.length)
+    x.hitters.set(p.key, { name: shortName(p.name), n: (x.hitters.get(p.key)?.n ?? 0) + c.refs.length })
     by.set(c.code, x)
   }
   return [...by].map(([code, x]) => {
     const n = countAttacks(x.refs.map(p => ({ m: undefined, p })))
-    return { code, name: x.name, att: n.att, kill: n.kill, err: n.err, blo: n.blo, hitters: [...x.hitters].map(([name, k]) => ({ name, n: k })).sort((a, b) => b.n - a.n) }
+    return { code, name: x.name, att: n.att, kill: n.kill, err: n.err, blo: n.blo, hitters: [...x.hitters].map(([key, h]) => ({ key, ...h })).sort((a, b) => b.n - a.n) }
   }).sort((a, b) => b.att - a.att || (a.code ? (b.code ? a.code.localeCompare(b.code) : -1) : 1))
 })
-export function comboTable(list: ReportMatch[], top: number): string {
+// names: the players as the sheet's other tables call them, by key.
+export function comboTable(list: ReportMatch[], top: number, names: ReadonlyMap<string, string> = new Map()): string {
   const lines = comboLines(list), all = lines.reduce((s, l) => s + l.att, 0)
   const row = (l: ComboLine) => `<tr><td class="name">${esc(l.code || '–')}</td><td class="left">${esc(l.name)}</td><td>${l.att}</td><td>${rate(l.att, all)}</td><td>${dash(percent(l.kill, l.att))}</td>`
     + `<td>${dash(attackEff({ att: l.att, kill: l.kill, err: l.err, blo: l.blo, pos: 0 }))}</td><td class="bad">${dash(percent(l.err, l.att))}</td><td class="bad">${dash(percent(l.blo, l.att))}</td>`
-    + `<td class="left">${l.hitters.slice(0, 2).map(h => `${esc(h.name)} <small>${h.n}</small>`).join(', ')}</td></tr>`
+    + `<td class="left">${l.hitters.slice(0, 2).map(h => `${esc(names.get(h.key) ?? h.name)} <small>${h.n}</small>`).join(', ')}</td></tr>`
   return '<table class="rec"><tr><th>Code</th><th>Name</th><th>Att.</th><th>Share</th><th>Kill%</th><th>Eff.</th><th>=%</th><th>/%</th><th>Most by</th></tr>'
     + lines.slice(0, top).map(row).join('') + '</table>'
 }

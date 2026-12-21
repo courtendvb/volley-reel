@@ -23,7 +23,7 @@ import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playe
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
 import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
-import { reportScopedData } from '../../../shared/reportScopedData'
+import { reportScopedData, scopeInput } from '../../../shared/reportScopedData'
 import { serveTable } from '../../../shared/serveTable'
 import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
@@ -343,7 +343,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
     return i < 0 ? [] : [{ d, id: m.id, sourceName: m.name, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
   }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [selection, dvws, team])
-  const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label, name: m.sourceName })), [sides])
+  const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label, name: m.sourceName, dated: !!m.d.date })), [sides])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const tables = useSeasons()
@@ -424,7 +424,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const [templateId, setTemplateId] = useState(forms[0].id)
   const template = open?.template ?? forms.find(x => x.id === templateId) ?? forms[0]
   const written = open ? open.content : report.content[contentKey(template.id, team)]
-  const partData = useMemo(() => kind === 'custom' ? reportScopedData(template, written ?? {}, sides, team, roles, codeNames) : {}, [kind, template, written, sides, team, roles, codeNames])
+  const scoped = useSame(scopeInput(template, written ?? {}))
+  const partData = useMemo(() => kind === 'custom' ? reportScopedData(scoped.blocks, scoped.content, sides, team, roles, codeNames) : {}, [kind, scoped, sides, team, roles, codeNames])
   const partBlocked = kind === 'custom' && (Object.values(partData).some(p => p.invalid) || template.pages.flat().some(b => b.type === 'scoreFlow' && !pickedReportMatch(sides, written?.[b.id])))
   // History is intentionally local to the currently edited paper. Switching to another
   // team, template or saved report cannot undo changes in a different document.

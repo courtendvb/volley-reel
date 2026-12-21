@@ -18,7 +18,7 @@ import { errorText } from '../format'
 import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 import { ReportPartPicker } from './ReportPartPicker'
 import { ReportPresetPicker } from './ReportPresetPicker'
-import { exactPartMatches, partMatchKey, RECENT_COUNTS, supportsPartScope, supportsRallyScope } from '../../../shared/reportPartScope'
+import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, type PartScope } from '../../../shared/reportPartScope'
 import type { PartData } from '../../../shared/reportScopedData'
 import { GRADES as RALLY_GRADES, type Grade as RallyGrade } from '../../../shared/analysis'
 
@@ -73,7 +73,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
   mode: EditMode; onMode: (mode: EditMode) => void
   focus: string | null; onFocus: (id: string | null) => void // the part whose settings show
   templates: ReportTemplate[]; template: ReportTemplate; content: ReportContent; players: SheetPlayer[]
-  matches: { key: string; label: string; name?: string }[] // the team's matches, oldest first, for a score part to pick from
+  matches: { key: string; label: string; name?: string; dated: boolean }[] // the team's matches, oldest first, for a score part to pick from
   codes: { code: string; name: string; n: number }[]
   choices: ReportTemplate[] // the forms to pick from (while a saved report is open, too)
   onPick: (id: string) => void
@@ -216,13 +216,14 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const players = scoped ? scoped.stats?.players ?? [] : allPlayers
     const exact = exactPartMatches(content, b.id)
     const scoreKey = matches.find(m => m.key === content[b.id])?.key ?? (matches.filter(m => m.label === content[b.id]).length === 1 ? matches.find(m => m.label === content[b.id])!.key : content[b.id] ?? '')
+    const putScope = (part: PartScope) => putBlock({ scope: readPartScope({ ...b.scope, ...part }, b.type) })
     const setMatchMode = (value: string) => {
       const { [partMatchKey(b.id)]: _old, ...rest } = content
       if (value === 'exact') {
         onEdit({ template, content: { ...rest, [partMatchKey(b.id)]: JSON.stringify(scoped?.ids ?? matches.map(m => m.key)) } })
         return
       }
-      const scope = { ...b.scope, recent: value === 'all' ? undefined : Number(value) }
+      const scope = readPartScope({ ...b.scope, recent: value === 'all' ? undefined : Number(value) }, b.type)
       onEdit({ template: { ...template, pages: template.pages.map((p, at) => at === page ? p.map((x, k) => k === i ? { ...x, scope } : x) : p) }, content: rest })
     }
     const chart = b.type === 'attack' || b.type === 'serve'
@@ -239,7 +240,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
           <button onClick={() => duplicatePart(page, i)} title={t('部品を複製')} aria-label={t('部品を複製')}>{t('複製')}</button>
           <button onClick={() => deletePart(page, i)} title={t('削除した部品は元に戻せます')}>{t('削除')}</button>
         </div>
-        {supportsPartScope(b.type) && <div className="report-part-scope" style={{ display: 'grid', gap: 5 }}>
+        {supportsPartScope(b.type) && <div className="report-part-scope">
           <label className="row"><span>{t('部品の集計対象')}</span>
             <select className="grow" value={exact !== undefined ? 'exact' : String(b.scope?.recent ?? 'all')} onChange={e => setMatchMode(e.target.value)}>
               <option value="all">{t('レポート全体と同じ')}</option>
@@ -247,18 +248,14 @@ export function CustomReportEditor({ templates, template, content, players: allP
               <option value="exact">{t('試合を指定')}</option>
             </select>
           </label>
-          {exact !== undefined && <div style={{ maxHeight: 120, overflowY: 'auto' }}>
-            {matches.map(m => <label className="row" key={m.key}><input type="checkbox" checked={exact.includes(m.key)} onChange={e => write(partMatchKey(b.id), JSON.stringify(e.target.checked ? [...exact, m.key] : exact.filter(id => id !== m.key)))} />{m.label}{m.name ? ` (${m.name})` : ''}</label>)}
+          {exact !== undefined && <div className="report-part-matches">
+            {matches.map(m => <label className="check" key={m.key} title={m.name}><input type="checkbox" checked={exact.includes(m.key)} onChange={e => write(partMatchKey(b.id), JSON.stringify(e.target.checked ? [...exact, m.key] : exact.filter(id => id !== m.key)))} />
+              <span>{m.label}{m.name && matches.some(x => x !== m && x.label === m.label) ? ` (${m.name})` : ''}</span></label>)}
             {exact.some(id => !matches.some(m => m.key === id)) && <button onClick={() => write(partMatchKey(b.id), JSON.stringify(exact.filter(id => matches.some(m => m.key === id))))}>{t('対象外の試合指定を解除')}</button>}
           </div>}
-          {supportsRallyScope(b.type) && <>
-            <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putBlock({ scope: { ...b.scope, rotation: e.target.value ? Number(e.target.value) : undefined } })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
-            <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putBlock({ scope: { ...b.scope, reception: (e.target.value || undefined) as RallyGrade | undefined } })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
-            {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
-          </>}
-          {b.scope?.recent && exact === undefined && <span className="small muted">{t('日付未設定の試合は直近集計の対象外')}</span>}
           {scoped && <span className="small" style={{ color: scoped.invalid ? 'var(--danger-text)' : undefined }}>{scoped.label}{scoped.invalid ? ` · ${t('部品の対象試合を確認してください')}` : ''}</span>}
-          <span className="small muted">{t('直近・ラリー条件はひな形、試合指定はこのチームだけに保存')}</span>
+          {exact !== undefined ? <span className="small muted">{t('試合の指定は、このチームの書き込みとして保存します')}</span>
+            : b.scope?.recent && matches.some(m => !m.dated) && <span className="small muted">{t('日付未設定の試合は直近集計の対象外')}</span>}
         </div>}
         {widthsOf(b.type).length > 1 && <div className="row">
           <span className="muted">{t('幅')}</span>
@@ -338,8 +335,13 @@ export function CustomReportEditor({ templates, template, content, players: allP
             })}
           </div>)}
         </details>}
-        {(chart || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
+        {(chart || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
+          {supportsRallyScope(b.type) && <div className="report-part-scope">
+            <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putScope({ rotation: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
+            <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
+          </div>}
           {b.type === 'board' && <label className="top">{t('図の拡大率')}
             <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
             <span>{b.zoom ?? 100}%</span>

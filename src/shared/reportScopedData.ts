@@ -1,8 +1,8 @@
 import type { CustomReportInput } from './customReportHtml'
-import type { ReportContent, ReportTemplate } from './customReport'
+import type { Block, ReportContent, ReportTemplate } from './customReport'
 import type { PlayerRole } from './types'
 import type { ReportMatch } from './report'
-import { resolvePartScope, type ResolvedPartScope } from './reportPartScope'
+import { partMatchKey, resolvePartScope, supportsPartScope, type ResolvedPartScope } from './reportPartScope'
 import { attackBook } from './attackScout'
 import { attackTable } from './attackTable'
 import { serveScout } from './serveScout'
@@ -16,9 +16,16 @@ import { teamSummary } from './teamSummary'
 export type ScopedStats = Pick<CustomReportInput, 'book' | 'players' | 'receivers' | 'attackers' | 'servers' | 'sets' | 'lineup' | 'summary' | 'matches'>
 export type PartData = Record<string, ResolvedPartScope & { stats?: ScopedStats }>
 
-export function reportScopedData(template: ReportTemplate, content: ReportContent, matches: ReportMatch[], team: string, roles: Record<string, PlayerRole>, names: Record<string, string>): PartData {
+// What the parts' own figures depend on. A comment, a picture or a part's look changes the template and the
+// content too, and must not have every match counted again.
+export function scopeInput(template: ReportTemplate, content: ReportContent): { blocks: Block[]; content: ReportContent } {
+  const blocks = template.pages.flat().flatMap(b => supportsPartScope(b.type) && (b.scope || content[partMatchKey(b.id)] !== undefined) ? [{ id: b.id, type: b.type, width: b.width, scope: b.scope }] : [])
+  return { blocks, content: Object.fromEntries(blocks.flatMap(b => { const k = partMatchKey(b.id); return content[k] === undefined ? [] : [[k, content[k]]] })) }
+}
+
+export function reportScopedData(blocks: Block[], content: ReportContent, matches: ReportMatch[], team: string, roles: Record<string, PlayerRole>, names: Record<string, string>): PartData {
   const cache = new Map<string, ScopedStats>(), parts: PartData = {}
-  for (const b of template.pages.flat()) {
+  for (const b of blocks) {
     const scope = resolvePartScope(b, content, matches)
     if (!scope) continue
     parts[b.id] = scope

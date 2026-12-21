@@ -2,7 +2,7 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, PICKED, type AttackColumn, type Block, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
+import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, type AttackColumn, type Block, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
 import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
@@ -67,6 +67,9 @@ const family = (name: string) => name.split(' ').slice(-1)[0]
 
 const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, key = b.id) => `<div data-ink="${esc(key)}" class="cell ${kind}${b.fontSize ? ' sized' : ''}${b.ruled ? ' ruled' : ''}${b.align ? ` align-${b.align}` : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
+// What a part is headed with when it is given no title. sets has its own heading; the charts and tables that stand empty need one.
+const TITLES: Partial<Record<BlockType, string>> = { lineup: 'Starting lineup', playerSummary: 'Player summary', reception: 'Reception', serveTable: 'Serve', attackTable: 'Attack', rotationTable: 'By rotation', recAttack: 'Attack after reception', sideOut: 'Side-out and break point', rotationSets: 'Set distribution by rotation', trend: 'Match by match', attackPie: 'Attack distribution', attackCombos: 'Attack by combination', insights: 'Insights', setPlaces: 'Set places by rotation', versus: 'Team vs opponents', pointShare: 'Points won and lost', scoreFlow: 'Score by set', lateGame: 'From 20 points', sets: 'Set distribution', attack: 'Attack', serve: 'Serve' }
+const nameOf = (b: Block) => b.title ?? TITLES[b.type] ?? ''
 // A comment as written, in its row's look.
 const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
 const written = (s: string | undefined, look?: string): string => {
@@ -184,6 +187,8 @@ const ATTACKS: TableColumn<Attacker, AttackColumn>[] = (() => {
   ]
 })()
 
+const tableNames = (list: Attacker[]) => new Map(list.map(a => [a.key, `${a.jersey} ${family(a.name)}`]))
+
 // One row a player: their attacks, serves and receptions (whoever has any of them), the players with most touches first.
 interface Summary { key: string; jersey: number; name: string; att: Attacks | null; serve: Server | null; rec: Receiver | null }
 export function playerSummaries(attackers: Attacker[], servers: Server[], receivers: Receiver[]): Summary[] {
@@ -258,7 +263,7 @@ function setsByRotation(b: Block, sets: SetCounts[]): string {
     }
     return d
   })
-  return `<div class="ctitle"><b>${esc(b.title ?? 'Set distribution by rotation')}</b> · ${b.passes ? `${b.passes.join(' ')} pass` : 'all passes'} · ${dists.reduce((s, d) => s + d.n, 0)} sets after reception</div>`
+  return `<div class="ctitle"><b>${esc(nameOf(b))}</b> · ${b.passes ? `${b.passes.join(' ')} pass` : 'all passes'} · ${dists.reduce((s, d) => s + d.n, 0)} sets after reception</div>`
     + `<div class="tables${b.width < 4 ? ' half' : ''}">${dists.map((d, i) => setTable(`P${ROTATIONS[i]}`, { fill: '#E2E8F0', color: '#0F172A' }, d)).join('')}</div>`
 }
 
@@ -269,13 +274,13 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 function rotationTable(b: Block, list: ReportMatch[]): string {
   const r = rotationReport(list)
   const row = (label: string, x: typeof r.total) => `<tr><td class="name">${label}</td><td>${dash(percent(x.soWon, x.oppServe))}</td><td>${dash(percent(x.bpWon, x.serve))}</td><td class="${x.won < x.lost ? 'bad' : ''}">${signed(x.won - x.lost)}</td></tr>`
-  return title(b.title ?? 'By rotation') + '<table class="rec"><tr><th>Rot.</th><th>SO%</th><th>BP%</th><th>+/−</th></tr>'
+  return title(nameOf(b)) + '<table class="rec"><tr><th>Rot.</th><th>SO%</th><th>BP%</th><th>+/−</th></tr>'
     + r.rows.map(x => row(`P${x.rot}`, x)).join('') + row('Total', r.total) + '</table>'
 }
 // The team's attackers after each reception evaluation and in transition, the whole page: for each,
 // the attempts and the kill rate; the team's numbers (every attacker's, shown or not) in the last row.
 const AFTER: Grade[] = ['#', '+', '!', '-']
-function recAttack(b: Block, list: ReportMatch[]): string {
+function recAttack(b: Block, list: ReportMatch[], names: ReadonlyMap<string, string>): string {
   const r = recAttackReport(list)
   const zero = (): AttackCount => ({ att: 0, kill: 0, err: 0, blo: 0, pos: 0 })
   const add = (a: AttackCount, c: AttackCount) => { for (const k of ['att', 'kill', 'err', 'blo', 'pos'] as const) a[k] += c[k] }
@@ -285,9 +290,9 @@ function recAttack(b: Block, list: ReportMatch[]): string {
   const row = (name: string, x: typeof team, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td class="name">${esc(name)}</td>${AFTER.map(g => two(x.grades[g])).join('')}${two(x.trans)}</tr>`
   const shown = [...r.attackers].sort((a, c) => c.all.att + c.trans.att - (a.all.att + a.trans.att)).slice(0, b.top ?? defaultTop(b.type))
   const groups = [...AFTER.map(g => `${g} pass`), 'Transition']
-  return title(b.title ?? 'Attack after reception') + `<table class="rec"><tr><th rowspan="2">Player</th>${groups.map(g => `<th colspan="2">${g}</th>`).join('')}</tr>`
+  return title(nameOf(b)) + `<table class="rec"><tr><th rowspan="2">Player</th>${groups.map(g => `<th colspan="2">${g}</th>`).join('')}</tr>`
     + `<tr>${groups.map(() => '<th>Att.</th><th>Kill%</th>').join('')}</tr>`
-    + shown.map(x => row(x.name.split(' ').slice(0, 2).join(' '), x)).join('') // the number and family name, as the other tables
+    + shown.map(x => row(names.get(x.key) ?? x.name.split(' ').slice(0, 2).join(' '), x)).join('') // the number and family name, as the other tables
     + row('Team', team, 'total') + '</table>'
 }
 // Side-out and break point match by match, the whole page: the rates, and the side-out after each pass.
@@ -296,7 +301,7 @@ function sideOut(b: Block, list: ReportMatch[]): string {
   type Row = typeof r.team.total & { label: string }
   const row = (x: Row, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td class="name">${esc(x.label)}</td><td>${dash(percent(x.soWon, x.oppServe))}</td><td>${dash(percent(x.recWon, x.rec))}</td><td>${dash(percent(x.firstKill, x.rec))}</td><td>${dash(percent(x.bpWon, x.serve))}</td>`
     + GRADES.slice(0, 5).map(g => `<td>${dash(percent(x.grades[g].won, x.grades[g].n))}<small> ${x.grades[g].n || ''}</small></td>`).join('') + '</tr>'
-  return title(b.title ?? 'Side-out and break point') + '<table class="rec"><tr><th rowspan="2">Match</th><th rowspan="2">SO%</th><th rowspan="2">Rec. SO%</th><th rowspan="2">FBSO%</th><th rowspan="2">BP%</th><th colspan="5">SO% after a pass (rec.)</th></tr>'
+  return title(nameOf(b)) + '<table class="rec"><tr><th rowspan="2">Match</th><th rowspan="2">SO%</th><th rowspan="2">Rec. SO%</th><th rowspan="2">FBSO%</th><th rowspan="2">BP%</th><th colspan="5">SO% after a pass (rec.)</th></tr>'
     + `<tr>${GRADES.slice(0, 5).map(g => `<th>${g}</th>`).join('')}</tr>`
     + r.team.rows.map(x => row(x)).join('') + row(r.team.total, 'total') + row({ ...r.opponents.total, label: 'Opponents' }, 'opp') + '</table>'
 }
@@ -326,35 +331,35 @@ function cells(b: Block, x: CustomReportInput): string {
   const look = partLook(b, x.look ?? COURT_LOOK, x.attackLook)
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + (b.plain ? basics(summary) : `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`))
-  if (b.type === 'lineup') return cell(b, title(b.title ?? 'Starting lineup') + lineupOnCourt(lineup, b.width >= 2))
-  if (b.type === 'playerSummary') return cell(b, title(b.title ?? 'Player summary') + playerTable(SUMMARY, playerSummaries(attackers, servers, receivers), 0, b))
-  if (b.type === 'reception') return cell(b, title(b.title ?? 'Reception') + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
-  if (b.type === 'serveTable') return cell(b, title(b.title ?? 'Serve') + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
-  if (b.type === 'attackTable') return cell(b, title(b.title ?? 'Attack') + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b))
+  if (b.type === 'lineup') return cell(b, title(nameOf(b)) + lineupOnCourt(lineup, b.width >= 2))
+  if (b.type === 'playerSummary') return cell(b, title(nameOf(b)) + playerTable(SUMMARY, playerSummaries(attackers, servers, receivers), 0, b))
+  if (b.type === 'reception') return cell(b, title(nameOf(b)) + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
+  if (b.type === 'serveTable') return cell(b, title(nameOf(b)) + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
+  if (b.type === 'attackTable') return cell(b, title(nameOf(b)) + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b))
   if (b.type === 'rotationSets') return cell(b, setsByRotation(b, sets))
   if (b.type === 'rotationTable') return cell(b, rotationTable(b, x.matches ?? []))
-  if (b.type === 'recAttack') return cell(b, recAttack(b, x.matches ?? []))
+  if (b.type === 'recAttack') return cell(b, recAttack(b, x.matches ?? [], tableNames(attackers)))
   if (b.type === 'sideOut') return cell(b, sideOut(b, x.matches ?? []))
-  if (b.type === 'trend') return cell(b, title(b.title ?? 'Match by match') + trendSvg(trendPoints(x.matches ?? []), b.lines ?? DEFAULT_LINES, b.width >= 4))
+  if (b.type === 'trend') return cell(b, title(nameOf(b)) + trendSvg(trendPoints(x.matches ?? []), b.lines ?? DEFAULT_LINES, b.width >= 4))
   if (b.type === 'attackPie') {
     const roles = new Map(players.map(p => [p.key, p.role]))
     const what = `${{ player: 'by player', position: 'by position', place: 'by set place' }[b.split ?? 'player']}${b.phase === 'rec' ? ' · after reception' : b.phase === 'trans' ? ' · transition' : ''}`
-    return cell(b, title(b.title ?? 'Attack distribution') + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null), b.width >= 2))
+    return cell(b, title(nameOf(b)) + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null), b.width >= 2))
   }
   if (b.type === 'sets') {
     const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
   }
-  if (b.type === 'attackCombos') return cell(b, title(b.title ?? 'Attack by combination') + comboTable(x.matches ?? [], b.top ?? defaultTop(b.type)))
-  if (b.type === 'insights') return cell(b, title(b.title ?? 'Insights') + insightList(x.matches ?? [], b.top ?? defaultTop(b.type)))
-  if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets, b.passes); return cell(b, `<div class="ctitle"><b>${esc(b.title ?? 'Set places by rotation')}</b>${s.head}</div>${s.body}`) }
-  if (b.type === 'versus') return cell(b, title(b.title ?? 'Team vs opponents') + versusTable(x.matches ?? [], x.team.name))
-  if (b.type === 'pointShare') return cell(b, title(b.title ?? 'Points won and lost') + pointBars(x.matches ?? []))
+  if (b.type === 'attackCombos') return cell(b, title(nameOf(b)) + comboTable(x.matches ?? [], b.top ?? defaultTop(b.type), tableNames(attackers)))
+  if (b.type === 'insights') return cell(b, title(nameOf(b)) + insightList(x.matches ?? [], b.top ?? defaultTop(b.type)))
+  if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets, b.passes); return cell(b, `<div class="ctitle"><b>${esc(nameOf(b))}</b>${s.head}</div>${s.body}`) }
+  if (b.type === 'versus') return cell(b, title(nameOf(b)) + versusTable(x.matches ?? [], x.team.name))
+  if (b.type === 'pointShare') return cell(b, title(nameOf(b)) + pointBars(x.matches ?? []))
   if (b.type === 'scoreFlow') {
     const match = pickedReportMatch(x.matches ?? [], content[b.id])
-    return cell(b, title(b.title ?? 'Score by set') + (match ? scoreFlow(match, b.id) : `<div class="memo">${esc(t('部品の対象試合を確認してください'))}</div>`))
+    return cell(b, title(nameOf(b)) + (match ? scoreFlow(match, b.id) : `<div class="memo">${esc(t('部品の対象試合を確認してください'))}</div>`))
   }
-  if (b.type === 'lateGame') return cell(b, title(b.title ?? 'From 20 points') + lateTable(x.matches ?? []))
+  if (b.type === 'lateGame') return cell(b, title(nameOf(b)) + lateTable(x.matches ?? []))
   if (b.type === 'playerCard') {
     const p = players.find(y => y.key === content[b.id])
     const drawn = p?.attack?.counts.n ? chart(slotChart(book, p.key, EVERY_ATTACK), look) : ''
@@ -411,12 +416,15 @@ function cells(b: Block, x: CustomReportInput): string {
 function scopedCells(b: Block, x: CustomReportInput): string {
   const part = x.partData?.[b.id]
   if (!part) return cells(b, x)
-  const label = `<div class="part-scope" style="font-size:9px;color:#475569;margin-bottom:3px;overflow-wrap:anywhere">${esc(part.label)}</div>`
-  const empty = (message: string) => cell(b, label + title(b.title) + `<div class="memo">${esc(message)}</div>`)
+  const label = part.caption ? `<div class="part-scope">${esc(part.caption)}</div>` : ''
+  const none = 'No plays match these conditions'
+  const empty = (message: string) => cell(b, label + title(nameOf(b)) + `<div class="nothing">${esc(message)}</div>`)
   if (part.invalid) return empty(t('部品の対象試合を確認してください'))
-  if (!part.stats || part.emptyRallies) return empty(t('条件に該当するデータがありません'))
+  if (!part.stats || part.emptyRallies) return empty(none)
   const rendered = cells(b, { ...x, ...part.stats })
-  return rendered ? rendered.replace(/<div data-ink="[^"]*" class="cell [^"]*" style="[^"]*">/g, tag => tag + label) : empty(t('条件に該当するデータがありません'))
+  // Rallies, but none of what the part counts: a table of headings alone says nothing.
+  if (!rendered || (isTable(b.type) && !rendered.includes('<td'))) return empty(none)
+  return rendered.replace(/<div data-ink="[^"]*" class="cell [^"]*" style="[^"]*">/g, tag => tag + label)
 }
 
 export function customReportHtml(x: CustomReportInput): string {
@@ -451,6 +459,7 @@ export function customReportHtml(x: CustomReportInput): string {
 export const REPORT_CSS = `
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
 .cell { min-width: 0; position: relative; }
+.part-scope { font-size: 9px; color: #475569; margin-bottom: 1mm; overflow-wrap: anywhere; }
 .cell > .ink { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .cell.sized .words, .cell.sized .ctitle b { font-size: inherit; }
 .tables.half { gap: 2mm; } .tables.half .dist, .tables.half .dist th { font-size: 8.5px; } .tables.half .dist td { padding: 1px 0; height: 13px; } .tables.half .dist td.v { font-size: 10px; }
@@ -480,7 +489,7 @@ export const REPORT_CSS = `
 .sub-man span { font-size: 7.5px; font-weight: 700; white-space: nowrap; max-width: 18mm; overflow: hidden; } .sub-man em { font-style: normal; font-size: 7px; color: #475569; }
 .rec { width: 100%; border-collapse: collapse; font-size: 10px; text-align: center; }
 .rec th { background: #E2E8F0; font-size: 8.5px; } .rec th, .rec td { border: 1px solid #CBD5E1; padding: 1.5px 3px; }
-.rec td.name { text-align: left; font-weight: 700; } .rec td.bad { color: #DC2626; }
+.rec td.name { display: table-cell; font-size: 11px; line-height: inherit; text-align: left; font-weight: 700; } .rec td.bad { color: #DC2626; }
 .graph { display: block; width: 100%; height: auto; } .graph-what { font-size: 8.5px; color: #64748B; margin: -1mm 0 1mm; }
 .trend-one { display: flex; flex-wrap: wrap; gap: 2mm 5mm; font-size: 10px; padding: 2mm 0; } .trend-one i, .ring-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
 .pie { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; } .pie.wide { flex-direction: row; align-items: center; gap: 4mm; }
@@ -504,6 +513,7 @@ export const REPORT_CSS = `
 .face-name { margin-top: 1mm; text-align: center; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .face-name em { font-style: normal; font-weight: 600; color: #64748B; }
 .cell > .memo { min-height: 25mm; height: auto; }
+.nothing { border: 1px dashed #CBD5E1; border-radius: 4px; padding: 2mm 3mm; margin-top: 1mm; font-size: 10px; color: #475569; }
 .cell.align-center .words { text-align: center; } .cell.align-right .words { text-align: right; }
 .cell.ruled .words { margin-top: 0; padding: 0 1mm; } .cell.ruled > .memo, .cell.ruled.box .words { min-height: 25mm; }
 .cell.ruled > .memo, .cell.ruled.box .words { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.45em - 1px), #CBD5E1 calc(1.45em - 1px), #CBD5E1 1.45em); background-origin: content-box; font-size: 10px; line-height: 1.45; }

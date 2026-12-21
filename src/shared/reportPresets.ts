@@ -5,6 +5,8 @@ const text = (title: string, width: 2 | 4 = 2): Seed => ({ type: 'text', title, 
 const board = (title: string): Seed => ({ type: 'board', title, width: 2 })
 const attacks: Seed = { type: 'attack', who: BY_POSITION, groups: { OH: { top: 2, slots: [EVERY_ATTACK] }, OP: { top: 1, slots: [EVERY_ATTACK] }, MB: { top: 2, slots: [EVERY_ATTACK] }, S: { top: 0 } } }
 
+const last = { scope: { recent: 1 } } // the latest match alone, as a score part shows it
+
 interface ReportPreset { id: string; name: string; description: string; pages: Seed[][] }
 // Forms contain no team-specific picks, notes, links or statistics. Choosing a form creates a new
 // editable copy in the library, never replaces a team's existing template or changes match scope.
@@ -31,9 +33,9 @@ export const REPORT_PRESETS: readonly ReportPreset[] = [
   { id: 'briefing', name: '選手配布用', description: '相手のラインナップと試合前に伝えたいポイントを簡潔にまとめます。', pages: [
     [{ type: 'lineup', width: 2 }, { type: 'insights', width: 2, top: 3 }, text('試合前に確認すること', 4), board('コート図'), text('対策のポイント')],
   ] },
-  { id: 'post-match', name: '試合後分析', description: '対象を1試合に絞り、セットの推移・得失点・改善点を整理します。', pages: [
-    [{ type: 'basic', plain: true }, { type: 'scoreFlow' }, { type: 'pointShare', width: 2 }, { type: 'versus', width: 2 }],
-    [{ type: 'rotationTable' }, { type: 'lateGame', width: 2 }, { type: 'attackPie', width: 2 }, text('継続すること'), text('次の試合への課題')],
+  { id: 'post-match', name: '試合後分析', description: '最新の試合について、セットの推移・得失点・改善点を整理します。', pages: [
+    [{ type: 'basic', plain: true, ...last }, { type: 'scoreFlow' }, { type: 'pointShare', width: 2, ...last }, { type: 'versus', width: 2, ...last }],
+    [{ type: 'rotationTable', ...last }, { type: 'lateGame', width: 2, ...last }, { type: 'attackPie', width: 2, ...last }, text('継続すること'), text('次の試合への課題')],
   ] },
   { id: 'blank', name: '白紙から作成', description: '部品を自由に選び、一からひな形を組み立てます。', pages: [[]] },
 ]

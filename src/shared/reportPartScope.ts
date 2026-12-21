@@ -3,6 +3,7 @@
 import type { Block, BlockType, ReportContent } from './customReport'
 import { isGrade, rallyFacts, type Grade } from './analysis'
 import type { ReportMatch } from './report'
+import { dateOf } from './serveScoutHtml'
 import { t } from './i18n'
 
 export interface PartScope { recent?: number; rotation?: number; reception?: Grade }
@@ -34,7 +35,18 @@ export function exactPartMatches(content: ReportContent, id: string): string[] |
   } catch { return [] }
 }
 
-export interface ResolvedPartScope { matches: ReportMatch[]; ids: string[]; label: string; invalid: boolean; emptyRallies: boolean }
+// label: for the editor, in the app's language. caption: for the sheet, whose words are English like its headings,
+// and short enough to stand over a chart a quarter of the page wide.
+export interface ResolvedPartScope { matches: ReportMatch[]; ids: string[]; label: string; caption: string; invalid: boolean; emptyRallies: boolean }
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+function matchCaption(selected: ReportMatch[], exact: boolean, recent?: number): string[] {
+  if (exact && selected.length === 1) return [selected[0].label]
+  if (exact) {
+    const days = selected.flatMap(m => (m.d.date ? [m.d.date] : [])), last = days[days.length - 1]
+    return [counted(selected.length, 'match', 'matches') + (days.length ? ` (${days[0] === last ? dateOf(last) : `${dateOf(days[0])} – ${dateOf(last)}`})` : '')]
+  }
+  return recent ? [selected.length === 1 ? 'Last match' : `Last ${selected.length} matches`] : [] // else the report's own, in its header
+}
 export function resolvePartScope(b: Block, content: ReportContent, all: ReportMatch[]): ResolvedPartScope | undefined {
   if (!supportsPartScope(b.type)) return undefined
   const s = readPartScope(b.scope, b.type), exact = exactPartMatches(content, b.id)
@@ -47,12 +59,12 @@ export function resolvePartScope(b: Block, content: ReportContent, all: ReportMa
   } else if (s?.recent) selected = ordered.filter(m => !!m.d.date).slice(-s.recent)
   const ids = selected.flatMap(m => m.id ? [m.id] : [])
   const labels = [exact !== undefined ? t('指定: {0}試合', selected.length) : s?.recent ? t('直近{0}試合（対象: {1}試合）', s.recent, selected.length) : t('対象: {0}試合', selected.length)]
-  if (exact !== undefined && selected.length) labels.push(selected.map(m => m.sourceName ? `${m.label} (${m.sourceName})` : m.label).join('; '))
   if (missing) labels.push(t('対象外・未読込: {0}試合', missing))
+  const caption = matchCaption(selected, exact !== undefined, s?.recent)
   let emptyRallies = false
   if (s?.rotation || s?.reception) {
-    if (s.rotation) labels.push(`P${s.rotation}`)
-    if (s.reception) labels.push(t('レセプション {0}', s.reception))
+    if (s.rotation) { labels.push(`P${s.rotation}`); caption.push(`P${s.rotation}`) }
+    if (s.reception) { labels.push(t('レセプション {0}', s.reception)); caption.push(`${s.reception} pass`) }
     let count = 0
     selected = selected.map(m => {
       const kept = new Set(rallyFacts(m.d).filter(f => (!s.rotation || f.rot[m.side] === s.rotation) && (!s.reception || f.rec[m.side]?.effect === s.reception)).flatMap(f => f.plays.flatMap(p => p.rallyId === null ? [] : [p.rallyId])))
@@ -60,8 +72,8 @@ export function resolvePartScope(b: Block, content: ReportContent, all: ReportMa
       count += rallies.length
       return { ...m, d: { ...m.d, rallies, plays: m.d.plays.filter(p => p.rallyId !== null && kept.has(p.rallyId)) } }
     })
-    labels.push(t('該当: {0}ラリー', count))
+    labels.push(t('該当: {0}ラリー', count)); caption.push(counted(count, 'rally', 'rallies'))
     emptyRallies = count === 0
   }
-  return { matches: selected, ids, label: labels.join(' / '), invalid: missing > 0 || selected.length === 0, emptyRallies }
+  return { matches: selected, ids, label: labels.join(' / '), caption: caption.join(' · '), invalid: missing > 0 || selected.length === 0, emptyRallies }
 }

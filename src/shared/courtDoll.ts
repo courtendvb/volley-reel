@@ -106,9 +106,11 @@ export type DollStage = CourtView | CourtCamera
 const cameraOf = (s: DollStage): CourtCamera => ('at' in s ? s : courtCamera(s))
 export function makeDoll(view: DollStage, pt: [number, number], pose: DollPose, id: string): Annotation | null {
   const cam = cameraOf(view), at = cam.floor(pt)
-  if (!at) return null
-  return { id, kind: 'polygon', color: EDGE, width: 2, fill: WOOD, fillOpacity: 1, ...placed(cam, pose, facingNet(at[1]), at) }
+  return at ? makeDollAt(cam, at, pose, id) : null
 }
+// A new doll on a spot of the court (metres across and along).
+export const makeDollAt = (view: DollStage, at: [number, number], pose: DollPose, id: string, face = facingNet(at[1]), lift?: number): Annotation =>
+  ({ id, kind: 'polygon', color: EDGE, width: 2, fill: WOOD, fillOpacity: 1, ...placed(cameraOf(view), pose, ((face % 360) + 360) % 360, at, lift) })
 // A doll drawn again by this camera (the one its points were drawn by), posed or turned another way, or
 // moved: its floor point is where it was dragged to. Anything else is as it was.
 export function redoll(a: Annotation, view: DollStage, change: { pose?: DollPose; face?: number; lift?: number } = {}): Annotation {

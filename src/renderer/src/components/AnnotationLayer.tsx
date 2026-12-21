@@ -5,7 +5,7 @@ import {
   type Annotation, type AnnotationKind, type ImageAnnotation, type ImageLookup, type Rect, type StylePatch, type Pose, nextNumber, numberCircle, refloorTexts } from '../../../shared/annotation'
 import { snapMove, unionBox, type Guide } from '../../../shared/annotationAlign'
 import { setAnnFrame } from '../annFrame'
-import { makeDoll, type DollPose, type DollStage } from '../../../shared/courtDoll'
+import { isDoll, makeDoll, type DollPose, type DollStage } from '../../../shared/courtDoll'
 import { axisLock, cropHandle, dragHandle, fullRect, handlesOf, panCrop, removeVertex, snapToNeighbors, trianglePoints, figurePoints, zoomCrop, type BoxHandle, type Handle } from '../../../shared/annotationEdit'
 import { assetImage, subscribeAssets } from '../assets'
 import { prepareCanvas } from '../canvas'
@@ -13,6 +13,7 @@ import { playback } from '../playback'
 import type { AnnScope } from '../../../shared/annotationScope'
 import { t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
+import { typingIn } from '../escape'
 import { floorAt, floorRect, type CourtFit } from '../../../shared/court'
 import { discOutline, discShapes, type FloorDisc } from '../../../shared/disc'
 
@@ -94,6 +95,11 @@ export function AnnotationLayer(p: Props) {
   const setPath = (q: PathDraft | null) => { pathRef.current = q; setPathState(q) }
   const [textEdit, setTextEdit] = useState<{ id: string | null; x: number; y: number; value: string } | null>(null)
   const [guides, setGuides] = useState<Guide[]>([]) // smart guides while an object is dragged
+  // Placing mannequins or balls: the tool stays on, one after another. Where the pointer is, and whether it
+  // is on one already placed (a click picks that one, and it can be dragged); else the next one shows faintly there.
+  const placing = p.editable && (p.tool === 'doll' || p.tool === 'ball')
+  const [hover, setHover] = useState<{ pt: [number, number]; over: boolean } | null>(null)
+  const nextDoll = (pt: [number, number], id: string) => (p.dolls ? makeDoll(p.dolls, pt, p.tool === 'ball' ? 'ball' : p.style.doll ?? 'receive', id) : null)
   const [assetTick, setAssetTick] = useState(0) // redraw when an image finishes loading
   useEffect(() => subscribeAssets(() => setAssetTick(n => n + 1)), [])
   // Which objects are visible right now ("id,id,…"): the layer redraws when this changes, not on
@@ -121,6 +127,7 @@ export function AnnotationLayer(p: Props) {
   const shown = drag?.mode === 'draw' ? [...p.annotations, drag.draft] : pathDraft ? [...p.annotations, pathDraft] : p.annotations
   const selected = p.editable && p.selectedId ? p.annotations.find(a => a.id === p.selectedId) ?? null : null
   const handles = selected ? handlesOf(selected, p.editPoints) : []
+  const ghost = placing && hover && !hover.over && !drag ? nextDoll(hover.pt, 'next-doll') : null
   const cropImg = p.cropping && selected?.kind === 'image' ? selected : null
 
   useEffect(() => {
@@ -143,6 +150,7 @@ export function AnnotationLayer(p: Props) {
       const still = p.always || !vis || (p.editable && a.id === p.selectedId && playback.current.paused)
       drawAnnotation(ctx, a, p.size.w, p.size.h, p.images ?? assetImage, still ? undefined : animAt(a, time, p.clip))
     }
+    if (ghost) { ctx.globalAlpha = 0.5; drawAnnotation(ctx, ghost, p.size.w, p.size.h) }
     ctx.globalAlpha = 1
     // The other selected objects and the selected one's group: a thin frame each.
     if (selected) {
@@ -159,8 +167,12 @@ export function AnnotationLayer(p: Props) {
     if (selected) {
       const b = bounds(ctx, selected, p.size.w, p.size.h)
       const scope = p.scopeOf?.(selected.id) ?? 'clip'
-      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = SCOPE_COLOR[scope]
-      ctx.strokeRect(b.x * p.size.w - 6, b.y * p.size.h - 6, b.w * p.size.w + 12, b.h * p.size.h + 12)
+      const frame = () => ctx.strokeRect(b.x * p.size.w - 6, b.y * p.size.h - 6, b.w * p.size.w + 12, b.h * p.size.h + 12)
+      ctx.strokeStyle = SCOPE_COLOR[scope]
+      if (isDoll(selected)) { // one among many alike: a solid frame, on white so it is seen on any floor
+        ctx.save(); ctx.lineWidth = 6; ctx.strokeStyle = '#FFFFFF'; frame(); ctx.restore()
+        ctx.lineWidth = 3; frame()
+      } else { ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; frame() }
       ctx.setLineDash([])
       if (SCOPE_TAG[scope]) {
         ctx.font = 'bold 11px "Segoe UI", "Yu Gothic UI", "Helvetica Neue", "Hiragino Sans", sans-serif'
@@ -193,7 +205,7 @@ export function AnnotationLayer(p: Props) {
       }
       ctx.restore()
     }
-  }, [guides, shown, visKey, p.size.w, p.size.h, p.editable, selected, handles, p.clip, onScreen, textEdit, assetTick, onCard, p.scopeOf, p.extraIds, p.images])
+  }, [guides, ghost, shown, visKey, p.size.w, p.size.h, p.editable, selected, handles, p.clip, onScreen, textEdit, assetTick, onCard, p.scopeOf, p.extraIds, p.images])
 
   // Enter / Escape finish or cancel a polyline / polygon being drawn.
   useEffect(() => {
@@ -207,6 +219,19 @@ export function AnnotationLayer(p: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   })
   useEffect(() => { if (p.tool !== 'polyline' && p.tool !== 'polygon') setPath(null) }, [p.tool])
+  // Placing ends with Escape (the first one lets go of a picked mannequin), and where there is no court for them.
+  useEffect(() => {
+    if (!placing) return
+    if (!p.dolls) { p.onMade?.(); return }
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const top = [...document.querySelectorAll('.modal-backdrop')].pop()
+      if (e.key !== 'Escape' || typingIn(e.target) || (top && !top.contains(canvas.current))) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      if (p.selectedId) p.onSelect(null); else p.onMade?.()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
 
   const at = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = canvas.current!.getBoundingClientRect()
@@ -261,17 +286,19 @@ export function AnnotationLayer(p: Props) {
     if (!c || !e) return null
     return { u: c.x, v: c.y, r: Math.max(0.1, Math.round(Math.hypot((e.x - c.x) * 9, (e.y - c.y) * 18) * 10) / 10), z: p.style.discHeight ?? DISC_HEIGHT }
   }
+  const placedAt = (pt: [number, number]) => hitTest(ctx2d(), p.annotations.filter(isDoll), pt[0], pt[1], p.size.w, p.size.h, 2)
   const discFill = () => p.style.fill ?? p.style.color
   const onDown = (e: PointerEvent) => {
     if (!p.editable || textEdit) return
     const pt = at(e)
-    if (p.tool === 'doll' || p.tool === 'ball') {
+    const placed = placing ? placedAt(pt) : null // picked and dragged as with 選択
+    if (placing && !placed) {
       e.preventDefault()
-      const d = p.dolls && makeDoll(p.dolls, pt, p.tool === 'ball' ? 'ball' : p.style.doll ?? 'receive', uid())
+      const d = nextDoll(pt, uid())
       if (!d) return
       p.onChange([...p.annotations, d])
-      p.onSelect(d.id)
-      p.onMade?.()
+      p.onSelect(null) // the pose buttons go on being the next one's
+      setHover(null)
       return
     }
     if (p.tool === 'number') {
@@ -307,10 +334,10 @@ export function AnnotationLayer(p: Props) {
         playback.pause(); setDrag({ mode: 'pan', id: cropImg.id, from: pt, orig: cropImg, full: f }); return
       }
     }
-    if (p.tool === 'select') {
-      const h = handleAt(pt)
+    if (p.tool === 'select' || placed) {
+      const h = placed ? null : handleAt(pt)
       if (h && selected) { playback.pause(); setDrag({ mode: 'handle', id: selected.id, handle: h.id }); return }
-      const hit = hitTest(ctx2d(), p.annotations, pt[0], pt[1], p.size.w, p.size.h)
+      const hit = placed ?? hitTest(ctx2d(), p.annotations, pt[0], pt[1], p.size.w, p.size.h)
       if (e.shiftKey && hit && selected && hit.id !== selected.id && p.onToggleExtra) { p.onToggleExtra(hit.id); return }
       const keep = !!hit && (hit.id === selected?.id || (p.extraIds ?? []).includes(hit.id))
       if (!keep) p.onSelect(hit?.id ?? null) // a click on the selection keeps it (and drags all of it)
@@ -352,7 +379,7 @@ export function AnnotationLayer(p: Props) {
     }
     let x = x0, y = y0
     const drag = dragRef.current
-    if (!drag) return
+    if (!drag) { if (placing) setHover({ pt: [x0, y0], over: !!placedAt([x0, y0]) }); return }
     if (drag.mode === 'move') {
       // It sticks to the others' and the picture's edges and middles; Alt moves it freely.
       const snap = e.altKey ? null : snapMove(drag.box, x - drag.from[0], y - drag.from[1], drag.targets, p.size.w, p.size.h)
@@ -426,7 +453,7 @@ export function AnnotationLayer(p: Props) {
   }
 
   const onDouble = (e: MouseEvent) => {
-    if (!p.editable) return
+    if (!p.editable || placing) return
     const pt = at(e)
     const q = pathRef.current
     if (q) {
@@ -478,12 +505,12 @@ export function AnnotationLayer(p: Props) {
 
   const editingText = textEdit?.id ? p.annotations.find(a => a.id === textEdit.id) : null
   const textSize = (editingText?.kind === 'text' ? editingText.size : p.style.size) * (p.size.h / 720)
-  const cursor = p.tool === 'select' ? 'default' : 'crosshair'
+  const cursor = p.tool === 'select' ? 'default' : placing && (hover?.over || drag) ? 'move' : 'crosshair'
 
   return (
     <div className="ann-layer" style={{ pointerEvents: p.editable ? 'auto' : 'none', cursor }}>
       <canvas ref={canvas} style={{ width: p.size.w, height: p.size.h }} data-testid="ann-canvas"
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} />
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onDoubleClick={onDouble} />
       {path && <div className="ann-hint">{t('クリックで頂点を追加・ダブルクリックか Enter で確定・Backspace で1つ戻す・Esc で中止')}</div>}
       {textEdit && (
         <textarea

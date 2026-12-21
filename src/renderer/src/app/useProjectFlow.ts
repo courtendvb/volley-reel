@@ -280,8 +280,9 @@ export function useProjectFlow(h: Host) {
   const saveSettings = async (s: ProjectSettings, merge = true, quiet = false) => {
     const prev = latest.current.settings
     const change = prev ? settingsChange(prev, s) : {}
+    const saved = await api.saveSettings(s)
     if (Object.keys(change).length && !quiet) record({ kind: 'settings', value: change }, merge)
-    setProject(await api.saveSettings(s))
+    setProject(saved)
   }
 
   const renameProject = (name: string) => guard(async () => {

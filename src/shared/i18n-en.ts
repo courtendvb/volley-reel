@@ -1,6 +1,10 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "書き出し中は言語を変更できません。": "The language cannot be changed during an export.",
+  "設定を保存できませんでした。もう一度試してください。": "Could not save the settings. Try again.",
+  "設定を保存できませんでした: {0}": "Could not save settings: {0}",
+  "倉庫やこのパソコンの設定は変更時に保存されます。プロジェクトの設定は「保存」で確定します。": "Library and computer settings are saved when changed. Select Save to apply project settings.",
   "書き出しの準備中にプロジェクトが変更されました。もう一度試してください。": "The project changed while preparing the export. Try again.",
   "{0} クリップは元のプレーまたは時刻範囲が見つからないため書き出されません。": "{0} clips will not be exported because the source play or time range is unavailable.",
   "左の欄の幅を調整": "Resize left panel",

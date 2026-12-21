@@ -2052,7 +2052,7 @@ export function App() {
       )}
       {settingsOpen && (settings || !project) && (
         <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
-          onLanguage={l => void (async () => { if (!await flushAll()) return; await api.setLanguage(l); location.reload() })()} />
+          onLanguage={async l => { if (latest.current.exportState?.status === 'running' || latest.current.exportState?.status === 'preparing') throw new Error(t('書き出し中は言語を変更できません。')); if (!await flushAll()) return false; await api.setLanguage(l); location.reload(); return true }} />
       )}
       <AskHost />
       <ExportConfirmHost />

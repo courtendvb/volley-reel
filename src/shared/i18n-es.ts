@@ -2,6 +2,10 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "書き出し中は言語を変更できません。": "No se puede cambiar el idioma durante una exportación.",
+  "設定を保存できませんでした。もう一度試してください。": "No se pudieron guardar los ajustes. Inténtalo de nuevo.",
+  "設定を保存できませんでした: {0}": "No se pudieron guardar los ajustes: {0}",
+  "倉庫やこのパソコンの設定は変更時に保存されます。プロジェクトの設定は「保存」で確定します。": "Los ajustes de la biblioteca y del equipo se guardan al cambiarlos. Pulsa Guardar para aplicar los ajustes del proyecto.",
   "書き出しの準備中にプロジェクトが変更されました。もう一度試してください。": "El proyecto cambió durante la preparación de la exportación. Inténtalo de nuevo.",
   "{0} クリップは元のプレーまたは時刻範囲が見つからないため書き出されません。": "No se exportarán {0} clips porque no se encuentra la jugada original o el intervalo de tiempo.",
   "左の欄の幅を調整": "Cambiar el ancho del panel izquierdo",

@@ -745,9 +745,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .pack-crop .modal-actions { align-self: stretch; }
 .modal.settings { width: min(900px, 94vw); height: 86vh; }
 .settings-body { flex: 1; min-height: 0; display: flex; gap: var(--space-6); }
-.settings-nav { flex: none; min-width: 170px; display: flex; flex-direction: column; gap: var(--space-5); overflow-y: auto; padding-right: var(--space-5); border-right: 1px solid var(--border); }
+.settings-nav { flex: none; min-width: 170px; max-width: 230px; display: flex; flex-direction: column; gap: var(--space-5); overflow-y: auto; padding-right: var(--space-5); border-right: 1px solid var(--border); }
 .settings-nav-group { display: flex; flex-direction: column; gap: var(--space-1); }
-.settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; } /* the menu widens to its longest group name rather than break it */
+.settings-nav-title { padding: 0 var(--space-4) var(--space-1); font-size: var(--fs-caption); color: var(--sub); overflow-wrap: anywhere; }
 .settings-nav button { padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
 .settings-nav button:hover { background: var(--soft); }
 .settings-nav-note { margin: 0; padding: 0 var(--space-4); }
@@ -1743,3 +1743,9 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .sidebar.narrow-list .play-row { grid-template-columns: 18px 28px 30px minmax(0, 1fr) 86px 76px; gap: 4px; padding-inline: 8px; }
 .sidebar.narrow-list .filter-row { flex-wrap: wrap; }
 .sidebar.narrow-list .filter-row .chips { min-width: 0; }
+@media (max-width: 700px) {
+  .settings-body { flex-direction: column; }
+  .settings-nav { flex-direction: row; min-width: 0; max-width: none; max-height: 150px; overflow: auto; padding: 0 0 var(--space-3); border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-nav-group { flex: 0 0 146px; }
+  .settings-nav-note { min-width: 150px; }
+}

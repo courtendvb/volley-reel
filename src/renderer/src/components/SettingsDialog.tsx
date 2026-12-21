@@ -1,3 +1,4 @@
+import { commitSettingsFlow } from '../app/settingsWorkflow'
 import { cleanCodeTables, type CodeTable } from '../../../shared/codeTable'
 import { saveSeasons, setPickedSeason, useSeasons } from '../seasons'
 import { forgetLogos } from '../assets'
@@ -43,7 +44,7 @@ interface Props {
   onTeamColors: (c: Record<string, string>) => void
   onSave: (s: ProjectSettings) => Promise<void>
   onClose: () => void
-  onLanguage: (l: Lang) => void // saves the edits, then shows the app in that language
+  onLanguage: (l: Lang) => Promise<boolean> // saves the edits, then shows the app in that language
   onRoster: () => void // the rosters were fixed: the project's matches are read again
 }
 
@@ -58,15 +59,19 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   const [headline, setHeadline] = useState<HeadlineStyle>(settings?.headline ?? {})
   const head = (patch: HeadlineStyle) => setHeadline({ ...headline, ...patch })
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [seasonBusy, setSeasonBusy] = useState(false)
+  const [seasonFailed, setSeasonFailed] = useState(false)
+  const busy = saving || seasonBusy
   // The start record (main/ping.ts): this computer's, kept at once.
   const [usagePing, setUsagePing] = useState<boolean>()
-  useEffect(() => { void window.api.usagePing().then(setUsagePing) }, [])
+  useEffect(() => { void window.api.usagePing().then(setUsagePing, e => setSaveError(String(e))) }, [])
   // The voice-over (a recording tool on each clip): this computer's, kept at once, off until switched on.
   const [narration, setNarration] = useState<boolean>()
-  useEffect(() => { void window.api.narrationOn().then(setNarration) }, [])
+  useEffect(() => { void window.api.narrationOn().then(setNarration, e => setSaveError(String(e))) }, [])
   // The clips' own sound: its own setting, kept at once, off until switched on.
   const [originalSound, setOriginalSound] = useState<boolean>()
-  useEffect(() => { void window.api.originalSoundOn().then(setOriginalSound) }, [])
+  useEffect(() => { void window.api.originalSoundOn().then(setOriginalSound, e => setSaveError(String(e))) }, [])
   // 通し's stop on a set: kept at once, like the keys. The length is remembered while the stop is off.
   const [stopOn, setStopOn] = useState(() => setStopSec() > 0)
   const [stopLen, setStopLen] = useState(() => setStopSec() || 2)
@@ -115,9 +120,17 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     forgetLogos()
     onTeamColors(await window.api.listTeamColors())
   }
-  useEffect(() => { if (settings && season !== used.current) void show(season).then(() => setInLibrary(season)) }, [season])
+  useEffect(() => {
+    if (!settings || season === used.current) return
+    setSeasonBusy(true); setSaveError(null)
+    void show(season).then(() => { setInLibrary(season); setSeasonFailed(false) }, async e => {
+      setSaveError(t('設定を保存できませんでした: {0}', String(e)))
+      try { await show(inLibrary); setSeason(inLibrary); setSeasonFailed(false) }
+      catch (restore) { used.current = '\0'; setSeasonFailed(true); setSaveError(t('設定を保存できませんでした: {0}', `${e} / ${restore}`)) }
+    }).finally(() => setSeasonBusy(false))
+  }, [season])
   useEffect(() => () => {
-    if (used.current !== kept.current) void show(kept.current).then(() => { setPickedSeason(null); onRoster() })
+    if (used.current !== kept.current) void show(kept.current).then(() => onRoster(), e => console.warn('Could not restore season', e)).finally(() => setPickedSeason(null))
     else setPickedSeason(null)
   }, [])
   // Which of the shared settings this project keeps for itself (sharedSettings.ts). Set back to shared,
@@ -132,6 +145,8 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
   })
   // The list on the left picks the one setting shown on the right.
   const [here, setHere] = useState(settings ? 'team' : library ? 'logos' : 'look')
+  const paneRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0 }, [here])
   const page = (id: string) => ({ 'data-section': id, hidden: here !== id })
   const NAV: [string, [string, string][]][] = [
     ...(settings ? [
@@ -142,33 +157,47 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
     [t('このパソコン'), [['look', t('一般')], ['overlay', t('オーバーレイ')], ['through', t('通しで見る')], ['skillsec', t('スキル別の長さ・補正')], ['reception', t('レセプションの定義')], ['reports', t('資料を作る')], ['info', t('アプリの情報')]]],
   ]
 
-  const save = async () => {
-    if (!settings) { onClose(); return }
-    setSaving(true)
-    try {
-      // The chart page's changes go to the season where there is one, else to the project.
-      if (chosen) {
-        const was = read.current, has = chosen.colors
-        const colors = { ...has, lines: changedColors(has?.lines, was.lines, lines), points: changedColors(has?.points, was.points, points), ...(pointScale !== was.pointScale ? { pointScale } : {}) }
-        const next = { ...chosen, colors, heights: changedHeights(chosen.heights, readHeights.current, heights) }
-        if (JSON.stringify(cleanCodeTables([next])) !== JSON.stringify(cleanCodeTables([chosen]))) await saveSeasons(seasons.map(x => (x.id === chosen.id ? next : x)))
-      }
-      const own = chosen ? { lineColors: settings.lineColors, pointColors: settings.pointColors, pointScale: settings.pointScale }
-        : { lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale) }
-      await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: chosen ? settings.strikeHeights : cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
-      kept.current = season
-      onClose()
-    } finally {
-      setSaving(false)
+  const persist = async () => {
+    if (!settings) return
+    // The chart page's changes go to the season where there is one, else to the project.
+    if (chosen) {
+      const was = read.current, has = chosen.colors
+      const colors = { ...has, lines: changedColors(has?.lines, was.lines, lines), points: changedColors(has?.points, was.points, points), ...(pointScale !== was.pointScale ? { pointScale } : {}) }
+      const next = { ...chosen, colors, heights: changedHeights(chosen.heights, readHeights.current, heights) }
+      if (JSON.stringify(cleanCodeTables([next])) !== JSON.stringify(cleanCodeTables([chosen]))) await saveSeasons(seasons.map(x => (x.id === chosen.id ? next : x)))
     }
+    const own = chosen ? { lineColors: settings.lineColors, pointColors: settings.pointColors, pointScale: settings.pointScale }
+      : { lineColors: cleanLineColors(lines), pointColors: cleanLineColors(points), pointScale: cleanPointScale(pointScale) }
+    await onSave({ ...settings, ourTeamCodes: code ? [code] : [], headline, ...own, strikeHeights: chosen ? settings.strikeHeights : cleanStrikeHeights(heights), overlay, tabLook, projectOnly: only, codeTable: season })
+    kept.current = season
   }
+  const save = async (language?: Lang) => {
+    if (busy || seasonFailed) return
+    setSaving(true); setSaveError(null)
+    try {
+      const ok = await commitSettingsFlow(persist, language ? () => onLanguage(language) : undefined)
+      if (!ok) setSaveError(t('設定を保存できませんでした。もう一度試してください。'))
+      else if (!language) onClose()
+    } catch (e) {
+      setSaveError(t('設定を保存できませんでした: {0}', (e as Error).message ?? String(e)))
+    } finally { setSaving(false) }
+  }
+  // These are immediate preferences: show a failed write and leave the previous checked value.
+  const updateToggle = async (next: boolean, set: (value: boolean) => void, write: (value: boolean) => Promise<unknown>) => {
+    if (busy) return
+    setSaving(true); setSaveError(null)
+    try { await write(next); set(next) }
+    catch (e) { setSaveError(t('設定を保存できませんでした: {0}', (e as Error).message ?? String(e))) }
+    finally { setSaving(false) }
+  }
+  const close = () => { if (!busy) onClose() }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal settings" role="dialog" aria-label={t('設定')} onClick={e => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={settings ? undefined : close}>
+      <div className="modal settings" role="dialog" aria-modal="true" aria-busy={busy} aria-label={t('設定')} onClick={e => e.stopPropagation()}>
         <h2>{t('設定')}</h2>
 
-        <div className="settings-body">
+        <div className="settings-body" inert={busy}>
         <nav className="settings-nav" aria-label={t('設定の項目')}>
           {NAV.map(([group, items]) => (
             <div key={group} className="settings-nav-group">
@@ -178,7 +207,7 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
           ))}
           {!settings && <p className="hint settings-nav-note">{t('対象チーム・打点の高さ・見出しやチャートの色などは、プロジェクトを開いてから設定します。')}</p>}
         </nav>
-        <div className="settings-pane">
+        <div className="settings-pane" ref={paneRef}>
         <section {...page('team')}>
           <label className="field-label wide" htmlFor="our-code">{t('対象チーム（自チーム）')}</label>
           <select id="our-code" value={code} onChange={e => setCode(e.target.value)}>
@@ -294,14 +323,14 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         <section {...page('look')}>
           {/* Both names, so it can be found whichever language is showing. */}
           <label className="field-label wide" htmlFor="app-lang">Language / 言語</label>
-          <select id="app-lang" value={getLang()} onChange={e => onLanguage(e.target.value as Lang)}>
+          <select id="app-lang" disabled={seasonFailed} value={getLang()} onChange={e => void save(e.target.value as Lang)}>
             {LANGS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <p className="hint">{t('アプリの表示の言語。このパソコンのすべてのプロジェクトに使います（変えると画面を読み直します。編集中の内容は保存されます）。')}</p>
-          <label className="check"><input type="checkbox" checked={usagePing !== false} disabled={usagePing === undefined} onChange={e => { setUsagePing(e.target.checked); void window.api.setUsagePing(e.target.checked) }} /> {t('起動の記録を送る')}</label>
-          <label className="check"><input type="checkbox" checked={narration === true} disabled={narration === undefined} onChange={e => { setNarration(e.target.checked); void window.api.setNarrationOn(e.target.checked) }} /> {t('ナレーションを使う')}</label>
+          <label className="check"><input type="checkbox" checked={usagePing !== false} disabled={usagePing === undefined} onChange={e => void updateToggle(e.target.checked, setUsagePing, v => window.api.setUsagePing(v))} /> {t('起動の記録を送る')}</label>
+          <label className="check"><input type="checkbox" checked={narration === true} disabled={narration === undefined} onChange={e => void updateToggle(e.target.checked, setNarration, v => window.api.setNarrationOn(v))} /> {t('ナレーションを使う')}</label>
           <p className="hint">{t('クリップに声を録音して付けられます（編集の下に録音の欄が出ます）。声がクリップより長いときは、声が終わるまでクリップを繰り返します。オフのあいだは、録音済みの声も表示・再生・書き出しされません。')}</p>
-          <label className="check"><input type="checkbox" checked={originalSound === true} disabled={originalSound === undefined} onChange={e => { setOriginalSound(e.target.checked); void window.api.setOriginalSoundOn(e.target.checked) }} /> {t('元の音を使う')}</label>
+          <label className="check"><input type="checkbox" checked={originalSound === true} disabled={originalSound === undefined} onChange={e => void updateToggle(e.target.checked, setOriginalSound, v => window.api.setOriginalSoundOn(v))} /> {t('元の音を使う')}</label>
           <p className="hint">{t('試合の動画の音（歓声や笛）を、クリップごとに流せます（編集の下に欄が出ます。クリップの既定はオフ）。オフのあいだは、クリップに設定済みでも再生・書き出しされません。')}</p>
           <p className="hint">{t('このパソコンを区別するランダムな番号、アプリのバージョン、OS の種類を、起動時と起動中の数時間ごとに送ります。使われている台数とバージョンを知るためです。動画やスコアの中身は送りません。ログインしている場合は、アカウントと結びつくことがあります。')}</p>
         </section>
@@ -398,11 +427,13 @@ export function SettingsDialog({ settings, library, shared, teams, teamColors, o
         </div>
         </div>
 
+        {saveError && <p className="warning" role="alert">{saveError}</p>}
+        {settings && <p className="hint">{t('倉庫やこのパソコンの設定は変更時に保存されます。プロジェクトの設定は「保存」で確定します。')}</p>}
         <div className="modal-actions">
           {settings ? <>
-            <button onClick={onClose}>{t('キャンセル')}</button>
-            <button className="primary" onClick={save} disabled={saving}>{t('保存')}</button>
-          </> : <button className="primary" onClick={onClose}>{t('閉じる')}</button>}
+            <button onClick={close} disabled={busy}>{t('キャンセル')}</button>
+            <button className="primary" onClick={() => void save()} disabled={busy || seasonFailed}>{saving ? t('保存中…') : t('保存')}</button>
+          </> : <button className="primary" onClick={close} disabled={busy}>{t('閉じる')}</button>}
         </div>
       </div>
     </div>

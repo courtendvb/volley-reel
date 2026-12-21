@@ -12,6 +12,7 @@ import { card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './
 import { SET_PLACES, zeroDist, type SetCounts } from './setScout'
 import { SET_TABLE_CSS, setTable } from './setScoutHtml'
 import { serveEfficiency, type Server } from './serveTable'
+import { splitLabel, splitServer } from './serveSplit'
 import { RECENT, type TeamSummary } from './teamSummary'
 import { GRADES, percent, recAttackReport, rotationReport, sideOutReport, type AttackCount, type Grade } from './analysis'
 import type { ReportMatch } from './report'
@@ -384,7 +385,12 @@ function cells(b: Block, x: CustomReportInput): string {
   }
   if (b.type === 'image') return cell(b, title(b.title) + (content[b.id]?.startsWith('data:image/') ? `<img class="pic" style="${b.scale ? `width: ${b.scale}%; max-height: none` : ''}" src="${esc(content[b.id])}" alt="">` : '<div class="memo"></div>'))
   const head = (p: SheetPlayer) => `<div class="pname">${photos[p.key] ? `<img src="${photos[p.key]}" alt="">` : ''}<b>#${p.jersey} ${esc(family(p.name))}</b></div>`
-  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? card(p.serve, undefined, look, withIdx, true) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve', undefined, `${b.id}:${p.key}`)).join('')
+  // Two columns wide or more, a serve part may share a player's serves out over several charts, as many
+  // to a line as the part is wide.
+  const split = b.width >= 2 ? b.serveSplit : undefined
+  const serveCharts = (s: NonNullable<SheetPlayer['serve']>) => !split ? card(s, undefined, look, withIdx, true)
+    : `<div class="splits" style="grid-template-columns: repeat(${Math.min(b.width, split.charts.length)}, minmax(0, 1fr))">${split.charts.map(c => `<div><div class="ctitle"><b>${esc(splitLabel(split.by, c))}</b></div>${card(splitServer(s, split.by, c), undefined, look, withIdx, true)}</div>`).join('')}</div>`
+  if (b.type === 'serve') return drawnPlayers(b, players, content).map(p => cell(b, head(p) + (p.serve ? serveCharts(p.serve) : '<div class="memo"></div>') + written(content[`${b.id}:${p.key}`], content[styleKey(b.id)]), 'serve', undefined, `${b.id}:${p.key}`)).join('')
   // An attack part is a row of its own: every player's charts, each attack asked for, four across.
   // A player's further charts on the same line leave out their photo and name (the room kept, so the
   // courts stay level); with several kinds asked for, the chart of all attacks says so too. By
@@ -502,6 +508,7 @@ export const REPORT_CSS = `
 .cell.attack .court-box, .cell.serve .court-box { max-width: 62mm; margin-left: auto; margin-right: auto; }
 .cell.attack .chart .note, .cell.serve .note { display: none; } .cell.serve .note.warn { display: block; }
 .cell.serve .card { border: 0; padding: 0; }
+.splits { display: grid; gap: 2mm 4mm; margin-top: 0.5mm; }
 .cell.every .ctitle { display: none; } .cell.every > .ctitle { display: block; }
 .pcard-chart.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; } .pcard-chart { margin-top: 1.5mm; } .pcard-chart .court-box { max-width: 62mm; margin: 0 auto; }
 .tables { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 1mm; }

@@ -387,6 +387,7 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .report-editor > * { flex: none; }
 .report-editor .row { display: flex; align-items: center; gap: var(--space-2); }
 .report-editor .row > .grow { flex: 1; min-width: 0; }
+.report-editor .split-chart { flex-wrap: wrap; column-gap: var(--space-4); }
 .report-editor textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .report-editor .hint { margin: 0; color: var(--sub); font-size: var(--fs-label); line-height: 1.6; }
 .report-editor .columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }

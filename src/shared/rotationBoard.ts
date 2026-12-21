@@ -226,7 +226,7 @@ export interface FormationSpot { jersey: number; role?: PlayerRole; libero?: boo
 // is the libero). In the team's frame (u from its left, v from its end line to the net at 0.5).
 // Tuned by hand on real slides: the front players a step off the net, and in rotation 4 the outside
 // hitter in zone 2 swinging over to pass on the left.
-const RECEIVE: Record<number, [number, number][]> = {
+export const RECEIVE: Record<number, [number, number][]> = {
   1: [[0.9, 0.1], [0.79, 0.19], [0.36, 0.36], [0.08, 0.35], [0.2, 0.17], [0.5, 0.15]],
   6: [[0.7, 0.3], [0.82, 0.15], [0.88, 0.3], [0.63, 0.37], [0.18, 0.2], [0.45, 0.14]],
   5: [[0.3, 0.3], [0.5, 0.14], [0.82, 0.15], [0.88, 0.32], [0.17, 0.18], [0.11, 0.35]],

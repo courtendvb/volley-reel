@@ -1769,7 +1769,7 @@ export function App() {
                   kindName: cardEditCard.marker === null ? t('シーンの') : t('マーカーの') } } : {})}
                 editPoints={editPoints} onEditPoints={setEditPoints} cropping={cropping} onCropping={setCropping} extraIds={extraSel}
                 onSelect={selectAnn} onInsertImage={() => void insertImage()} clip={{ in: 0, out: 0 }} disabled={false}
-                {...(slideView ? { onChange: courtSlideChange, court: courtCorners(slideView), frame: stageBox.current, dolls: { redo: (a: Annotation, c: { pose?: DollPose; face?: number }) => redoll(a, slideView, c) } } : { onChange: setCardAnns })}
+                {...(slideView ? { onChange: courtSlideChange, court: courtCorners(slideView), frame: stageBox.current, dolls: { stage: slideView, redo: (a: Annotation, c: { pose?: DollPose; face?: number }) => redoll(a, slideView, c) } } : { onChange: setCardAnns })}
               />
               </div>
             )}

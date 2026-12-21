@@ -19,7 +19,8 @@ import type { AnnScope } from '../../../shared/annotationScope'
 import { courtQuad, type CourtFit, type CourtPart } from '../../../shared/court'
 import { textStyle, type AnnStyle, type Tool } from './AnnotationLayer'
 import { getLang, t } from '../../../shared/i18n'
-import { BALL, DOLL_POSES, LIFT_MOST, facingNet, isDoll, jumps, liftOf, type DollPose } from '../../../shared/courtDoll'
+import { BALL, DOLL_POSES, LIFT_MOST, facingNet, isDoll, jumps, liftOf, type DollPose, type DollStage } from '../../../shared/courtDoll'
+import { FORMATIONS, placeFormation, sidesShown, type DollSide, type Formation } from '../../../shared/dollFormations'
 import { DOT_SIZE, isSpots } from '../../../shared/courtSpots'
 import { restack, type Stack } from '../../../shared/annotation'
 
@@ -53,7 +54,7 @@ interface Props {
   clip: { in: number; out: number }
   disabled: boolean // during through-play
   onCopy?: () => void // the picked objects again, a step aside (a report's court drawing)
-  dolls?: { redo: (a: Annotation, change: { pose?: DollPose; face?: number; lift?: number }) => Annotation } // a report's court drawing: mannequins, and how one is drawn again
+  dolls?: { stage: DollStage; redo: (a: Annotation, change: { pose?: DollPose; face?: number; lift?: number }) => Annotation } // a report's court drawing: mannequins, and how one is drawn again
 }
 
 // For measuring texts laid on the floor.
@@ -62,7 +63,7 @@ const measure = () => (measureCtx ??= document.createElement('canvas').getContex
 
 const TOOLS: [Tool, string, string, string][] = [
   ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', '↗', 'A', t('矢印')], ['curve', '⤴', 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
-  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', '🤸', '', t('マネキン（コートの上をクリックで置く。コートの角度と奥行きに合わせて描かれる）')], ['ball', '🏐', '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
+  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', `🤸 ${t('マネキン')}`, '', t('マネキン（コートの上をクリックして続けて置く。置いたマネキンはクリックで選んで直す。Esc で終わる）')], ['ball', `🏐 ${t('ボール')}`, '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
   ['number', '①', '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
   ['polygon', '⬠', 'P', t('多角形（クリックで頂点）')], ['freehand', '✎', '', t('フリーハンド')], // no key: F and D step through the scene's clips
 ]
@@ -73,6 +74,7 @@ export const KIND_LABEL: Record<Annotation['kind'], string> = {
 // Format panel in the spirit of Office's shape format pane: line, fill and text for the selected
 // object — or, with nothing selected, for the next one drawn — plus show/hide timing.
 export function AnnotationTools(p: Props) {
+  const [formation, setFormation] = useState<Formation>('so1') // the mannequins' formation to put on the court
   const [zonesOpen, setZonesOpen] = useState(false) // the zone painter under the tools
   const [zoneColor, setZoneColor] = useState('#EF4444')
   const [darkOpen, setDarkOpen] = useState(false) // the same panel, darkening zones
@@ -127,6 +129,24 @@ export function AnnotationTools(p: Props) {
   const setBox = (patch: Partial<TextBox>) => set({ box: { ...(v.box ?? DEFAULT_TEXT_BOX), ...patch } }, isText)
   // As the Delete key does: the picked ones and their groups (a zone paint goes whole).
   const deleteButton = sel && <button onClick={() => { const ids = withGroups(p.annotations, [sel.id, ...(p.extraIds ?? [])]); p.onChange(p.annotations.filter(a => !ids.includes(a.id))); p.onSelect(null) }} title={t('削除 (Delete)')}>{t('削除')}</button>
+  // The six stood at once: the formation, and the side to stand it on. The first of them is picked, so this
+  // stays open to try another in its place.
+  const formationRow = (stage: DollStage) => {
+    const names: Record<Formation, string> = {
+      so1: 'P1', so6: 'P6', so5: 'P5', so4: 'P4', so3: 'P3', so2: 'P2',
+      base: t('ブロック＆ディフェンス 初期配置'), vs4: t('対 Zone4 アタック'), vs2: t('対 Zone2 アタック'), cover4: t('Zone4 アタックカバー'), cover2: t('Zone2 アタックカバー'),
+      approach: t('アタックの助走'), back: t('後衛 3 人（レシーブ構え）'), front: t('前衛 3 人（ブロック構え）'),
+    }
+    const shown = sidesShown(stage)
+    const put = (side: DollSide) => { const { list, made } = placeFormation(p.annotations, stage, formation, side); p.onTool('select'); p.onChange(list); p.onSelect(made[0].id) }
+    const option = (f: Formation) => <option key={f} value={f}>{f.startsWith('so') ? t('サイドアウト {0}', names[f]) : names[f]}</option>
+    const title = t('そのコートのマネキンと入れ替わります（後衛 3 人・前衛 3 人は、その列だけ）。置いたあと 1 人ずつ動かせます')
+    return <div className="doll-formation">
+      <select value={formation} disabled={p.disabled} aria-label={t('初期配置')} title={t('初期配置')} onChange={e => setFormation(e.target.value as Formation)}>{FORMATIONS.map(option)}</select>
+      <button disabled={p.disabled || !shown.includes('near')} title={title} onClick={() => put('near')}>{t('手前に置く')}</button>
+      <button disabled={p.disabled || !shown.includes('far')} title={title} onClick={() => put('far')}>{t('奥に置く')}</button>
+    </div>
+  }
   const rel = (at: number | undefined, fallback: string) => (at === undefined ? fallback : t('{0}秒', (at - p.clip.in).toFixed(1)))
 
   return (
@@ -135,7 +155,7 @@ export function AnnotationTools(p: Props) {
         <div className="segmented" role="radiogroup" aria-label={t('注釈ツール')}>
           {TOOLS.filter(([t]) => (t === 'figure' ? p.cardMode : t === 'doll' || t === 'ball' ? !!p.dolls : (t !== 'floorRect' && t !== 'floorDisc') || p.court)).map(([t, label, key, title]) => (
             <button key={t} role="radio" aria-checked={p.tool === t} className={p.tool === t ? 'on' : ''} title={key ? `${title} (${key})` : title}
-              onClick={() => p.onTool(t)} disabled={p.disabled}>{label}</button>
+              onClick={() => { if (t === 'doll' || t === 'ball') p.onSelect(null); p.onTool(t) }} disabled={p.disabled}>{label}</button>
           ))}
         </div>
         {!p.noImages && <button onClick={p.onInsertImage} disabled={p.disabled} title={t('画像ファイルか PDF（1ページ目）を動画の上に置く')}>{t('画像・PDF…')}</button>}
@@ -380,8 +400,8 @@ export function AnnotationTools(p: Props) {
           </Group>
         })()}
         {(() => {
-          // A mannequin's pose and the way it faces: of the next one while placing them, else of the one picked
-          // (and the next ones take its pose too).
+          // A mannequin's pose and the way it faces: of the one picked, else of the next one placed. The next
+          // one's pose stays as it was while a placed one is changed.
           const doll = sel?.kind === 'polygon' ? sel.doll : undefined
           if (!p.dolls || (!doll && p.tool !== 'doll')) return null
           if (doll?.pose === 'ball') return <Group title={t('ボール')}>
@@ -391,10 +411,10 @@ export function AnnotationTools(p: Props) {
           const now: DollPose = doll?.pose ?? p.style.doll ?? 'receive'
           const redo = (change: { pose?: DollPose; face?: number; lift?: number }) => { if (sel && doll) update(p.dolls!.redo(sel, change)) }
           const names: Record<Exclude<DollPose, 'ball'>, string> = { stand: t('立ち'), wait: t('レシーブ構え'), receive: t('レシーブ'), dive: t('フライング'), set: t('トス'), approach: t('助走'), spike: t('スパイク'), ready: t('ブロック構え'), block: t('ブロック'), serve: t('サーブ') }
-          return <Group title={t('マネキン')}>
+          return <Group title={doll ? t('選んだマネキン') : t('次に置くマネキン')}>
             <div className="segmented doll-poses" role="radiogroup" aria-label={t('姿勢')}>
               {DOLL_POSES.map(pose => <button key={pose} role="radio" aria-checked={now === pose} className={now === pose ? 'on' : ''} disabled={p.disabled}
-                onClick={() => { redo({ pose }); p.onStyle({ ...p.style, doll: pose }) }}>{names[pose]}</button>)}
+                onClick={() => { if (doll) redo({ pose }); else p.onStyle({ ...p.style, doll: pose }) }}>{names[pose]}</button>)}
             </div>
             {doll && <div className="segmented" aria-label={t('向き')}>
               <button disabled={p.disabled} title={t('左に回す')} onClick={() => redo({ face: doll.face - 15 })}>⟲</button>
@@ -403,6 +423,7 @@ export function AnnotationTools(p: Props) {
             </div>}
             {doll && jumps(doll.pose) && <Pct label={t('跳ぶ高さ')} value={liftOf(doll) / LIFT_MOST} disabled={p.disabled} cm={LIFT_MOST * 100}
               onChange={v => redo({ lift: Math.round(v * LIFT_MOST * 100) / 100 })} />}
+            {formationRow(p.dolls.stage)}
           </Group>
         })()}
         {(() => {

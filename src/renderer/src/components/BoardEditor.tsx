@@ -204,7 +204,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
           editPoints={editPoints} onEditPoints={setEditPoints} cropping={false} onCropping={() => {}} extraIds={extra}
           onSelect={select} onChange={change} onInsertImage={() => {}} clip={{ in: 0, out: 0 }} disabled={false}
           onCopy={() => paste(picked())}
-          dolls={stage ? { redo: (a, c) => redoll(a, stage, c) } : undefined} court={corners} frame={SIZE}
+          dolls={stage ? { stage, redo: (a, c) => redoll(a, stage, c) } : undefined} court={corners} frame={SIZE}
         />
         <div className="board-stage" style={{ width: SIZE.w, height: SIZE.h }}>
           {cell && <iframe className="board-under" title="" sandbox="" srcDoc={cell.page} style={{ width: cell.w, height: cell.h, transform: `scale(${k})` }} />}

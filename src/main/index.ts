@@ -26,6 +26,7 @@ import { runLength, type CompareExportJob, type CompareExportSide, type CompareR
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
 import { assertSafeOutputs, matchSourcePaths } from './outputSafety'
+import { printPdf } from './printPdf'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
@@ -742,12 +743,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('マッチレポートを PDF に書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } })
-    try {
-      await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-      const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
-      await writeFile(r.filePath, pdf)
-    } finally { w.destroy() }
+    await writeFile(r.filePath, await printPdf(html))
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())

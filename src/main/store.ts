@@ -8,8 +8,15 @@ import { resolve } from 'node:path'
 const queues = new Map<string, Promise<unknown>>()
 
 // Saves, recovery and deletion of the same document must share one queue.
+export function fileQueueKey(file: string, platform = process.platform): string {
+  const path = resolve(file)
+  // Default Mac volumes are case-insensitive and Unicode-normalization-insensitive. Serializing
+  // two distinct case-sensitive paths on an uncommon volume is harmless; racing aliases is not.
+  return platform === 'darwin' ? path.normalize('NFC').toLowerCase() : platform === 'win32' ? path.toLowerCase() : path
+}
+
 export function withFileQueue<T>(file: string, operation: () => Promise<T>): Promise<T> {
-  const key = process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)
+  const key = fileQueueKey(file)
   const run = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(operation)
   queues.set(key, run)
   void run.catch(() => {}).finally(() => { if (queues.get(key) === run) queues.delete(key) })

@@ -16,7 +16,7 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(f => {
     const p = join(dir, f)
     if (statSync(p).isDirectory()) return sources(p)
-    return /\.(ts|tsx)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []
+    return /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f) ? [p] : []
   })
 }
 const unquote = (s: string) => s.replace(/\\(.)/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c))
@@ -24,13 +24,23 @@ function interfaceStrings(): Map<string, string> {
   const out = new Map<string, string>()
   const src = join(__dirname, '..')
   for (const f of sources(src)) {
-    for (const m of readFileSync(f, 'utf-8').matchAll(/\bt\('((?:[^'\\\n]|\\.)*)'/g)) {
-      const s = unquote(m[1])
+    // Match single/double quotes and static template literals, with whitespace after the call.
+    for (const m of readFileSync(f, 'utf-8').matchAll(/\bt\(\s*(['"`])((?:\\[\s\S]|(?!\1)[^\\])*?)\1/g)) {
+      if (m[1] === '`' && m[2].includes('${')) continue
+      const s = unquote(m[2])
       if (/[぀-ヿ一-鿿]/.test(s) && !out.has(s)) out.set(s, f.slice(src.length + 1))
     }
   }
   return out
 }
+const templateArgs = (s: string) => [...new Set([...s.matchAll(/\{(\d+)(?::[^{}]*)?\}/g)].map(m => m[1]))].sort().join(',')
+
+describe('interface placeholders', () => {
+  it('preserves every source argument in English and Spanish, including plural forms', () => {
+    const off = Object.keys(EN).filter(k => templateArgs(k) !== templateArgs(EN[k]) || (k in ES && templateArgs(k) !== templateArgs(ES[k])))
+    expect(off).toEqual([])
+  })
+})
 
 describe('English interface', () => {
   it('has an English string for every Japanese string shown', () => {

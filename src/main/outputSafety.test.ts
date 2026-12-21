@@ -14,6 +14,14 @@ async function fixture() {
   return { dir, source, alias }
 }
 
+it('rejects canonically equivalent Unicode names on normalization-insensitive volumes', async () => {
+  const { dir } = await fixture()
+  const source = join(dir, 'équipe.mp4')
+  await writeFile(source, 'original')
+  await expect(assertSafeOutputs([join(dir, 'e\u0301quipe.mp4')], [source])).rejects.toThrow()
+  expect(await readFile(source, 'utf8')).toBe('original')
+})
+
 it('rejects identical, normalized and case-variant source paths', async () => {
   const { dir, source } = await fixture()
   for (const output of [source, join(dir, '..', dir.split(/[\\/]/).pop()!, 'source.mp4'), source.toUpperCase()]) {

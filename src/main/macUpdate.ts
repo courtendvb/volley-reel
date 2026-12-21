@@ -13,9 +13,11 @@
 // No Electron here (the download takes a fetch), so it is unit-tested; the darwin-only test runs
 // ditto, codesign and the swap for real on the Mac build (.github/workflows/mac.yml).
 import { spawn, execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { accessSync, constants, createWriteStream, existsSync, readdirSync, writeFileSync } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rename, rm } from 'node:fs/promises'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -60,23 +62,36 @@ export async function downloadChecked(url: string, dest: string, sha512: string,
   if (!res.ok || !res.body) throw new Error(`download failed: ${res.status} ${url}`)
   const total = Number(res.headers.get('content-length')) || 0
   const hash = createHash('sha512')
-  const out = createWriteStream(dest)
+  // Do not damage a previously downloaded zip, or leave a partial zip under its final name.
+  const temp = `${dest}.${randomUUID()}.part`
   let got = 0
-  try {
-    const reader = res.body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      hash.update(value)
-      got += value.length
-      if (!out.write(value)) await new Promise<void>(r => out.once('drain', () => r()))
-      if (total) onProgress(got / total)
+  const reader = res.body.getReader()
+  const out = createWriteStream(temp, { flags: 'wx' })
+  // A disk error must also interrupt a network read that is still waiting for bytes.
+  out.once('error', () => { void reader.cancel().catch(() => {}) })
+  async function* chunks() {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        hash.update(value)
+        got += value.length
+        yield value
+        if (total) onProgress(Math.min(1, got / total))
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+      reader.releaseLock()
     }
-  } finally {
-    await new Promise<void>((resolve, reject) => out.end((e?: Error | null) => (e ? reject(e) : resolve())))
   }
-  const sum = hash.digest('base64')
-  if (sum !== sha512) { await rm(dest, { force: true }); throw new Error(`sha512 mismatch for ${url}`) }
+  try {
+    // Pipeline handles errors from the file stream as well as network failures and backpressure.
+    await pipeline(Readable.from(chunks()), out)
+    if (hash.digest('base64') !== sha512) throw new Error(`sha512 mismatch for ${url}`)
+    await rename(temp, dest)
+  } finally {
+    await rm(temp, { force: true }).catch(() => {})
+  }
 }
 
 // Unpacks the zip into `dir` (emptied first) and returns the .app in it, its signature checked.

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../../../shared/i18n'
-import { keyName } from '../../../shared/keys'
+import { IS_MAC, keyName } from '../../../shared/keys'
 import { arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec } from '../keys'
 
 // Every keyboard shortcut in one place, by what they are for. Keep in sync with useShortcuts.
@@ -40,7 +40,7 @@ const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
     title: t('編集'),
     keys: [
       ['Ctrl + Z', t('直前の操作を元に戻す')],
-      ['Ctrl + Y', t('やり直す')],
+      [IS_MAC ? '⌘⇧Z' : 'Ctrl + Y', t('やり直す')],
       ['Ctrl + C / Ctrl + V', t('図形をコピー / 貼り付け')],
       ['Delete', t('選択中の図形を削除')],
       ['← / ↑ / → / ↓', t('選択中の図形を少し動かす（Shift で大きく）')],

@@ -2,11 +2,17 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { archiveJSON, jsonNames, readJSON, retryBusy, writeJSON } from './store'
+import { archiveJSON, fileQueueKey, jsonNames, readJSON, retryBusy, writeJSON } from './store'
 
 let dir: string
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'vr-store-')) })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+
+it('serializes Mac filesystem aliases with different case and Unicode normalization', () => {
+  expect(fileQueueKey('Équipe.json', 'darwin')).toBe(fileQueueKey('e\u0301quipe.JSON', 'darwin'))
+  expect(fileQueueKey('Match.json', 'win32')).toBe(fileQueueKey('match.JSON', 'win32'))
+  expect(fileQueueKey('Match.json', 'linux')).not.toBe(fileQueueKey('match.JSON', 'linux'))
+})
 
 describe('writeJSON', () => {
   it('runs saves to one file in order, so the last one asked wins', async () => {

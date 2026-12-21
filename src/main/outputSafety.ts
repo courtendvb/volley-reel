@@ -12,7 +12,7 @@ export function matchSourcePaths(matches: readonly Match[]): string[] {
     ...(m.rallyCut ? [rallyCutReportPath(m.sourceVideoPath), m.rallyCut.sourceVideo] : [])]).filter(Boolean)
 }
 
-const key = (file: string) => resolve(file).toLowerCase()
+const key = (file: string) => resolve(file).normalize('NFC').toLowerCase()
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
 
 async function identity(file: string) {

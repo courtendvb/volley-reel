@@ -1,3 +1,4 @@
+import { keyName } from '../../../shared/keys'
 import { PaletteColor } from './PaletteColor'
 import { FONTS } from '../fonts'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -154,7 +155,7 @@ export function AnnotationTools(p: Props) {
               p.onEditPoints(!p.editPoints)
             }}>{t('頂点の編集')}</button>
         )}
-        {sel && p.onCopy && <button disabled={p.disabled} onClick={p.onCopy} title={t('選んだ図形を、少しずらして複製する (Ctrl+D。Ctrl+C と Ctrl+V でも)')}>{t('複製')}</button>}
+        {sel && p.onCopy && <button disabled={p.disabled} onClick={p.onCopy} title={keyName(t('選んだ図形を、少しずらして複製する (Ctrl+D。Ctrl+C と Ctrl+V でも)'))}>{t('複製')}</button>}
         {sel && (p.extraIds?.length ?? 0) > 0 && (
           <button title={t('選んだ図形をまとめて、一緒に選択・移動できるようにする（Shift+クリックで選び足す）')} disabled={p.disabled}
             onClick={() => {

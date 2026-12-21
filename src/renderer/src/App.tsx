@@ -1802,7 +1802,7 @@ export function App() {
                   </div>
                 )}
                 <p className="stage-sec-head">{t('この試合のすべてのプレー')}</p>
-                <OffsetBar play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
+                <OffsetBar key={match.id} play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
               </div>
             )}
             {focusEdit && courtFixPanel()}

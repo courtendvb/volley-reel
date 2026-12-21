@@ -1202,7 +1202,7 @@ export function App() {
   }, [activeScoped, activeMatch?.court?.corners, activeMatch?.width, activeMatch?.height])
   const activeScopeOf = useCallback((annId: string) => (activeScoped ? scopeOf(activeScoped, annId) : null), [activeScoped])
   latest.current.overlayData = overlayData
-  const { exportState, setExportState, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
+  const { exportState, setExportState, cancelExport, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality } = useExport(
     { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf }, latest, currentPlan, gridStyleRef, fillCards, {
       video: on => { const o = latest.current.overlay; setOverlay({ ...o, titleCard: { ...o.titleCard, videoCard: on } }) },
       scene: (id, on) => { const s = latest.current.reels.find(x => x.id === id); if (s) updateReel({ ...s, sceneCard: on, updatedAt: new Date().toISOString() }) },
@@ -1525,7 +1525,7 @@ export function App() {
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}
         error={error} onError={setError} notice={notice} onNotice={setNotice}
         staleSlides={staleSlides} onReloadSlides={paths => void reloadSlideFiles(paths)} onLaterSlides={() => void laterSlides()}
-        exportState={exportState} onCloseExport={() => setExportState(null)} />
+        exportState={exportState} onCancelExport={cancelExport} onCloseExport={() => setExportState(null)} />
       {actionNotice && (
         <div className="banner notice action-notice">
           <span>{actionNotice.text}</span>
@@ -1969,7 +1969,7 @@ export function App() {
             </div>
             <div className="right-pane" hidden={rightTab !== 'export'}>
             <ExportPanel targets={listThrough ? [...exportTargets, listRallyTarget()] : exportTargets} info={exportInfo} chapters={overlay.chapters.enabled} onChapters={on => setOverlay({ ...overlay, chapters: { enabled: on } })} quality={quality} onHeight={h => setOverlay({ ...overlay, output: { height: h } })} state={exportState} onExport={key => key === 'rally' ? exportListRally() : void exportTarget(key)}
-              onCancel={() => void api.cancelExport()} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
+              onCancel={cancelExport} onShowFile={p => void api.showInFolder(p)} onOpenOverlay={() => setOverlayOpen(true)} />
             </div>
           </div>
         </main>

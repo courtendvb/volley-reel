@@ -563,6 +563,7 @@ function registerIpc(): void {
   // Starts in the background and returns at once; progress and the result arrive as export:event.
   ipcMain.handle('export:start', (e, job: ExportJob) => {
     const p = proj()
+    if (job.projectPath && normalize(job.projectPath) !== normalize(p.dir)) throw new Error(t('書き出しの準備中にプロジェクトが変更されました。もう一度試してください。'))
     mayExport()
     if (exporter.running) throw new Error(t('書き出し中です。終わるか、キャンセルしてからもう一度試してください'))
     const narrationOf = (f: string) => { const q = join(p.dir, 'narration', basename(f)); return existsSync(q) ? q : undefined }

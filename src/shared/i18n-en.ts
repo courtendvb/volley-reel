@@ -1,6 +1,8 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "書き出しの準備中にプロジェクトが変更されました。もう一度試してください。": "The project changed while preparing the export. Try again.",
+  "{0} クリップは元のプレーまたは時刻範囲が見つからないため書き出されません。": "{0} clips will not be exported because the source play or time range is unavailable.",
   "左の欄の幅を調整": "Resize left panel",
   "右の欄の幅を調整": "Resize right panel",
   "ダブルクリックで元の幅に戻す": "Double-click to reset width",

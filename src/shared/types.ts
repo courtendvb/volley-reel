@@ -474,6 +474,7 @@ export type ExportItem =
   | { kind: 'card'; png: Uint8Array; durationSec: number; layers?: ExportLayer[] } // layers' from / to: seconds into the card
 
 export interface ExportJob {
+  projectPath?: string // the project that prepared this job; main rejects if it changed
   outPath: string
   width: number
   height: number

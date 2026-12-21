@@ -2,6 +2,17 @@
 // last row of parts to a page added after it (a heading goes with the row under it). Done in the drawn
 // sheet, where the heights are known; the PDF is written from the result.
 
+import { figureMark } from '../../shared/reportBoard'
+
+// The mark of the figures in a cell, without what is written on or under them and without the line saying which plays they count.
+export function cellMark(cell: Element): string {
+  const copy = cell.cloneNode(true) as Element
+  for (const e of [...copy.querySelectorAll('.ink, .words, .part-scope')]) e.remove()
+  return figureMark(copy.textContent ?? '')
+}
+export const inkedMarks = (doc: Document): Record<string, string> =>
+  Object.fromEntries([...doc.querySelectorAll<HTMLElement>('[data-ink]')].filter(c => c.querySelector(':scope > .ink')).map(c => [c.dataset.ink!, cellMark(c)]))
+
 // The printed page holds 5mm less than the one on screen: 278mm inside its padding against 283mm
 // (serveScoutHtml.ts CSS), the width the same.
 const SPARE_PX = (5 * 96) / 25.4

@@ -3,6 +3,7 @@
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
 import type { PlayerRole } from './types'
+import { readPartScope, type PartScope } from './reportPartScope'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from './reportCharts'
 import { cleanRoles } from './roles'
 import { DOT_SIZE } from './serveScoutHtml'
@@ -127,6 +128,7 @@ export const columnsOf = (type: BlockType): readonly Column[] => (type === 'rece
 
 export interface Block {
   id: string; type: BlockType; width: Width
+  scope?: PartScope
   title?: string // a heading's words, a text's or memo's or picture's caption
   who?: string // attack, serve
   keys?: string[] // attack: the players, with who = PICKED
@@ -238,7 +240,9 @@ function readBlock(v: unknown): Block | null {
     if (top !== undefined || own.length) groups[role] = { ...(top !== undefined ? { top } : {}), ...(own.length ? { slots: own } : {}) }
   }
   const look = attack || b.type === 'serve' ? readLook(b.look, attack) : undefined
+  const scope = readPartScope(b.scope, b.type!)
   return {
+    ...(scope ? { scope } : {}),
     ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),

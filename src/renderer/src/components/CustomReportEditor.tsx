@@ -5,7 +5,7 @@
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
 import { useEffect, useRef, useState } from 'react'
-import { kindLabel } from '../../../shared/attackScout'
+import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
 import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
@@ -18,6 +18,9 @@ import { errorText } from '../format'
 import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 import { ReportPartPicker } from './ReportPartPicker'
 import { ReportPresetPicker } from './ReportPresetPicker'
+import { exactPartMatches, partMatchKey, RECENT_COUNTS, supportsPartScope, supportsRallyScope } from '../../../shared/reportPartScope'
+import type { PartData } from '../../../shared/reportScopedData'
+import { GRADES as RALLY_GRADES, type Grade as RallyGrade } from '../../../shared/analysis'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
@@ -61,7 +64,8 @@ const titled = (type: BlockType) => type === 'heading' || type === 'text' || typ
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
   : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' || type === 'qr' || type === 'video' ? 'figure' : 'data')
 
-export function CustomReportEditor({ templates, template, content, players, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor }: {
+export function CustomReportEditor({ templates, template, content, players: allPlayers, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor, partData }: {
+  partData: PartData
   teamColor?: string // the team's colour (from the library), the lineup's players' where none is chosen
   look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
   saved: SavedReports
@@ -69,7 +73,7 @@ export function CustomReportEditor({ templates, template, content, players, matc
   mode: EditMode; onMode: (mode: EditMode) => void
   focus: string | null; onFocus: (id: string | null) => void // the part whose settings show
   templates: ReportTemplate[]; template: ReportTemplate; content: ReportContent; players: SheetPlayer[]
-  matches: { key: string; label: string }[] // the team's matches, oldest first, for a score part to pick from
+  matches: { key: string; label: string; name?: string }[] // the team's matches, oldest first, for a score part to pick from
   codes: { code: string; name: string; n: number }[]
   choices: ReportTemplate[] // the forms to pick from (while a saved report is open, too)
   onPick: (id: string) => void
@@ -157,11 +161,13 @@ export function CustomReportEditor({ templates, template, content, players, matc
     put({ ...template, pages: template.pages.map((p, k) => (k === page ? blocks : k === next ? (d > 0 ? [b, ...p] : [...p, b]) : p)) })
   }
   const slots = (now: ChartSlot): [ChartSlot, string][] => {
+    const scope = focus ? partData[focus] : undefined
+    const scopeCodes = scope ? scope.stats ? attackCodes(scope.stats.book) : [] : codes
     const list: [ChartSlot, string][] = [
       [EVERY_ATTACK, t('全アタック')],
       ...ATTACK_SLOTS.map((id): [ChartSlot, string] => [id, kindLabel(id) ?? id]),
       ...TOP_SLOTS.map((id, i): [ChartSlot, string] => [id, t('打数の多いコード {0} 番目', String(i + 1))]),
-      ...codes.map((c): [ChartSlot, string] => [CODE_SLOT + c.code, t('コード {0}', `${c.name === c.code ? c.code : `${c.code}: ${c.name}`} (${c.n})`)]),
+      ...scopeCodes.map((c): [ChartSlot, string] => [CODE_SLOT + c.code, t('コード {0}', `${c.name === c.code ? c.code : `${c.code}: ${c.name}`} (${c.n})`)]),
     ]
     return list.some(([id]) => id === now) ? list : [...list, [now, t('コード {0}', `${now.slice(CODE_SLOT.length)} (0)`)]]
   }
@@ -206,6 +212,19 @@ export function CustomReportEditor({ templates, template, content, players, matc
   const inspector = (page: number, i: number) => {
     const blocks = template.pages[page], b = blocks[i]
     const putBlock = (part: Partial<Block>) => putPage(page, blocks.map((x, k) => (k === i ? { ...x, ...part } : x)))
+    const scoped = partData[b.id]
+    const players = scoped ? scoped.stats?.players ?? [] : allPlayers
+    const exact = exactPartMatches(content, b.id)
+    const scoreKey = matches.find(m => m.key === content[b.id])?.key ?? (matches.filter(m => m.label === content[b.id]).length === 1 ? matches.find(m => m.label === content[b.id])!.key : content[b.id] ?? '')
+    const setMatchMode = (value: string) => {
+      const { [partMatchKey(b.id)]: _old, ...rest } = content
+      if (value === 'exact') {
+        onEdit({ template, content: { ...rest, [partMatchKey(b.id)]: JSON.stringify(scoped?.ids ?? matches.map(m => m.key)) } })
+        return
+      }
+      const scope = { ...b.scope, recent: value === 'all' ? undefined : Number(value) }
+      onEdit({ template: { ...template, pages: template.pages.map((p, at) => at === page ? p.map((x, k) => k === i ? { ...x, scope } : x) : p) }, content: rest })
+    }
     const chart = b.type === 'attack' || b.type === 'serve'
     const named = chart ? blockPlayers(b, players) : []
     const shown = chart ? drawnPlayers(b, players, content) : []
@@ -220,6 +239,27 @@ export function CustomReportEditor({ templates, template, content, players, matc
           <button onClick={() => duplicatePart(page, i)} title={t('部品を複製')} aria-label={t('部品を複製')}>{t('複製')}</button>
           <button onClick={() => deletePart(page, i)} title={t('削除した部品は元に戻せます')}>{t('削除')}</button>
         </div>
+        {supportsPartScope(b.type) && <div className="report-part-scope" style={{ display: 'grid', gap: 5 }}>
+          <label className="row"><span>{t('部品の集計対象')}</span>
+            <select className="grow" value={exact !== undefined ? 'exact' : String(b.scope?.recent ?? 'all')} onChange={e => setMatchMode(e.target.value)}>
+              <option value="all">{t('レポート全体と同じ')}</option>
+              {RECENT_COUNTS.map(n => <option key={n} value={n}>{t('直近{0}試合', n)}</option>)}
+              <option value="exact">{t('試合を指定')}</option>
+            </select>
+          </label>
+          {exact !== undefined && <div style={{ maxHeight: 120, overflowY: 'auto' }}>
+            {matches.map(m => <label className="row" key={m.key}><input type="checkbox" checked={exact.includes(m.key)} onChange={e => write(partMatchKey(b.id), JSON.stringify(e.target.checked ? [...exact, m.key] : exact.filter(id => id !== m.key)))} />{m.label}{m.name ? ` (${m.name})` : ''}</label>)}
+            {exact.some(id => !matches.some(m => m.key === id)) && <button onClick={() => write(partMatchKey(b.id), JSON.stringify(exact.filter(id => matches.some(m => m.key === id))))}>{t('対象外の試合指定を解除')}</button>}
+          </div>}
+          {supportsRallyScope(b.type) && <>
+            <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putBlock({ scope: { ...b.scope, rotation: e.target.value ? Number(e.target.value) : undefined } })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
+            <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putBlock({ scope: { ...b.scope, reception: (e.target.value || undefined) as RallyGrade | undefined } })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
+          </>}
+          {b.scope?.recent && exact === undefined && <span className="small muted">{t('日付未設定の試合は直近集計の対象外')}</span>}
+          {scoped && <span className="small" style={{ color: scoped.invalid ? 'var(--danger-text)' : undefined }}>{scoped.label}{scoped.invalid ? ` · ${t('部品の対象試合を確認してください')}` : ''}</span>}
+          <span className="small muted">{t('直近・ラリー条件はひな形、試合指定はこのチームだけに保存')}</span>
+        </div>}
         {widthsOf(b.type).length > 1 && <div className="row">
           <span className="muted">{t('幅')}</span>
           <div className="segmented" role="radiogroup" aria-label={t('幅')}>
@@ -263,9 +303,10 @@ export function CustomReportEditor({ templates, template, content, players, matc
           <option value="">{t('選手を選ぶ')}</option>
           {players.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name}</option>)}
         </select>}
-        {b.type === 'scoreFlow' && <select value={content[b.id] ?? ''} aria-label={t('試合')} onChange={e => write(b.id, e.target.value)}>
+        {b.type === 'scoreFlow' && <select value={scoreKey} aria-label={t('試合')} onChange={e => write(b.id, e.target.value)}>
           <option value="">{t('最新の試合')}</option>
-          {matches.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+          {scoreKey && !matches.some(m => m.key === scoreKey) && <option value={scoreKey} disabled>{t('部品の対象試合を確認してください')}</option>}
+          {matches.map(m => <option key={m.key} value={m.key}>{m.label}{m.name ? ` (${m.name})` : ''}</option>)}
         </select>}
         {(b.type === 'qr' || b.type === 'video') && <>
           <input key={`${template.id}|${b.id}|${content[b.id] ?? ''}`} type="url" defaultValue={content[b.id] ?? ''} aria-label={t('リンク（URL）')} placeholder="https://youtu.be/..." onBlur={e => write(b.id, e.target.value.trim())} />

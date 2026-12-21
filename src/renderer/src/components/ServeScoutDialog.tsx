@@ -23,6 +23,7 @@ import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playe
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
 import { DEFAULT_TEMPLATE, contentKey, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
+import { reportScopedData } from '../../../shared/reportScopedData'
 import { serveTable } from '../../../shared/serveTable'
 import { attackTable } from '../../../shared/attackTable'
 import { receptionTable } from '../../../shared/receptionTable'
@@ -39,7 +40,7 @@ import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
 import { paginate } from '../reportPages'
-import { matchKey } from '../../../shared/reportParts'
+import { matchKey, pickedReportMatch } from '../../../shared/reportParts'
 import { changedReportSources, readyReportPdf, reportScope, reportSourceRevision, type DrawnReport } from '../../../shared/reportSource'
 import { t } from '../../../shared/i18n'
 import { usePacks } from '../packs'
@@ -337,11 +338,12 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const selection = useMemo(() => reportScope(played, scope), [played, scope])
   const chosen = useMemo(() => selection.matches.map(m => dvws[m.id]), [selection, dvws])
   // The team's side in each chosen match, oldest first, for the custom report's analysis parts.
-  const sides = useMemo(() => chosen.flatMap((d): ReportMatch[] => {
+  const sides = useMemo(() => selection.matches.flatMap((m): ReportMatch[] => {
+    const d = dvws[m.id]
     const i = d.teams.findIndex(x => x.code.toUpperCase() === team)
-    return i < 0 ? [] : [{ d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
-  }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [chosen, team])
-  const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label })), [sides])
+    return i < 0 ? [] : [{ d, id: m.id, sourceName: m.name, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
+  }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [selection, dvws, team])
+  const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label, name: m.sourceName })), [sides])
   const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const tables = useSeasons()
@@ -422,6 +424,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const [templateId, setTemplateId] = useState(forms[0].id)
   const template = open?.template ?? forms.find(x => x.id === templateId) ?? forms[0]
   const written = open ? open.content : report.content[contentKey(template.id, team)]
+  const partData = useMemo(() => kind === 'custom' ? reportScopedData(template, written ?? {}, sides, team, roles, codeNames) : {}, [kind, template, written, sides, team, roles, codeNames])
+  const partBlocked = kind === 'custom' && (Object.values(partData).some(p => p.invalid) || template.pages.flat().some(b => b.type === 'scoreFlow' && !pickedReportMatch(sides, written?.[b.id])))
   // History is intentionally local to the currently edited paper. Switching to another
   // team, template or saved report cannot undo changes in a different document.
   const editKey = kind !== 'custom' ? 'inactive' : open ? `saved:${open.id}` : `template:${contentKey(template.id, team)}`
@@ -552,15 +556,15 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
-    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, faces: Object.fromEntries(Object.entries(photos?.pics ?? {}).map(([k, p]) => [k, p.url])), logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides, teamColor: teamTint }) : ''
+    if (kind === 'custom') return r && book ? customReportHtml({ team: r, template, content: written, boards, inks, players: everyone, book, receivers, attackers, servers, sets, lineup, summary, calls, photos: urls, faces: Object.fromEntries(Object.entries(photos?.pics ?? {}).map(([k, p]) => [k, p.url])), logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal, matches: sides, teamColor: teamTint, partData }) : ''
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
-  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint])
+  }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint, partData])
   const step = (d: number) => setZoom(z => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + d))])
   const name = open?.name ?? `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const [drawn, setDrawn] = useState<DrawnReport | null>(null)
   const currentDrawn = drawn?.source === html ? drawn : null
-  const pdfReady = !sourceBlocked && (kind !== 'custom' || (persistStatus === 'saved' && readyReportPdf(html, currentDrawn)))
+  const pdfReady = !sourceBlocked && !partBlocked && (kind !== 'custom' || (persistStatus === 'saved' && readyReportPdf(html, currentDrawn)))
   const save = async (to: 'pdf' | 'xlsx') => {
     if (!html || loading || sourceBlocked || (to === 'pdf' && !pdfReady)) return
     setBusy(to); setError(null)
@@ -679,6 +683,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
           {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
           {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading || sourceBlocked} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
+          {partBlocked && <span className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('部品の対象試合を確認してください')}</span>}
           <button className="primary" disabled={!html || !!busy || loading || !pdfReady} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
           <button disabled={persistStatus === 'saving'} onClick={closeDialog}>{t('閉じる')}</button>
           </span>
@@ -763,7 +768,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           </div>
         </details>
         {kind === 'custom' ? <div className="report-custom">
-          <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes}
+          <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes} partData={partData}
             history={{ canUndo: !!editHistory.current.value.past.length, canRedo: !!editHistory.current.value.future.length, undo: () => historyStep(false), redo: () => historyStep(true), epoch: editEpoch }}
             onEdit={editPaper} onConfirmDelete={async (title, body) => {
               if (full) await document.exitFullscreen().catch(() => {})

@@ -168,6 +168,14 @@ export function pointBars(list: ReportMatch[]): string {
 export const matchKey = (m: ReportMatch) => m.id ?? m.label
 // The match picked for this opponent, else the latest.
 export const pickedMatch = (list: ReportMatch[], key: string | undefined) => list.find(m => matchKey(m) === key) ?? list[list.length - 1] ?? null
+// Older custom reports stored the visible label. Resolve it only when unambiguous.
+export function pickedReportMatch(list: ReportMatch[], key: string | undefined): ReportMatch | null {
+  if (!key) return list[list.length - 1] ?? null
+  const exact = list.find(m => m.id === key)
+  if (exact) return exact
+  const legacy = list.filter(m => m.label === key)
+  return legacy.length === 1 ? legacy[0] : null
+}
 export interface SetFlow { set: number; diffs: number[]; ours: number[]; theirs: number[]; us: number; them: number } // ours, theirs: each team's score after every rally (from 0)
 export function setFlows(m: ReportMatch): SetFlow[] {
   const by = new Map<number, SetFlow>()

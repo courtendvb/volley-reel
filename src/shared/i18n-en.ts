@@ -1,6 +1,20 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "部品の集計対象": "Part data scope",
+  "直近{0}試合": "Last {0} matches",
+  "試合を指定": "Choose matches",
+  "対象外の試合指定を解除": "Remove unavailable match selections",
+  "条件に合う完了ラリー全体を集計します（切り返しを含む）": "Includes entire completed rallies matching the filters, including transition attacks.",
+  "日付未設定の試合は直近集計の対象外": "Undated matches are excluded from recent-match filters.",
+  "直近・ラリー条件はひな形、試合指定はこのチームだけに保存": "Recent-match and rally filters are saved in the template; exact matches are saved only for this team.",
+  "指定: {0}試合": "Selected: {0} matches",
+  "直近{0}試合（対象: {1}試合）": "Last {0} matches ({1} included)",
+  "対象: {0}試合": "Scope: {0} matches",
+  "対象外・未読込: {0}試合": "Unavailable or outside report: {0} matches",
+  "該当: {0}ラリー": "Matching: {0} rallies",
+  "部品の対象試合を確認してください": "Check the part's match selection",
+  "条件に該当するデータがありません": "No data matches the filters",
   "対戦相手分析": "Opponent scouting",
   "相手の全体像、主力選手と攻撃・サーブの傾向を整理します。": "Summarize the opponent, key players, attack and serve tendencies.",
   "自チーム振り返り": "Team review",

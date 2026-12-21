@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { comboLines, comboTable, isLate, lateCounts, pickedMatch, pointCounts, qrPart, scoreFlow, setFlows, versusCounts, videoPart, webLink } from './reportParts'
+import { comboLines, comboTable, isLate, lateCounts, pickedMatch, pickedReportMatch, pointCounts, qrPart, scoreFlow, setFlows, versusCounts, videoPart, webLink } from './reportParts'
 import { rallyFacts } from './analysis'
 import type { ReportMatch } from './report'
 import { attackBook } from './attackScout'
@@ -15,6 +15,8 @@ import { REPORT_PRESETS, createReportPreset } from './reportPresets'
 import { serveScout } from './serveScout'
 import { setCounts } from './setScout'
 import { lineupCourt } from './lineupCourt'
+import { resolvePartScope, partMatchKey, readPartScope } from './reportPartScope'
+import { reportScopedData } from './reportScopedData'
 
 // Five rallies: a home serve received and killed by the away team; an away serve error; a home ace;
 // a reception error (=) by the away team; an away attack error; an away attack blocked by the home team.
@@ -56,6 +58,50 @@ const home: ReportMatch[] = [{ d, side: '*', label: 'vs AWAY', id: 'm1' }]
 const away: ReportMatch[] = [{ d, side: 'a', label: 'vs HOME', id: 'm1' }]
 
 describe('more report parts', () => {
+  it('narrows individual parts to dated recent matches or exact project IDs without widening', () => {
+    const matches = [...away, { ...away[0], id: 'm2', d: { ...d, date: '2026-12-01' } }, { ...away[0], id: 'm3', d: { ...d, date: null } }]
+    const b = { ...newBlock('attackTable'), scope: { recent: 1 } }
+    const key = partMatchKey(b.id)
+    expect(resolvePartScope(b, {}, matches)?.ids).toEqual(['m2'])
+    expect(resolvePartScope(b, { [key]: '["m1"]' }, matches)?.ids).toEqual(['m1'])
+    for (const value of ['[]', 'bad json', '["missing"]', '["m1","missing"]']) expect(resolvePartScope(b, { [key]: value }, matches)?.invalid).toBe(true)
+    expect(resolvePartScope(b, {}, [matches[2]])?.invalid).toBe(true)
+    expect(readPartScope({ recent: 3, rotation: 2, reception: '#' }, 'serveTable')).toEqual({ recent: 3 })
+    expect(readPartScope({ recent: 3 }, 'text')).toBeUndefined()
+    expect(readTemplates([{ id: 'test', name: 'scope', pages: [[b]] }])[0].pages[0][0].scope).toEqual({ recent: 1 })
+  })
+  it('uses whole completed rallies for the selected team, and shares scoped data across parts', () => {
+    const b = { ...newBlock('attackTable'), scope: { reception: '#' as const } }
+    const c = { ...newBlock('attackPie'), scope: b.scope }
+    const template = { id: 'test', name: 'scope', pages: [[b, c]] }
+    const original = d.plays.length
+    const scoped = reportScopedData(template, {}, away, 'OPP', {}, {})
+    expect(scoped[b.id].matches[0].d.rallies).toHaveLength(2)
+    expect(scoped[b.id].matches[0].d.plays.some(p => p.side === '*')).toBe(true)
+    expect(scoped[b.id].stats?.attackers[0].all.n).toBe(2)
+    expect(scoped[b.id].stats).toBe(scoped[c.id].stats)
+    expect(d.plays).toHaveLength(original)
+    const rotation = rallyFacts(d).find(f => f.rec.a?.effect === '#')!.rot.a!
+    const combined = resolvePartScope({ ...b, scope: { reception: '#', rotation } }, {}, away)!
+    expect(combined.matches[0].d.rallies).toHaveLength(rallyFacts(d).filter(f => f.rec.a?.effect === '#' && f.rot.a === rotation).length)
+    const none = resolvePartScope({ ...b, scope: { reception: '!' } }, {}, away)
+    expect(none?.emptyRallies).toBe(true)
+    expect(none?.invalid).toBe(false)
+    const data = scoped[b.id].stats!
+    const html = customReportHtml({ ...data, team: data.book, template, calls: ['', '', ''], partData: scoped })
+    expect(html).toContain('該当: 2ラリー')
+    expect(html).toContain('class="part-scope"')
+    const content = { [partMatchKey(b.id)]: '["unavailable"]' }
+    const invalid = reportScopedData(template, content, away, 'OPP', {}, {})
+    expect(invalid[b.id].stats).toBeUndefined()
+    expect(customReportHtml({ ...data, team: data.book, template, calls: ['', '', ''], partData: invalid })).toContain('部品の対象試合を確認してください')
+  })
+  it('resolves legacy score labels uniquely and never replaces a missing explicit match with the latest', () => {
+    expect(pickedReportMatch(away, 'm1')).toBe(away[0])
+    expect(pickedReportMatch(away, away[0].label)).toBe(away[0])
+    expect(pickedReportMatch(away, 'missing')).toBeNull()
+    expect(pickedReportMatch([...away, { ...away[0], id: 'm2' }], away[0].label)).toBeNull()
+  })
   it('renders every ready-made form with parsed scout data using the editor HTML generator', () => {
     const team = 'OPP', book = attackBook([d], team), scout = serveScout([d], team), sets = setCounts([d], team)
     const players = sheetPlayers(scout, [...book.hitters.values()].map(h => h.a), sets)

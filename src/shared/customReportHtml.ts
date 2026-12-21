@@ -15,9 +15,11 @@ import { serveEfficiency, type Server } from './serveTable'
 import { RECENT, type TeamSummary } from './teamSummary'
 import { GRADES, percent, recAttackReport, rotationReport, sideOutReport, type AttackCount, type Grade } from './analysis'
 import type { ReportMatch } from './report'
+import type { PartData } from './reportScopedData'
+import { t } from './i18n'
 import { inkOn } from './seasonColors'
 import { DEFAULT_LINES, pieSlices, pieSvg, trendPoints, trendSvg } from './reportCharts'
-import { comboTable, insightList, lateTable, PARTS_CSS, pickedMatch, playerCard, pointBars, qrPart, scoreFlow, setPlaces, versusTable, videoPart, webLink } from './reportParts'
+import { comboTable, insightList, lateTable, PARTS_CSS, pickedReportMatch, playerCard, pointBars, qrPart, scoreFlow, setPlaces, versusTable, videoPart, webLink } from './reportParts'
 
 // Who a chart block shows: of the players with any of its kind, the most first. By position, an
 // opponent with no positions known still gets its most used attackers.
@@ -36,6 +38,7 @@ export function drawnPlayers(b: Block, players: SheetPlayer[], content: ReportCo
   return blockPlayers(b, players).filter(p => !off.includes(p.key))
 }
 export interface CustomReportInput {
+  partData?: PartData
   team: { name: string; matches: number; dates: string[] }
   template: ReportTemplate
   content?: ReportContent
@@ -347,7 +350,10 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets, b.passes); return cell(b, `<div class="ctitle"><b>${esc(b.title ?? 'Set places by rotation')}</b>${s.head}</div>${s.body}`) }
   if (b.type === 'versus') return cell(b, title(b.title ?? 'Team vs opponents') + versusTable(x.matches ?? [], x.team.name))
   if (b.type === 'pointShare') return cell(b, title(b.title ?? 'Points won and lost') + pointBars(x.matches ?? []))
-  if (b.type === 'scoreFlow') return cell(b, title(b.title ?? 'Score by set') + scoreFlow(pickedMatch(x.matches ?? [], content[b.id]), b.id))
+  if (b.type === 'scoreFlow') {
+    const match = pickedReportMatch(x.matches ?? [], content[b.id])
+    return cell(b, title(b.title ?? 'Score by set') + (match ? scoreFlow(match, b.id) : `<div class="memo">${esc(t('部品の対象試合を確認してください'))}</div>`))
+  }
   if (b.type === 'lateGame') return cell(b, title(b.title ?? 'From 20 points') + lateTable(x.matches ?? []))
   if (b.type === 'playerCard') {
     const p = players.find(y => y.key === content[b.id])
@@ -402,6 +408,17 @@ function cells(b: Block, x: CustomReportInput): string {
   }).join('')
 }
 
+function scopedCells(b: Block, x: CustomReportInput): string {
+  const part = x.partData?.[b.id]
+  if (!part) return cells(b, x)
+  const label = `<div class="part-scope" style="font-size:9px;color:#475569;margin-bottom:3px;overflow-wrap:anywhere">${esc(part.label)}</div>`
+  const empty = (message: string) => cell(b, label + title(b.title) + `<div class="memo">${esc(message)}</div>`)
+  if (part.invalid) return empty(t('部品の対象試合を確認してください'))
+  if (!part.stats || part.emptyRallies) return empty(t('条件に該当するデータがありません'))
+  const rendered = cells(b, { ...x, ...part.stats })
+  return rendered ? rendered.replace(/<div data-ink="[^"]*" class="cell [^"]*" style="[^"]*">/g, tag => tag + label) : empty(t('条件に該当するデータがありません'))
+}
+
 export function customReportHtml(x: CustomReportInput): string {
   const { team, template, logo } = x, { dates, matches } = team
   const own = template.lineup
@@ -426,7 +443,7 @@ export function customReportHtml(x: CustomReportInput): string {
       has('lateGame') ? 'From 20 points: rallies with either team on 20 or more before them (fifth set: 10)' : '',
       has('versus') ? 'Team vs opponents: both teams over the same matches' : '',
     ].filter(Boolean).join(' · ')
-    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => inked(cells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
+    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => inked(scopedCells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
   })
   return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${PARTS_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}${template.head ? headColor(template.head) : ''}</style></head><body>${pages.join('')}</body></html>`
 }

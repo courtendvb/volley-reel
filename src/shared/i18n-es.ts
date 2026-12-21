@@ -2,6 +2,20 @@
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in. A key missing here
 // falls back to English (i18n-en.ts).
 export const ES: Record<string, string> = {
+  "部品の集計対象": "Datos de la sección",
+  "直近{0}試合": "Últimos {0} partidos",
+  "試合を指定": "Elegir partidos",
+  "対象外の試合指定を解除": "Quitar partidos no disponibles",
+  "条件に合う完了ラリー全体を集計します（切り返しを含む）": "Incluye los rallies completos que cumplen los filtros, incluso los contraataques.",
+  "日付未設定の試合は直近集計の対象外": "Los partidos sin fecha se excluyen de los filtros recientes.",
+  "直近・ラリー条件はひな形、試合指定はこのチームだけに保存": "Los filtros recientes y de rallies se guardan en la plantilla; los partidos concretos, solo para este equipo.",
+  "指定: {0}試合": "Seleccionados: {0} partidos",
+  "直近{0}試合（対象: {1}試合）": "Últimos {0} partidos ({1} incluidos)",
+  "対象: {0}試合": "Alcance: {0} partidos",
+  "対象外・未読込: {0}試合": "No disponibles o fuera del informe: {0} partidos",
+  "該当: {0}ラリー": "Coinciden: {0} rallies",
+  "部品の対象試合を確認してください": "Revisa los partidos de la sección",
+  "条件に該当するデータがありません": "No hay datos que cumplan los filtros",
   "対戦相手分析": "Análisis del rival",
   "相手の全体像、主力選手と攻撃・サーブの傾向を整理します。": "Resume al rival, sus jugadores clave y sus tendencias de ataque y saque.",
   "自チーム振り返り": "Revisión del propio equipo",

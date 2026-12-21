@@ -1732,17 +1732,6 @@ td.jump { cursor: pointer; text-decoration: underline dotted; text-underline-off
 .shift-meeting h4 { display: flex; gap: var(--space-4); align-items: center; margin: 0 0 var(--space-2); }
 .shift-meeting ul { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
 
-/* Draggable workspace boundaries; kept out of the grid so the existing panels stay mounted. */
-.workspace > .sidebar, .workspace > .right-col { position: relative; min-width: 0; }
-.workspace-divider { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 5; cursor: col-resize; touch-action: none; outline: none; }
-.workspace-divider.left { right: -5px; }
-.workspace-divider.right { left: -5px; }
-.workspace-divider::after { content: ''; position: absolute; top: calc(50% - 20px); bottom: calc(50% - 20px); left: 3px; right: 3px; border-radius: 3px; background: var(--border-strong); }
-.workspace-divider:hover, .workspace-divider:focus-visible, .workspace-divider:active { background: var(--primary-light); }
-.workspace-divider:hover::after, .workspace-divider:focus-visible::after, .workspace-divider:active::after { background: var(--primary); }
-.sidebar.narrow-list .play-row { grid-template-columns: 18px 28px 30px minmax(0, 1fr) 86px 76px; gap: 4px; padding-inline: 8px; }
-.sidebar.narrow-list .filter-row { flex-wrap: wrap; }
-.sidebar.narrow-list .filter-row .chips { min-width: 0; }
 @media (max-width: 700px) {
   .settings-body { flex-direction: column; }
   .settings-nav { flex-direction: row; min-width: 0; max-width: none; max-height: 150px; overflow: auto; padding: 0 0 var(--space-3); border-right: 0; border-bottom: 1px solid var(--border); }

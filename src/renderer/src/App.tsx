@@ -119,8 +119,6 @@ import { useExport } from './app/useExport'
 import { useShortcuts } from './app/useShortcuts'
 import { nextCorrectedPlay, planQuickAdvance, type QuickAdvance } from './app/quickAdvance'
 import { displaySearchRows } from './app/displaySearchRows'
-import { paneRange, useWorkspaceLayout, workspaceWidths } from './app/useWorkspaceLayout'
-import { WorkspaceDivider } from './components/WorkspaceDivider'
 import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
 import { AskHost } from './components/AskDialog'
@@ -354,16 +352,8 @@ export function App() {
   const [rightTab, setRightTab] = useState<RightTab>(() => { try { const r = localStorage.getItem('vr.rightTab'); return RIGHT_TABS.find(x => x === r) ?? 'scene' } catch { return 'scene' } })
   useEffect(() => { try { localStorage.setItem('vr.rightTab', rightTab) } catch { /* not kept */ } }, [rightTab])
   // The right column folded to a thin strip, for a bigger video; kept on this computer.
-  const workspaceLayout = useWorkspaceLayout()
-  const [wideRightFolded, setWideRightFolded] = useState(() => { try { return localStorage.getItem('vr.rightFolded') === '1' } catch { return false } })
-  useEffect(() => { try { localStorage.setItem('vr.rightFolded', wideRightFolded ? '1' : '0') } catch { /* not kept */ } }, [wideRightFolded])
-  // Compact windows show one side at a time. Returning to a wide window restores its own layout.
-  const [compactPane, setCompactPane] = useState<'left' | 'right' | 'none'>('left')
-  const rightFolded = workspaceLayout.compact ? compactPane !== 'right' : wideRightFolded
-  const setRightFolded = (folded: boolean | ((previous: boolean) => boolean)) => {
-    if (workspaceLayout.compact) setCompactPane(p => (typeof folded === 'function' ? folded(p !== 'right') : folded) ? (p === 'right' ? 'left' : p) : 'right')
-    else setWideRightFolded(folded)
-  }
+  const [rightFolded, setRightFolded] = useState(() => { try { return localStorage.getItem('vr.rightFolded') === '1' } catch { return false } })
+  useEffect(() => { try { localStorage.setItem('vr.rightFolded', rightFolded ? '1' : '0') } catch { /* not kept */ } }, [rightFolded])
   // The one panel under the video (StageTabs), or none for the biggest video; kept on this computer.
   const [stagePanel, setStagePanel] = useState<StagePanel | null>(() => { try { const v = localStorage.getItem('vr.stagePanel'); return v === 'none' ? null : (STAGE_PANELS as readonly string[]).includes(v ?? '') ? v as StagePanel : v === 'display' || v === 'court' ? 'view' : 'edit' } catch { return 'edit' } })
   useEffect(() => { try { localStorage.setItem('vr.stagePanel', stagePanel ?? 'none') } catch { /* not kept */ } }, [stagePanel])
@@ -1244,12 +1234,7 @@ export function App() {
   const rightEditing = !focusEdit && !rightFolded && rightTab === 'scene' && (!!activeClipId || !!cardEdit)
   const [leftFoldAsked, setLeftFoldAsked] = useState(false)
   useEffect(() => { if (!rightEditing) setLeftFoldAsked(false) }, [rightEditing])
-  const leftFolded = workspaceLayout.compact ? compactPane !== 'left' : rightEditing && leftFoldAsked
-  const setLeftFolded = (folded: boolean) => {
-    if (workspaceLayout.compact) setCompactPane(folded ? 'none' : 'left')
-    else setLeftFoldAsked(folded)
-  }
-  const paneWidths = workspaceWidths(workspaceLayout.width, workspaceLayout.preferred, { left: leftFolded, right: rightFolded }, workspaceLayout.priority)
+  const leftFolded = rightEditing && leftFoldAsked
   const {
     scopedNow, setAnns, setAnnScope, setObjectSpan, insertImage, pasteImage, placeImage, paletteSelection, putPaletteItem, copyObjects, pasteObjects,
   } = useObjects({
@@ -1597,21 +1582,21 @@ export function App() {
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
           <button className="primary" onClick={() => setPicker('edit')}>{t('試合を選ぶ')}</button></div>
       ) : (
-        <main className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`} style={{ gridTemplateColumns: focusEdit ? 'minmax(0, 1fr)' : `${paneWidths.left}px minmax(0, 1fr) ${paneWidths.right}px` }}>
-          <aside className={`sidebar${paneWidths.left <= 375 ? ' narrow-list' : ''}`} onPointerDownCapture={() => { focusPane.current = 'list' }}>
+        <main className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
+          <aside className="sidebar" onPointerDownCapture={() => { focusPane.current = 'list' }}>
             {leftFolded && (
               <div className="left-strip">
-                <button className="left-fold" onClick={() => setLeftFolded(false)} title={t('左の欄を開く')} aria-label={t('左の欄を開く')}>»</button>
-                <button className="left-strip-tab" onClick={() => setLeftFolded(false)} title={t('左の欄を開く')}>{t('プレー一覧')}</button>
+                <button className="left-fold" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')} aria-label={t('左の欄を開く')}>»</button>
+                <button className="left-strip-tab" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')}>{t('プレー一覧')}</button>
               </div>
             )}
             <div className="sidebar-head">
               <CheckPicker className="match-select" label={t('検索する試合')} all={t('すべての試合（{0}）', project.matches.length)}
                 options={project.matches.map(m => ({ key: m.id, label: m.name }))} selected={matchIds}
                 onChange={ids => { setMatchIds(ids); if (ids.length && !ids.includes(matchId ?? '')) setMatchId(ids[0]) }} />
-              {(rightEditing || workspaceLayout.compact) && (
-                <button className="left-fold" onClick={() => { setLeftFolded(true); focusPane.current = 'scene' }}
-                  title={workspaceLayout.compact ? t('左の欄をたたむ') : t('編集のあいだ左の欄をたたむ')} aria-label={t('左の欄をたたむ')}>«</button>
+              {rightEditing && (
+                <button className="left-fold" onClick={() => { setLeftFoldAsked(true); focusPane.current = 'scene' }}
+                  title={t('編集のあいだ左の欄をたたむ')} aria-label={t('左の欄をたたむ')}>«</button>
               )}
             </div>
             {!courtFixOn && matchIds.length !== 1 && project.matches.length > 1 && (
@@ -1663,7 +1648,6 @@ export function App() {
           {!focusEdit && courtFixPanel()}
           {/* Fixed at the foot of the column, so the switch stays where it is whether the court is open or not. */}
           {subCourtSwitch()}
-          {!leftFolded && !focusEdit && <WorkspaceDivider side="left" width={paneWidths.left} {...paneRange('left', workspaceLayout.width, rightFolded)} onResize={w => workspaceLayout.setPane('left', w)} onReset={() => workspaceLayout.resetPane('left')} />}
           </aside>
           <section className="stage">
             {focusEdit && (
@@ -1926,7 +1910,6 @@ export function App() {
             </div>
           </section>
           <div className="right-col" onPointerDownCapture={() => { focusPane.current = 'scene' }}>
-            {!rightFolded && !focusEdit && <WorkspaceDivider side="right" width={paneWidths.right} {...paneRange('right', workspaceLayout.width, leftFolded)} onResize={w => workspaceLayout.setPane('right', w)} onReset={() => workspaceLayout.resetPane('right')} />}
             {rightFolded && <RightStrip tab={rightTab} badge={exportBadge} onOpen={tab => { setRightTab(tab); setRightFolded(false) }} />}
             {(['head', 'list'] as const).map(part => {
               const panel = <VideoPanel key={part} part={part}

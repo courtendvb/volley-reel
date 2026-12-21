@@ -1,7 +1,7 @@
 // Durable JSON files shared by the library and projects.
 import { existsSync } from 'node:fs'
-import { open, readFile, readdir, rename } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { open, readFile, readdir, rename, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 
 // Saves to the same file run one after another, in the order asked: two at once would share the
 // .tmp file, and an older save finishing last would overwrite a newer one.
@@ -26,6 +26,26 @@ export function withFileQueue<T>(file: string, operation: () => Promise<T>): Pro
 // A missing primary must still be discoverable by a directory listing.
 export async function jsonNames(dir: string): Promise<string[]> {
   return [...new Set((await readdir(dir)).filter(f => /\.json(?:\.bak)?$/.test(f)).map(f => f.replace(/\.bak$/, '')))]
+}
+
+// The documents of a folder whose deleted ones go to its deleted/ (`<name>-<when>.json`). Older versions left
+// the .bak behind when deleting: one no newer than the deletion is not a document that lost its file.
+export async function liveNames(dir: string): Promise<string[]> {
+  const gone = new Map<string, number>(), deleted = join(dir, 'deleted')
+  if (existsSync(deleted)) for (const f of await jsonNames(deleted)) {
+    const m = /^(.*)-(\d+)\.json$/.exec(f)
+    if (m) gone.set(`${m[1]}.json`, Math.max(gone.get(`${m[1]}.json`) ?? 0, +m[2]))
+  }
+  const out: string[] = []
+  for (const f of await jsonNames(dir)) {
+    const when = gone.get(f)
+    if (when !== undefined && !existsSync(join(dir, f))) {
+      const left = await stat(join(dir, `${f}.bak`)).catch(() => null) // null: archived just now
+      if (!left || left.mtimeMs <= when) continue
+    }
+    out.push(f)
+  }
+  return out
 }
 
 // Archive a document and its backup together. A pending save must not resurrect it.

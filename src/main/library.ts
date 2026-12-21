@@ -24,7 +24,7 @@ import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
 import { needsPrepare, prepare, probe } from './media'
-import { archiveJSON, fmt, jsonNames, readJSON, safeId, writeJSON } from './store'
+import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 import { withServeMark } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
@@ -543,16 +543,8 @@ export class Library {
         lib.notices.push(t('全プロジェクト共通の設定が読めませんでした（アプリの標準を使います）'))
       }
     }
-    const matchDir = join(dir, 'matches'), deletedDir = join(matchDir, 'deleted')
-    // Older versions left a .bak in matches/ when deleting a match. Do not resurrect those.
-    const archived = new Map<string, number>()
-    if (existsSync(deletedDir)) for (const f of await jsonNames(deletedDir)) {
-      const m = /^(.*)-(\d+)\.json$/.exec(f)
-      if (m) archived.set(`${m[1]}.json`, Math.max(archived.get(`${m[1]}.json`) ?? 0, +m[2]))
-    }
-    for (const f of await jsonNames(matchDir)) {
+    for (const f of await liveNames(join(dir, 'matches'))) {
       try {
-        if (!existsSync(join(matchDir, f)) && archived.has(f) && (await stat(join(matchDir, `${f}.bak`))).mtimeMs <= archived.get(f)!) continue
         const { data: m, fromBackup } = await readJSON<Match>(join(dir, 'matches', f))
         if (fromBackup) lib.notices.push(t('試合「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', m.name))
         lib.matches.set(m.id, repairedDate(m))

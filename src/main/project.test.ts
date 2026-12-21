@@ -176,6 +176,19 @@ describe('Deleting, and undoing it', () => {
     expect((await p.listVideos()).map(x => x.id)).not.toContain(v.id)
   })
 
+  it("doesn't bring back scenes and videos an older version deleted, leaving their backups", async () => {
+    const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
+    for (const kind of ['reels', 'videos']) {
+      await mkdir(join(dir, kind, 'deleted'), { recursive: true })
+      await writeFile(join(dir, kind, 'old.json.bak'), JSON.stringify({ id: 'old', name: 'Old', sceneIds: [] }))
+      await writeFile(join(dir, kind, 'deleted', `old-${Date.now() + 1000}.json`), JSON.stringify({ id: 'old', name: 'Old', sceneIds: [] }))
+    }
+    expect((await p.listReels()).map(x => x.id)).not.toContain('old')
+    expect((await p.listVideos()).map(x => x.id)).not.toContain('old')
+    expect(existsSync(join(dir, 'reels', 'old.json'))).toBe(false)
+    expect(p.notices).toEqual([])
+  })
+
   it('finds a video when only its backup remains', async () => {
     const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
     const v = { id: 'v1', name: 'Original', sceneIds: [] } as never

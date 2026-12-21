@@ -20,7 +20,7 @@ import type { Match, ParsedDVW, PlayerRole, ProjectInfo, ProjectSettings } from 
 import { cleanRoles } from '../shared/roles'
 import type { Library } from './library'
 import { SHARED_GROUPS, SHARED_GROUP_NAMES, cleanGroups, cleanShared, groupsWithValues, resolveShared, splitShared, validTheme, type SharedGroup } from '../shared/sharedSettings'
-import { archiveJSON, jsonNames, readJSON, safeId, writeJSON } from './store'
+import { archiveJSON, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
 
 // A scene's or video's file into deleted/, its .bak first: a list read at the same moment then finds
@@ -217,7 +217,7 @@ export class Project {
 
   async listVideos(): Promise<Video[]> {
     const out: Video[] = []
-    for (const f of await jsonNames(join(this.dir, 'videos'))) {
+    for (const f of await liveNames(join(this.dir, 'videos'))) {
       try {
         const { data, fromBackup } = await readJSON<Video>(join(this.dir, 'videos', f))
         if (fromBackup) this.notices.push(t('動画「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))
@@ -307,7 +307,7 @@ export class Project {
   // One file per reel (design §5), so a bad write can only ever cost one reel.
   async listReels(): Promise<Reel[]> {
     const out: Reel[] = []
-    for (const f of await jsonNames(join(this.dir, 'reels'))) {
+    for (const f of await liveNames(join(this.dir, 'reels'))) {
       try {
         const { data, fromBackup } = await readJSON<Reel>(join(this.dir, 'reels', f))
         if (fromBackup) this.notices.push(t('シーン「{0}」のファイルが読めなかったため、1つ前の保存から復元しました', data.name))

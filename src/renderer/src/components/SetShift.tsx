@@ -63,14 +63,14 @@ function Court({ line, base, name }: { line: ShiftLine; base: ShiftLine | null; 
 }
 
 function CompareTable({ lines, base }: { lines: ShiftLine[]; base: ShiftLine }) {
-  const shade = (v: number) => ({ background: `color-mix(in srgb, #38BDF8 ${Math.round(Math.min(1, Math.abs(v) / 0.2) * 38)}%, transparent)` })
+  const shade = (v: number) => ({ background: `color-mix(in srgb, var(--primary) ${Math.round(Math.min(1, Math.abs(v) / 0.2) * 38)}%, var(--surface))` })
   const bs = base.shift
   const share = (l: ShiftLine, k: SetPlace) => { const n = SET_PLACES.reduce((a, p) => a + l.counts[p], 0); return n ? l.counts[k] / n : null }
   return (
     <table className="analysis-table shift-table">
-      <thead><tr><th>{t('対象')}</th>{SET_PLACES.map(k => <th key={k}>{PLACE_NAMES[k]}</th>)}<th className="key">{t('基準比ズレ')}</th><th>HHI</th><th>n</th><th>{t('ひとこと')}</th></tr></thead>
+      <thead><tr><th>{t('対象')}</th>{SET_PLACES.map(k => <th key={k}>{PLACE_NAMES[k]}</th>)}<th className="key">{t('基準比ズレ')}</th><th>HHI</th><th>n</th><th className="shift-say">{t('ひとこと')}</th></tr></thead>
       <tbody>
-        <tr className="total shift-base"><th>{t('基準（全試合）')}</th>{SET_PLACES.map(k => <td key={k}>{share(base, k) === null ? '' : pct(share(base, k)!)}</td>)}<td>{bs?.tvd == null ? '—' : pct(bs.tvd)}</td><td>{bs ? bs.hhi.toFixed(2) : ''}</td><td>{bs?.n ?? 0}</td><td>{bs ? focusName(bs.focus) : ''}</td></tr>
+        <tr className="total shift-base"><th>{t('基準（全試合）')}</th>{SET_PLACES.map(k => <td key={k}>{share(base, k) === null ? '' : pct(share(base, k)!)}</td>)}<td>{bs?.tvd == null ? '—' : pct(bs.tvd)}</td><td>{bs ? bs.hhi.toFixed(2) : ''}</td><td>{bs?.n ?? 0}</td><td className="shift-say">{bs ? focusName(bs.focus) : ''}</td></tr>
         {lines.map(l => {
           const s = l.shift
           return (
@@ -104,8 +104,8 @@ function Profile({ lines, by, onPick }: { lines: ProfileLine[]; by: SetBy; onPic
       <thead><tr>
         <th>{t('見方')}</th>
         <th className="key" title={t('条件ごとの配分が、全体の配分からどれだけ違うか')}>{t('条件による違い')}</th><th title={t('同じセット数なら偶然だけで出るズレの目安')}>{t('偶然の目安')}</th><th>{t('判定')}</th>
-        <th title={t('同じ条件の中で、試合ごとの配分が、その条件の合計からどれだけ違うか')}>{t('試合ごとのブレ')}</th>
-        <th>{t('いちばん動いた所')}</th>
+        <th className="shift-say" title={t('同じ条件の中で、試合ごとの配分が、その条件の合計からどれだけ違うか')}>{t('試合ごとのブレ')}</th>
+        <th className="shift-say">{t('いちばん動いた所')}</th>
       </tr></thead>
       <tbody>
         {lines.map(l => (
@@ -124,7 +124,7 @@ function Profile({ lines, by, onPick }: { lines: ProfileLine[]; by: SetBy; onPic
         ))}
         <tr className="total"><th>{t('総合')}</th>
           <td className="key">{allCond === null ? '—' : pct(allCond)}</td><td /><td>{allCond === null ? '' : say(allCond, cond.some(l => l.real))}</td>
-          <td>{allBlur === null ? '' : <>{pct(allBlur)} {say(allBlur, blurs.some(x => x.real))}</>}</td><td />
+          <td className="shift-say">{allBlur === null ? '' : <>{pct(allBlur)} {say(allBlur, blurs.some(x => x.real))}</>}</td><td />
         </tr>
       </tbody>
     </table>

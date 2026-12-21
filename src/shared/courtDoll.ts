@@ -5,7 +5,7 @@
 // it is drawn again when it is moved or the court is seen another way. Pure: no DOM.
 import type { Annotation } from './annotation'
 import { respot } from './courtSpots'
-import { courtCamera, courtCorners, type CourtCamera, type CourtView, type P3 } from './reportBoard'
+import { courtCamera, courtCorners, courtRoof, type CourtCamera, type CourtView, type P3 } from './reportBoard'
 
 export const DOLL_POSES = ['stand', 'receive', 'set', 'spike', 'ready', 'block', 'serve'] as const
 // ball: a ball in the same metres as the mannequins, its height off the floor set as a jump's is.
@@ -102,7 +102,7 @@ export function makeDoll(view: DollStage, pt: [number, number], pose: DollPose, 
 // A doll drawn again by this camera (the one its points were drawn by), posed or turned another way, or
 // moved: its floor point is where it was dragged to. Anything else is as it was.
 export function redoll(a: Annotation, view: DollStage, change: { pose?: DollPose; face?: number; lift?: number } = {}): Annotation {
-  if (a.kind === 'polygon' && a.spots) return 'at' in view ? a : respot(a, courtCorners(view))
+  if (a.kind === 'polygon' && a.spots) return 'at' in view ? a : respot(a, courtCorners(view), courtRoof(view))
   if (a.kind !== 'polygon' || !a.doll) return a
   const cam = cameraOf(view)
   const was = placed(cam, a.doll.pose, a.doll.face, a.doll.at, a.doll.lift).points[GROUND], now = a.points[GROUND]
@@ -114,27 +114,29 @@ export function redoll(a: Annotation, view: DollStage, change: { pose?: DollPose
 // The dolls seen by another camera: each stands where it stood on the court (its points, drawn by the
 // camera before, say nothing of where it is).
 export const redollAll = (list: Annotation[], view: CourtView) => {
-  const cam = courtCamera(view), corners = courtCorners(view)
-  return list.map(a => (a.kind === 'polygon' && a.doll ? { ...a, ...placed(cam, a.doll.pose, a.doll.face, a.doll.at, a.doll.lift) } : respot(a, corners)))
+  const cam = courtCamera(view), corners = courtCorners(view), roof = courtRoof(view)
+  return list.map(a => (a.kind === 'polygon' && a.doll ? { ...a, ...placed(cam, a.doll.pose, a.doll.face, a.doll.at, a.doll.lift) } : respot(a, corners, roof)))
 }
 // The court and what is drawn on it, in the order they are drawn: a player's landings on the floor, the
 // floor's lines, then what was drawn in the order it was stacked in (重なり), the net among it just above
 // the topmost mannequin beyond it (the net stands in front of them; what was put behind one of them is
 // behind the net too). The mannequins keep the places they were stacked in, the farther drawn first.
+// An attack's lines pass over the net, so they are drawn on it, under what stands on the near side.
 // view: the court's, when known: then a drawing lying wholly on the floor beyond the net (a line, an arrow,
 // a shape drawn there) is behind the net as well, as it would be seen.
+const PAINT_PART = /^court-paint/ // the painted floor, under everything
 const NET_PART = /^court-(net|mesh|post|cable|antenna)/
 export function onCourt(lines: Annotation[], list: Annotation[], view?: DollStage): Annotation[] {
   const along = (a: Annotation) => (a.kind === 'polygon' && a.doll ? a.doll.at[1] : null)
-  const net = lines.filter(a => NET_PART.test(a.id)), floorLines = lines.filter(a => !net.includes(a))
-  const spots = list.filter(a => a.kind === 'polygon' && !!a.spots), rest = list.filter(a => !spots.includes(a))
+  const net = lines.filter(a => NET_PART.test(a.id)), paint = lines.filter(a => PAINT_PART.test(a.id)), floorLines = lines.filter(a => !NET_PART.test(a.id) && !PAINT_PART.test(a.id))
+  const spots = list.filter(a => a.kind === 'polygon' && !!a.spots && !a.spots.from), air = list.filter(a => a.kind === 'polygon' && !!a.spots?.from), rest = list.filter(a => !spots.includes(a) && !air.includes(a))
   const dolls = rest.filter(a => along(a) !== null).sort((a, b) => along(b)! - along(a)!)
   let k = 0
   const stacked = rest.map(a => (along(a) !== null ? dolls[k++] : a))
   const cut = net.length ? stacked.reduce((at, a, i) => (along(a)! > 9 ? i + 1 : at), 0) : 0
   const far = net.length && view ? beyondNet(cameraOf(view)) : () => false
   const front = stacked.slice(cut).filter(a => along(a) === null && far(a))
-  return [...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...stacked.slice(cut).filter(a => !front.includes(a))]
+  return [...paint, ...spots, ...floorLines, ...stacked.slice(0, cut), ...front, ...net, ...air, ...stacked.slice(cut).filter(a => !front.includes(a))]
 }
 // Whether a drawing lies on the floor on the far side of the net, every point of it: the side away from the
 // camera. Text by where it stands.

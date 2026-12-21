@@ -171,7 +171,7 @@ export function AnnotationTools(p: Props) {
               return rest as Annotation
             }))}>{t('グループ解除')}</button>
         )}
-        <span className="muted small">{picked.length > 1 ? t('{0} 個をまとめて編集中', picked.length) : sel ? t('{0}{1} を編集中', isDoll(sel) ? t('マネキン') : isSpots(sel) ? (sel.kind === 'polygon' && sel.spots?.heat ? t('ヒートマップ') : t('落下点')) : KIND_LABEL[sel.kind], sel.kind === 'text' ? t('「{0}」', sel.text) : '') : t('次に描く図形の書式')}</span>
+        <span className="muted small">{picked.length > 1 ? t('{0} 個をまとめて編集中', picked.length) : sel ? t('{0}{1} を編集中', isDoll(sel) ? t('マネキン') : isSpots(sel) ? (sel.kind === 'polygon' && sel.spots?.heat ? t('ヒートマップ') : sel.kind === 'polygon' && sel.spots?.from ? t('打点からのライン') : t('落下点')) : KIND_LABEL[sel.kind], sel.kind === 'text' ? t('「{0}」', sel.text) : '') : t('次に描く図形の書式')}</span>
       </div>
 
       {p.court && zonesOpen && (

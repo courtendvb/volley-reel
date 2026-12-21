@@ -14,7 +14,7 @@
 import { floorQuad, halfFloorQuad, homography, moveOnFloor, project, refloorQuad, restandQuad, standQuad, type CourtFit, type Ctx, type ZoneCell, courtCamera, zoneCellQuad } from './court'
 import type { DiscPart } from './disc'
 import { drawDoll, type Doll } from './courtDoll'
-import { drawSpots, spotsOnPicture, type Spots } from './courtSpots'
+import { drawSpots, spotsReach, type Spots } from './courtSpots'
 
 // A player silhouette's pose: waiting, receiving (wide and low) or blocking (arms up, off the floor).
 export type Pose = 'player' | 'receive' | 'block'
@@ -164,7 +164,7 @@ export type PointsAnnotation = Extract<Annotation, { points: [number, number][] 
 // The outline a shape of points is drawn with: its points, a bent triangle's sides as curves.
 export function outlineOf(a: PointsAnnotation): Pt[] {
   if (a.kind === 'polygon' && a.doll) return hull(a.points)
-  if (a.kind === 'polygon' && a.spots) { const on = spotsOnPicture(a.points, a.spots), d = 0.012; return on.length ? hull(on.flatMap(([x, y]) => [[x - d, y - d], [x + d, y - d], [x - d, y + d], [x + d, y + d]] as Pt[])) : a.points }
+  if (a.kind === 'polygon' && a.spots) { const on = spotsReach(a.points, a.spots), d = 0.012; return on.length ? hull(on.flatMap(([x, y]) => [[x - d, y - d], [x + d, y - d], [x - d, y + d], [x + d, y + d]] as Pt[])) : a.points }
   if (a.kind !== 'polygon' || !a.bend || a.points.length !== 3) return a.points
   const [tip, b, c] = a.points, [bx, by] = a.bend, n = 24
   const side = (from: Pt, to: Pt): Pt[] => {
@@ -641,7 +641,7 @@ export function hitTest(ctx: Ctx, list: Annotation[], x: number, y: number, W: n
     if (a.locked) continue
     if (a.kind === 'arrow') { if (nearPath(arrowPath(a), false, a.width)) return a; continue }
     if (a.kind === 'freehand' || a.kind === 'polyline') { if (nearPath(a.points, false, a.width)) return a; continue }
-    if (a.kind === 'polygon') { const ring = outlineOf(a); if (nearPath(ring, true, a.width) || (a.fill && pointInPolygon(x, y, ring))) return a; continue }
+    if (a.kind === 'polygon') { const ring = outlineOf(a); if (nearPath(ring, true, a.width) || ((a.fill || a.spots) && pointInPolygon(x, y, ring))) return a; continue }
     if ((a.kind === 'image' || a.kind === 'text') && a.quad) { if (nearPath(quadRing(a.quad), true, 0) || pointInPolygon(x, y, quadRing(a.quad))) return a; continue }
     const b = bounds(ctx, a, W, H)
     if (x >= b.x - tx && x <= b.x + b.w + tx && y >= b.y - ty && y <= b.y + b.h + ty) return a
@@ -745,7 +745,7 @@ function drawKind(ctx: Ctx, a: Annotation, W: number, H: number, s: number, imag
     }
     default: {
       if (a.points.length < 2) break
-      if (a.kind === 'polygon' && a.spots) { drawSpots(ctx, a.points, a.spots, a.fill ?? a.color, a.fillOpacity ?? 1, a.color, a.width, W, H, s); break }
+      if (a.kind === 'polygon' && a.spots) { drawSpots(ctx, a.points, a.spots, a.fill ?? (a.spots.from ? undefined : a.color), a.fillOpacity ?? 1, a.color, a.width, W, H, s); break }
       if (a.kind === 'polygon' && a.doll) { drawDoll(ctx, a.points, a.doll, a.fill ?? '#D9B98C', a.color, W, H); break }
       if (a.kind === 'polygon' && a.round && !a.bend && a.points.length >= 3) { ctx.beginPath(); roundedRing(ctx, a.points.map(([x, y]) => [x * W, y * H] as Pt), a.round); ctx.closePath(); fillAndStroke(ctx, a, a.width * s); break }
       ctx.beginPath()

@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readJSON, retryBusy, writeJSON } from './store'
+import { archiveJSON, jsonNames, readJSON, retryBusy, writeJSON } from './store'
 
 let dir: string
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'vr-store-')) })
@@ -31,6 +31,35 @@ describe('writeJSON', () => {
     const g = join(dir, 'c.json')
     await writeJSON(g, { n: 2 })
     expect((await readJSON<{ n: number }>(g)).data.n).toBe(2)
+  })
+
+  it('keeps the good backup when writing a new version over broken JSON', async () => {
+    const f = join(dir, 'broken.json')
+    await writeJSON(f, { n: 1 }); await writeJSON(f, { n: 2 })
+    await writeFile(f, '{broken')
+    await writeJSON(f, { n: 3 })
+    expect(JSON.parse(await readFile(`${f}.bak`, 'utf8'))).toEqual({ n: 1 })
+    expect(await readFile(`${f}.broken`, 'utf8')).toBe('{broken')
+  })
+
+  it('lists and restores a backup whose primary is missing', async () => {
+    const f = join(dir, 'a.json')
+    await writeJSON(f, { n: 1 }); await writeJSON(f, { n: 2 })
+    await rm(f)
+    expect(await jsonNames(dir)).toEqual(['a.json'])
+    expect(await readJSON(f)).toEqual({ data: { n: 1 }, fromBackup: true })
+    expect(JSON.parse(await readFile(f, 'utf8'))).toEqual({ n: 1 })
+  })
+
+  it('queues archive after pending writes, with no backup left to resurrect', async () => {
+    const f = join(dir, 'a.json'), archive = join(dir, 'archive.json')
+    await writeJSON(f, { n: 0 })
+    const pending = writeJSON(f, { n: 1 })
+    const deletion = archiveJSON(f, archive)
+    await Promise.all([pending, deletion])
+    expect(await jsonNames(dir)).toEqual(['archive.json'])
+    expect((await readJSON(archive)).data).toEqual({ n: 1 })
+    await expect(readJSON(f)).rejects.toThrow()
   })
 })
 

@@ -77,13 +77,13 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
     latest.current = { ...latest.current, reels: latest.current.reels.filter(r => !gone.has(r.id)) }
     setReels(rs => rs.filter(r => !gone.has(r.id)))
     if (latest.current.reelId && gone.has(latest.current.reelId)) { setReelId(null); setActiveClipId(null) }
-    for (const id of ids) { forget(`scene:${id}`); void api.deleteReel(id) }
+    for (const id of ids) forget(`scene:${id}`, () => api.deleteReel(id))
   }
   const removeVideo = (id: string) => {
     const rest = latest.current.videos.filter(v => v.id !== id)
     latest.current = { ...latest.current, videos: rest, video: latest.current.video?.id === id ? rest[0] ?? null : latest.current.video }
     setVideos(rest); setVideoId(cur => (cur === id ? rest[0]?.id ?? null : cur))
-    forget(`video:${id}`); void api.deleteVideo(id)
+    forget(`video:${id}`, () => api.deleteVideo(id))
   }
   // A scene or video as it is now, for undo (null: not there).
   const sceneSnap = (id: string): Snapshot => ({ kind: 'scene', id, value: latest.current.reels.find(x => x.id === id) ?? null })

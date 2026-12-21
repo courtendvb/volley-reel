@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -126,6 +126,20 @@ describe('Saved conditions', () => {
 })
 
 describe('Deleting, and undoing it', () => {
+  it('recovers a missing match but does not resurrect legacy deleted matches with leftover backups', async () => {
+    const libDir = join(dir, 'lib'), matches = join(libDir, 'matches'), deleted = join(matches, 'deleted')
+    await Library.open(libDir)
+    const m = { id: 'm1', name: 'HTH-OKB', date: '2026-09-30', teams: [{ code: 'HTH', name: 'H' }, { code: 'OKB', name: 'O' }], sourceVideoPath: 'v.mp4', videoPath: 'v.mp4', dvwPath: 'a.dvw', warnings: [] }
+    await writeFile(join(matches, 'm1.json.bak'), JSON.stringify(m))
+    await writeFile(join(matches, 'm2.json.bak'), JSON.stringify({ ...m, id: 'm2' }))
+    await mkdir(deleted)
+    await writeFile(join(deleted, `m2-${Date.now() + 1000}.json`), JSON.stringify({ ...m, id: 'm2' }))
+    const lib = await Library.open(libDir)
+    expect(lib.list().map(x => x.id)).toEqual(['m1'])
+    expect(existsSync(join(matches, 'm1.json'))).toBe(true)
+    await lib.deleteMatch('m1')
+    expect((await Library.open(libDir)).list()).toEqual([])
+  })
   it('puts a deleted match back in the library, once', async () => {
     const libDir = join(dir, 'lib')
     await Library.open(libDir)
@@ -160,6 +174,16 @@ describe('Deleting, and undoing it', () => {
     // A list read as it was deleted would restore it from a .bak left behind (readJSON's fallback).
     expect(existsSync(join(dir, 'videos', `${v.id}.json.bak`))).toBe(false)
     expect((await p.listVideos()).map(x => x.id)).not.toContain(v.id)
+  })
+
+  it('finds a video when only its backup remains', async () => {
+    const p = await Project.create(dir, library, { name: 'P', ourTeamCodes: ['HTH'], matchIds: [] })
+    const v = { id: 'v1', name: 'Original', sceneIds: [] } as never
+    await p.saveVideo(v)
+    await p.saveVideo({ id: 'v1', name: 'Later', sceneIds: [] } as never)
+    await rm(join(dir, 'videos', 'v1.json'))
+    expect((await p.listVideos()).find(x => x.id === 'v1')?.name).toBe('Original')
+    expect(p.notices.join()).toContain('復元')
   })
 })
 

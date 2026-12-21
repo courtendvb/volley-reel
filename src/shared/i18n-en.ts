@@ -1,6 +1,9 @@
 // English for the interface (see i18n.ts): Japanese as written in the code → English.
 // Keys are the exact strings passed to t(); {0}, {1}… are the values filled in.
 export const EN: Record<string, string> = {
+  "フォルダが見つかりません": "Folder not found",
+  "前回の倉庫を開けませんでした: {0}（{1}）。接続を確認してから倉庫を選び直してください。": "Could not open your previous library: {0} ({1}). Check the connection, then select the library again.",
+  "削除を保存できませんでした: {0}": "Could not save the deletion: {0}",
   "元のファイルを戻せませんでした。次のファイルを確認してください: {0}": "Could not restore the previous files. Check these files: {0}",
   "同じ名前のスカウトまたは時刻変換ファイルがあります。上書きしますか？": "A scout or timing map file with the same name exists. Overwrite it?",
   "分析するチームを選びます。ホーム・アウェイにかかわらず、選んだチームが「自チーム」になります。": "Choose the team to analyze. It will be your team whether it played home or away.",

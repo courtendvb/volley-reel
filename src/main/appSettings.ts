@@ -31,9 +31,19 @@ export function readSettings(): AppSettings {
 export function saveSettings(patch: Partial<AppSettings>): void {
   if (process.env.VR_SMOKE) return // smoke runs never touch the user's settings
   const file = settingsFile()
-  const stored = readStored()
-  if (!stored && existsSync(file)) copyFileSync(file, `${file}.broken`)
-  if (existsSync(file) && stored) copyFileSync(file, `${file}.bak`)
+  let stored: AppSettings | null = null
+  if (existsSync(file)) {
+    const raw = readFileSync(file, 'utf8') // an access error must not be treated as corrupt data
+    try { stored = JSON.parse(raw) } catch { /* preserve and recover below */ }
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+      copyFileSync(file, `${file}.bak.tmp`)
+      renameSync(`${file}.bak.tmp`, `${file}.bak`)
+    } else {
+      copyFileSync(file, `${file}.broken`)
+      stored = null
+    }
+  }
+  if (!stored && existsSync(`${file}.bak`)) stored = JSON.parse(readFileSync(`${file}.bak`, 'utf8'))
   writeFileSync(`${file}.tmp`, JSON.stringify({ ...stored, ...patch }, null, 2))
   renameSync(`${file}.tmp`, file)
 }

@@ -73,6 +73,7 @@ if (process.env.VR_SMOKE_MEM) app.commandLine.appendSwitch('js-flags', '--expose
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 let library: Library | null = null
+const startupNotices: string[] = []
 let project: Project | null = null
 let lastCompareDir: string | null = null
 let compares!: CompareStore // set when the app is ready
@@ -171,11 +172,20 @@ app.whenReady().then(async () => {
   // Packs shipped with the app: resources/packs when installed, vendor/packs in development. A
   // self-check reads them only when given (VR_PACKS_DIR), so its results don't depend on them.
   Library.bundledPacks = process.env.VR_PACKS_DIR || (process.env.VR_SMOKE ? null : app.isPackaged ? join(process.resourcesPath, 'packs') : join(app.getAppPath(), 'vendor', 'packs'))
-  if (libPath) library = await Library.open(libPath)
+  if (libPath) {
+    try {
+      // An unplugged or unsynced library should not prevent startup or be replaced by an empty one.
+      if (!process.env.VR_SMOKE && !existsSync(libPath)) throw new Error(t('フォルダが見つかりません'))
+      library = await Library.open(libPath)
+    } catch (e) {
+      if (process.env.VR_SMOKE) throw e
+      startupNotices.push(t('前回の倉庫を開けませんでした: {0}（{1}）。接続を確認してから倉庫を選び直してください。', libPath, (e as Error).message))
+    }
+  }
   const last = process.env.VR_PROJECT
   if (process.env.VR_SMOKE && process.env.VR_SMOKE_CORRUPT && last) corruptFirstReel(last)
   if (process.env.VR_SMOKE) registerSmokeIpc(smokeContext)
-  if (last && library && existsSync(join(last, 'project.json'))) project = await Project.open(last, library)
+  if (last && library && (existsSync(join(last, 'project.json')) || existsSync(join(last, 'project.json.bak')))) project = await Project.open(last, library)
   else if (last && library && process.env.VR_SMOKE) { await mkdir(last, { recursive: true }); project = await Project.create(last, library, { name: 'smoke', ourTeamCodes: ['HTH', 'HTA'], matchIds: [] }) }
 
   win = new BrowserWindow({
@@ -458,7 +468,7 @@ function registerIpc(): void {
   // A project's folder goes to the trash (it can be put back from there); the open one can't go.
   ipcMain.handle('project:delete', async (_e, path: string) => {
     if (project && project.dir.toLowerCase() === path.toLowerCase()) throw new Error(t('開いているプロジェクトは削除できません。先にホームへ戻ってください'))
-    if (!existsSync(join(path, 'project.json'))) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
+    if (!existsSync(join(path, 'project.json')) && !existsSync(join(path, 'project.json.bak'))) throw new Error(t('プロジェクトが見つかりません（project.json がありません）'))
     await shell.trashItem(path)
     return recentForHome()
   })
@@ -629,7 +639,7 @@ function registerIpc(): void {
     if (!segs) throw new Error(t('{0} が見つからないか読めません。ラリーだけの動画を作ったときに隣にできたファイルです', basename(f)))
     return segs
   })
-  ipcMain.handle('project:notices', () => project?.takeNotices() ?? library?.notices.splice(0) ?? [])
+  ipcMain.handle('project:notices', () => [...startupNotices.splice(0), ...(project?.takeNotices() ?? library?.notices.splice(0) ?? [])])
   ipcMain.handle('shell:showInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:usagePing', () => readSettings().usagePing !== false)

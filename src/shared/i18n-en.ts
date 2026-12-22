@@ -1994,7 +1994,7 @@ export const EN: Record<string, string> = {
   "他の人のレシーブ時": "When others receive",
   "レシーブ後の本人の攻撃 — {0}": "Receiver's own attack after reception — {0}",
   "レシーブ後のセット配分 — {0}": "Set distribution after reception — {0}",
-  "レシーブ後の表は、レセプションした選手がそのとき前衛か後衛かで分けます（リベロは 1 行）。本人の打数はレセプションからの最初の攻撃。「他の人のレシーブ時」は、味方がレセプションしたときに同じ位置（前衛・後衛）から打った本人の最初の攻撃。セット配分の割合はチーム打数のうち。相手チームは、ここの試合で対戦した分だけです": "The tables after reception are split by whether the receiver was in the front or back row at the time (a libero has one row). The receiver's attempts are first attacks after their reception. “When others receive” is the same player's first attacks from the same row after a teammate received. Distribution shares are of team attacks. Opponents cover only the matches played here",
+  "レシーブ後の表は、レセプションした選手がそのとき前衛か後衛かで分けます（リベロは 1 行）。本人の打数はレセプションからの最初の攻撃。「他の人のレシーブ時」は、味方がレセプションしたときに同じ位置（前衛・後衛）から打った本人の最初の攻撃。セット配分の割合はチーム打数のうち。対象チームだけです": "The tables after reception are split by whether the receiver was in the front or back row at the time (a libero has one row). The receiver's attempts are first attacks after their reception. “When others receive” is the same player's first attacks from the same row after a teammate received. Distribution shares are of team attacks. The target team only",
   "ラインアップがなく位置が分からないレセプション {0} 本は入っていません": "{0} receptions without a lineup (row unknown) are left out",
   "レシーバー": "Receiver",
   "アタッカー別（レセプションからの最初の攻撃）— {0}": "By attacker (the first attack after reception) — {0}",

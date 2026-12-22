@@ -196,6 +196,7 @@ describe('the sets after a reception', () => {
     ['a09SQ+', '*03RQ-', '*05AQ='], // someone else does
     ['a09SQ+', '*05RQ+', '*03AQ-'], // the back-row player receives, jersey 3 hits
     ['a09SQ+', '*05RQ='],
+    ['*03SQ-', 'a09RQ#', 'a09AQ#'], // the opponent receives: left out
   ].map(codes => [...codes, '*p01:00'].map(c => `${c};;;;;;;;${lineup};`).join('\n'))
   const d = parseDVW(DVW.split('[3SCOUT]')[0] + '[3SCOUT]\n' + lines.join('\n') + '\n')
   const [team, opp] = afterRecReport([{ id: 'm', d, side: '*', label: '' }])

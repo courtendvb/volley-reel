@@ -1988,7 +1988,7 @@ export const ES: Record<string, string> = {
   "他の人のレシーブ時": "Cuando reciben otros",
   "レシーブ後の本人の攻撃 — {0}": "Ataque del receptor tras recibir — {0}",
   "レシーブ後のセット配分 — {0}": "Distribución tras la recepción — {0}",
-  "レシーブ後の表は、レセプションした選手がそのとき前衛か後衛かで分けます（リベロは 1 行）。本人の打数はレセプションからの最初の攻撃。「他の人のレシーブ時」は、味方がレセプションしたときに同じ位置（前衛・後衛）から打った本人の最初の攻撃。セット配分の割合はチーム打数のうち。相手チームは、ここの試合で対戦した分だけです": "Las tablas tras la recepción se separan según el receptor estuviera delante o detrás (el líbero tiene una sola fila). Los ataques del receptor son primeros ataques tras su recepción. «Cuando reciben otros» son sus primeros ataques desde la misma línea tras la recepción de un compañero. Los porcentajes de distribución son sobre los ataques del equipo. Los rivales solo incluyen estos partidos",
+  "レシーブ後の表は、レセプションした選手がそのとき前衛か後衛かで分けます（リベロは 1 行）。本人の打数はレセプションからの最初の攻撃。「他の人のレシーブ時」は、味方がレセプションしたときに同じ位置（前衛・後衛）から打った本人の最初の攻撃。セット配分の割合はチーム打数のうち。対象チームだけです": "Las tablas tras la recepción se separan según el receptor estuviera delante o detrás (el líbero tiene una sola fila). Los ataques del receptor son primeros ataques tras su recepción. «Cuando reciben otros» son sus primeros ataques desde la misma línea tras la recepción de un compañero. Los porcentajes de distribución son sobre los ataques del equipo. Solo el equipo analizado",
   "ラインアップがなく位置が分からないレセプション {0} 本は入っていません": "Se omiten {0} recepciones sin alineación (posición desconocida)",
   "レシーバー": "Receptor",
   "アタッカー別（レセプションからの最初の攻撃）— {0}": "Por atacante (el primer ataque tras la recepción) — {0}",

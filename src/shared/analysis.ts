@@ -202,8 +202,8 @@ export function recAttackReport(list: ReportMatch[]): RecAttackReport {
 // For each receiver, apart for the rallies they were in the front row and in the back row (a libero,
 // who never attacks, in one line): their receptions, the team's first attack after them, their own of
 // those, and their own first attacks after a team mate's reception in the same row. And who got the
-// others (to). A table for the target team, then one for each opponent. The plays are kept, so the
-// numbers can be counted and shown.
+// others (to). Only the target team: the opponents' receivers are not wanted. The plays are kept, so
+// the numbers can be counted and shown.
 export type RecRow = 'front' | 'back' | 'libero'
 export interface AfterRecLine {
   key: string; name: string; row: RecRow
@@ -232,7 +232,7 @@ export function afterRecReport(list: ReportMatch[]): AfterRecTeam[] {
       return p.front?.length ? 'libero' : null // liberos are not in the lineups
     }
     for (const f of rallyFacts(m.d)) {
-      for (const s of [m.side, other(m.side)]) {
+      for (const s of [m.side]) {
         const r = f.rec[s]
         if (!r || f.server !== other(s) || !isGrade(r.effect)) continue
         const own = s === m.side, code = m.d.teams[s === '*' ? 0 : 1].code

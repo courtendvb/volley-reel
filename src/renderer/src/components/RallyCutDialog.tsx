@@ -7,6 +7,7 @@ import type { Reel } from '../../../shared/reel'
 import type { Match } from '../../../shared/types'
 import { AccountNote } from './AccountDialog'
 import { askYes } from './AskDialog'
+import { UiIcon } from './UiIcon'
 
 const api = window.api
 
@@ -129,7 +130,7 @@ export function RallyCutDialog({ matches, matchId, reels, boards, onMoveClips, o
     return (
       <div className="modal-backdrop" onClick={onClose}>
         <div className="modal rallycut-dialog rallycut-done" role="dialog" aria-label={t('ラリーだけの試合動画ができました')} onClick={e => e.stopPropagation()}>
-          <h3><span className="rallycut-check" aria-hidden="true">✓</span> {t('ラリーだけの試合動画ができました')}</h3>
+          <h3><span className="rallycut-check" aria-hidden="true"><UiIcon name="check" /></span> {t('ラリーだけの試合動画ができました')}</h3>
           {result.previewId && <CutPreview id={result.previewId} spans={result.spans} />}
           <dl className="rallycut-facts">
             <dt>{t('時間')}</dt><dd>{hms(result.duration)} → {hms(result.kept)}</dd>

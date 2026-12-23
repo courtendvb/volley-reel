@@ -12,6 +12,7 @@ import { getLang, t } from '../../../shared/i18n'
 import { askYes } from './AskDialog'
 import { useAnchoredPop } from './anchoredPop'
 import { ZOOM_BEFORE_RANGE, ZOOM_BEFORE_SEC, ZOOM_SCALE, ZOOM_SCALE_RANGE, ZOOM_SEC, ZOOM_SEC_RANGE, cleanZoomBefore, cleanZoomScale, cleanZoomSec } from '../../../shared/autoZoom'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   match: Match
@@ -429,7 +430,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
           <button onClick={onAskNear} title={t('第1セット最初のサーブを再生して、手前と奥のどちらから打たれたかで手前のチームを決めます')}>{t('サーブで確かめる')}</button>
           <span className="spacer" />
           <span className="ov-gear-wrap" ref={gearPop.anchor}>
-            <button className="ov-gear" aria-label={t('グリッドの見た目')} aria-expanded={gear} onClick={() => setGear(g => !g)}>⚙</button>
+            <button className="ov-gear" aria-label={t('グリッドの見た目')} aria-expanded={gear} onClick={() => setGear(g => !g)}><UiIcon name="gear" /></button>
             {gear && (
               <div className="ov-gear-pop" style={gearPop.style} role="dialog" aria-label={t('グリッドの見た目')}>
                 <label className="check">{t('色')} <PaletteColor value={s.color} label={t('グリッドの色')} onChange={c => onStyle({ ...s, color: c })} /></label>

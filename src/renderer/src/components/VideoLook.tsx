@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { cleanLook, LOOK_MAX, LOOK_MIN, lookSvg, type VideoLook } from '../../../shared/videoLook'
 import { useAnchoredPop } from './anchoredPop'
 import { t } from '../../../shared/i18n'
+import { UiIcon } from './UiIcon'
 
 // The match's picture correction on the <video> (shared/videoLook.ts): an SVG filter doing the export's
 // maths, in sRGB like ffmpeg. `id` must be unique on the page (one per <video> shown).
@@ -56,7 +57,7 @@ export function LookButton({ look, onLook }: { look: VideoLook | undefined; onLo
   return (
     <span className="look-wrap" ref={pop.anchor}>
       <button className={`look-btn${on ? ' on' : ''}`} aria-expanded={open} aria-label={t('映像の補正')} onClick={() => setOpen(o => !o)}
-        title={t('映像の補正: 暗い動画を明るくするなど。この試合の動画すべてに効き、書き出しにも入ります')}>☀</button>
+        title={t('映像の補正: 暗い動画を明るくするなど。この試合の動画すべてに効き、書き出しにも入ります')}><UiIcon name="sun" /></button>
       {open && (
         <div className="look-pop" style={pop.style} role="dialog" aria-label={t('映像の補正')}>
           <div className="look-head">{t('映像の補正（この試合）')}</div>

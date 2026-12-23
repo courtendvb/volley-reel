@@ -12,6 +12,7 @@ import { cap, t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
 import { composing } from '../keys'
 import { narrationEnabled, soundEnabled } from '../narration'
+import { Chevron, UiIcon } from './UiIcon'
 
 export interface ClipInfo {
   ref: PlayRef | undefined
@@ -187,7 +188,7 @@ export function ReelPanel(p: Props) {
     return (
       <button className={`fold${f ? ' folded' : ''}`} aria-expanded={!f} title={f ? t('クリックで開く') : t('クリックで折りたたむ')}
         onClick={() => setFolded(s => { const k = `${reel.id}:${g}`, x = new Set(s); if (!x.delete(k)) x.add(k); return x })}>
-        {n}<span className="fold-chev" aria-hidden>▾</span>
+        {n}<span className="fold-chev" aria-hidden><Chevron /></span>
       </button>
     )
   }
@@ -216,7 +217,7 @@ export function ReelPanel(p: Props) {
       title={t('クリックで動画の画面に出して編集（文字・図形を置く・秒数）。ダブルクリックで名前を変更')}
     >
       <span className="grip" aria-hidden title={t('ドラッグで並べ替え')}>⠿</span>
-      <span className="slide-icon" aria-hidden>▣</span>
+      <UiIcon name="slide" size={14} className="slide-icon" />
       {renaming === s.id
         ? <input className="inline-title slide-name" autoFocus defaultValue={s.name ?? ''} placeholder={slideLabel(s)} aria-label={t('スライドの名前')}
           onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()} onFocus={e => e.currentTarget.select()}
@@ -231,12 +232,12 @@ export function ReelPanel(p: Props) {
           {s.name || slideLabel(s)}{s.name && <span className="muted"> {slideLabel(s)}</span>}
         </span>}
       {s.hidden && <span className="excluded-note" title={t('再生・書き出しに入りません（目のボタンで表示に戻る）')}>{t('非表示')}</span>}
-      {s.annotations.length > 0 && <span className="muted" title={t('置いた図形・文字の数')}>✎{s.annotations.length}</span>}
+      {s.annotations.length > 0 && <span className="muted" title={t('置いた図形・文字の数')}><UiIcon name="pencil" size={12} />{s.annotations.length}</span>}
       <span className="clip-dur">{t('{0}秒', s.durationSec.toFixed(1))}</span>
       <span className="clip-actions" onClick={e => e.stopPropagation()}>
         <button aria-pressed={!s.hidden} aria-label={s.hidden ? t('スライドを表示する') : t('スライドを非表示にする')}
           title={s.hidden ? t('非表示: 再生・書き出しに入らない（クリックで表示）') : t('表示: 再生・書き出しに入る（クリックで非表示。消えはしない）')}
-          onClick={() => change(setSlidesHidden(reel, [s.id], !s.hidden))}>{s.hidden ? '◌' : '👁'}</button>
+          onClick={() => change(setSlidesHidden(reel, [s.id], !s.hidden))}><UiIcon name={s.hidden ? 'eyeOff' : 'eye'} size={14} /></button>
         <button title={t('スライドを外す')} onClick={() => change(removeSlide(reel, s.id))}>×</button>
       </span>
     </div>
@@ -278,7 +279,7 @@ export function ReelPanel(p: Props) {
             {r.play.skill === 'A' && r.combo && <span className="combo" title={r.comboName ?? undefined}> {r.combo}</span>}
           </span>
         )}
-        {p.overlaps.has(c.id) && <span className="overlap" title={t('同じ試合の別のクリップと範囲が重なっています')}>⚠</span>}
+        {p.overlaps.has(c.id) && <span className="overlap" title={t('同じ試合の別のクリップと範囲が重なっています')}><UiIcon name="warn" size={14} /></span>}
         <EditMarks c={c} />
         <TagChip tag={c.tag} onChange={t => change(setTag(reel, c.id, t))} />
         <span className={`clip-dur${trimmed ? ' trimmed' : ''}`} title={trimmed ? t('長さを個別に調整済み') : t('初期値の長さ')}>{t('{0}秒', dur.toFixed(1))}</span>
@@ -312,7 +313,7 @@ export function ReelPanel(p: Props) {
           </select>
         </NameSelect>
         <button onClick={p.onNewReel} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新規')}</button>
-        <button className={more ? 'on' : ''} aria-expanded={more} aria-label={t('シーンの設定')} title={t('再生・書き出しに使うクリップ')} onClick={() => setMore(m => !m)}>⚙</button>
+        <button className={more ? 'on' : ''} aria-expanded={more} aria-label={t('シーンの設定')} title={t('再生・書き出しに使うクリップ')} onClick={() => setMore(m => !m)}><UiIcon name="gear" /></button>
         <button onClick={() => p.onDeleteReel(reel.id)} title={t('シーンを削除（あとで元に戻せます）')}>{t('削除')}</button>
       </div>
       {p.videoSceneIds && !p.videoSceneIds.includes(reel.id) && (
@@ -341,7 +342,7 @@ export function ReelPanel(p: Props) {
           onDrop={e => { if (dragging(e, DT_SLIDE)) { onDropSlide(e, 'head', headRows, headRows.length); setSlideDrag(false) } }}>
           <header className="group-head" onContextMenu={e => openMenu(e, spotAt(headRows, 'head', 0), AT_HEAD)}
             title={t('マーカーに入らないスライド。シーンの頭にいつも流れます（スライドをここへドラッグ）')}>
-            <span className="swatch none">▣</span>
+            <span className="swatch none"><UiIcon name="slide" size={14} /></span>
             <span className="none-title">{t('シーンの頭')}<span className="muted"> {t('マーカーより前にいつも流れます')}</span></span>
             <span className="muted">{headRows.length}</span>
             {slidesButton('head')}
@@ -377,7 +378,7 @@ export function ReelPanel(p: Props) {
                 )
               })()}
               <button className="gear" aria-label={t('マーカー {0} のタイトルカードの見た目', m)} title={t('マーカーのタイトルカードの見た目（位置・大きさ）を動画の画面で編集')}
-                onClick={() => p.onEditCard(m)}>⚙</button>
+                onClick={() => p.onEditCard(m)}><UiIcon name="gear" /></button>
             </header>
             {!isFolded(m) && rowsOf(m, reel.groups[m])}
           </section>
@@ -553,11 +554,11 @@ function EditMarks({ c }: { c: Clip }) {
   return (
     <span className="edit-marks">
       {e.headline && <span className="edit-mark head" title={t('見出し: {0}', e.headline)}>{t('見')}</span>}
-      {e.objects > 0 && <span className="edit-mark" title={t('図形・コメント {0} 個', e.objects)}>◇{e.objects}</span>}
-      {e.timing && <span className="edit-mark" title={t('スロー・停止あり')}>◷</span>}
-      {e.overlay && <span className="edit-mark" title={t('スコアボード・テロップを個別に変更')}>▣</span>}
-      {voice && <span className="edit-mark voice" title={t('ナレーションあり（{0} 秒）。クリップを選ぶとナレーションつきで流れます', c.narration!.sec.toFixed(1))}>🎙</span>}
-      {own && <span className="edit-mark voice" title={t('元の音を使う（音量 {0}%）', Math.round(c.sound!.volume * 100))}>🔊</span>}
+      {e.objects > 0 && <span className="edit-mark" title={t('図形・コメント {0} 個', e.objects)}><UiIcon name="shapes" size={12} />{e.objects}</span>}
+      {e.timing && <span className="edit-mark" title={t('スロー・停止あり')}><UiIcon name="clock" size={12} /></span>}
+      {e.overlay && <span className="edit-mark" title={t('スコアボード・テロップを個別に変更')}><UiIcon name="slide" size={12} /></span>}
+      {voice && <span className="edit-mark voice" title={t('ナレーションあり（{0} 秒）。クリップを選ぶとナレーションつきで流れます', c.narration!.sec.toFixed(1))}><UiIcon name="mic" size={12} /></span>}
+      {own && <span className="edit-mark voice" title={t('元の音を使う（音量 {0}%）', Math.round(c.sound!.volume * 100))}><UiIcon name="sound" size={12} /></span>}
     </span>
   )
 }

@@ -3,3 +3,6 @@
 import { setLang } from '../../shared/i18n'
 
 setLang(window.api.lang)
+// Told to screen readers on the body only: <html> stays Japanese, because a canvas that is not on the page takes
+// its language from there, and the exported videos' Japanese names must keep their Japanese letterforms.
+document.body.lang = window.api.lang

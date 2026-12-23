@@ -8,6 +8,7 @@ import { cap, t } from '../../../shared/i18n'
 import { skillName } from '../../../shared/labels'
 import type { VideoLook } from '../../../shared/videoLook'
 import { LookFilter, lookStyle } from './VideoLook'
+import { Chevron, UiIcon } from './UiIcon'
 
 // What a side plays: a library match's video or a chosen file, once it is playable.
 export interface PaneMedia { src: string; fps: number; width: number; height: number; label: string; look?: VideoLook } // look: a match's picture correction
@@ -138,9 +139,9 @@ export function ComparePane(p: PaneProps) {
           <button className={`cmp-tswitch${p.moving ? ' on' : ''}`} aria-pressed={p.moving} onClick={() => p.onMoving(!p.moving)}
             title={t('オンの側だけが、動画の上のホイール（拡大・縮小）とドラッグ（移動）で動く')}>{p.title}{p.layer === 'over' ? t('（上）') : t('（下）')} {p.moving ? t('動かす') : t('固定')}</button>
         )}
-        <button onClick={p.onToggle} disabled={!m} title={t('再生 / 一時停止')}>{clock.paused ? '▶' : '❚❚'}</button>
-        <button onClick={() => p.onStep(-1)} disabled={!m} title={t('1フレーム戻る')}>◀|</button>
-        <button onClick={() => p.onStep(1)} disabled={!m} title={t('1フレーム進む')}>|▶</button>
+        <button onClick={p.onToggle} disabled={!m} title={t('再生 / 一時停止')}><UiIcon name={clock.paused ? 'play' : 'pause'} /></button>
+        <button onClick={() => p.onStep(-1)} disabled={!m} title={t('1フレーム戻る')}><UiIcon name="stepBack" /></button>
+        <button onClick={() => p.onStep(1)} disabled={!m} title={t('1フレーム進む')}><UiIcon name="stepForward" /></button>
         <input type="range" min={0} max={clock.duration || 0} step={0.01} value={clock.time} disabled={!m}
           onChange={e => p.onSeek(+e.target.value)} aria-label={t('再生位置')} />
         <span className="time">{formatTime(clock.time, true)} / {formatTime(clock.duration)}</span>
@@ -169,7 +170,7 @@ function SourceMenu({ label, matches, onSource, onPickFile }: { label: string | 
   })
   return (
     <div className="cmp-source" ref={ref}>
-      <button onClick={() => setOpen(o => !o)} aria-expanded={open} title={label ?? ''}>{label ?? t('動画を選ぶ')} ▾</button>
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open} title={label ?? ''}>{label ?? t('動画を選ぶ')}<Chevron /></button>
       {open && (
         <div className="cmp-menu" role="menu">
           <button className="primary" onClick={() => { setOpen(false); onPickFile() }}>{t('ファイルから選ぶ…')}</button>
@@ -217,7 +218,7 @@ function PlayMenu({ rows, nearSet1, rule, time, onJump }: { rows: PlayJumpRow[];
   useEffect(() => { if (open) listRef.current?.querySelector('.cur')?.scrollIntoView({ block: 'center' }) }, [open])
   return (
     <div className="cmp-source" ref={ref}>
-      <button className="cmp-playbtn" onClick={() => setOpen(o => !o)} aria-expanded={open} title={cur ? t('いまのプレー: {0}', playText(cur)) : t('プレーを選んで、その少し前へ移る')}>{cur ? playText(cur) : cap(t('プレー'))} ▾</button>
+      <button className="cmp-playbtn" onClick={() => setOpen(o => !o)} aria-expanded={open} title={cur ? t('いまのプレー: {0}', playText(cur)) : t('プレーを選んで、その少し前へ移る')}>{cur ? playText(cur) : cap(t('プレー'))}<Chevron /></button>
       {open && (
         <div className="cmp-menu cmp-plays">
           <div className="cmp-filters">

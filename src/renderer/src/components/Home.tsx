@@ -7,6 +7,7 @@ import { RowIcon } from './RowIcons'
 import { RowMenu } from './RowMenu'
 import { t } from '../../../shared/i18n'
 import { FirstSteps, firstStepsLeft } from './FirstSteps'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   library: LibraryInfo | null
@@ -158,7 +159,7 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
   return (
     <div className={`match-row${missing ? ' lost' : ''}`} role="listitem" title={`${m.sourceVideoPath}\n${m.dvwPath}`}>
       <MatchCells m={m} cuts={cuts} />
-      {m.warnings.length > 0 && <span className="warn-dot" title={m.warnings.join('\n')}>⚠</span>}
+      {m.warnings.length > 0 && <span className="warn-dot" title={m.warnings.join('\n')}><UiIcon name="warn" size={14} /></span>}
       {missing && <MissingNote parts={missing} busy={busy} onRelocate={onRelocate} />}
       {/* The match alone, one team as ours: its own project (made the first time, opened again after). */}
       <span className="match-open">

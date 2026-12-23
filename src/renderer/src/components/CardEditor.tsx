@@ -14,6 +14,7 @@ import { prepareCanvas } from '../canvas'
 import { t } from '../../../shared/i18n'
 import { reflectKinds, type ReflectKind, type ReflectTo } from '../../../shared/cardAlign'
 import { setCardBackground } from '../../../shared/overlay'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   size: { w: number; h: number }
@@ -231,7 +232,7 @@ function StatsRow({ stats, counted, onStats }: { stats?: CardStatsSet; counted: 
   const [open, setOpen] = useState(false)
   const fields = stats ? statFields(stats, counted) : null
   const type = (key: string, patch: { value?: string; count?: string } | null) => stats && onStats(editStat(stats, key, patch))
-  const back = (f: StatField) => f.edited && <button className="link" title={t('数えた値に戻す')} aria-label={t('数えた値に戻す')} onClick={() => type(f.key, null)}>↺</button>
+  const back = (f: StatField) => f.edited && <button className="link" title={t('数えた値に戻す')} aria-label={t('数えた値に戻す')} onClick={() => type(f.key, null)}><UiIcon name="undo" size={14} /></button>
   return (
     <>
       <div className="card-row">

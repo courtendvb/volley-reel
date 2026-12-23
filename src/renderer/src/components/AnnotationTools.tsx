@@ -23,6 +23,7 @@ import { BALL, DOLL_POSES, LIFT_MOST, facingNet, isDoll, jumps, liftOf, type Dol
 import { FORMATIONS, placeFormation, sidesShown, type DollSide, type Formation } from '../../../shared/dollFormations'
 import { DOT_SIZE, isSpots } from '../../../shared/courtSpots'
 import { restack, type Stack } from '../../../shared/annotation'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   tool: Tool
@@ -61,11 +62,11 @@ interface Props {
 let measureCtx: CanvasRenderingContext2D | null = null
 const measure = () => (measureCtx ??= document.createElement('canvas').getContext('2d')!)
 
-const TOOLS: [Tool, string, string, string][] = [
-  ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', '↗', 'A', t('矢印')], ['curve', '⤴', 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
-  ['circle', '○', 'C', t('円')], ['rect', '□', 'R', t('四角')], ['triangle', '△', 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', '🧍', '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', `🤸 ${t('マネキン')}`, '', t('マネキン（コートの上をクリックして続けて置く。置いたマネキンはクリックで選んで直す。Esc で終わる）')], ['ball', `🏐 ${t('ボール')}`, '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', '▱', '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', '⬭', '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', '⌇', 'L', t('折れ線（クリックで頂点）')],
-  ['number', '①', '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
-  ['polygon', '⬠', 'P', t('多角形（クリックで頂点）')], ['freehand', '✎', '', t('フリーハンド')], // no key: F and D step through the scene's clips
+const TOOLS: [Tool, ReactNode, string, string][] = [
+  ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', <UiIcon name="arrow" />, 'A', t('矢印')], ['curve', <UiIcon name="curve" />, 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
+  ['circle', <UiIcon name="circle" />, 'C', t('円')], ['rect', <UiIcon name="rect" />, 'R', t('四角')], ['triangle', <UiIcon name="triangle" />, 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', <UiIcon name="figure" />, '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', <><UiIcon name="doll" />{t('マネキン')}</>, '', t('マネキン（コートの上をクリックして続けて置く。置いたマネキンはクリックで選んで直す。Esc で終わる）')], ['ball', <><UiIcon name="ball" />{t('ボール')}</>, '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', <UiIcon name="floorRect" />, '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', <UiIcon name="floorDisc" />, '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', <UiIcon name="polyline" />, 'L', t('折れ線（クリックで頂点）')],
+  ['number', <UiIcon name="number" />, '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
+  ['polygon', <UiIcon name="polygon" />, 'P', t('多角形（クリックで頂点）')], ['freehand', <UiIcon name="freehand" />, '', t('フリーハンド')], // no key: F and D step through the scene's clips
 ]
 export const KIND_LABEL: Record<Annotation['kind'], string> = {
   text: t('テキスト'), arrow: t('矢印'), circle: t('円'), rect: t('四角'), freehand: t('フリーハンド'), polyline: t('折れ線'), polygon: t('多角形'), image: t('画像'),

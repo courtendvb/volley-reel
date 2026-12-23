@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TopIcon, type TopIconName } from './TopIcons'
+import { Chevron } from './UiIcon'
 
 // apart: a different kind of item from those above it, set off by a line
 export type TopMenuItem = { label: string; note: string; icon: TopIconName; onClick: () => void; disabled?: boolean; apart?: boolean }
@@ -21,7 +22,7 @@ export function TopMenu({ label, icon, title, items }: { label?: string; icon: T
   return (
     <div className="top-menu" ref={ref}>
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" title={title} aria-label={label ? undefined : title}
-        className={`top-btn${open ? ' on' : ''}`}><TopIcon name={icon} />{label}<span className="top-caret">▾</span></button>
+        className={`top-btn${open ? ' on' : ''}`}><TopIcon name={icon} />{label}<Chevron /></button>
       {open && (
         <div className="top-menu-pop" role="menu">
           {items.map(it => (

@@ -8,6 +8,7 @@ import type { QueryPlayer } from '../../../shared/query'
 import { ZoneCourts } from './ZoneCourts'
 import { SecInput } from './ReelPanel'
 import { t } from '../../../shared/i18n'
+import { Chevron } from './UiIcon'
 
 interface Props {
   filter: PlayFilter
@@ -121,7 +122,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         render={k => effectHint ? `${k} ${effectHint[k]}` : k} />
       <div className="filter-row">
         <button className="link" aria-expanded={situOpen} onClick={() => setSituOpen(o => !o)}>
-          {situOpen ? '▾' : '▸'} {t('試合の状況（セット・ローテ・コート上の選手・局面）')}{situCount ? t('（{0}）', situCount) : ''}</button>
+          <Chevron open={situOpen} />{t('試合の状況（セット・ローテ・コート上の選手・局面）')}{situCount ? t('（{0}）', situCount) : ''}</button>
       </div>
       {situOpen && (
         <div className="filter-detail">
@@ -148,7 +149,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       )}
       {nearCount > 0 && <div className="filter-row">
         <button className="link" aria-expanded={nearOpen} onClick={() => setNearOpen(o => !o)}>
-          {nearOpen ? '▾' : '▸'} {t('前後のプレー（直前・直後）')}{t('（{0}）', nearCount)}</button>
+          <Chevron open={nearOpen} />{t('前後のプレー（直前・直後）')}{t('（{0}）', nearCount)}</button>
       </div>}
       {nearCount > 0 && nearOpen && (
         <div className="filter-detail">
@@ -158,7 +159,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       )}
       <div className="filter-row">
         <button className="link" aria-expanded={detailOpen} onClick={() => setDetailOpen(o => !o)}>
-          {detailOpen ? '▾' : '▸'} {t('詳細（テンポ・コンビ・打ち方・ゾーン）')}{detailCount ? t('（{0}）', detailCount) : ''}</button>
+          <Chevron open={detailOpen} />{t('詳細（テンポ・コンビ・打ち方・ゾーン）')}{detailCount ? t('（{0}）', detailCount) : ''}</button>
       </div>
       {detailOpen && (
         <div className="filter-detail">
@@ -183,7 +184,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
       <div className="filter-row">
         <button className="link" aria-expanded={queryOpen} onClick={() => setQueryOpen(o => !o)}
           title={t('上の条件に加えて、前後のプレーやラリーの中身で絞る（行はすべて満たすもの）')}>
-          {queryOpen ? '▾' : '▸'} {t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
+          <Chevron open={queryOpen} />{t('詳しい検索（ポゼッション・ラリー・プレー）')}{queryCount ? t('（{0}）', queryCount) : ''}</button>
       </div>
       {queryOpen && <QueryRows rows={f.query} onChange={query => set({ query })} combos={details.allCombos} calls={details.setCalls} players={details.players} />}
       <div className="filter-row actions">

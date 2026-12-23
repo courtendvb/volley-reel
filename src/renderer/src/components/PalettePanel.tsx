@@ -8,6 +8,7 @@ import {
 } from '../palette'
 import { composing } from '../keys'
 import { t } from '../../../shared/i18n'
+import { Chevron, UiIcon } from './UiIcon'
 
 const DT_ITEM = 'application/x-vr-palette-item'
 const DT_TAB = 'application/x-vr-palette-tab'
@@ -31,11 +32,11 @@ export function PalettePanel(p: {
   const badge = palette.items.length ? t('{0} 個', palette.items.length) : undefined
   if (p.float) return <FloatingPanel title={t('パレット')} onDock={p.float.onDock} dockTitle={t('編集モードを終えて、右の列に戻す')}><PaletteBody {...p} wide onFloat={null} /></FloatingPanel>
   if (!floating) {
-    return <Accordion id="palette" icon="◧" title={t('パレット')} badge={badge}><PaletteBody {...p} wide={false} onFloat={() => setFloating(true)} /></Accordion>
+    return <Accordion id="palette" icon="palette" title={t('パレット')} badge={badge}><PaletteBody {...p} wide={false} onFloat={() => setFloating(true)} /></Accordion>
   }
   return (
     <>
-      <Accordion id="palette" icon="◧" title={t('パレット')} badge={badge}>
+      <Accordion id="palette" icon="palette" title={t('パレット')} badge={badge}>
         <p className="muted small">{t('パレットは浮かせて表示しています')} <button className="link" onClick={() => setFloating(false)}>{t('ここに戻す')}</button></p>
       </Accordion>
       <FloatingPanel title={t('パレット')} onDock={() => setFloating(false)}>
@@ -164,7 +165,7 @@ function PaletteBody({ selection, onUse, disabled, clipIn, wide, onFloat }: Para
               </button>
               <button className={`palette-lock${it.locked ? ' on' : ''}`} aria-pressed={!!it.locked} aria-label={t('{0} を保護', it.name)} disabled={busy}
                 title={it.locked ? t('保護中: 外せません（クリックで保護をやめる）') : t('保護する（誤って外さないように）')}
-                onClick={() => void run(() => lockPaletteItem(it.id, !it.locked))}>{it.locked ? '🔒' : '🔓'}</button>
+                onClick={() => void run(() => lockPaletteItem(it.id, !it.locked))}><UiIcon name={it.locked ? 'lock' : 'unlock'} size={12} /></button>
               {!it.locked && <button className="link" aria-label={t('{0} をパレットから外す', it.name)} disabled={busy} onClick={() => void run(() => removePaletteItem(it.id))}>×</button>}
             </span>
           ))}
@@ -209,8 +210,8 @@ function FloatingPanel({ title, onDock, dockTitle, children }: { title: string; 
     <div ref={box} className={`floating-panel${folded ? ' folded' : ''}`} role="dialog" aria-label={title} style={{ left: rect.x, top: rect.y, width: rect.w, ...(folded ? {} : { height: rect.h }) }}>
       <div className="floating-head" onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }} onDoubleClick={() => setFolded(f => !f)}
         title={t('ドラッグで動かす（右下の角で大きさを変える。ダブルクリックでたたむ）')}>
-        <button className="link floating-fold" aria-expanded={!folded} onClick={() => setFolded(f => !f)} title={folded ? t('開く') : t('たたむ')}>{folded ? '▸' : '▾'}</button>
-        <span className="accordion-icon" aria-hidden>◧</span><b>{title}</b>
+        <button className="link floating-fold" aria-expanded={!folded} onClick={() => setFolded(f => !f)} title={folded ? t('開く') : t('たたむ')}><Chevron open={!folded} /></button>
+        <UiIcon name="palette" className="accordion-icon" /><b>{title}</b>
         <span className="spacer" />
         <button className="link" onClick={onDock} title={dockTitle ?? t('右の列に戻す')}>{t('⧉ 戻す')}</button>
       </div>

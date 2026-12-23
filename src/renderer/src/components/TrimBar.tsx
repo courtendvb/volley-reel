@@ -4,6 +4,7 @@ import { playback } from '../playback'
 import { arrowSec, composing } from '../keys'
 import { t } from '../../../shared/i18n'
 import { SLOW_RATES, clipPlayedSec, type ClipTiming, type Hold, type Slow } from '../../../shared/timing'
+import { Chevron, UiIcon } from './UiIcon'
 
 interface Props {
   label: string
@@ -137,7 +138,7 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
         <span className="muted">{(range.out - range.in).toFixed(1)}{t('秒')}{timing?.slows?.length || timing?.holds?.length ? t('（再生 {0} 秒）', clipPlayedSec(range, timing).toFixed(1)) : ''}</span>
         <label className="check muted" title={t('外すと OUT を過ぎても再生を続け、範囲の外も見られます')}>
           <input type="checkbox" checked={loop} onChange={e => onLoop(e.target.checked)} /> {t('ループ再生')}{loop && <Playing />}</label>
-        {overlapLabels.length > 0 && <span className="overlap" title={overlapLabels.join('\n')}>⚠ {overlapLabels.length} {t('本と範囲が重なっています')}</span>}
+        {overlapLabels.length > 0 && <span className="overlap" title={overlapLabels.join('\n')}><UiIcon name="warn" size={14} />{overlapLabels.length} {t('本と範囲が重なっています')}</span>}
       </div>
 
       <div className="trim-track" ref={track} onPointerMove={onMove} onPointerUp={() => { setDrag(null); objDrag.current = null; setSnapGuide(null) }}
@@ -212,7 +213,7 @@ export function TrimBar({ label, keyTime, range, def, durationSec, overrides, ov
 
       <div className="trim-lanes-head">
         <button className="link" aria-expanded={lanesOpen} onClick={() => setLanesOpen(o => !o)} disabled={!objects.length}>
-          {lanesOpen ? '▾' : '▸'} {t('図形の表示時間（{0}）', objects.length)}</button>
+          <Chevron open={lanesOpen} />{t('図形の表示時間（{0}）', objects.length)}</button>
         <span className="muted small">{selected ? t('橙の線の両端をドラッグで、出る時刻・消える時刻') : t('図形を選ぶと、その表示時間がバーに出ます')}</span>
       </div>
       {lanesOpen && (
@@ -305,7 +306,7 @@ function Measured({ kmh, sec, hitByHand }: { kmh: number; sec: number; hitByHand
   return (
     <span className="trim-edge trim-measured" title={t('赤線（ヒット）から青線（タッチ）までの時間と、サーブ位置からレセプションの位置までの距離から出した平均の速さです')}>
       {t('速度')} <b>{kmh} km/h</b> <span className="muted small">{t('（{0} 秒）', sec.toFixed(3))}</span>
-      {!hitByHand && <span className="overlap" title={t('赤線が DVW の秒のままです。サーブを打ったコマに合わせてください')}>⚠ {t('起点が未調整')}</span>}
+      {!hitByHand && <span className="overlap" title={t('赤線が DVW の秒のままです。サーブを打ったコマに合わせてください')}><UiIcon name="warn" size={14} />{t('起点が未調整')}</span>}
     </span>
   )
 }
@@ -322,7 +323,7 @@ function SecField({ value, label, onType, onNow }: { value: string; label: strin
     <span className="sec-field">
       <input type="number" step={0.1} value={text} aria-label={label} onChange={e => change(e.target.value)} onBlur={() => setText(value)}
         onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) setText(value) }} />
-      <button className="link" onClick={onNow} title={t('再生位置にする')} aria-label={t('{0}を再生位置にする', label)}>◎</button>
+      <button className="link" onClick={onNow} title={t('再生位置にする')} aria-label={t('{0}を再生位置にする', label)}><UiIcon name="target" size={14} /></button>
     </span>
   )
 }
@@ -337,7 +338,7 @@ function Edge({ name, keyName, value, overridden, onSet, onType, onReset, title,
   const commit = () => { const v = parseFloat(text); if (isFinite(v)) onType(v); else setText(value) }
   return (
     <span className="trim-edge">
-      <button onClick={onSet} title={title ?? t('再生位置を {0} にする ({1})', name, keyName)}>{keyName} {name}</button>
+      <button onClick={onSet} title={title ?? t('再生位置を {0} にする ({1})', name, keyName)}>{keyName === '◎' ? <UiIcon name="target" /> : `${keyName} `}{name}</button>
       <input type="number" step={0.1} value={text} aria-label={t('{0}（キープレーからの秒）', name)}
         onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) commit() }} />
       {overridden ? <button className="link" onClick={onReset}>{resetLabel ?? t('既定に戻す')}</button> : <span className="muted small">{unsetLabel ?? t('既定')}</span>}

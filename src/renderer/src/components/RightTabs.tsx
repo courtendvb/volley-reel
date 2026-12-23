@@ -4,6 +4,7 @@
 // video; its parts stay mounted under the strip, so nothing being edited is lost.
 import { cap, t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
+import { UiIcon } from './UiIcon'
 
 export const RIGHT_TABS = ['scene', 'video', 'export'] as const
 export type RightTab = typeof RIGHT_TABS[number]
@@ -19,7 +20,7 @@ export function RightTabs({ tab, onTab, badge, onFold }: { tab: RightTab; onTab:
         <button key={r} role="tab" aria-selected={tab === r} className={tab === r ? 'on' : ''} onClick={() => onTab(r)}>
           {labels[r]}{r === 'export' && badge ? ` ${badge}` : ''}</button>
       ))}
-      <button className="right-fold" onClick={onFold} title={keyName(t('右の欄をたたんで動画を大きくする（Ctrl+B）'))} aria-label={t('右の欄をたたむ')}>»</button>
+      <button className="right-fold" onClick={onFold} title={keyName(t('右の欄をたたんで動画を大きくする（Ctrl+B）'))} aria-label={t('右の欄をたたむ')}><UiIcon name="foldRight" /></button>
     </div>
   )
 }
@@ -29,7 +30,7 @@ export function RightStrip({ tab, badge, onOpen }: { tab: RightTab; badge?: stri
   const labels = LABELS()
   return (
     <div className="right-strip">
-      <button className="right-fold" onClick={() => onOpen(tab)} title={keyName(t('右の欄を開く（Ctrl+B）'))} aria-label={t('右の欄を開く')}>«</button>
+      <button className="right-fold" onClick={() => onOpen(tab)} title={keyName(t('右の欄を開く（Ctrl+B）'))} aria-label={t('右の欄を開く')}><UiIcon name="foldLeft" /></button>
       {RIGHT_TABS.map(r => (
         <button key={r} className={`right-strip-tab${tab === r ? ' on' : ''}`} onClick={() => onOpen(r)} title={keyName(t('右の欄を開く（Ctrl+B）'))}>
           {labels[r]}{r === 'export' && badge ? ` ${badge}` : ''}</button>

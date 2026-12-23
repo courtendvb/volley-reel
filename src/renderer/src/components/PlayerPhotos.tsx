@@ -6,6 +6,7 @@ import { packPhoto, removePlayerPhoto, setPlayerPhoto, usePacks } from '../packs
 import { composing } from '../keys'
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
+import { UiIcon } from './UiIcon'
 
 // Player photos from add-on packs (shared/pack.ts): the open clip's players with the photo that
 // fits each, the play's own player first; a search finds any photo in the packs for a player the
@@ -49,7 +50,7 @@ export function PlayerPhotos({ dvw, focus, disabled, onPick }: {
     const tg = target(p, team, photo)
     const set = <button className="photo-edit" disabled={busy} aria-label={t('{0} の写真を変える', p.lastName)}
       title={photo ? t('写真を差し替える（自分の写真として保存）') : t('写真を足す（自分の写真として保存）')}
-      onClick={() => void edit(() => setPlayerPhoto(tg))}>{photo ? '✎' : '＋'}</button>
+      onClick={() => void edit(() => setPlayerPhoto(tg))}>{photo ? <UiIcon name="pencil" size={12} /> : '＋'}</button>
     if (!photo) return <span key={p.jersey} className="photo-cell"><span className="photo-none" title={t('パックに合う写真がありません（上の検索で探せます）')}>{`#${p.jersey} ${p.lastName}`}</span>{set}</span>
     return (
       <span key={p.jersey} className="photo-cell">
@@ -65,7 +66,7 @@ export function PlayerPhotos({ dvw, focus, disabled, onPick }: {
   const focusTeam = focus ? teams.find(tm => tm.side === focus.side)?.code ?? '' : ''
 
   return (
-    <Accordion id="player-photos" icon="☺" title={t('選手写真')} badge={t('{0} 人', packs.reduce((n, p) => n + p.players.length, 0))}>
+    <Accordion id="player-photos" icon="person" title={t('選手写真')} badge={t('{0} 人', packs.reduce((n, p) => n + p.players.length, 0))}>
       {disabled && <p className="muted small">{t('クリップかタイトルカードを開くと、写真を入れられます')}</p>}
       {error && <p className="pack-error small">{error}</p>}
       <input className="photo-search" value={q} placeholder={t('名前・チームで探す')} aria-label={t('選手写真を探す')}

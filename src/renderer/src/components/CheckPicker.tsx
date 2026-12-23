@@ -4,6 +4,7 @@
 // It follows the button when the column moves (ticking a player can add the saved-filter row above it).
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../../shared/i18n'
+import { Chevron } from './UiIcon'
 
 interface Props {
   label: string // for screen readers
@@ -55,7 +56,7 @@ export function CheckPicker({ label, all, options, selected, onChange, className
     <>
       <button ref={button} type="button" className={`check-picker${className ? ` ${className}` : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={!!at}
         title={selected.length > 1 ? options.filter(o => selected.includes(o.key)).map(o => o.label).join('\n') : undefined}
-        onClick={() => (at ? close() : open())}><span>{shown}</span><span aria-hidden>▾</span></button>
+        onClick={() => (at ? close() : open())}><span>{shown}</span><Chevron /></button>
       {at && (
         <>
           <div className="menu-backdrop" onClick={close} />

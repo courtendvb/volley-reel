@@ -3,6 +3,7 @@ import { type Anchor, type ClipOverlayOverride, type OverlaySettings } from '../
 import { composing } from '../keys'
 import { t } from '../../../shared/i18n'
 import { useAnchoredPop } from './anchoredPop'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   override: ClipOverlayOverride | undefined
@@ -93,7 +94,7 @@ export function TitleCardGear({ overlay: s, onOverlay }: { overlay: OverlaySetti
   const gearPop = useAnchoredPop<HTMLSpanElement>(gear, 'above-right')
   return (
     <span className="ov-gear-wrap" ref={gearPop.anchor}>
-      <button className="ov-gear" aria-label={t('タイトルカードとフェード')} aria-expanded={gear} title={t('タイトルカードの秒数とフェード（動画全体）。配色は上部の「設定」')} onClick={() => setGear(g => !g)}>⚙</button>
+      <button className="ov-gear" aria-label={t('タイトルカードとフェード')} aria-expanded={gear} title={t('タイトルカードの秒数とフェード（動画全体）。配色は上部の「設定」')} onClick={() => setGear(g => !g)}><UiIcon name="gear" /></button>
       {gear && (
         <div className="ov-gear-pop" style={gearPop.style} role="dialog" aria-label={t('タイトルカード')}>
           <label className="check">{t('タイトルカード（シーン・マーカー）')}

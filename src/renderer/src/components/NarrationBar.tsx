@@ -3,6 +3,7 @@ import { t } from '../../../shared/i18n'
 import type { ClipSound, Narration } from '../../../shared/narration'
 import { Recorder, microphones } from '../narration'
 import { playback } from '../playback'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   narrationOn: boolean // the voice-over's recording tools (settings: ナレーション)
@@ -98,10 +99,10 @@ export function NarrationBar({ narrationOn, soundOn, clipId, narration, range, o
       {narrationOn && <span className="narration-title">{t('ナレーション')}</span>}
       {narrationOn && phase === 'idle' && (
         <>
-          <button onClick={() => void start()} title={t('3 秒数えてから、クリップを繰り返し流しながら録音します')}>{narration ? t('● 録り直す') : t('● 録音')}</button>
+          <button onClick={() => void start()} title={t('3 秒数えてから、クリップを繰り返し流しながら録音します')}><UiIcon name="record" size={12} />{narration ? t('録り直す') : t('録音')}</button>
           {narration && <>
             <span className="narration-len">{t('{0} 秒', narration.sec.toFixed(1))}</span>
-            <button onClick={() => playback.seek(range.in, { play: true })} title={t('クリップの頭から、ナレーションと一緒に流します')}>{t('▶ 聞く')}</button>
+            <button onClick={() => playback.seek(range.in, { play: true })} title={t('クリップの頭から、ナレーションと一緒に流します')}><UiIcon name="play" size={12} />{t('聞く')}</button>
             <button className="link" onClick={() => onChange(null)}>{t('削除')}</button>
           </>}
           {mics.length > 1 && (
@@ -115,7 +116,7 @@ export function NarrationBar({ narrationOn, soundOn, clipId, narration, range, o
       {phase === 'count' && <><span className="narration-count">{count}</span><button onClick={cancel}>{t('やめる')}</button></>}
       {phase === 'rec' && (
         <>
-          <button className="narration-stop" onClick={() => void stop()}>{t('■ 停止')}</button>
+          <button className="narration-stop" onClick={() => void stop()}><UiIcon name="stop" size={12} />{t('録音を止める')}</button>
           <span className="narration-len">{sec.toFixed(1)}</span>
           <span className="narration-meter" aria-hidden><span style={{ width: `${Math.round(level * 100)}%` }} /></span>
           <button className="link" onClick={cancel}>{t('やめる')}</button>

@@ -7,6 +7,7 @@ import { t } from '../../../shared/i18n'
 import { ask, askYes } from './AskDialog'
 import { keyName } from '../../../shared/keys'
 import { formatLength } from '../format'
+import { UiIcon } from './UiIcon'
 
 interface Props {
   part: 'head' | 'list' // the line above the right column's tabs, or the 動画の構成 tab
@@ -61,7 +62,7 @@ export function VideoPanel(p: Props) {
                 <option value={NEW_VIDEO}>{t('＋ 別の動画を作る')}</option>
               </select>
             </NameSelect>
-            <button onClick={p.onOpenOverlay} title={t('この動画の設定: スコアボード・テロップ・タイトルカード・フェード')} aria-label={t('動画の設定')}>⚙</button>
+            <button onClick={p.onOpenOverlay} title={t('この動画の設定: スコアボード・テロップ・タイトルカード・フェード')} aria-label={t('動画の設定')}><UiIcon name="gear" /></button>
           </>
         ) : <button onClick={p.onNewVideo}>{t('動画を作成')}</button>}
       </section>
@@ -76,7 +77,7 @@ export function VideoPanel(p: Props) {
         <button className={`card-toggle${p.videoCardOn ? ' on' : ''}`} aria-pressed={p.videoCardOn}
           title={p.videoCardOn ? t('動画の頭に動画名のカードを出す（クリックで出さない）') : t('動画の頭に動画名のカードを出さない（クリックで出す）')}
           onClick={() => p.onVideoCard(!p.videoCardOn)}>{t('カード')}</button>
-        <button className="gear" aria-label={t('動画のタイトルカード')} title={t('動画の頭のタイトルカード（動画名）を動画の画面で編集')} onClick={p.onEditVideoCard}>⚙</button>
+        <button className="gear" aria-label={t('動画のタイトルカード')} title={t('動画の頭のタイトルカード（動画名）を動画の画面で編集')} onClick={p.onEditVideoCard}><UiIcon name="gear" /></button>
         {v.preset && (
           <button onClick={async () => { if (await askYes({ title: t('動画「{0}」をプリセットで作り直しますか？', v.name), body: keyName(t('今「検索する試合」で選んでいる試合から集め直します。\nこの動画だけで使っているシーンは新しいシーンに置き換わり、そこで加えた図形やトリムも消えます。Ctrl+Z で元に戻せます。')), yes: t('作り直す'), danger: true })) p.onRemake(v.id) }}
             title={t('この動画を作ったプリセットで、今の試合から作り直す')}>{t('作り直す')}</button>
@@ -139,7 +140,7 @@ export function VideoPanel(p: Props) {
                     onClick={() => p.onSceneCard(s, !p.sceneCardOn(s))}>{t('カード')}</button>
                 )}
                 {s && <button className="gear" aria-label={t('シーンのタイトルカードの見た目')} title={t('シーンのタイトルカードの見た目（位置・大きさ）を動画の画面で編集')}
-                  onClick={() => p.onEditCard(id)}>⚙</button>}
+                  onClick={() => p.onEditCard(id)}><UiIcon name="gear" /></button>}
                 <button title={t('動画から外す（シーンは残ります）')} onClick={() => p.onChange(removeSceneAt(v, i))}>×</button>
               </span>
             </li>

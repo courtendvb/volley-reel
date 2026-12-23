@@ -4,6 +4,7 @@
 // project exists, or when closed (kept on this computer).
 import { useState } from 'react'
 import { t } from '../../../shared/i18n'
+import { UiIcon } from './UiIcon'
 
 const HIDDEN_KEY = 'vr.firstStepsHidden'
 const hiddenHere = () => { try { return localStorage.getItem(HIDDEN_KEY) === '1' } catch { return false } }
@@ -42,7 +43,7 @@ export function FirstSteps({ hasLibrary, matches, projects, busy, onChooseLibrar
       <ol className="first-steps-list">
         {steps.map((s, i) => (
           <li key={i} className={s.done ? 'done' : i === now ? 'now' : ''}>
-            <span className="first-steps-mark" aria-hidden="true">{s.done ? '✓' : i + 1}</span>
+            <span className="first-steps-mark" aria-hidden="true">{s.done ? <UiIcon name="check" size={14} /> : i + 1}</span>
             <div>
               <b>{s.title}</b>
               <p className="muted small">{s.text}</p>

@@ -118,7 +118,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* The top bar's buttons, each with its icon, and its grouped menus ("作る", the help "?"). */
 .top-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .top-icon { flex: none; }
-.top-caret { font-size: var(--fs-caption); color: var(--sub); margin-left: -2px; }
+/* Line icons (UiIcon.tsx), centred on the words beside them; an icon alone centres in its button. */
+.ui-icon { flex: none; vertical-align: -3px; }
+.ui-icon.chevron { color: var(--sub); transition: transform var(--dur-fast) var(--ease-standard); }
+.ui-icon.chevron.open { transform: rotate(90deg); }
+:where(button, .overlap, .edit-mark):has(> .ui-icon) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.muted > .ui-icon { margin-right: 1px; }
 .top-menu { position: relative; }
 .top-menu > button.on { background: var(--primary-light); }
 .top-menu-pop { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: 340px; display: flex; flex-direction: column; padding: var(--space-2);
@@ -549,7 +554,6 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .reel-head select { flex: 1; min-width: 0; }
 .reel-name { margin: 0 var(--space-4); width: auto !important; font-weight: 600; }
 .name-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1); }
-.name-select .gear { font-size: 17px; }
 .name-select input { flex: 1; min-width: 0; width: auto !important; font-weight: 600; }
 .reel-controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-4) 0; }
 .reel-panel .count { padding: var(--space-2) var(--space-4) var(--space-3); }
@@ -1015,7 +1019,7 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .group-head .fold { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1); border: 0; background: transparent;
   color: var(--faint); font-size: var(--fs-label); cursor: pointer; }
 .group-head .fold:hover { color: var(--sub); }
-.fold-chev { font-size: var(--fs-caption); transition: transform 0.12s; }
+.fold-chev { display: inline-flex; transition: transform var(--dur-fast) var(--ease-standard); }
 .fold.folded .fold-chev { transform: rotate(-90deg); }
 .group-head .swatch-toggle { border: 0; padding: 0; cursor: pointer; color: #fff; }
 .group.off .group-head .swatch-toggle { background: var(--faint); }
@@ -1117,8 +1121,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
   background: var(--soft); font-weight: 600; font-size: var(--fs-body); text-align: left; cursor: pointer; }
 .accordion-head:hover { background: var(--primary-light); }
 .accordion-head:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.accordion-arrow { width: 10px; font-size: var(--fs-caption); color: var(--sub); }
-.accordion-icon { width: 16px; text-align: center; color: var(--primary); }
+.accordion-icon { color: var(--sub); }
 .accordion-title { flex: 1; }
 .accordion-badge { font-weight: 400; font-size: var(--fs-label); color: var(--sub); }
 .accordion-body { overflow-y: auto; min-height: 0; padding: var(--space-4) var(--space-5) var(--space-5); font-size: var(--fs-label); }
@@ -1248,12 +1251,10 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 /* The edit mode: only the stage, as wide as the window. */
 .workspace.focus-edit { grid-template-columns: minmax(0, 1fr); }
 .workspace.focus-edit > .sidebar, .workspace.focus-edit > .right-col { display: none; }
-.focus-edit-btn { font-size: 15px; }
 .focus-edit-btn.on { background: var(--primary-light); color: var(--primary-ink); border-color: var(--primary); }
 /* The match's picture correction (VideoLook.tsx): the SVG filter's holder takes no room; ☀ by the video, its sliders above it. */
 .look-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .look-wrap { position: relative; }
-.look-btn { font-size: 15px; }
 .look-btn.on { color: var(--primary-ink); border-color: var(--primary); background: var(--primary-light); }
 .look-pop {
   position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; gap: var(--space-3);

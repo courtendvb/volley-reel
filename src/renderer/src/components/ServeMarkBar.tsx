@@ -4,6 +4,7 @@ import { snapTime } from '../../../shared/annotationEdit'
 import { playback } from '../playback'
 import { Playhead } from './TrimBar'
 import { t } from '../../../shared/i18n'
+import { UiIcon } from './UiIcon'
 
 const BEFORE_SEC = 5, AFTER_SEC = 7 // the track shows this much around the play's DVW time (a serve flies a while)
 
@@ -77,14 +78,14 @@ export function ServeMarkBar({ keyTime, mark, measured, onMark, durationSec = 0,
         {snapGuide !== null && <div className="trim-snap" style={{ left: pct(snapGuide) }} />}
       </div>
       <span className="field-label">{serve ? t('サーブ速度') : t('プレーの時刻')}</span>
-      <button onClick={() => onMark({ hit: now() })} title={serve ? t('再生位置をサーブのヒットにする') : t('再生位置をこのプレーの起点にする')}>◎ {serve ? t('ヒット') : t('起点')}</button>
+      <button onClick={() => onMark({ hit: now() })} title={serve ? t('再生位置をサーブのヒットにする') : t('再生位置をこのプレーの起点にする')}><UiIcon name="target" />{serve ? t('ヒット') : t('起点')}</button>
       <span className="serve-mark-time">{rel(mark?.hit)}</span>
       {serve && <>
-        <button onClick={() => onMark({ touch: now() })} title={t('再生位置をレセプションのタッチにする')}>◎ {t('タッチ')}</button>
+        <button onClick={() => onMark({ touch: now() })} title={t('再生位置をレセプションのタッチにする')}><UiIcon name="target" />{t('タッチ')}</button>
         <span className="serve-mark-time">{rel(mark?.touch)}</span>
         {measured ? <b className="serve-mark-speed">{measured} km/h</b>
           : <span className="muted small">{order ? t('タッチがヒットより前です') : t('タッチを打つと速度が出ます')}</span>}
-        {measured && mark?.hit === undefined && <span className="overlap" title={t('ヒットが DVW の秒のままです。サーブを打ったコマで「◎ ヒット」を押してください')}>⚠ {t('ヒット未設定')}</span>}
+        {measured && mark?.hit === undefined && <span className="overlap" title={t('ヒットが DVW の秒のままです。サーブを打ったコマで「◎ ヒット」を押してください')}><UiIcon name="warn" size={14} />{t('ヒット未設定')}</span>}
       </>}
       {mark && <button className="link" onClick={() => onMark({ hit: null, touch: null })}>{t('外す')}</button>}
     </div>

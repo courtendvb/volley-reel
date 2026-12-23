@@ -1535,9 +1535,9 @@ export function installSmoke(h: SmokeHost): void {
     const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.trim-fields button')].find(b => b.textContent === label)!
     const before = { marker: !!document.querySelector('.trim-touch'), speedField: !!document.querySelector('input[aria-label="' + t('サーブの速度（km/h）') + '"]') }
     playback.pause(); await playback.seekAndWait(key + 0.2)
-    button('◎ ' + t('起点')).click(); await sleep(300)
+    button(t('起点')).click(); await sleep(300)
     await playback.seekAndWait(key + 0.9)
-    button('◎ ' + t('タッチ')).click(); await sleep(400)
+    button(t('タッチ')).click(); await sleep(400)
     const c = clip(), markOf = () => serveMarkOf(latest.current.matches[r.matchId], r.play)
     const mark = markOf()
     const measured = document.querySelector('.trim-measured')?.textContent ?? null
@@ -1552,11 +1552,11 @@ export function installSmoke(h: SmokeHost): void {
     const key2 = r2.play.time + latest.current.matches[r2.matchId].offsetSec, mark2 = () => serveMarkOf(latest.current.matches[r2.matchId], r2.play)
     jump(r2); await sleep(800); playback.pause()
     const listButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.serve-mark button')].find(b => b.textContent === label)
-    if (!listButton('◎ ' + t('タッチ'))) throw new Error('no serve bar for the list play')
+    if (!listButton(t('タッチ'))) throw new Error('no serve bar for the list play')
     await playback.seekAndWait(key2 + 0.1)
-    listButton('◎ ' + t('ヒット'))!.click(); await sleep(200)
+    listButton(t('ヒット'))!.click(); await sleep(200)
     await playback.seekAndWait(key2 + 0.85)
-    listButton('◎ ' + t('タッチ'))!.click(); await sleep(400)
+    listButton(t('タッチ'))!.click(); await sleep(400)
     const list = { mark: mark2(), speed: document.querySelector('.serve-mark-speed')?.textContent ?? null, caption: null as unknown, plate: false }
     // The plate comes up from the touch: a pixel of the theme's accent where it sits (top right).
     const plateAt = () => { const cv = document.querySelector<HTMLCanvasElement>('.overlay-layer'); if (!cv) return null; const g = cv.getContext('2d')!; let n = 0; const d = g.getImageData(Math.floor(cv.width * 0.7), 0, Math.floor(cv.width * 0.3), Math.floor(cv.height * 0.15)).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n }

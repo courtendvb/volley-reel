@@ -7,6 +7,7 @@ import { applyGesture, autoCompareName, emptyPane, nameAfterSource, offsetFor, o
 import { ComparePane, type GestureTarget, type PaneMedia } from './ComparePane'
 import { errorText } from '../format'
 import { t } from '../../../shared/i18n'
+import { UiIcon } from './UiIcon'
 
 const api = window.api
 const SIDES: Side[] = ['left', 'right']
@@ -312,9 +313,9 @@ export function CompareView({ initial, library, onExit, onError, onOpened }: Pro
         </span>
         <button onClick={() => skipBack(5)} disabled={!media.left && !media.right} title={t('両方を5秒戻す')}>−5s</button>
         <button onClick={() => skipBack(2)} disabled={!media.left && !media.right} title={t('両方を2秒戻す')}>−2s</button>
-        <button onClick={() => stepBoth(-1)} title={t('両方を1フレーム戻る (Shift+←)')}>◀|</button>
+        <button onClick={() => stepBoth(-1)} title={t('両方を1フレーム戻る (Shift+←)')}><UiIcon name="stepBack" /></button>
         <button className="primary" onClick={playAll} title={t('両方を再生 / 一時停止 (Space)')}>{t('両方再生')}</button>
-        <button onClick={() => stepBoth(1)} title={t('両方を1フレーム進む (Shift+→)')}>|▶</button>
+        <button onClick={() => stepBoth(1)} title={t('両方を1フレーム進む (Shift+→)')}><UiIcon name="stepForward" /></button>
         <span className="compare-export">
           {t('前')}<input type="number" min={0} max={300} step={1} value={before} onChange={e => setBefore(Math.min(300, Math.max(0, Math.round(+e.target.value) || 0)))} aria-label={t('ポイントより前の長さ（秒）')} />
           {t('後')}<input type="number" min={1} max={300} step={1} value={after} onChange={e => setAfter(Math.min(300, Math.max(1, Math.round(+e.target.value) || 1)))} aria-label={t('ポイントより後の長さ（秒）')} />{t('秒')}

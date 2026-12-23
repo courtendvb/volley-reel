@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { composing } from '../keys'
+import { UiIcon } from './UiIcon'
 
 // A select (the children) with a pencil beside it. The pencil turns it into a field for the open
 // item's name: Enter or leaving saves, Escape cancels. A name saves once, so it is one undo step.
@@ -20,7 +21,7 @@ export function NameSelect({ name, label, onRename, children }: {
       {draft === null ? (
         <>
           {children}
-          <button className="gear" aria-label={label} title={label} onClick={() => { open.current = true; setDraft(name) }}>✎</button>
+          <button className="gear" aria-label={label} title={label} onClick={() => { open.current = true; setDraft(name) }}><UiIcon name="pencil" /></button>
         </>
       ) : (
         <input autoFocus aria-label={label} value={draft} onFocus={e => e.currentTarget.select()}

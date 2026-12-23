@@ -7,6 +7,7 @@ import { formatTime, pad2 } from '../format'
 import { playback } from '../playback'
 import { t } from '../../../shared/i18n'
 import { useInternal } from '../account'
+import { UiIcon } from './UiIcon'
 
 const ROW = 30 // px; fixed so the list can be windowed
 
@@ -156,7 +157,7 @@ const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, 
       <span className="score">{pad2(p.score.home)}-{pad2(p.score.away)}</span>
       <span className={`team${r.teamRole === 'our' ? ' ours' : ''}`}>{r.teamCode}</span>
       <span className="player"><b>{p.jersey}</b> {r.name}</span>
-      {editor ?? <><span className={`skill skill-${p.skill}`} title={r.comboName ?? undefined}>{r.dir && <span className="dir" title={r.dir === 'up' ? t('下から上へ') : t('上から下へ')}>{r.dir === 'up' ? '↑' : '↓'}</span>}{shortSkillName(p.skill)}{poss && p.possibility && <b className="poss" title={t('ポッシビリティー: サーブ側のチームがアタックを生み出せたラリー')}>P</b>} · {shortEffectName(p.skill, p.effect)}{r.combo && <small className="combo"> {r.combo}</small>}{p.original && <b className="edited" title={t('コードを直しています（元: {0}）', p.original)}>✎</b>}{p.moved && <b className="edited" title={t('座標を直しています')}>⌖</b>}{p.inserted && <b className="edited" title={t('手で足したプレーです')}>＋</b>}{p.deleted && <b className="edited" title={t('削除したプレーです（右クリックで元に戻す）')}>×</b>}</span>
+      {editor ?? <><span className={`skill skill-${p.skill}`} title={r.comboName ?? undefined}>{r.dir && <span className="dir" title={r.dir === 'up' ? t('下から上へ') : t('上から下へ')}>{r.dir === 'up' ? '↑' : '↓'}</span>}{shortSkillName(p.skill)}{poss && p.possibility && <b className="poss" title={t('ポッシビリティー: サーブ側のチームがアタックを生み出せたラリー')}>P</b>} · {shortEffectName(p.skill, p.effect)}{r.combo && <small className="combo"> {r.combo}</small>}{p.original && <b className="edited" title={t('コードを直しています（元: {0}）', p.original)}><UiIcon name="pencil" size={11} /></b>}{p.moved && <b className="edited" title={t('座標を直しています')}><UiIcon name="target" size={11} /></b>}{p.inserted && <b className="edited" title={t('手で足したプレーです')}>＋</b>}{p.deleted && <b className="edited" title={t('削除したプレーです（右クリックで元に戻す）')}>×</b>}</span>
       {!p.deleted && <span className="marks">
         {MARKERS.map(m => {
           const on = !!marks && marks.split(',').includes(String(m))

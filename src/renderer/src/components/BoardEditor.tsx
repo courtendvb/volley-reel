@@ -17,6 +17,7 @@ import type { ParsedDVW, PlayerRole } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { AnnotationLayer, type AnnStyle, type Tool } from './AnnotationLayer'
 import { AnnotationTools } from './AnnotationTools'
+import { UiIcon } from './UiIcon'
 
 // A court drawing is kept as drawn on the court at 100% in the middle of the picture: zoomed and moved,
 // what was drawn grows, shrinks and moves with the court (the mannequins and landings are drawn again
@@ -177,7 +178,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
             <option value="">{t('床: 塗らない')}</option>
             {COURT_PAINTS.map(p => <option key={p} value={p}>{paintNames()[p]}</option>)}
           </select>
-          <button className={hand ? 'on' : ''} aria-pressed={hand} onClick={() => setHand(h => !h)} title={t('ドラッグでコートを動かす（Space を押しながらでも）')}>{t('✋ 動かす')}</button>
+          <button className={hand ? 'on' : ''} aria-pressed={hand} onClick={() => setHand(h => !h)} title={t('ドラッグでコートを動かす（Space を押しながらでも）')}><UiIcon name="hand" />{t('手で動かす')}</button>
           {court.pan && <button onClick={() => see({ ...court, pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           <span className="muted small">{t('マネキンはコート上の位置のまま描き直されます')}</span>
         </div>}

@@ -138,6 +138,7 @@ import { codeParts, codeWithClickZones } from '../../shared/codeEdit'
 const zonePair = (c: string) => { const z = codeParts(c); return `${z.startZone || '—'} → ${z.endZone || '—'}${z.endSub}` }
 import { ClickFixLayer } from './components/ClickFixLayer'
 import { playTimes, serveMarkOf, withServeMark } from '../../shared/serveMark'
+import { Chevron, UiIcon } from './components/UiIcon'
 
 const api = window.api
 const SPEED_LIST_SEC = 4 // how long the serve speed plate stays after the touch on a play picked in the list
@@ -1587,7 +1588,7 @@ export function App() {
           <aside className="sidebar" onPointerDownCapture={() => { focusPane.current = 'list' }}>
             {leftFolded && (
               <div className="left-strip">
-                <button className="left-fold" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')} aria-label={t('左の欄を開く')}>»</button>
+                <button className="left-fold" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')} aria-label={t('左の欄を開く')}><UiIcon name="foldRight" /></button>
                 <button className="left-strip-tab" onClick={() => setLeftFoldAsked(false)} title={t('左の欄を開く')}>{t('プレー一覧')}</button>
               </div>
             )}
@@ -1597,7 +1598,7 @@ export function App() {
                 onChange={ids => { setMatchIds(ids); if (ids.length && !ids.includes(matchId ?? '')) setMatchId(ids[0]) }} />
               {rightEditing && (
                 <button className="left-fold" onClick={() => { setLeftFoldAsked(true); focusPane.current = 'scene' }}
-                  title={t('編集のあいだ左の欄をたたむ')} aria-label={t('左の欄をたたむ')}>«</button>
+                  title={t('編集のあいだ左の欄をたたむ')} aria-label={t('左の欄をたたむ')}><UiIcon name="foldLeft" /></button>
               )}
             </div>
             {!courtFixOn && matchIds.length !== 1 && project.matches.length > 1 && (
@@ -1755,7 +1756,7 @@ export function App() {
             )}
             {cardEditCard && cardTool === 'objects' && (
               <div className="filter-row">
-                <button className="link" aria-expanded={cardToolsOpen} onClick={() => setCardToolsOpen(o => !o)}>{cardToolsOpen ? '▾' : '▸'} {t('図形')}</button>
+                <button className="link" aria-expanded={cardToolsOpen} onClick={() => setCardToolsOpen(o => !o)}><Chevron open={cardToolsOpen} />{t('図形')}</button>
               </div>
             )}
             {/* The work area takes only the room the video leaves, and scrolls: a tall panel never shrinks the video. */}
@@ -1794,7 +1795,7 @@ export function App() {
                     <span className="field-label">{t('座標')}</span>
                     {match.court
                       ? <button className={clickFixing ? 'on' : ''} onClick={() => { if (!clickFixing) { setListRun(false); setFollowPlay(null); playback.pause() } setClickFixing(!clickFixing) }}
-                          title={t('動画のコートの上で、このプレーの始まりから終わりへドラッグして座標を直します')}>{clickFixing ? t('やめる') : `◎ ${t('コートで座標を直す')}`}</button>
+                          title={t('動画のコートの上で、このプレーの始まりから終わりへドラッグして座標を直します')}>{clickFixing ? t('やめる') : <><UiIcon name="target" />{t('コートで座標を直す')}</>}</button>
                       : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
                     <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
                       title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>

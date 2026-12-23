@@ -7,6 +7,7 @@ import { cap, t } from '../../../shared/i18n'
 import type { VideoLook } from '../../../shared/videoLook'
 import { LookButton, LookFilter, lookStyle } from './VideoLook'
 import { zoomAmount, zoomView, type ZoomShot } from '../../../shared/autoZoom'
+import { UiIcon } from './UiIcon'
 
 // オート・ズーム on the preview: the shot (where and when, in video time) and how far in.
 export interface PaneZoom { shot: ZoomShot; keys: number[]; scale: number }
@@ -110,10 +111,10 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
         <div className="transport-actions">
           <div className="transport-steps">
             <button className="transport-play" onClick={() => { if (through) range!.onStart(through); else playback.toggle() }} disabled={empty}
-              title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}>{s.paused || through ? '▶' : '❚❚'}</button>
-            {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}>■</button>}
-            <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}>|◀</button>
-            <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}>▶|</button>
+              title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}><UiIcon name={s.paused || through ? 'play' : 'pause'} /></button>
+            {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}><UiIcon name="stop" /></button>}
+            <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}><UiIcon name="stepBack" /></button>
+            <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}><UiIcon name="stepForward" /></button>
           </div>
           {range && (
             <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
@@ -125,8 +126,8 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
           <div className="transport-end">
             {look && <LookButton look={look.value} onLook={look.onChange} />}
             {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
-              title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}>✎</button>}
-            <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}>{max ? '🗗' : '⛶'}</button>
+              title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}><UiIcon name="pencil" /></button>}
+            <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}><UiIcon name={max ? 'restore' : 'expand'} /></button>
           </div>
         </div>
       </div>

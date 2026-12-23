@@ -54,7 +54,7 @@ export interface SmokeOpts {
   sceneKeys?: boolean // with 動画の構成 open, number keys put the selected play into that scene / take it out
   fold?: boolean // the list rows' six markers (only those on, all on the selected row) and the right column folded by click and Ctrl+B
   direction?: boolean // the court fitted, then the 向き buttons: up and down split the plays, the list shows ↑ ↓
-  win?: boolean // the win probability on the video: a late attack's clip before and after its touch, the dialog's row, exported (with exportTo)
+  win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -1534,7 +1534,8 @@ export function installSmoke(h: SmokeHost): void {
     const v = newVideo('win smoke', [built.id])
     setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
     await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'win reel')
-    setOverlay({ ...latest.current.overlay, winProb: { ...latest.current.overlay.winProb, enabled: true } }); await sleep(300)
+    const o0 = latest.current.overlay
+    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true }, winMonitor: { ...o0.winMonitor, enabled: true } }); await sleep(300)
     const clip = () => latest.current.reel!.clips[ids[0]]
     activateClip(clip()); await sleep(800); playback.pause()
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready ? true : null, 20000, 'video')
@@ -1543,7 +1544,7 @@ export function installSmoke(h: SmokeHost): void {
     if (!win) throw new Error('no win data for the clip')
     const key = r.play.time + latest.current.matches[r.matchId].offsetSec
     const shots: Record<string, number> = {}
-    for (const [name, at] of [['win-start', range.in + 0.2], ['win-after', key + 0.4]] as const) {
+    for (const [name, at] of [['win-start', range.in + 0.2], ['win-beat', key + 0.15], ['win-after', key + 0.6]] as const) {
       await playback.seekAndWait(at); await sleep(400)
       await api.smokeShot!(`${name}.png`)
       shots[name] = winShownAt(win, at)
@@ -1559,7 +1560,7 @@ export function installSmoke(h: SmokeHost): void {
       await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'win export done')
       exported = { state: latest.current.exportState?.status, clips: job.items.filter(i => i.kind === 'clip').map(i => (i.kind === 'clip' ? { in: i.in, out: i.out, layers: i.layers.map(l => [l.from ?? null, l.to ?? null]) } : null)) }
     }
-    return { win: { play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
+    return { win: { play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
   }
   const smokeServeTouch = async (res: PlayRef[], exportTo?: string) => {
     const r = res.find(x => x.play.skill === 'S' && x.play.startClick && x.play.endClick)

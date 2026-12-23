@@ -27,7 +27,9 @@ const PREVIEW_W = 560, PREVIEW_H = 315
 // The tabs, from what shapes the whole video down to its parts; the colors and design last.
 type Tab = 'flow' | 'parts' | 'look'
 const TABS: [Tab, string][] = [['flow', t('動画の流れ')], ['parts', t('画面に出すもの')], ['look', t('見た目')]]
-type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'winProb' | 'clipCount' | 'markerName' | 'figures'
+// A made-up set for the sample of the win probability's parts.
+const WIN_SAMPLE = [0.55, 0.6, 0.52, 0.47, 0.5, 0.58, 0.66, 0.61, 0.7, 0.64, 0.72, 0.69, 0.76]
+type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'winProb' | 'winMonitor' | 'clipCount' | 'markerName' | 'figures'
 
 // Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
 // every element separately, and the colors.
@@ -63,7 +65,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
       count: s.clipCount.enabled ? count : null, marker: s.markerName.enabled ? { ...count, name: 'MARKER' } : null,
       speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
       figures: figuresPart(s, caption),
-      win: s.winProb.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, line: [0.55, 0.6, 0.52, 0.47, 0.5, 0.58, 0.66, 0.61, 0.7, 0.64, 0.72, 0.69, 0.76] } : null,
+      win: s.winProb.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, line: WIN_SAMPLE } : null,
+      monitor: s.winMonitor.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, values: WIN_SAMPLE, q: 1, delta: 0.07 } : null,
     }, s, lookTheme(s))
   }, [s, sample, tab])
 
@@ -192,6 +195,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               <section><div className="filter-row" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>{check(t('レセプション範囲'), s.reception.enabled, v => set('reception', { enabled: v }))}</div></section>
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
               {part('winProb', t('勝率'), [t('勝率の位置'), t('勝率のサイズ')], t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）'))}
+              {part('winMonitor', t('勝率モニター'), [t('勝率モニターの位置'), t('勝率モニターのサイズ')], t('勝率を、ボールに触るたびに波打つ心電図のようなモニターで大きく出します'),
+                <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.pops, v => set('winMonitor', { pops: v }))}</div>)}
               {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'), <div className="filter-row indent">{markerNumber}</div>)}
               {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'), <div className="filter-row indent">{markerNumber}</div>)}
             </>}

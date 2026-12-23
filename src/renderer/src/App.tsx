@@ -4,7 +4,7 @@ import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
 import { lookTheme } from '../../shared/overlay'
-import { winBook, winOverlay, winRally, type WinOverlay } from '../../shared/winProb'
+import { contactSpot, winBook, winOverlay, winRally, type WinOverlay } from '../../shared/winProb'
 import { clearHeadline, restoreHeadline } from '../../shared/headline'
 import { clipParts, drawParts, type Box } from '../../shared/overlayDraw'
 import { clipRangeSource } from '../../shared/markRange'
@@ -44,7 +44,7 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinProbCheck } from './components/ClipOverlayRow'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinMonitorCheck, WinProbCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
@@ -839,20 +839,21 @@ export function App() {
   // target team sees them (the home team in a match it did not play). Only while the video shows it.
   const ourCodesKey = (settings?.ourTeamCodes ?? []).join(',')
   const winBookNow = useMemo(() => {
-    if (!overlay.winProb.enabled) return null
+    if (!overlay.winProb.enabled && !overlay.winMonitor.enabled) return null
     const ours = ourCodesKey.toUpperCase().split(',').filter(Boolean)
     return winBook(Object.entries(dvws).flatMap(([id, d]) => {
       if (!d) return []
       const i = d.teams.findIndex(x => ours.includes(x.code.toUpperCase()))
       return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '' }]
     }))
-  }, [overlay.winProb.enabled, dvws, ourCodesKey])
+  }, [overlay.winProb.enabled || overlay.winMonitor.enabled, dvws, ourCodesKey])
   const winFor = useCallback((matchId: string, play: Play): WinOverlay | null => {
     const b = winBookNow?.(matchId), d = dvws[matchId]
     const r = b && d ? winRally(b.sets, play) : null
     if (!r || !b || !d) return null
     const code = d.teams[b.side === '*' ? 0 : 1]?.code ?? ''
-    return winOverlay(r, code, matches[matchId]?.offsetSec ?? 0, telopColors[code.toUpperCase()])
+    const m = matches[matchId], fit = m?.court
+    return winOverlay(r, code, m?.offsetSec ?? 0, telopColors[code.toUpperCase()], fit ? p => contactSpot(p, fit, m.width || 1280, m.height || 720) : undefined)
   }, [winBookNow, dvws, matches, telopColors])
   // The scoreboards a rallies-only cut burns into its picture, as the telops are set now.
   const boardsFor = (m: Match, pre: number) => rallyBoards(m, pre, overlay, settings?.ourTeamCodes ?? [], teamColors)
@@ -1874,7 +1875,7 @@ export function App() {
                 <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
                   {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
                 <div className="ann-row clip-overlay">
-                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><WinMonitorCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                   <span className="spacer" />
                   {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
                 </div>

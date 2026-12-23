@@ -14,6 +14,8 @@
 import { rallyFacts, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
+import { playClicks } from './court'
+import { nearSide, shownAbove, type CourtFit, type Pt } from './courtGeometry'
 
 export interface RallyOdds { serve: number; receive: number } // the chance of winning a rally on one's own serve, on the other's
 
@@ -194,10 +196,71 @@ export function winRally(sets: WinSet[], play: Play): WinRally | null {
 }
 
 // What the video shows: the team's code and colour, the set, and the line so far by video time.
-// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity).
-export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number }[] }
-export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string): WinOverlay {
-  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, steps: r.steps.map((s, k) => ({ at: k && s.play ? s.play.time + offsetSec : -Infinity, p: s.p })) }
+// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity);
+// spot: where in the picture (0..1) the change pops up, above the player who touched it.
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[] }
+export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
+  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, steps: r.steps.map((s, k) => {
+    const spot = k && s.play ? spotOf?.(s.play) ?? null : null
+    return { at: k && s.play ? s.play.time + offsetSec : -Infinity, p: s.p, ...(spot ? { spot } : {}) }
+  }) }
+}
+
+// Where a contact was made, a little above the player's head (picture 0..1), on a fitted court:
+// a reception's, dig's or freeball's own click (its start is where the ball came from), else where the
+// play started; zones stand in for missing clicks. w × h: the picture in pixels.
+const HEAD = 2.1 // metres above the floor
+export function contactSpot(play: Play, fit: CourtFit, w: number, h: number): Pt | null {
+  const c = playClicks(play)
+  const click = (play.skill === 'R' || play.skill === 'D' || play.skill === 'F' ? c.end ?? c.start : c.start ?? c.end) ?? null
+  if (!click) return null
+  const near = nearSide(fit, play) === play.side
+  const u = near ? click.u : 1 - click.u, v = near ? 1 - click.v : click.v
+  if (u < -0.3 || u > 1.3 || v < -0.3 || v > 1.3) return null
+  const p = shownAbove(fit.corners, w, h, u, v, HEAD)
+  return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 ? p : null
+}
+
+// ---- the monitor and the pops, as they stand at a moment ---------------------------------------
+// The newest touch's beat runs across the monitor in PULSE_STEPS steps over PULSE_SEC; its change pops
+// up at the play (and beside the number) for POP_SEC in POP_STEPS steps. The preview and the export
+// both draw these steps, so they look the same.
+export const PULSE_SEC = 0.45, PULSE_STEPS = 5, POP_SEC = 1.4, POP_STEPS = 7
+export const MONITOR_POINTS = 12 // the points across the monitor; older ones scroll off to the left
+export interface WinFrame { team: string; set: number; color?: string; values: number[]; q: number; delta: number | null }
+export interface WinPop { at: Pt; delta: number; age: number } // age 0..1 through POP_SEC
+const stepOf = (x: number, n: number) => Math.min(1, Math.floor(Math.max(0, x) * n) / n)
+const changeOf = (w: WinOverlay, k: number) => w.steps[k].p - w.steps[k - 1].p
+export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: WinPop[] } {
+  const n = winShownAt(w, t), k = n - 1, at = w.steps[k].at
+  const fresh = k >= 1 && Number.isFinite(at)
+  const values = winLineOf(w, n).slice(-MONITOR_POINTS)
+  const q = fresh ? stepOf((t - at) / PULSE_SEC, PULSE_STEPS) : 1
+  const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
+  const pops = w.steps.flatMap((s, j): WinPop[] => {
+    if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
+    const d = changeOf(w, j)
+    return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
+  })
+  return { frame: { team: w.team, set: w.set, ...(w.color ? { color: w.color } : {}), values, q, delta }, pops }
+}
+// A key that changes exactly when the drawing does (the preview redraws on it).
+export const winFrameKey = (w: WinOverlay, t: number) => { const f = winFrameAt(w, t); return `${f.frame.values.length}|${winShownAt(w, t)}|${f.frame.q}|${f.frame.delta !== null}|${f.pops.map(p => p.age).join(',')}` }
+// The moments in [from, to) where the drawing changes: each touch and, with the monitor (beats), its beat's
+// steps and its pop's steps
+// (moments closer than MERGE_SEC fold into the first, so the export needs fewer layers).
+const MERGE_SEC = 0.03
+export function winBreaks(w: WinOverlay, from: number, to: number, beats = true): number[] {
+  const out = new Set<number>([from])
+  for (const s of w.steps) {
+    if (!Number.isFinite(s.at)) continue
+    out.add(s.at)
+    if (!beats) continue
+    for (let i = 0; i <= PULSE_STEPS; i++) out.add(s.at + (PULSE_SEC * i) / PULSE_STEPS)
+    for (let i = 0; i <= POP_STEPS; i++) out.add(s.at + (POP_SEC * i) / POP_STEPS)
+  }
+  const sorted = [...out].filter(x => x >= from && x < to).sort((a, b) => a - b)
+  return sorted.filter((x, i) => !i || x - sorted[i - 1] >= MERGE_SEC)
 }
 // How many of the rally's points are on screen at video time t (at least its start).
 export const winShownAt = (w: WinOverlay, t: number) => Math.max(1, w.steps.filter(s => s.at <= t).length)

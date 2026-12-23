@@ -1,11 +1,11 @@
 // Turns a video plan (scenes → marker groups → clips, with title cards) into an ExportJob, with
 // every overlay drawn to PNG by the preview's functions (design §3.8). Main does the ffmpeg work.
 import { clearHeadline } from '../../shared/headline'
-import { winLineOf, winShownAt, type WinOverlay } from '../../shared/winProb'
+import { winBreaks, winFrameAt, winLineOf, winShownAt, type WinOverlay } from '../../shared/winProb'
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCard, drawParts, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
+import { drawCard, drawParts, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
 import { narrationEnabled, soundEnabled } from './narration'
@@ -225,11 +225,18 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // A headline keeps clear of the parts on screen (the serve speed too, from the start, so nothing jumps).
   const measure = new OffscreenCanvas(W, H).getContext('2d')!, boxes: Box[] = []
   const sizes = clipParts(overlay, data, o, count, data?.speed && data.speed.touchSec < r.out ? data.speed : null, cap => packPhotoImage(cap.photo))
-  // The win probability (winProb.ts): the line as it stands at each touch in the clip, a layer for each.
-  const wo = part !== 'court' && overlay.winProb.enabled ? data?.win ?? null : null
-  const winPlate = (n: number) => (wo ? { team: wo.team, set: wo.set, color: wo.color, line: winLineOf(wo, n) } : null)
-  const winFrom = wo ? winShownAt(wo, r.in) : 0
-  drawParts(measure, W, H, { ...sizes, win: winPlate(winFrom) }, overlay, lookTheme(overlay), 'none', boxes)
+  // The win probability (winProb.ts): its plate and monitor as they stand at the clip's start place them among the parts.
+  const wo = part !== 'court' && (overlay.winProb.enabled || overlay.winMonitor.enabled) ? data?.win ?? null : null
+  const winParts = (t: number) => {
+    if (!wo) return { win: null, monitor: null }
+    const { frame } = winFrameAt(wo, t)
+    return {
+      win: overlay.winProb.enabled ? { team: wo.team, set: wo.set, color: wo.color, line: winLineOf(wo, winShownAt(wo, t)) } : null,
+      monitor: overlay.winMonitor.enabled ? frame : null,
+    }
+  }
+  const winStart = winParts(r.in)
+  drawParts(measure, W, H, { ...sizes, ...winStart }, overlay, lookTheme(overlay), 'none', boxes)
   const anns = clearHeadline(measure, saved, boxes, W, H)
   const layers: ExportLayer[] = []
   // 自動表示's reception areas first: on the floor, under the court's lines and everything else.
@@ -348,15 +355,23 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const sp = part === 'court' ? null : data?.speed
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
-    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp, win: winPlate(winFrom) }, overlay, lookTheme(overlay), 'speed')) })
+    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp, ...winStart }, overlay, lookTheme(overlay), 'speed')) })
   }
   if (wo) {
-    // From the clip's start the line as it stood then; one more point at each touch in the clip.
-    const steps = [{ n: winFrom, from: 0 }, ...wo.steps.flatMap((x, i) => (i + 1 > winFrom && x.at > r.in && x.at < r.out ? [{ n: i + 1, from: playedAt(ps, x.at, 'start') }] : []))]
-    for (const [i, x] of steps.entries()) {
-      const to = i + 1 < steps.length ? steps[i + 1].from : played
-      if (to - x.from < 0.001) continue
-      layers.push({ from: x.from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, win: winPlate(x.n) }, overlay, lookTheme(overlay), 'win')) })
+    // A layer for each stretch where the plate, the monitor (its beat) or a pop stays the same: drawn as it
+    // stands in the middle of the stretch. Zoomed, the parts stay on the screen and the pops go with the picture.
+    const marks = winBreaks(wo, r.in, r.out, overlay.winMonitor.enabled), breaks = marks.map(t => (t <= r.in ? 0 : playedAt(ps, t, 'start'))) // in the clip as played
+    for (let i = 0; i < marks.length; i++) {
+      const from = breaks[i], to = i + 1 < marks.length ? breaks[i + 1] : played
+      if (to - from < 0.001) continue
+      const mid = (marks[i] + (i + 1 < marks.length ? marks[i + 1] : r.out)) / 2, now = winParts(mid)
+      const shown = overlay.winMonitor.enabled && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
+      if (zoom) {
+        layers.push({ from, to, screen: true, png: await png(ctx => drawParts(ctx, W, H, { ...parts, ...now }, overlay, lookTheme(overlay), 'win')) })
+        if (shown.length) layers.push({ from, to, png: await png(ctx => drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale)) })
+      } else {
+        layers.push({ from, to, png: await png(ctx => { drawParts(ctx, W, H, { ...parts, ...now }, overlay, lookTheme(overlay), 'win'); drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale) }) })
+      }
     }
   }
   // セットの軌道: the copies made here from the match's frames; ffmpeg lays them on and the picture on

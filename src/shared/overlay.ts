@@ -48,6 +48,9 @@ export interface OverlaySettings {
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
   // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
   winProb: { enabled: boolean; anchor: Anchor; scale: number }
+  // The same as a monitor that beats at every touch; pops: each touch's change (+12pts) above the player
+  // who made it, where the court is fitted.
+  winMonitor: { enabled: boolean; anchor: Anchor; scale: number; pops: boolean }
   // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.
   reception: { enabled: boolean }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
@@ -135,6 +138,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
   winProb: { enabled: false, anchor: 'tr', scale: 1 },
+  winMonitor: { enabled: false, anchor: 'br', scale: 1, pops: true },
   reception: { enabled: false },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   markerName: { enabled: false, anchor: 'bc', scale: 1 },
@@ -161,6 +165,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
     winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}) },
+    winMonitor: { ...DEFAULT_OVERLAY.winMonitor, ...(s.winMonitor ?? {}) },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },

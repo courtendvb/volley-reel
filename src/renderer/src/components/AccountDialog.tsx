@@ -48,7 +48,7 @@ export function AccountNote({ what, matches = 0 }: { what: Gate; matches?: numbe
   return (
     <div className="export-account-note" role="note">
       <span>{text}</span>
-      <button className="primary" onClick={() => setOpen(true)}>{button}</button>
+      <button onClick={() => setOpen(true)}>{button}</button>
       {open && <AccountDialog state={s} onState={setAccountState} onClose={() => setOpen(false)} />}
     </div>
   )

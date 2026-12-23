@@ -1804,3 +1804,13 @@ tr:hover > td.jump { text-decoration: underline dotted; }
   .settings-nav-group { flex: 0 0 146px; }
   .settings-nav-note { min-width: 150px; }
 }
+
+/* One height and one type size per row of controls: the data tab's rows, the right column's heads, the list's actions. */
+.data-panel .serve-mark button:not(.link), .filter-row.actions button:not(.link) { height: var(--control-md); padding: 0 var(--space-4); font-size: var(--fs-label); }
+.data-panel .serve-mark { font-size: var(--fs-label); }
+.data-panel .serve-mark input { height: var(--control-md); padding: 0 var(--space-3); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.trim-timing { font-size: var(--fs-label); }
+.trim-timing input[type=number] { height: var(--control-sm); padding: 0 var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.trim-timing button:not(.link) { height: var(--control-md); padding: 0 var(--space-4); font-size: var(--fs-label); }
+.video-head, .reel-head, .video-add { align-items: center; }
+:is(.video-head, .reel-head, .video-add) :is(select, input, button:not(.gear, .card-toggle, .link)) { height: var(--control-md); padding-top: 0; padding-bottom: 0; font-size: var(--fs-body); }

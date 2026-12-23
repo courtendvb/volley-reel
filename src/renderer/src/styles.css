@@ -1765,6 +1765,24 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 
 /* 分析 › セット配分の変化 */
 .set-shift { display: flex; flex-direction: column; gap: var(--space-4); }
+/* 分析 › 勝率の推移: a set's chance, after every contact (WinProb.tsx) */
+.winprob { display: flex; flex-direction: column; gap: var(--space-4); }
+.winprob-match { align-self: flex-start; }
+.winprob-set { display: flex; flex-direction: column; gap: var(--space-1); }
+.winprob-head { display: flex; gap: var(--space-3); align-items: baseline; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+.winprob-head .muted { font-size: var(--fs-small, 12px); }
+.winprob-won { color: var(--ok-text); font-weight: 600; }
+.winprob-lost { color: var(--danger-text); font-weight: 600; }
+.winprob-chart { width: 100%; height: auto; max-width: 1100px; display: block; }
+.winprob-grid { stroke: var(--line); stroke-width: 1; }
+.winprob-mid { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 3; }
+.winprob-axis { fill: var(--sub); font-size: 10px; font-variant-numeric: tabular-nums; }
+.winprob-up { fill: var(--primary); opacity: 0.18; }
+.winprob-down { fill: var(--danger-strong); opacity: 0.16; }
+.winprob-line { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linejoin: round; }
+.winprob-dot { fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; }
+.winprob-plus { color: var(--ok-text); font-weight: 600; }
+.winprob-minus { color: var(--danger-text); font-weight: 600; }
 .shift-courts { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .shift-court { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
 .shift-court.big { border-color: var(--border-strong); }

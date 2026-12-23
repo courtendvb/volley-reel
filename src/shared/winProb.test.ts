@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { parseDVW } from './dvw'
+import { bigSwings, contactModel, setWinProb, teamOdds, winLine, type RallyOdds } from './winProb'
+
+const even: RallyOdds = { serve: 0.4, receive: 0.6 }
+
+// Plays a set out at random from a–b, for checking the exact chance.
+function simulate(score: [number, number], aServes: boolean, a: RallyOdds, b: RallyOdds, target: number, runs: number, seed = 1): number {
+  let x = seed, wins = 0
+  const rand = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296 } // xorshift32
+  for (let r = 0; r < runs; r++) {
+    let [s, t] = score, srv = aServes
+    while (!((s >= target || t >= target) && Math.abs(s - t) >= 2)) {
+      const aWins = rand() < (srv ? a.serve : 1 - b.serve)
+      if (aWins) s++; else t++
+      srv = aWins
+    }
+    if (s > t) wins++
+  }
+  return wins / runs
+}
+
+describe('the chance of winning a set from the score', () => {
+  it('is even for even teams at 0–0, whoever serves first only a little apart', () => {
+    const serving = setWinProb([0, 0], true, even, even), receiving = setWinProb([0, 0], false, even, even)
+    expect(serving + receiving).toBeCloseTo(1, 10) // the same teams: A serving is B receiving
+    expect(Math.abs(serving - 0.5)).toBeLessThan(0.03)
+  })
+  it('is nearly certain far ahead, and over at the end', () => {
+    expect(setWinProb([24, 10], true, even, even)).toBeGreaterThan(0.999)
+    expect(setWinProb([26, 24], true, even, even)).toBe(1)
+    expect(setWinProb([13, 15], true, even, even, 15)).toBe(0)
+  })
+  it('agrees with playing it out, deuce included', () => {
+    const a = { serve: 0.45, receive: 0.62 }, b = { serve: 0.38, receive: 0.55 }
+    for (const [s, srv] of [[[0, 0], true], [[20, 22], false], [[24, 24], true], [[25, 24], false]] as [[number, number], boolean][]) {
+      expect(setWinProb(s, srv, a, b)).toBeCloseTo(simulate(s, srv, a, b, 25, 40000), 1)
+    }
+  })
+  it('goes up with a better side-out', () => {
+    expect(setWinProb([0, 0], false, { serve: 0.4, receive: 0.7 }, { serve: 0.3, receive: 0.6 })).toBeGreaterThan(0.6)
+  })
+})
+
+// A DVW of rallies: contact codes (serve first) and who won; 'set' between sets.
+type R = { codes: string[]; won: '*' | 'a' } | 'set'
+function dvwOf(rallies: R[]): string {
+  let h = 0, a = 0, t = 100, set = 0
+  const lines: string[] = []
+  for (const r of rallies) {
+    if (r === 'set') { lines.push(`**${++set}set;;;;;;;;;;;;${t++};;`); h = a = 0; continue }
+    for (const c of r.codes) lines.push(`${c};;;;;;;;1;1;1;1;${t++};;`)
+    if (r.won === '*') h++; else a++
+    lines.push(`${r.won}p${String(h).padStart(2, '0')}:${String(a).padStart(2, '0')};;;;;;;;1;1;1;1;${t++};;`)
+  }
+  return `[3MATCH]
+01/11/2026;11.00.43;;;;;;;;;;;;;;
+[3TEAMS]
+HTH;HOME;1;;;;;;;
+OPP;AWAY;0;;;;;;;
+[3PLAYERS-H]
+0;1;1;5;;;;;H-ONE;ONE;Home;;;2;False;
+0;5;5;1;;;;;H-FIVE;FIVE;Home;;;2;False;
+[3PLAYERS-V]
+1;9;3;1;;;;;A-NINE;NINE;Away;;;4;False;
+[3SCOUT]
+${lines.join('\n')}
+`
+}
+
+describe('the line of a set, contact by contact', () => {
+  // Perfect receptions mostly side out, poor ones mostly don't.
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const d = parseDVW(dvwOf([good, poor, good, poor, good, good, poor, good]))
+  const list = [{ d, side: '*' as const, label: 'm' }]
+  const model = contactModel(list)
+  const lines = winLine(list[0], model, teamOdds(list, model.serverWins))
+
+  it('learns that a perfect reception favours the receiving side more than a poor one', () => {
+    const [rGood, rPoor] = [d.plays.find(p => p.code.startsWith('*01RQ#'))!, d.plays.find(p => p.code.startsWith('*01RQ-'))!]
+    expect(model.at(rGood, 'a')).toBeLessThan(model.at(rPoor, 'a')) // the chance of the server
+  })
+  it('has a point per contact and one at the start, and the score moves at each rally end', () => {
+    const pts = lines[0].points
+    const contacts = d.plays.filter(p => 'SREABDF'.includes(p.skill) && p.skill.length === 1).length
+    expect(pts.length).toBe(contacts + 1)
+    const ends = pts.filter(p => p.end)
+    expect(ends.length).toBe(8)
+    expect(ends[ends.length - 1].score).toEqual([5, 3])
+    expect(pts.every(p => p.p > 0 && p.p < 1)).toBe(true) // the set is not over at 5–3
+  })
+  it('moves up on a perfect reception by the team and down on a poor one', () => {
+    const after = (code: string) => lines[0].points.find(p => p.play?.code.startsWith(code))!
+    expect(after('*01RQ#').delta).toBeGreaterThan(0)
+    expect(after('*01RQ-').delta).toBeLessThan(0)
+  })
+  it('lists the biggest swings first', () => {
+    const s = bigSwings(lines, 3)
+    expect(s).toHaveLength(3)
+    expect(Math.abs(s[0].point.delta)).toBeGreaterThanOrEqual(Math.abs(s[2].point.delta))
+  })
+  it('ends a finished set at 1 or 0', () => {
+    const won = Array.from({ length: 25 }, () => good)
+    const d2 = parseDVW(dvwOf(won))
+    const l2 = [{ d: d2, side: '*' as const, label: 'm' }]
+    const set = winLine(l2[0], model, teamOdds(l2, model.serverWins))[0]
+    expect(set.won).toBe(true)
+    expect(set.points[set.points.length - 1].p).toBe(1)
+  })
+})

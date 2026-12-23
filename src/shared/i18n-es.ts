@@ -3317,4 +3317,15 @@ export const ES: Record<string, string> = {
   "落下点の大きさ。小さくすると、点が多い図でも重なりが減ります": "Tamaño de los puntos de caída. Más pequeños se solapan menos en gráficos con muchos",
   "ラインナップの色": "Colores de la alineación",
   "最初はチームカラー（設定 → 倉庫 → チームのロゴ）です": "Empieza con el color del equipo (Ajustes → Almacén → Logos)",
+  "{0} がそのセットを取る確率を、ボールに触るたびに計算します。スコアと、そのチームのサーブ時・レシーブ時にラリーを取る割合（プロジェクト全体）からセットの勝率を出し、ラリーの途中は、直前のプレー（サーブ側かレシーブ側か・スキル・評価）のあとにラリーを取った割合（プロジェクトの全試合の両チーム）で動かします。終盤の接戦ほど、1 本で大きく動きます。「変化」は、そのプレーでセットの勝率が何ポイント動いたか": "La probabilidad de que {0} gane el set, calculada tras cada toque. Sale del marcador y de cuántas veces el equipo gana el punto con su saque y con el del rival (todo el proyecto); dentro de la jugada se mueve según cuántas veces se ganó el punto tras el último contacto (lado que saca o recibe, fundamento, valoración; ambos equipos en todos los partidos del proyecto). Al final de un set igualado un toque la mueve más. Cambio: cuántos puntos movió esa jugada la probabilidad del set",
+  "スコア": "Marcador",
+  "セット勝率": "Prob. del set",
+  "セット開始": "Inicio del set",
+  "ラリー勝率": "Prob. del punto",
+  "全部ホーム入力の試合は、チームを区別できないので出せません": "Un partido codificado todo como local no distingue los equipos, así que no se puede mostrar",
+  "勝率の推移": "Probabilidad de victoria",
+  "勝率を大きく動かしたプレー — {0}": "Jugadas que más movieron la probabilidad — {0}",
+  "変化": "Cambio",
+  "第{0}セット": "Set {0}",
+  "線にマウスを乗せると、そのプレーと勝率が出ます": "Pasa el ratón por la línea para ver la jugada y las probabilidades"
 }

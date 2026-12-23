@@ -179,9 +179,9 @@ export function winBook(all: ReportMatch[]): (id: string) => { sets: WinSet[]; s
   }
 }
 
-// A rally's part of its set's line: the set so far before the rally (past), and the points within it,
-// each after its contact (the first is the rally's start). null: the play has no rally in the line.
-export interface WinRally { set: number; past: number[]; steps: { play: Play | undefined; p: number }[] }
+// A rally's part of its set's line: the set so far before the rally (past), the points within it, each
+// after its contact (the first is the rally's start), and the rest of the set after it (rest). null: the play has no rally in the line.
+export interface WinRally { set: number; past: number[]; steps: { play: Play | undefined; p: number }[]; rest: number[] }
 export function winRally(sets: WinSet[], play: Play): WinRally | null {
   if (play.rallyId === null) return null
   for (const s of sets) {
@@ -190,19 +190,22 @@ export function winRally(sets: WinSet[], play: Play): WinRally | null {
     let j = i
     while (j < s.points.length && s.points[j].play?.rallyId === play.rallyId) j++
     // The point before the rally's first contact is where it starts (the last rally's end, or the set's start).
-    return { set: s.set, past: s.points.slice(0, i - 1).map(p => p.p), steps: s.points.slice(i - 1, j).map(p => ({ play: p.play, p: p.p })) }
+    return { set: s.set, past: s.points.slice(0, i - 1).map(p => p.p), steps: s.points.slice(i - 1, j).map(p => ({ play: p.play, p: p.p })), rest: s.points.slice(j).map(p => p.p) }
   }
   return null
 }
 
-// What the video shows: the team's code and colour, the set, and the line so far by video time.
-// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity);
+// What the video shows: the team's code and colour, the set, its line, and the rally's points by video time.
+// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity), never before
+// the contact ahead of it (scouted times can be out of order);
 // spot: where in the picture (0..1) the change pops up, above the player who touched it.
-export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[] }
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[]; rest: number[] }
 export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
-  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, steps: r.steps.map((s, k) => {
+  let at = -Infinity
+  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, rest: r.rest, steps: r.steps.map((s, k) => {
     const spot = k && s.play ? spotOf?.(s.play) ?? null : null
-    return { at: k && s.play ? s.play.time + offsetSec : -Infinity, p: s.p, ...(spot ? { spot } : {}) }
+    if (k && s.play) at = Math.max(at, s.play.time + offsetSec)
+    return { at, p: s.p, ...(spot ? { spot } : {}) }
   }) }
 }
 
@@ -222,41 +225,41 @@ export function contactSpot(play: Play, fit: CourtFit, w: number, h: number): Pt
 }
 
 // ---- the monitor and the pops, as they stand at a moment ---------------------------------------
-// The newest touch's beat runs across the monitor in PULSE_STEPS steps over PULSE_SEC; its change pops
-// up at the play (and beside the number) for POP_SEC in POP_STEPS steps. The preview and the export
+// The monitor shows the whole set's line; its marker moves on to the newest touch in GLIDE_STEPS steps over
+// GLIDE_SEC. The touch's change pops up at the play (and under the number) for POP_SEC in POP_STEPS steps. The preview and the export
 // both draw these steps, so they look the same.
-export const PULSE_SEC = 0.45, PULSE_STEPS = 5, POP_SEC = 1.4, POP_STEPS = 7
-export const MONITOR_POINTS = 12 // the points across the monitor; older ones scroll off to the left
-export interface WinFrame { team: string; set: number; color?: string; values: number[]; q: number; delta: number | null }
+export const GLIDE_SEC = 0.45, GLIDE_STEPS = 5, POP_SEC = 1.4, POP_STEPS = 7
+// values: the whole set; pos: where the marker is among them (between two while it moves); p: the chance now.
+export interface WinFrame { team: string; set: number; values: number[]; pos: number; p: number; delta: number | null }
 export interface WinPop { at: Pt; delta: number; age: number } // age 0..1 through POP_SEC
 const stepOf = (x: number, n: number) => Math.min(1, Math.floor(Math.max(0, x) * n) / n)
 const changeOf = (w: WinOverlay, k: number) => w.steps[k].p - w.steps[k - 1].p
 export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: WinPop[] } {
   const n = winShownAt(w, t), k = n - 1, at = w.steps[k].at
   const fresh = k >= 1 && Number.isFinite(at)
-  const values = winLineOf(w, n).slice(-MONITOR_POINTS)
-  const q = fresh ? stepOf((t - at) / PULSE_SEC, PULSE_STEPS) : 1
+  // From the last touch before this moment (touches scouted at the same time move the marker together).
+  const from = fresh ? w.steps.findIndex(s => s.at === at) - 1 : k
+  const pos = w.past.length + from + (k - from) * (fresh ? stepOf((t - at) / GLIDE_SEC, GLIDE_STEPS) : 1)
   const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
   const pops = w.steps.flatMap((s, j): WinPop[] => {
     if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
     const d = changeOf(w, j)
     return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
   })
-  return { frame: { team: w.team, set: w.set, ...(w.color ? { color: w.color } : {}), values, q, delta }, pops }
+  return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }
 }
 // A key that changes exactly when the drawing does (the preview redraws on it).
-export const winFrameKey = (w: WinOverlay, t: number) => { const f = winFrameAt(w, t); return `${f.frame.values.length}|${winShownAt(w, t)}|${f.frame.q}|${f.frame.delta !== null}|${f.pops.map(p => p.age).join(',')}` }
-// The moments in [from, to) where the drawing changes: each touch and, with the monitor (beats), its beat's
-// steps and its pop's steps
-// (moments closer than MERGE_SEC fold into the first, so the export needs fewer layers).
+export const winFrameKey = (w: WinOverlay, t: number) => { const f = winFrameAt(w, t); return `${w.set}|${winShownAt(w, t)}|${f.frame.pos}|${f.frame.delta !== null}|${f.pops.map(p => p.age).join(',')}` }
+// The moments in [from, to) where the drawing changes: each touch and, with the monitor, its marker's steps
+// and its pop's steps (moments closer than MERGE_SEC fold into the first, so the export needs fewer layers).
 const MERGE_SEC = 0.03
-export function winBreaks(w: WinOverlay, from: number, to: number, beats = true): number[] {
+export function winBreaks(w: WinOverlay, from: number, to: number, monitor = true): number[] {
   const out = new Set<number>([from])
   for (const s of w.steps) {
     if (!Number.isFinite(s.at)) continue
     out.add(s.at)
-    if (!beats) continue
-    for (let i = 0; i <= PULSE_STEPS; i++) out.add(s.at + (PULSE_SEC * i) / PULSE_STEPS)
+    if (!monitor) continue
+    for (let i = 0; i <= GLIDE_STEPS; i++) out.add(s.at + (GLIDE_SEC * i) / GLIDE_STEPS)
     for (let i = 0; i <= POP_STEPS; i++) out.add(s.at + (POP_SEC * i) / POP_STEPS)
   }
   const sorted = [...out].filter(x => x >= from && x < to).sort((a, b) => a - b)

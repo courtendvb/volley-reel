@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { MONITOR_POINTS, POP_SEC, PULSE_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
+import { GLIDE_SEC, POP_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import { DEFAULT_OVERLAY, overlaySettings } from './overlay'
 
@@ -156,14 +156,25 @@ describe('the win probability monitor', () => {
   const w = winOverlay(winRally(sets, rally[0])!, 'HTH', 0, undefined, () => spot)
   const at = w.steps[2].at
 
-  it('beats at a touch: the trace runs across in steps, then rests at the new level', () => {
-    const before = winFrameAt(w, at - 0.01).frame, now = winFrameAt(w, at).frame, later = winFrameAt(w, at + PULSE_SEC + 0.01).frame
-    expect(before.values.length + 1).toBe(now.values.length)
-    expect(now.q).toBe(0)
-    expect(winFrameAt(w, at + PULSE_SEC / 2).frame.q).toBeGreaterThan(0)
-    expect(later.q).toBe(1)
-    expect(later.values[later.values.length - 1]).toBe(w.steps[2].p)
-    expect(now.values.length).toBeLessThanOrEqual(MONITOR_POINTS)
+  it('shows the whole set all along, its marker moving on to each touch', () => {
+    const whole = sets[0].points.map(p => p.p), start = w.past.length
+    const before = winFrameAt(w, -1e9).frame, last = w.steps[w.steps.length - 1]
+    const now = winFrameAt(w, last.at).frame, mid = winFrameAt(w, last.at + GLIDE_SEC / 2).frame, later = winFrameAt(w, last.at + GLIDE_SEC + 0.01).frame
+    for (const f of [before, now, mid, later]) expect(f.values).toEqual(whole)
+    expect(w.rest.length).toBeGreaterThan(0) // the rallies after this one
+    expect(before.pos).toBe(start)
+    expect(now.pos).toBeLessThan(mid.pos)
+    expect(mid.pos).toBeLessThan(later.pos)
+    expect(later.pos).toBe(start + w.steps.length - 1)
+    expect(later.p).toBe(whole[later.pos])
+  })
+  it('keeps the touches in order when their scouted times are not', () => {
+    const r = winRally(sets, rally[0])!
+    const times = [5, 7, 6, 9, 9]
+    const x = winOverlay({ ...r, steps: r.steps.map((s, k) => (k && s.play ? { ...s, play: { ...s.play, time: times[k - 1] } } : s)) }, 'HTH', 0)
+    expect(x.steps.map(s => s.at)).toEqual([-Infinity, 5, 7, 7, 9, 9])
+    const pos = [0, 5, 6, 7, 7.5, 9, 9.5, 20].map(t => winFrameAt(x, t).frame.pos)
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos)
   })
   it('pops the change at the play while it is fresh, then lets it go', () => {
     const fresh = winFrameAt(w, at + 0.05)

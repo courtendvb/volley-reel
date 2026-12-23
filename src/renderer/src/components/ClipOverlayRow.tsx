@@ -155,10 +155,10 @@ export function WinProbCheck({ overlay: s, onOverlay }: { overlay: OverlaySettin
   )
 }
 
-// The same as a line across the bottom of the picture that beats at every touch, with each touch's change at the play.
+// The whole set's line across the bottom of the picture, a red marker following the video, with each touch's change at the play.
 export function WinMonitorCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
   return (
-    <label className="check" title={t('勝率を、画面の下に重ねた白い線で出し、ボールに触るたびに波打たせます。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）')}>
+    <label className="check" title={t('そのセットの最初から最後までの勝率を画面の下に白い線で重ね、今の位置を赤い縦線で追います。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）')}>
       <input type="checkbox" checked={s.winMonitor.enabled} onChange={e => onOverlay({ ...s, winMonitor: { ...s.winMonitor, enabled: e.target.checked } })} /> {t('勝率モニター')}</label>
   )
 }

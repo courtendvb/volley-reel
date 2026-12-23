@@ -5,7 +5,7 @@ import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
 import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { CardStats } from './cardStats'
-import { MONITOR_POINTS, type WinFrame, type WinPop } from './winProb'
+import type { WinFrame, WinPop } from './winProb'
 import type { SlideBg } from './reel'
 
 
@@ -335,17 +335,17 @@ export function drawWinProb(ctx: Ctx, W: number, H: number, d: WinPlate, s: Over
 
 // The win probability's monitor (shared/winProb.ts), a part of its own beside the plate above: no box, laid
 // across the bottom of the picture (a quarter of it at size 1) over a shade that darkens toward the bottom
-// edge. A white line beats at every touch (a small bump, a sharp spike the way the chance moved, a dip,
-// then it settles at the new level) and scrolls left, fading out there; the chance stands large at its
-// right end, the last touch's change under it. q: how far the newest beat has run across (0..1).
-// Drawn under the other parts, so the captions stay on top of it.
-const MONITOR_GREEN = '#3CFF8F', MONITOR_RED = '#FF5A5A'
+// edge. A white line runs through the whole set, start to end; a red upright marker follows where the video is
+// (d.pos), and the line still to come is fainter. The chance now stands large on the right, the last touch's
+// change under it.
+// Drawn under the other parts; clear: how much of each side the parts in the bottom corners take, which the
+// line and the number keep out of (monitorClear).
+const MONITOR_GREEN = '#3CFF8F', MONITOR_RED = '#FF5A5A', MARKER_RED = '#FF2B3D'
 export const MONITOR_BAND = 0.25 // the share of the picture's height at size 1
-export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: OverlaySettings['winMonitor']): void {
+export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: OverlaySettings['winMonitor'], clear: { left: number; right: number } = { left: 0, right: 0 }): void {
   const k = H / 720, bh = Math.min(H, H * MONITOR_BAND * s.scale), top = H - bh
   if (!(k > 0) || !(bh > 0) || !d.values.length) return // nothing to draw on
   const u = bh / 180 // the band's own unit: its type and line grow with it
-  const p = d.values[d.values.length - 1]
   ctx.save()
   ctx.shadowColor = 'transparent'
   // The shade: clear at the top of the band, dark at the bottom edge.
@@ -354,45 +354,33 @@ export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: O
   ctx.fillStyle = shade; ctx.fillRect(0, top, W, bh)
   // The number's column on the right; the line runs up to it.
   const numW = 230 * u, pad = 24 * k
-  const lx = 0, rx = W - numW - pad, ly0 = top + bh * 0.2, ly1 = H - bh * 0.12
+  const lx = Math.max(pad, clear.left), edge = W - Math.max(pad, clear.right), rx = edge - numW, ly0 = top + bh * 0.12, ly1 = H - bh * 0.1
   const yOf = (v: number) => ly1 - v * (ly1 - ly0)
   // The 50% line, faint and dashed.
-  ctx.setLineDash([6 * u, 8 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(255,255,255,0.28)'
+  ctx.setLineDash([6 * u, 8 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(255,255,255,0.35)'
   ctx.beginPath(); ctx.moveTo(lx, yOf(0.5)); ctx.lineTo(rx, yOf(0.5)); ctx.stroke(); ctx.setLineDash([])
-  // The line: each step from one point to the next is a beat.
-  const v = d.values, n = v.length, step = (rx - lx) / (MONITOR_POINTS - 1)
-  const head = n - 2 + d.q // where the head is, counted in points
-  const xAt = (i: number) => rx - (head - i) * step
-  const path: [number, number][] = [[xAt(0), yOf(v[0])]]
-  for (let i = 0; i + 1 < n; i++) {
-    const a = yOf(v[i]), b = yOf(v[i + 1]), dir = b === a ? -1 : Math.sign(b - a)
-    const kick = Math.max(Math.abs(b - a) * 0.8, 26 * u) * dir
-    const beat: [number, number][] = [[i + 0.3, a], [i + 0.36, a + kick * 0.12], [i + 0.42, a], [i + 0.5, a - kick * 0.3], [i + 0.58, b + kick], [i + 0.66, b - kick * 0.45], [i + 0.74, b], [i + 1, b]]
-    const last = i + 2 === n
-    for (const [at, yy] of beat) {
-      if (last && at > head) { // the newest beat, cut where the head is
-        const prev = path[path.length - 1], px = xAt(at), hx = xAt(head)
-        path.push([hx, prev[1] + (yy - prev[1]) * ((hx - prev[0]) / Math.max(1e-6, px - prev[0]))])
-        break
-      }
-      path.push([xAt(at), yy])
-    }
-  }
-  if (n === 1) path.push([rx, yOf(v[0])])
-  const g = ctx.createLinearGradient(lx, 0, rx, 0)
-  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, 'rgba(255,255,255,0.55)'); g.addColorStop(1, '#FFFFFF')
-  ctx.strokeStyle = g; ctx.lineWidth = 3 * u; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-  ctx.shadowColor = 'rgba(255,255,255,0.8)'; ctx.shadowBlur = 10 * u
-  ctx.beginPath(); path.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke()
-  const [hx, hy] = path[path.length - 1]
-  ctx.fillStyle = '#FFFFFF'; ctx.shadowBlur = 16 * u
-  ctx.beginPath(); ctx.arc(hx, hy, 5 * u, 0, Math.PI * 2); ctx.fill()
+  // The set's line: what the video has reached in full white, the rest fainter.
+  const v = d.values, end = Math.max(1, v.length - 1), pos = Math.max(0, Math.min(v.length - 1, d.pos))
+  const i0 = Math.floor(pos), here = v[i0] + ((v[i0 + 1] ?? v[i0]) - v[i0]) * (pos - i0)
+  const xAt = (i: number) => lx + ((rx - lx) * i) / end
+  const mx = xAt(pos), my = yOf(here)
+  const line = (pts: [number, number][]) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke() }
+  const all = v.map((q, i): [number, number] => [xAt(i), yOf(q)])
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = 2.5 * u
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 5 * u
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; line([[mx, my], ...all.slice(i0 + 1)])
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3 * u; line([...all.slice(0, i0 + 1), [mx, my]])
+  // The marker: the red upright, and a dot where it meets the line.
+  ctx.lineCap = 'butt'; ctx.lineWidth = 3 * u; ctx.strokeStyle = MARKER_RED
+  line([[mx, top + bh * 0.04], [mx, H]])
+  ctx.fillStyle = MARKER_RED; ctx.beginPath(); ctx.arc(mx, my, 7 * u, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowBlur = 0; ctx.beginPath(); ctx.arc(mx, my, 3.5 * u, 0, Math.PI * 2); ctx.fill()
   // The number column: what it is, the chance, the last touch's change while it is fresh.
   ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * u
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
-  const nx = W - pad, mid = top + bh * 0.52
+  const nx = edge, mid = top + bh * 0.52
   text(ctx, `${d.team}  ·  SET ${d.set}  WIN PROB.`, nx, mid - 50 * u, font(15 * u), 'rgba(255,255,255,0.85)', 0) // no letter spacing: text() spaces left to right only
-  text(ctx, `${Math.round(p * 100)}%`, nx, mid, font(64 * u), '#FFFFFF', 0)
+  text(ctx, `${Math.round(d.p * 100)}%`, nx, mid, font(64 * u), '#FFFFFF', 0)
   if (d.delta !== null && Math.round(d.delta * 100)) text(ctx, ptsText(d.delta), nx, mid + 50 * u, font(24 * u), d.delta > 0 ? MONITOR_GREEN : MONITOR_RED, 0)
   ctx.restore()
 }
@@ -527,6 +515,19 @@ export function clipParts(o: OverlaySettings, d: { scoreboard?: ScoreboardData |
   }
 }
 
+// The sides of the monitor's band taken by the parts in the bottom corners. A player's caption set there keeps
+// the same room whether or not it is on and however short the name, so the line doesn't shift between clips.
+const CAPTION_ROOM = 0.22 // of the picture's width
+function monitorClear(W: number, H: number, o: OverlaySettings, boxes: Box[]): { left: number; right: number } {
+  const top = H * (1 - MONITOR_BAND * o.winMonitor.scale), gap = H * 0.02, cap = o.playerCaption
+  const room = (a: Anchor) => (cap.enabled && cap.anchor === a ? W * CAPTION_ROOM : 0)
+  const low = boxes.filter(b => b.y + b.h > top && b.y > H / 2)
+  return {
+    left: Math.max(room('bl'), ...low.filter(b => b.x < W * 0.1).map(b => b.x + b.w + gap)),
+    right: Math.max(room('br'), ...low.filter(b => b.x + b.w > W * 0.9).map(b => W - b.x + gap)),
+  }
+}
+
 // Every part drawn, so that those set to the same place don't cover each other: they line up from
 // the frame's edge inwards, and some become one: the marker's name takes the clip count onto its
 // plate, the lineup hangs from the scoreboard at its width, and the serve speed joins the caption's
@@ -549,7 +550,11 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   }
   const rest = only !== 'speed' && only !== 'win' && only !== 'none'
   // The win probability's monitor lies across the bottom, under every other part (it changes during the clip, like the plate).
-  if (p.monitor && (only === undefined || only === 'win')) drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor)
+  if (p.monitor && (only === undefined || only === 'win')) {
+    const taken: Box[] = []
+    drawParts(ctx, W, H, { ...p, monitor: null, speed: null }, o, theme, 'none', taken) // the speed comes and goes: it moves nothing
+    drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor, monitorClear(W, H, o, taken))
+  }
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null

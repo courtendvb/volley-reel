@@ -5,7 +5,7 @@ import { winBreaks, winFrameAt, winLineOf, winShownAt, type WinOverlay } from '.
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCard, drawParts, drawWinMonitor, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
+import { drawCard, drawParts, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
 import { narrationEnabled, soundEnabled } from './narration'
@@ -358,7 +358,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp, ...winStart }, overlay, lookTheme(overlay), 'speed')) })
   }
   if (wo) {
-    // A layer for each stretch where the plate, the monitor (its beat) or a pop stays the same: drawn as it
+    // A layer for each stretch where the plate, the monitor (its marker) or a pop stays the same: drawn as it
     // stands in the middle of the stretch. Zoomed, the parts stay on the screen and the pops go with the picture.
     const under: ExportLayer[] = []
     const marks = winBreaks(wo, r.in, r.out, overlay.winMonitor.enabled), breaks = marks.map(t => (t <= r.in ? 0 : playedAt(ps, t, 'start'))) // in the clip as played
@@ -368,7 +368,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
       const mid = (marks[i] + (i + 1 < marks.length ? marks[i + 1] : r.out)) / 2, now = winParts(mid)
       const shown = overlay.winMonitor.enabled && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
       // The monitor goes under everything else (the court, the captions); the plate and the pops over it.
-      if (now.monitor) under.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawWinMonitor(ctx, W, H, now.monitor!, overlay.winMonitor)) })
+      if (now.monitor) under.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, monitor: now.monitor }, overlay, lookTheme(overlay), 'win')) })
       if (zoom) {
         if (now.win) layers.push({ from, to, screen: true, png: await png(ctx => drawParts(ctx, W, H, { ...parts, win: now.win }, overlay, lookTheme(overlay), 'win')) })
         if (shown.length) layers.push({ from, to, png: await png(ctx => drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale)) })

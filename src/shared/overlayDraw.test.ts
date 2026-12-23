@@ -244,3 +244,29 @@ describe('a player caption with only the photo on', () => {
     expect(images).toHaveLength(0)
   })
 })
+
+describe('the win probability monitor', () => {
+  // The x range of the 50% line, drawn dashed from the line's start to its end.
+  const span = (caption: ScreenParts['caption'], anchor: 'bl' | 'tl' = 'bl') => {
+    const { ctx } = fakeCtx()
+    const xs: number[] = []
+    let dashed = false
+    const spy = new Proxy(ctx, {
+      get: (o, k) => k === 'setLineDash' ? (d: number[]) => { dashed = d.length > 0 }
+        : k === 'moveTo' || k === 'lineTo' ? (x: number) => { if (dashed) xs.push(x) }
+          : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : Reflect.get(o, k),
+    })
+    const o = overlaySettings({ winMonitor: { enabled: true }, playerCaption: { anchor } } as Parameters<typeof overlaySettings>[0])
+    drawParts(spy, 1280, 720, { caption, monitor: { team: 'HTH', set: 1, values: [0.5, 0.6, 0.4, 1], pos: 1.5, p: 0.6, delta: null } }, o, lookTheme(o), 'win')
+    return xs
+  }
+  const named = (name: string) => ({ jersey: 5, name, skill: 'ATTACK', result: 'KILL' }) as unknown as ScreenParts['caption']
+  it('keeps clear of a caption in the corner, at the same place whether or not one is on', () => {
+    expect(span(null)[0]).toBeCloseTo(1280 * 0.22)
+    expect(span(named('ITO'))).toEqual(span(null))
+    expect(span(null)[1]).toBeGreaterThan(900)
+  })
+  it('takes the whole width when the caption is elsewhere', () => {
+    expect(span(null, 'tl')[0]).toBeLessThan(40)
+  })
+})

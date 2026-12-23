@@ -3337,6 +3337,6 @@ export const EN: Record<string, string> = {
   "勝率モニターのサイズ": "Win probability monitor size",
   "タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ": "Shows each touch's change in win probability (+12pts and so on) above the player who touched it. Only for matches with a fitted court",
   "プレーの近くに増減を出す": "Show the change near the play",
-  "勝率を、画面の下に重ねた白い線で出します。ボールに触るたびに心電図のように波打ちます（大きさ 100% で画面の下 4 分の 1）": "Shows the win probability as a white line laid over the bottom of the picture, beating like a heart monitor at every touch (at 100% size, the bottom quarter of the picture)",
-  "勝率を、画面の下に重ねた白い線で出し、ボールに触るたびに波打たせます。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Shows the win probability as a white line over the bottom of the picture that beats at every touch, with the change (+12pts and so on) near the play (the whole video; size in Video settings)",
+  "そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）": "Shows the win probability over the whole set, start to end, as a white line laid over the bottom of the picture, with a red upright line following where the video is (at 100% size, the bottom quarter of the picture)",
+  "そのセットの最初から最後までの勝率を画面の下に白い線で重ね、今の位置を赤い縦線で追います。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Lays the win probability over the whole set, start to end, across the bottom of the picture as a white line, with a red upright line following where the video is. Also shows the change (+12pts and so on) near the play (the whole video; size in Video settings)",
 }

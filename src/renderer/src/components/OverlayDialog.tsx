@@ -66,7 +66,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
       speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
       figures: figuresPart(s, caption),
       win: s.winProb.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, line: WIN_SAMPLE } : null,
-      monitor: s.winMonitor.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, values: WIN_SAMPLE, q: 1, delta: 0.07 } : null,
+      monitor: s.winMonitor.enabled ? { team: sample.scoreboard.left, set: 2, values: WIN_SAMPLE, pos: 8, p: WIN_SAMPLE[8], delta: 0.09 } : null,
     }, s, lookTheme(s))
   }, [s, sample, tab])
 
@@ -196,7 +196,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
               {part('winProb', t('勝率'), [t('勝率の位置'), t('勝率のサイズ')], t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）'))}
               <section>
-                <div className="filter-row" title={t('勝率を、画面の下に重ねた白い線で出します。ボールに触るたびに心電図のように波打ちます（大きさ 100% で画面の下 4 分の 1）')}>{check(t('勝率モニター'), s.winMonitor.enabled, v => set('winMonitor', { enabled: v }))}<span className="spacer" />
+                <div className="filter-row" title={t('そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）')}>{check(t('勝率モニター'), s.winMonitor.enabled, v => set('winMonitor', { enabled: v }))}<span className="spacer" />
                   {s.winMonitor.enabled && scale(s.winMonitor.scale, v => set('winMonitor', { scale: v }), t('勝率モニターのサイズ'))}</div>
                 {s.winMonitor.enabled && <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.pops, v => set('winMonitor', { pops: v }))}</div>}
               </section>

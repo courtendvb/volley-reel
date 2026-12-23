@@ -48,7 +48,7 @@ export interface OverlaySettings {
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
   // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
   winProb: { enabled: boolean; anchor: Anchor; scale: number }
-  // The same as a monitor line across the bottom of the picture that beats at every touch (scale 1: a
+  // The whole set's line across the bottom of the picture, a red marker following the video (scale 1: a
   // quarter of its height); pops: each touch's change (+12pts) above the player who made it, where the court is fitted.
   winMonitor: { enabled: boolean; scale: number; pops: boolean }
   // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.

@@ -429,21 +429,38 @@ export function chronological(reel: Reel, ids: string[], when: (c: Clip) => [str
 // (never drop them silently). Matching goes from strict to loose, because fixing the scout shifts
 // later fingerprints — a missed point added early changes every later score, a nudged timestamp
 // changes the time. Loose matches must be unambiguous, or the clip is reported instead of guessed.
-type RelinkHow = 'id' | 'fingerprint' | 'code+time' | 'code+near-time'
+// Last, a play whose code was corrected (evaluation, jersey, combination, zones) is found by what
+// such a fix leaves alone: set, team, skill and moment.
+type RelinkHow = 'id' | 'fingerprint' | 'code+time' | 'code+near-time' | 'skill+time'
 
 export function relink(reel: Reel, dvws: Record<string, ParsedDVW>): { reel: Reel; missing: Set<string>; changed: boolean; how: Map<string, RelinkHow> } {
   const missing = new Set<string>()
   const how = new Map<string, RelinkHow>()
   let changed = false
   const clips = { ...reel.clips }
+  const lost: Clip[] = []
+  const taken = new Map<string, number>() // plays found so far, by how many clips
+  const keyOf = (c: Clip, playId: number) => `${c.matchId}|${playId}`
+  const take = (key: string) => taken.set(key, (taken.get(key) ?? 0) + 1)
   for (const c of Object.values(reel.clips)) {
     const d = dvws[c.matchId]
     if (!d) { missing.add(c.id); continue }
-    if (d.plays[c.playId]?.fingerprint === c.fingerprint) { how.set(c.id, 'id'); continue }
+    if (d.plays[c.playId]?.fingerprint === c.fingerprint) { how.set(c.id, 'id'); take(keyOf(c, c.playId)); continue }
     const found = findPlay(d, c.fingerprint)
-    if (!found) { missing.add(c.id); continue }
+    if (!found) { lost.push(c); continue }
+    take(keyOf(c, found.play.id))
     clips[c.id] = { ...c, playId: found.play.id, fingerprint: found.play.fingerprint }
     how.set(c.id, found.how)
+    changed = true
+  }
+  // Only after every stricter match: a play another clip already has, or that two lost clips would
+  // both get, is not this clip's.
+  const corrected = lost.map(c => ({ c, play: findCorrected(dvws[c.matchId], c.fingerprint) }))
+  for (const { c, play } of corrected) if (play) take(keyOf(c, play.id))
+  for (const { c, play } of corrected) {
+    if (!play || taken.get(keyOf(c, play.id)) !== 1) { missing.add(c.id); continue }
+    clips[c.id] = { ...c, playId: play.id, fingerprint: play.fingerprint }
+    how.set(c.id, 'skill+time')
     changed = true
   }
   return { reel: changed ? { ...reel, clips } : reel, missing, changed, how }
@@ -467,16 +484,18 @@ export function relinkCount(results: ReturnType<typeof relink>[], matchId: strin
 }
 
 const NEAR_TIME_SEC = 2
+// Tighter without the code to go by: scouts are timed in whole seconds, so this is the same key press.
+const CORRECTED_TIME_SEC = 1
 
 type TimedPlay = { play: Play; time: number }
-type PlayIndex = { exact: Map<string, Play | null>; groups: Map<string, TimedPlay[]> }
+type PlayIndex = { exact: Map<string, Play | null>; groups: Map<string, TimedPlay[]>; skills: Map<string, TimedPlay[]> }
 // A parsed scout's plays are immutable. A new reading gets a new array, so old indexes can be
 // garbage-collected. Build lazily: clips whose ID still matches need no index at all.
 const playIndexes = new WeakMap<Play[], PlayIndex>()
 function playIndex(plays: Play[]): PlayIndex {
   const cached = playIndexes.get(plays)
   if (cached) return cached
-  const exact = new Map<string, Play | null>(), groups = new Map<string, TimedPlay[]>()
+  const exact = new Map<string, Play | null>(), groups = new Map<string, TimedPlay[]>(), skills = new Map<string, TimedPlay[]>()
   for (const play of plays) {
     // An exact fingerprint is not unique if two rows have the same score, code and second.
     exact.set(play.fingerprint, exact.has(play.fingerprint) ? null : play)
@@ -485,9 +504,11 @@ function playIndex(plays: Play[]): PlayIndex {
     const key = JSON.stringify([play.setNum, play.code])
     const group = groups.get(key) ?? []
     group.push({ play, time }); groups.set(key, group)
+    const skillKey = `${play.setNum}|${play.side}|${play.skill}`, same = skills.get(skillKey) ?? []
+    same.push({ play, time }); skills.set(skillKey, same)
   }
   for (const group of groups.values()) group.sort((a, b) => a.time - b.time)
-  const index = { exact, groups }
+  const index = { exact, groups, skills }
   playIndexes.set(plays, index)
   return index
 }
@@ -515,6 +536,15 @@ function findPlay(d: ParsedDVW, fingerprint: string): { play: Play; how: RelinkH
     else if (dt === delta) best = null // equal candidates: never guess
   }
   return best ? { play: best, how: delta === 0 ? 'code+time' : 'code+near-time' } : null
+}
+
+// The only play of the same set, team and skill at that moment; null when there are more, or none.
+function findCorrected(d: ParsedDVW, fingerprint: string): Play | null {
+  const f = parseFingerprint(fingerprint)
+  if (!f || !/^[*a]\d\d[A-Z]/.test(f.code)) return null // a play put in by hand has no file code
+  const near = (playIndex(d.plays).skills.get(`${f.setNum}|${f.code[0]}|${f.code[3]}`) ?? [])
+    .filter(x => Math.abs(x.time - f.time) <= CORRECTED_TIME_SEC)
+  return near.length === 1 ? near[0].play : null
 }
 
 // `${setNum}|${home}-${away}|${code}|${time}` (see Play.fingerprint).

@@ -166,7 +166,7 @@ describe('relink', () => {
     const r = relink(reel, { A: edited })
     expect(r.changed).toBe(true)
     expect(edited.plays[r.reel.clips[c[0]].playId].fingerprint).toBe(d.plays[2].fingerprint)
-    expect(relink(reel, { A: parseDVW(DVW.replace('a01AQ#', 'a01AQ+')) }).missing.has(c[0])).toBe(true)
+    expect(relink(reel, { A: parseDVW(DVW.replace(/a01AQ#.*\n/, '')) }).missing.has(c[0])).toBe(true)
     expect(relink(reel, {}).missing.size).toBe(2)
   })
 
@@ -316,9 +316,34 @@ describe('relink after scout fixes', () => {
     expect(relink(r.reel, { A: fixed }).how.get(c[0])).toBe('id') // exact from now on
   })
 
-  it('reports plays that were deleted or changed code rather than guessing', () => {
+  it.each([['evaluation', 'a01AQ+PA~36BH1'], ['jersey', 'a07AQ#PA~36BH1'], ['combination and zones', 'a01AQ#PB~45CH1']])('follows a play whose %s was corrected', (_, code) => {
+    const { reel, c } = reelWith([2, 4])
+    // A point added before it as well: the score in the fingerprint is off too.
+    const fixed = parseDVW(DVW.replace('a01AQ#PA~36BH1', code).replace('*01SQ-', '*p01:00;;;;;;;;1;1;1;1;90;;\n*01SQ-'))
+    const r = relink(reel, { A: fixed })
+    expect(r.how.get(c[0])).toBe('skill+time')
+    expect(fixed.plays[r.reel.clips[c[0]].playId].code).toBe(code)
+    expect(relink(r.reel, { A: fixed }).how.get(c[0])).toBe('id')
+  })
+
+  it('does not follow a corrected code to one of several plays, or to a play another clip has', () => {
+    const line = 'a01AQ#PA~36BH1;;;;;;;;1;1;1;1;104;;\n'
+    const other = (jersey: string, time: number) => line.replace('a01AQ#', `a${jersey}AQ+`).replace(';104;', `;${time};`)
     const { reel, c } = reelWith([2])
-    expect(relink(reel, { A: parseDVW(DVW.replace('a01AQ#PA~36BH1', 'a01AQ+PA~36BH1')) }).missing.has(c[0])).toBe(true)
+    const two = parseDVW(DVW.replace(line, other('01', 104) + other('07', 105)))
+    expect(relink(reel, { A: two }).missing.has(c[0])).toBe(true)
+    // Both attacks clipped, one of them then taken out of the scout: the other keeps its own clip only.
+    const both = parseDVW(DVW.replace(line, line + other('07', 105)))
+    const { reel: pair, ids } = addClips(newReel('r'), [2, 3].map(i => ({ matchId: 'A', play: both.plays[i] })))
+    const r = relink(pair, { A: parseDVW(DVW.replace(line, other('07', 105))) })
+    expect(r.missing).toEqual(new Set([ids[0]]))
+    // Both lost, one play left that either could be.
+    expect(relink(pair, { A: parseDVW(DVW.replace(line, other('09', 104))) }).missing).toEqual(new Set(ids))
+  })
+
+  it('reports plays that were deleted or moved far rather than guessing', () => {
+    const { reel, c } = reelWith([2])
+    expect(relink(reel, { A: parseDVW(DVW.replace(/a01AQ#.*\n/, '')) }).missing.has(c[0])).toBe(true)
     expect(relink(reel, { A: parseDVW(DVW.replace(';1;1;1;1;104;;\nap00:01', ';1;1;1;1;109;;\nap00:01')) }).missing.has(c[0])).toBe(true)
   })
 

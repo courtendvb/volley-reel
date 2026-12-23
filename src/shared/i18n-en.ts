@@ -3327,5 +3327,10 @@ export const EN: Record<string, string> = {
   "勝率を大きく動かしたプレー — {0}": "Plays that moved the chance most — {0}",
   "変化": "Change",
   "第{0}セット": "Set {0}",
-  "線にマウスを乗せると、そのプレーと勝率が出ます": "Point at the line to see the play and the chances"
+  "線にマウスを乗せると、そのプレーと勝率が出ます": "Point at the line to see the play and the chances",
+  "勝率": "Win prob.",
+  "勝率の位置": "Win probability position",
+  "勝率のサイズ": "Win probability size",
+  "自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）": "Your team's (the target team's) chance of winning the set, and the set's line, growing with every touch (worked out as in Analysis › Win probability)",
+  "自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）": "Shows your team's chance of winning the set on the video, its line growing with every touch (all of this video; position and size in the video's settings)"
 }

@@ -4,6 +4,7 @@ import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
 import { lookTheme } from '../../shared/overlay'
+import { winBook, winOverlay, winRally, type WinOverlay } from '../../shared/winProb'
 import { clearHeadline, restoreHeadline } from '../../shared/headline'
 import { clipParts, drawParts, type Box } from '../../shared/overlayDraw'
 import { clipRangeSource } from '../../shared/markRange'
@@ -43,7 +44,7 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear } from './components/ClipOverlayRow'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinProbCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
@@ -834,6 +835,25 @@ export function App() {
   }, [video, project?.settings.overlay, project?.settings.theme])
   // The library's team colors, unless the video has its own 配色.
   const telopColors = useMemo(() => telopTeamColors(overlay, teamColors), [overlay, teamColors])
+  // The win probability on the video (winProb.ts): each match's sets from the project's matches, as the
+  // target team sees them (the home team in a match it did not play). Only while the video shows it.
+  const ourCodesKey = (settings?.ourTeamCodes ?? []).join(',')
+  const winBookNow = useMemo(() => {
+    if (!overlay.winProb.enabled) return null
+    const ours = ourCodesKey.toUpperCase().split(',').filter(Boolean)
+    return winBook(Object.entries(dvws).flatMap(([id, d]) => {
+      if (!d) return []
+      const i = d.teams.findIndex(x => ours.includes(x.code.toUpperCase()))
+      return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '' }]
+    }))
+  }, [overlay.winProb.enabled, dvws, ourCodesKey])
+  const winFor = useCallback((matchId: string, play: Play): WinOverlay | null => {
+    const b = winBookNow?.(matchId), d = dvws[matchId]
+    const r = b && d ? winRally(b.sets, play) : null
+    if (!r || !b || !d) return null
+    const code = d.teams[b.side === '*' ? 0 : 1]?.code ?? ''
+    return winOverlay(r, code, matches[matchId]?.offsetSec ?? 0, telopColors[code.toUpperCase()])
+  }, [winBookNow, dvws, matches, telopColors])
   // The scoreboards a rallies-only cut burns into its picture, as the telops are set now.
   const boardsFor = (m: Match, pre: number) => rallyBoards(m, pre, overlay, settings?.ourTeamCodes ?? [], teamColors)
   latest.current = { ...latest.current, rallyKeys: listThrough && listRefs.length === scopeRefs.length, listRefs, results, filter, matches, reels, reelId, reel, videos, videoId, video, orderOf, infoFor, selected, activeClipId, order, clipInfo, selectedAnn, overlay, settings, notice, dvwsRef: dvws, targetDvws, library, activeGroup }
@@ -1116,7 +1136,7 @@ export function App() {
 
   // ---- annotations (design §3.6) --------------------------------------------------------------
   // Scoreboard and caption for a clip, from its play in the DVW.
-  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null; contactSec: number | null } | null => {
+  const overlayData = useCallback((c: Clip | null): { scoreboard: ScoreboardData; caption: CaptionData; speed: SpeedData | null; contactSec: number | null; win: WinOverlay | null } | null => {
     const d = c ? dvws[c.matchId] : null, play = c && d ? d.plays[c.playId] : null
     if (!c || !d || !play) return null
     const tm = playTimes(serveMarkOf(matches[c.matchId], play), c)
@@ -1125,9 +1145,9 @@ export function App() {
     const caption = { ...captionData(d, play, overlay.playerCaption, c.overlayOverride?.playerCaption, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
     const speed = kmh && tm.touchSec !== undefined ? { kmh, touchSec: tm.touchSec, ...(color ? { color } : {}) } : null
     const scoreboard = { ...withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], matches[c.matchId]?.court), telopColors), burned: matches[c.matchId]?.rallyCut?.scoreboard }
-    return { scoreboard, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed,
+    return { scoreboard, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption, speed, win: winFor(c.matchId, play),
       contactSec: play.skill === 'S' && overlay.scoreboard.pulse && closeScore(scoreboard, overlay.scoreboard.pulseFrom, overlay.scoreboard.pulseGap) ? tm.skillSec ?? play.time + (matches[c.matchId]?.offsetSec ?? 0) : null } // a serve's contact at a close score: the scoreboard swells up to it
-  }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen, targetDvws]) // settingsOpen: the type rows are read again once the settings close
+  }, [dvws, settings, overlay, packs, video?.captionNames, matches, telopColors, settingsOpen, targetDvws, winFor]) // settingsOpen: the type rows are read again once the settings close
   const activeOverlay = overlayData(active)
   // No clip on screen: the scoreboard and caption follow the playhead over the left list's plays in
   // this match (as the video's settings have them), each from its contact until the next listed play's,
@@ -1147,7 +1167,7 @@ export function App() {
     const stop = setStopSec(), recs = setStopRecs()
     const court: CourtWindow[] = listThrough ? courtWindows(d.plays, match.offsetSec, defaults.keyAfter, stop, gridStyle.forecast === false ? 0 : FORECAST_AHEAD_SEC, recs) : windows
     const holds = listThrough ? setFreezes(d.plays, match.offsetSec, stop, recs).map(f => ({ at: f.at, sec: f.sec })) : []
-    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData; contactSec: number | null }>()
+    const cache = new Map<number, { scoreboard: ScoreboardData; caption: CaptionData; contactSec: number | null; win: WinOverlay | null }>()
     return {
       key: match.id, windows, court, holds,
       data: (playId: number) => {
@@ -1158,13 +1178,13 @@ export function App() {
           const color = playTeamColor(d, play, telopColors)
           const caption = { ...captionData(d, play, overlay.playerCaption, undefined, video?.captionNames, packs, captionWant(overlay, typeRules(), Object.values(targetDvws))), ...(color ? { color } : {}) }
           v = { scoreboard: { ...withTeamColors(scoreboardData(d, play, settings?.ourTeamCodes ?? [], match.court), telopColors), burned: match.rallyCut?.scoreboard }, caption: overlay.playerCaption.photo ? { ...caption, photo: captionPhoto(packs, d, play) } : caption,
-            contactSec: pulseOn(play, overlay.scoreboard) ? play.time + match.offsetSec : null }
+            contactSec: pulseOn(play, overlay.scoreboard) ? play.time + match.offsetSec : null, win: winFor(match.id, play) }
           cache.set(playId, v)
         }
         return v
       },
     }
-  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange, soleSec, telopColors, targetDvws]) // settingsOpen: the set stop's length is read again once the settings close
+  }, [match, dvws, reel, overlay, video?.captionNames, settings?.ourTeamCodes, packs, listThrough, selectedPlay, extract, settingsOpen, gridStyle.forecast, listRange, soleSec, telopColors, targetDvws, winFor]) // settingsOpen: the set stop's length is read again once the settings close
   followDataRef.current = followData
   // 通し stops the picture before a set after a good reception, for the set distribution to be read.
   useEffect(() => {
@@ -1432,7 +1452,7 @@ export function App() {
   const zoomLayout = !!courtStyle.zoom
   const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
     <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} />
+      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} win={activeOverlay?.win ?? null} />
   )
   // The clip's objects as shown: a headline keeps clear of the parts on screen (as exported).
   const headlineShown = (size: { w: number; h: number }) => {
@@ -1854,7 +1874,7 @@ export function App() {
                 <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
                   {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
                 <div className="ann-row clip-overlay">
-                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                   <span className="spacer" />
                   {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
                 </div>

@@ -271,6 +271,67 @@ export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: O
   ctx.restore()
 }
 
+// The team's chance of winning the set (shared/winProb.ts) on its own plate: an accent block saying
+// what it is and which set, the chance large, and the set's line so far beside it, growing touch by
+// touch (above the dashed middle the team is ahead in the chances). color: the team's, as the accent.
+export interface WinPlate { team: string; set: number; line: number[]; color?: string }
+export function drawWinProb(ctx: Ctx, W: number, H: number, d: WinPlate, s: OverlaySettings['winProb'], themeIn: LookTheme, at?: At): void {
+  const theme = withAccent(themeIn, d.color)
+  const k = (H / 720) * s.scale, L = lookOf(theme, k)
+  const h = 58 * k, slant = 12 * k
+  const tagFont = font(11 * k, 400), setFont = font(13 * k), numFont = font(30 * k), codeFont = font(12 * k, 400)
+  const p = d.line.length ? d.line[d.line.length - 1] : 0.5, num = `${Math.round(p * 100)}%`
+  ctx.save()
+  L.begin(ctx)
+  const tagW = Math.max(measure(ctx, 'WIN', tagFont, 0.2 * 11 * k), measure(ctx, 'PROB.', tagFont, 0.2 * 11 * k), measure(ctx, `SET ${d.set}`, setFont, 0)) + 30 * k
+  const numW = Math.max(measure(ctx, '100%', numFont, 0), measure(ctx, d.team, codeFont, 0.2 * 12 * k))
+  const chartW = 150 * k, plateW = numW + chartW + 46 * k
+  const total = tagW + plateW - 6 * k
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
+  const px = x + tagW - 6 * k
+  L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true })
+  L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
+  L.texts(ctx)
+  ctx.textBaseline = 'middle'
+  const sx = x + L.cut(slant) + (L.cut(slant) ? 6 : 14) * k
+  text(ctx, 'WIN', sx, y + h * 0.24, tagFont, L.onAccent, 0.2 * 11 * k)
+  text(ctx, 'PROB.', sx, y + h * 0.48, tagFont, L.onAccent, 0.2 * 11 * k)
+  text(ctx, `SET ${d.set}`, sx, y + h * 0.76, setFont, L.onAccent, 0)
+  const nx = px + L.cut(slant) + 12 * k
+  text(ctx, d.team, nx, y + h * 0.27, codeFont, L.sub, 0.2 * 12 * k)
+  text(ctx, num, nx, y + h * 0.64, numFont, L.text, 0)
+  // The line: as many points as there are so far across the chart's width.
+  const cx = nx + numW + 12 * k, cy = y + 8 * k, cw = chartW, ch = h - 16 * k, mid = cy + ch / 2
+  const pts = d.line.map((v, i) => [cx + (d.line.length > 1 ? (i / (d.line.length - 1)) * cw : cw), cy + (1 - v) * ch] as const)
+  ctx.shadowColor = 'transparent'
+  if (pts.length > 1) {
+    const area = new Path2D()
+    area.moveTo(pts[0][0], mid)
+    for (const [a, b] of pts) area.lineTo(a, b)
+    area.lineTo(pts[pts.length - 1][0], mid)
+    area.closePath()
+    for (const [top, color, alpha] of [[true, L.line, 0.45], [false, L.muted, 0.35]] as const) {
+      ctx.save()
+      ctx.beginPath(); ctx.rect(cx - 1, top ? cy - 1 : mid, cw + 2, ch / 2 + 1); ctx.clip()
+      ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fill(area)
+      ctx.restore()
+    }
+  }
+  ctx.strokeStyle = L.dash; ctx.lineWidth = 1 * k; ctx.setLineDash([3 * k, 3 * k])
+  ctx.beginPath(); ctx.moveTo(cx, mid); ctx.lineTo(cx + cw, mid); ctx.stroke()
+  ctx.setLineDash([])
+  if (pts.length > 1) {
+    ctx.strokeStyle = L.text; ctx.lineWidth = 1.6 * k; ctx.lineJoin = 'round'
+    ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.stroke()
+  }
+  const [ex, ey] = pts.length ? pts[pts.length - 1] : [cx + cw, mid]
+  ctx.fillStyle = theme.accent
+  ctx.beginPath(); ctx.arc(ex, ey, 3.2 * k, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+}
+
 // The clip's place in its marker group: the marker's number on the accent block (none for unmarked
 // clips), then "2 / 5" on the plate.
 export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['clipCount'], theme: LookTheme, at?: At): void {
@@ -353,6 +414,7 @@ export interface ScreenParts {
   marker?: ClipCount | null // the marker's name
   speed?: { kmh: number; color?: string } | null
   figures?: { list: Figure[]; split: number; color?: string } | null
+  win?: WinPlate | null // the set's win probability
 }
 
 // The standalone figures of a clip's caption data; they hide with the clip's caption.
@@ -379,9 +441,9 @@ export function clipParts(o: OverlaySettings, d: { scoreboard?: ScoreboardData |
 // the frame's edge inwards, and some become one: the marker's name takes the clip count onto its
 // plate, the lineup hangs from the scoreboard at its width, and the serve speed joins the caption's
 // side. The speed comes up during the clip, so it is placed last and moves nothing else.
-// only: draw just the speed, or all but it (the export has the speed on a layer of its own), or
-// none. boxes: filled with where each part is.
-export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'rest' | 'none', boxes?: Box[]): void {
+// only: draw just the speed, just the win probability, or all but those two (the export has them on
+// layers of their own), or none. boxes: filled with where each part is.
+export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'win' | 'rest' | 'none', boxes?: Box[]): void {
   const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
   let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, last: Anchor | null = null
   // The next free spot at an anchor. join: right against the part before it.
@@ -395,7 +457,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     boxes?.push({ x: spot.x, y: anchor[0] === 't' ? spot.y : spot.y - beyond, w, h: h + beyond })
     return paint ? spot : null
   }
-  const rest = only !== 'speed' && only !== 'none'
+  const rest = only !== 'speed' && only !== 'win' && only !== 'none'
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
@@ -409,7 +471,9 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
   if (p.marker) drawMarkerName(ctx, W, H, shown(p.marker), o.markerName, theme, stack(o.markerName.anchor, rest), one)
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
-  if (p.speed && only !== 'rest') {
+  // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
+  if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))
+  if (p.speed && only !== 'rest' && only !== 'win') {
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed
     let at = stack(anchor, only !== 'none')

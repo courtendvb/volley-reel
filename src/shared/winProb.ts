@@ -155,3 +155,51 @@ export function bigSwings(sets: WinSet[], n = 5): { set: number; point: WinPoint
   return sets.flatMap(s => s.points.filter(p => p.play).map(point => ({ set: s.set, point })))
     .sort((a, b) => Math.abs(b.point.delta) - Math.abs(a.point.delta)).slice(0, n)
 }
+
+// ---- on the video --------------------------------------------------------------------------------
+// The project's matches as each team sees them: a book that gives a match's sets (computed once).
+// side: the team whose chances are drawn (the target team when it plays, else the home team).
+export function winBook(all: ReportMatch[]): (id: string) => { sets: WinSet[]; side: ReportMatch['side'] } | null {
+  const model = contactModel(all)
+  const code = (m: ReportMatch) => (m.d.teams[m.side === '*' ? 0 : 1]?.code ?? '').toUpperCase()
+  const cache = new Map<string, { sets: WinSet[]; side: ReportMatch['side'] } | null>()
+  return id => {
+    if (cache.has(id)) return cache.get(id)!
+    const m = all.find(x => x.id === id)
+    // The team's rally odds from every project match it played, from its own side in each.
+    const odds = m && !m.d.allHome ? teamOdds(all.flatMap(x => {
+      const i = x.d.teams.findIndex(t => t.code.toUpperCase() === code(m))
+      return i < 0 ? [] : [{ ...x, side: i === 0 ? '*' as const : 'a' as const }]
+    }), model.serverWins) : null
+    const v = m && odds ? { sets: winLine(m, model, odds), side: m.side } : null
+    cache.set(id, v)
+    return v
+  }
+}
+
+// A rally's part of its set's line: the set so far before the rally (past), and the points within it,
+// each after its contact (the first is the rally's start). null: the play has no rally in the line.
+export interface WinRally { set: number; past: number[]; steps: { play: Play | undefined; p: number }[] }
+export function winRally(sets: WinSet[], play: Play): WinRally | null {
+  if (play.rallyId === null) return null
+  for (const s of sets) {
+    const i = s.points.findIndex(p => p.play?.rallyId === play.rallyId)
+    if (i < 0) continue
+    let j = i
+    while (j < s.points.length && s.points[j].play?.rallyId === play.rallyId) j++
+    // The point before the rally's first contact is where it starts (the last rally's end, or the set's start).
+    return { set: s.set, past: s.points.slice(0, i - 1).map(p => p.p), steps: s.points.slice(i - 1, j).map(p => ({ play: p.play, p: p.p })) }
+  }
+  return null
+}
+
+// What the video shows: the team's code and colour, the set, and the line so far by video time.
+// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity).
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number }[] }
+export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string): WinOverlay {
+  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, steps: r.steps.map((s, k) => ({ at: k && s.play ? s.play.time + offsetSec : -Infinity, p: s.p })) }
+}
+// How many of the rally's points are on screen at video time t (at least its start).
+export const winShownAt = (w: WinOverlay, t: number) => Math.max(1, w.steps.filter(s => s.at <= t).length)
+// The line drawn with n of the rally's points.
+export const winLineOf = (w: WinOverlay, n: number) => [...w.past, ...w.steps.slice(0, n).map(s => s.p)]

@@ -147,6 +147,14 @@ export function LineupCheck({ overlay: s, onOverlay }: { overlay: OverlaySetting
   )
 }
 
+// The team's chance of winning the set, growing touch by touch (the video's setting).
+export function WinProbCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
+  return (
+    <label className="check" title={t('自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）')}>
+      <input type="checkbox" checked={s.winProb.enabled} onChange={e => onOverlay({ ...s, winProb: { ...s.winProb, enabled: e.target.checked } })} /> {t('勝率')}</label>
+  )
+}
+
 // The team's reception areas on the receiving half (the video's setting).
 export function ReceptionCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
   return (

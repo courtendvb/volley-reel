@@ -218,6 +218,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       flightStill: !!process.env.VR_SMOKE_FLIGHTSTILL,
       slowHold: !!process.env.VR_SMOKE_SLOWHOLD,
       serveTouch: !!process.env.VR_SMOKE_SERVETOUCH,
+      win: !!process.env.VR_SMOKE_WIN,
       direction: !!process.env.VR_SMOKE_DIRECTION,
       maximize: !!process.env.VR_SMOKE_MAXIMIZE,
       fold: !!process.env.VR_SMOKE_FOLD,

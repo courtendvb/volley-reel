@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { bigSwings, contactModel, setWinProb, teamOdds, winLine, type RallyOdds } from './winProb'
+import { bigSwings, contactModel, setWinProb, teamOdds, winBook, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
+import { DEFAULT_OVERLAY, overlaySettings } from './overlay'
 
 const even: RallyOdds = { serve: 0.4, receive: 0.6 }
 
@@ -107,5 +108,39 @@ describe('the line of a set, contact by contact', () => {
     const set = winLine(l2[0], model, teamOdds(l2, model.serverWins))[0]
     expect(set.won).toBe(true)
     expect(set.points[set.points.length - 1].p).toBe(1)
+  })
+})
+
+describe('the win probability on the video', () => {
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const d = parseDVW(dvwOf([good, poor, good]))
+  const book = winBook([{ id: 'm', d, side: '*', label: '' }])
+  const sets = book('m')!.sets
+  const second = d.plays.filter(p => p.rallyId === d.plays.find(x => x.code.startsWith('*01RQ-'))!.rallyId && 'SREABDF'.includes(p.skill))
+
+  it('cuts a rally out of its set: the set so far, then its start and a point per contact', () => {
+    const r = winRally(sets, second[2])! // any play of the rally gives the same
+    expect(r).toEqual(winRally(sets, second[0]))
+    expect(r.past).toHaveLength(3) // the set's start and the first rally's first two contacts (its last contact's point is this rally's start)
+    expect(r.steps).toHaveLength(1 + second.length) // the first rally's end (this one's start), then each contact
+    expect(r.steps.slice(1).map(s => s.play)).toEqual(second)
+    expect([...r.past, ...r.steps.map(s => s.p)]).toEqual(sets[0].points.slice(0, r.past.length + r.steps.length).map(p => p.p))
+  })
+  it('grows with the video: the rally start from the clip beginning, each contact at its time', () => {
+    const w = winOverlay(winRally(sets, second[0])!, 'HTH', 10)
+    const first = second[0].time + 10, last = second[second.length - 1].time + 10
+    expect(winShownAt(w, -1e9)).toBe(1)
+    expect(winShownAt(w, first)).toBe(2)
+    expect(winShownAt(w, last)).toBe(w.steps.length)
+    expect(winLineOf(w, 1)).toEqual([...w.past, w.steps[0].p])
+  })
+  it('is off by default and kept when saved', () => {
+    expect(DEFAULT_OVERLAY.winProb.enabled).toBe(false)
+    expect(overlaySettings({}).winProb).toEqual(DEFAULT_OVERLAY.winProb)
+    expect(overlaySettings({ winProb: { enabled: true } }).winProb).toEqual({ ...DEFAULT_OVERLAY.winProb, enabled: true })
+  })
+  it('has nothing for a match coded all as home', () => {
+    expect(winBook([{ id: 'h', d: { ...d, allHome: true }, side: '*', label: '' }])('h')).toBeNull()
   })
 })

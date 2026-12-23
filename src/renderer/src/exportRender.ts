@@ -1,6 +1,7 @@
 // Turns a video plan (scenes → marker groups → clips, with title cards) into an ExportJob, with
 // every overlay drawn to PNG by the preview's functions (design §3.8). Main does the ffmpeg work.
 import { clearHeadline } from '../../shared/headline'
+import { winLineOf, winShownAt, type WinOverlay } from '../../shared/winProb'
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
@@ -29,7 +30,7 @@ const EMPHASIS_STEPS = 12 // moments of one swell or ring, each its own layer sh
 export interface Deps {
   signal?: AbortSignal // stop preparing layers before the encoder starts
   range: (c: Clip, sceneId: string) => { in: number; out: number } | null // a scene's own length defaults apply
-  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null } | null
+  overlayData: (c: Clip) => { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null; win?: WinOverlay | null } | null
   matches: Record<string, Match>
   sceneAnnotations: (sceneId: string) => Annotation[] // 表示範囲: シーン全体
   videoAnnotations: Annotation[] // 表示範囲: 動画全体
@@ -224,7 +225,11 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // A headline keeps clear of the parts on screen (the serve speed too, from the start, so nothing jumps).
   const measure = new OffscreenCanvas(W, H).getContext('2d')!, boxes: Box[] = []
   const sizes = clipParts(overlay, data, o, count, data?.speed && data.speed.touchSec < r.out ? data.speed : null, cap => packPhotoImage(cap.photo))
-  drawParts(measure, W, H, sizes, overlay, lookTheme(overlay), 'none', boxes)
+  // The win probability (winProb.ts): the line as it stands at each touch in the clip, a layer for each.
+  const wo = part !== 'court' && overlay.winProb.enabled ? data?.win ?? null : null
+  const winPlate = (n: number) => (wo ? { team: wo.team, set: wo.set, color: wo.color, line: winLineOf(wo, n) } : null)
+  const winFrom = wo ? winShownAt(wo, r.in) : 0
+  drawParts(measure, W, H, { ...sizes, win: winPlate(winFrom) }, overlay, lookTheme(overlay), 'none', boxes)
   const anns = clearHeadline(measure, saved, boxes, W, H)
   const layers: ExportLayer[] = []
   // 自動表示's reception areas first: on the floor, under the court's lines and everything else.
@@ -343,7 +348,16 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const sp = part === 'court' ? null : data?.speed
   if (sp && overlay.serveSpeed.enabled && sp.touchSec < r.out) {
     const from = playedAt(ps, Math.max(r.in, sp.touchSec), 'start')
-    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp }, overlay, lookTheme(overlay), 'speed')) })
+    if (played - from > 0.001) layers.push({ from, to: played, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, speed: sp, win: winPlate(winFrom) }, overlay, lookTheme(overlay), 'speed')) })
+  }
+  if (wo) {
+    // From the clip's start the line as it stood then; one more point at each touch in the clip.
+    const steps = [{ n: winFrom, from: 0 }, ...wo.steps.flatMap((x, i) => (i + 1 > winFrom && x.at > r.in && x.at < r.out ? [{ n: i + 1, from: playedAt(ps, x.at, 'start') }] : []))]
+    for (const [i, x] of steps.entries()) {
+      const to = i + 1 < steps.length ? steps[i + 1].from : played
+      if (to - x.from < 0.001) continue
+      layers.push({ from: x.from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, win: winPlate(x.n) }, overlay, lookTheme(overlay), 'win')) })
+    }
   }
   // セットの軌道: the copies made here from the match's frames; ffmpeg lays them on and the picture on
   // screen back over them.

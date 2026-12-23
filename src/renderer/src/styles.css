@@ -11,7 +11,7 @@
   --stripe: #FAFBFD; /* every other row of long lists (a shade lighter than --soft) */
   --text: #0F172A;
   --sub: #475569;
-  --faint: #94A3B8;
+  --faint: #5F6E85; /* meta and captions: still 4.5:1 on --page and --line */
   --border: #E2E8F0;
   --border-strong: #CBD5E1;
   --warn-bg: #FEF3C7;
@@ -52,7 +52,7 @@
   --stripe: #192233;
   --text: #E2E8F0;
   --sub: #A3B0C2;
-  --faint: #66758A;
+  --faint: #8A98AC;
   --border: #2C394D;
   --border-strong: #3D4B61;
   --warn-bg: #3A2C0C;
@@ -245,7 +245,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .video-pane {
   --stage: #0F172A;
   --surface: #1E293B; --soft: #273449; --line: #273449; --page: var(--stage);
-  --text: #E2E8F0; --sub: #A3B0C2; --faint: #66758A;
+  --text: #E2E8F0; --sub: #A3B0C2; --faint: #8A98AC;
   --border: #334155; --border-strong: #475569;
   --primary: color-mix(in srgb, var(--accent) 70%, white);
   --primary-light: color-mix(in srgb, var(--accent) 34%, var(--surface));

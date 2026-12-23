@@ -3317,4 +3317,15 @@ export const EN: Record<string, string> = {
   "落下点の大きさ。小さくすると、点が多い図でも重なりが減ります": "The landing points' size. Smaller points overlap less on charts with many",
   "ラインナップの色": "Lineup colours",
   "最初はチームカラー（設定 → 倉庫 → チームのロゴ）です": "Starts as the team colour (Settings → Library → Team logos)",
+  "{0} がそのセットを取る確率を、ボールに触るたびに計算します。スコアと、そのチームのサーブ時・レシーブ時にラリーを取る割合（プロジェクト全体）からセットの勝率を出し、ラリーの途中は、直前のプレー（サーブ側かレシーブ側か・スキル・評価）のあとにラリーを取った割合（プロジェクトの全試合の両チーム）で動かします。終盤の接戦ほど、1 本で大きく動きます。「変化」は、そのプレーでセットの勝率が何ポイント動いたか": "{0}'s chance of winning the set, worked out after every touch. The set chance comes from the score and how often the team wins rallies on its own serve and on the other's (the whole project); within a rally it moves with how often rallies were won after the last contact (serving or receiving side, skill, evaluation; both teams in all the project's matches). Late in a close set one touch moves it most. Change: how many points the set chance moved on that play",
+  "スコア": "Score",
+  "セット勝率": "Set chance",
+  "セット開始": "Start of set",
+  "ラリー勝率": "Rally chance",
+  "全部ホーム入力の試合は、チームを区別できないので出せません": "A match coded all as home can't tell the teams apart, so it can't be shown",
+  "勝率の推移": "Win probability",
+  "勝率を大きく動かしたプレー — {0}": "Plays that moved the chance most — {0}",
+  "変化": "Change",
+  "第{0}セット": "Set {0}",
+  "線にマウスを乗せると、そのプレーと勝率が出ます": "Point at the line to see the play and the chances"
 }

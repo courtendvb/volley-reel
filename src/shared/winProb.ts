@@ -1,0 +1,157 @@
+// 分析 › 勝率の推移: the target team's chance of winning the set, after every contact.
+//
+// Two pieces, as in the volleyball literature:
+// - From the score: with the chance of winning a rally on one's own serve (break point) and on the
+//   other's (side-out), the chance of winning the set from any score is exact (a Markov chain on the
+//   score; deuce solved in closed form). See Ferrante & Fonseca, JQAS.
+// - Within a rally: the chance the serving team wins the rally after each contact, counted from every
+//   contact of the project's matches by its state (who touched it, serving or receiving side, the skill
+//   and its evaluation). Powers, Stancil & Consiglio (JQAS 2025) do the same over whole possessions; the
+//   project has far fewer contacts, so the state is only the last contact, and a rare state leans on a
+//   coarser one (the skill alone, then the whole).
+// The set chance after a contact = p × (set chance if the team wins the rally) + (1 − p) × (if it loses),
+// so the line moves on every touch, and the most at the end of a close set.
+import { rallyFacts, type RallyFact } from './analysis'
+import type { ReportMatch } from './report'
+import type { Play, Side } from './types'
+
+export interface RallyOdds { serve: number; receive: number } // the chance of winning a rally on one's own serve, on the other's
+
+// The points a set is played to: 25, the fifth 15; won by two.
+export const setTarget = (setNum: number) => (setNum >= 5 ? 15 : 25)
+
+// The chance that team A wins the set from a–b with `aServes`, A's rally odds `a` and B's `b`.
+// A wins a rally on its serve with a.serve, on B's with 1 − b.serve.
+export function setWinProb(score: [number, number], aServes: boolean, a: RallyOdds, b: RallyOdds, target = 25): number {
+  const pServe = a.serve, pRecv = 1 - b.serve // A wins the rally: A serving, B serving
+  // Tied at target − 1 or more: x with A serving, y with B serving.
+  //   x = ps·(ps + (1−ps)·y) + (1−ps)·pr·x,  y = pr·(ps + (1−ps)·y) + (1−pr)·pr·x
+  const ps = pServe, pr = pRecv
+  const a11 = 1 - (1 - ps) * pr, a12 = -ps * (1 - ps), b1 = ps * ps
+  const a21 = -(1 - pr) * pr, a22 = 1 - pr * (1 - ps), b2 = pr * ps
+  const det = a11 * a22 - a12 * a21
+  const deuce = det ? { x: (b1 * a22 - a12 * b2) / det, y: (a11 * b2 - a21 * b1) / det } : { x: 0.5, y: 0.5 }
+  const memo = new Map<string, number>()
+  const w = (s: number, t: number, aSrv: boolean): number => {
+    if (s >= target && s - t >= 2) return 1
+    if (t >= target && t - s >= 2) return 0
+    if (s === t && s >= target - 1) return aSrv ? deuce.x : deuce.y
+    const k = `${s}|${t}|${aSrv ? 1 : 0}`, hit = memo.get(k)
+    if (hit !== undefined) return hit
+    const p = aSrv ? pServe : pRecv
+    const v = p * w(s + 1, t, true) + (1 - p) * w(s, t + 1, false)
+    memo.set(k, v)
+    return v
+  }
+  return w(score[0], score[1], aServes)
+}
+
+// ---- the chance of winning the rally after a contact ------------------------------------------
+// A contact's state: 'S' or 'R' (the serving or the receiving team touched it), the skill and its evaluation.
+const roleOf = (p: Play, server: Side) => (p.side === server ? 'S' : 'R')
+export const contactKey = (p: Play, server: Side) => `${roleOf(p, server)}${p.skill}${p.effect}`
+const skillKey = (p: Play, server: Side) => `${roleOf(p, server)}${p.skill}`
+
+export interface ContactModel {
+  serverWins: number // the share of rallies the serving team won
+  at: (p: Play, server: Side) => number // the chance the serving team wins the rally right after this contact
+}
+const SHRINK = 10 // a state with few contacts leans on its coarser state as if it had this many more
+
+// Counted from the rallies of every match (both teams), the matches the project has.
+export function contactModel(list: ReportMatch[]): ContactModel {
+  const full = new Map<string, [number, number]>(), coarse = new Map<string, [number, number]>()
+  let n = 0, won = 0
+  const add = (m: Map<string, [number, number]>, k: string, w: boolean) => { const c = m.get(k) ?? [0, 0]; c[0]++; if (w) c[1]++; m.set(k, c) }
+  for (const m of list) {
+    if (m.d.allHome) continue
+    for (const f of rallyFacts(m.d)) {
+      if (!f.server) continue
+      const w = f.wonBy === f.server
+      n++; if (w) won++
+      for (const p of contacts(f)) { add(full, contactKey(p, f.server), w); add(coarse, skillKey(p, f.server), w) }
+    }
+  }
+  const serverWins = n ? won / n : 0.4
+  const lean = (c: [number, number] | undefined, prior: number) => (c ? (c[1] + SHRINK * prior) / (c[0] + SHRINK) : prior)
+  return { serverWins, at: (p, server) => lean(full.get(contactKey(p, server)), lean(coarse.get(skillKey(p, server)), serverWins)) }
+}
+
+// The rally's ball contacts in order (the point line and other non-contacts left out).
+const SKILLS = new Set(['S', 'R', 'E', 'A', 'B', 'D', 'F'])
+const contacts = (f: RallyFact) => f.plays.filter(p => SKILLS.has(p.skill))
+
+// ---- the team's rally odds over the project --------------------------------------------------
+// Its break point and side-out over all the project's matches, leaned toward the project's usual
+// (as if PRIOR more rallies were played at it), so a few matches don't make a team look certain.
+const PRIOR = 50
+export function teamOdds(list: ReportMatch[], serverWins: number): { team: RallyOdds; opp: RallyOdds } {
+  const c = { ts: 0, tsw: 0, os: 0, osw: 0 }
+  for (const m of list) {
+    if (m.d.allHome) continue
+    for (const f of rallyFacts(m.d)) {
+      if (!f.server) continue
+      if (f.server === m.side) { c.ts++; if (f.wonBy === m.side) c.tsw++ } else { c.os++; if (f.wonBy !== m.side) c.osw++ }
+    }
+  }
+  const lean = (w: number, n: number) => (w + PRIOR * serverWins) / (n + PRIOR)
+  return { team: { serve: lean(c.tsw, c.ts), receive: 1 - lean(c.osw, c.os) }, opp: { serve: lean(c.osw, c.os), receive: 1 - lean(c.tsw, c.ts) } }
+}
+
+// ---- the line of one set -----------------------------------------------------------------------
+export interface WinPoint {
+  p: number // the team's chance of winning the set
+  rally: number // the team's chance of winning the rally (1 or 0 once it is over)
+  score: [number, number] // the team's, the opponent's: before the rally, or after it on its last point
+  play?: Play // the contact this point comes right after (none: the start of the rally)
+  end?: boolean // the rally is over: the score has moved
+  delta: number // the change in p from the point before (the first point of a set: 0)
+}
+export interface WinSet { set: number; won: boolean | null; points: WinPoint[] }
+
+const logit = (p: number) => Math.log(p / (1 - p))
+const unlogit = (x: number) => 1 / (1 + Math.exp(-x))
+const clamp = (p: number) => Math.min(0.995, Math.max(0.005, p))
+
+// One match's sets, as the team (m.side) sees them. The contact model is the project's, shifted by
+// how much better or worse than usual this team (and its opponent) wins rallies on serve.
+export function winLine(m: ReportMatch, model: ContactModel, odds: { team: RallyOdds; opp: RallyOdds }): WinSet[] {
+  const us = m.side
+  const sets = new Map<number, RallyFact[]>()
+  for (const f of rallyFacts(m.d)) sets.set(f.set, [...(sets.get(f.set) ?? []), f])
+  return [...sets.entries()].sort((a, b) => a[0] - b[0]).map(([set, facts]): WinSet => {
+    const target = setTarget(set)
+    const setP = (s: [number, number], weServe: boolean) => setWinProb(s, weServe, odds.team, odds.opp, target)
+    // The set chance given the team's chance of winning this rally.
+    const blend = (s: [number, number], rally: number) => rally * setP([s[0] + 1, s[1]], true) + (1 - rally) * setP([s[0], s[1] + 1], false)
+    const points: WinPoint[] = []
+    const push = (pt: Omit<WinPoint, 'delta'>) => points.push({ ...pt, delta: points.length ? pt.p - points[points.length - 1].p : 0 })
+    let score: [number, number] = [0, 0]
+    for (const f of facts) {
+      const weServe = f.server === us
+      const base = f.server ? (weServe ? odds.team.serve : 1 - odds.opp.serve) : 0.5 // the team's chance before the serve
+      // The project's usual chance for the serving side, before the serve: the team's own is this shifted.
+      const shift = f.server ? logit(clamp(weServe ? base : 1 - base)) - logit(clamp(model.serverWins)) : 0
+      if (!points.length) push({ p: setP(score, weServe), rally: base, score }) // the set's start (later rallies start where the last ended)
+      const cs = contacts(f)
+      cs.forEach((p, i) => {
+        if (i === cs.length - 1 || !f.server) return // the last contact ends the rally: its point is the end below
+        const srv = unlogit(logit(clamp(model.at(p, f.server))) + shift)
+        const rally = weServe ? srv : 1 - srv
+        push({ p: blend(score, rally), rally, score, play: p })
+      })
+      const won = f.wonBy === us
+      score = won ? [score[0] + 1, score[1]] : [score[0], score[1] + 1]
+      const over = (score[0] >= target || score[1] >= target) && Math.abs(score[0] - score[1]) >= 2
+      push({ p: over ? (won ? 1 : 0) : setP(score, won), rally: won ? 1 : 0, score, play: cs[cs.length - 1], end: true })
+    }
+    const last = points[points.length - 1]
+    return { set, won: last && (last.p === 1 || last.p === 0) ? last.p === 1 : null, points }
+  })
+}
+
+// The contacts that moved the set chance the most, either way (the start of each rally left out).
+export function bigSwings(sets: WinSet[], n = 5): { set: number; point: WinPoint }[] {
+  return sets.flatMap(s => s.points.filter(p => p.play).map(point => ({ set: s.set, point })))
+    .sort((a, b) => Math.abs(b.point.delta) - Math.abs(a.point.delta)).slice(0, n)
+}

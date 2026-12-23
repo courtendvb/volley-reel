@@ -1,6 +1,7 @@
 // Dev self-checks (VR_SMOKE): scripted runs through the real UI that report what they saw.
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { EMPTY_FILTER, sameFilter, type PlayFilter, type PlayRef } from '../../shared/filter'
+import { winShownAt } from '../../shared/winProb'
 import { addClips, findClip, groupOf, groupRows, newReel, rangeDefaults, relink, setAnnotations, setOverlayOverride, toggleMarker, trimClip, type Clip, type ClipMode, type Group, type Marker, type Reel, type SlideSpot , markersOf } from '../../shared/reel'
 import type { ExportJob, LibraryInfo, ProjectInfo, ScanResult, SlideFile } from '../../shared/types'
 import { drawAnnotation, type Annotation } from '../../shared/annotation'
@@ -53,6 +54,7 @@ export interface SmokeOpts {
   sceneKeys?: boolean // with 動画の構成 open, number keys put the selected play into that scene / take it out
   fold?: boolean // the list rows' six markers (only those on, all on the selected row) and the right column folded by click and Ctrl+B
   direction?: boolean // the court fitted, then the 向き buttons: up and down split the plays, the list shows ↑ ↓
+  win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -194,6 +196,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
     if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ball)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
+    if (opts.win) return smokeWin(res, opts.exportTo)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
     if (opts.maximize) return smokeMaximize(res)
@@ -1520,6 +1523,45 @@ export function installSmoke(h: SmokeHost): void {
   // half speed and stops on the hold for its seconds; the export is as long as the clip played.
   // A serve's hit (起点) and its reception's touch (タッチ) set at the playhead from the trim bar: the bar
   // shows the speed from one to the other, the caption carries it, the flight lasts that long, and 外す clears it.
+  // The win probability plate: a kill late in a set, its clip shot at its start and just after the
+  // kill (the line one touch longer each time), the settings' row, and the clip exported.
+  const smokeWin = async (res: PlayRef[], exportTo?: string) => {
+    const late = (x: PlayRef) => Math.max(x.play.score.home, x.play.score.away)
+    const r = res.filter(x => x.play.skill === 'A' && x.play.effect === '#' && x.play.before.length >= 2).sort((a, b) => late(b) - late(a))[0]
+    if (!r) throw new Error('no kill after two contacts in the results')
+    const { reel: added, ids } = addClips(newReel('win smoke'), [{ matchId: r.matchId, play: r.play }])
+    const built = { ...added, scope: 'all' as const }
+    const v = newVideo('win smoke', [built.id])
+    setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
+    await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'win reel')
+    const o0 = latest.current.overlay
+    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true }, winMonitor: { ...o0.winMonitor, enabled: true } }); await sleep(300)
+    const clip = () => latest.current.reel!.clips[ids[0]]
+    activateClip(clip()); await sleep(800); playback.pause()
+    await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready ? true : null, 20000, 'video')
+    const range = latest.current.clipInfo(clip()).range!
+    const win = latest.current.overlayData!(clip())?.win ?? null
+    if (!win) throw new Error('no win data for the clip')
+    const key = r.play.time + latest.current.matches[r.matchId].offsetSec
+    const shots: Record<string, number> = {}
+    for (const [name, at] of [['win-start', range.in + 0.2], ['win-beat', key + 0.15], ['win-after', key + 0.6]] as const) {
+      await playback.seekAndWait(at); await sleep(400)
+      await api.smokeShot!(`${name}.png`)
+      shots[name] = winShownAt(win, at)
+    }
+    setOverlayOpen(true); await sleep(500)
+    document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')[1]?.click(); await sleep(400)
+    await api.smokeShot!('win-dialog.png')
+    setOverlayOpen(false)
+    let exported: unknown = null
+    if (exportTo) {
+      const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'win smoke' })
+      if (!job) throw new Error('export did not start')
+      await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'win export done')
+      exported = { state: latest.current.exportState?.status, clips: job.items.filter(i => i.kind === 'clip').map(i => (i.kind === 'clip' ? { in: i.in, out: i.out, layers: i.layers.map(l => [l.from ?? null, l.to ?? null]) } : null)) }
+    }
+    return { win: { play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
+  }
   const smokeServeTouch = async (res: PlayRef[], exportTo?: string) => {
     const r = res.find(x => x.play.skill === 'S' && x.play.startClick && x.play.endClick)
     if (!r) throw new Error('no serve with both clicks in the results (VR_SMOKE_FILTER {"skills":["S"]})')

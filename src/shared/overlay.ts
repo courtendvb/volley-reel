@@ -46,6 +46,11 @@ export interface OverlaySettings {
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
+  // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
+  winProb: { enabled: boolean; anchor: Anchor; scale: number }
+  // The whole set's line across the bottom of the picture, a red marker following the video (scale 1: a
+  // quarter of its height); pops: each touch's change (+12pts) above the player who made it, where the court is fitted.
+  winMonitor: { enabled: boolean; scale: number; pops: boolean }
   // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.
   reception: { enabled: boolean }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
@@ -132,6 +137,8 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   figures: { enabled: false, anchor: 'ml', scale: 1, stats: true, types: true },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
+  winProb: { enabled: false, anchor: 'tr', scale: 1 },
+  winMonitor: { enabled: false, scale: 1, pops: true },
   reception: { enabled: false },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   markerName: { enabled: false, anchor: 'bc', scale: 1 },
@@ -157,6 +164,8 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     figures: { ...DEFAULT_OVERLAY.figures, ...(s.figures ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
+    winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}) },
+    winMonitor: { ...DEFAULT_OVERLAY.winMonitor, ...(s.winMonitor ?? {}) },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },

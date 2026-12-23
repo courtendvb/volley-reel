@@ -7,8 +7,9 @@ import type { LibraryInfo, Match, ParsedDVW, ProjectSettings } from '../../../sh
 import { opponentLabel, type Video } from '../../../shared/video'
 import type { PlayKey } from '../components/PlayList'
 import type { ClipInfo } from '../components/ReelPanel'
+import type { WinOverlay } from '../../../shared/winProb'
 
-type OverlayData = { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null }
+type OverlayData = { scoreboard: ScoreboardData; caption: CaptionData; speed?: SpeedData | null; contactSec?: number | null; win?: WinOverlay | null }
 
 export interface AppLatest {
   listRefs?: PlayRef[] // the rows the list shows (only corrected plays, deleted ones faded), for ↑ ↓ and Enter

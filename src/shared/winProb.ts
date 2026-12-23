@@ -14,6 +14,8 @@
 import { rallyFacts, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
+import { playClicks } from './court'
+import { nearSide, shownAbove, type CourtFit, type Pt } from './courtGeometry'
 
 export interface RallyOdds { serve: number; receive: number } // the chance of winning a rally on one's own serve, on the other's
 
@@ -155,3 +157,115 @@ export function bigSwings(sets: WinSet[], n = 5): { set: number; point: WinPoint
   return sets.flatMap(s => s.points.filter(p => p.play).map(point => ({ set: s.set, point })))
     .sort((a, b) => Math.abs(b.point.delta) - Math.abs(a.point.delta)).slice(0, n)
 }
+
+// ---- on the video --------------------------------------------------------------------------------
+// The project's matches as each team sees them: a book that gives a match's sets (computed once).
+// side: the team whose chances are drawn (the target team when it plays, else the home team).
+export function winBook(all: ReportMatch[]): (id: string) => { sets: WinSet[]; side: ReportMatch['side'] } | null {
+  const model = contactModel(all)
+  const code = (m: ReportMatch) => (m.d.teams[m.side === '*' ? 0 : 1]?.code ?? '').toUpperCase()
+  const cache = new Map<string, { sets: WinSet[]; side: ReportMatch['side'] } | null>()
+  return id => {
+    if (cache.has(id)) return cache.get(id)!
+    const m = all.find(x => x.id === id)
+    // The team's rally odds from every project match it played, from its own side in each.
+    const odds = m && !m.d.allHome ? teamOdds(all.flatMap(x => {
+      const i = x.d.teams.findIndex(t => t.code.toUpperCase() === code(m))
+      return i < 0 ? [] : [{ ...x, side: i === 0 ? '*' as const : 'a' as const }]
+    }), model.serverWins) : null
+    const v = m && odds ? { sets: winLine(m, model, odds), side: m.side } : null
+    cache.set(id, v)
+    return v
+  }
+}
+
+// A rally's part of its set's line: the set so far before the rally (past), the points within it, each
+// after its contact (the first is the rally's start), and the rest of the set after it (rest). null: the play has no rally in the line.
+export interface WinRally { set: number; past: number[]; steps: { play: Play | undefined; p: number }[]; rest: number[] }
+export function winRally(sets: WinSet[], play: Play): WinRally | null {
+  if (play.rallyId === null) return null
+  for (const s of sets) {
+    const i = s.points.findIndex(p => p.play?.rallyId === play.rallyId)
+    if (i < 0) continue
+    let j = i
+    while (j < s.points.length && s.points[j].play?.rallyId === play.rallyId) j++
+    // The point before the rally's first contact is where it starts (the last rally's end, or the set's start).
+    return { set: s.set, past: s.points.slice(0, i - 1).map(p => p.p), steps: s.points.slice(i - 1, j).map(p => ({ play: p.play, p: p.p })), rest: s.points.slice(j).map(p => p.p) }
+  }
+  return null
+}
+
+// What the video shows: the team's code and colour, the set, its line, and the rally's points by video time.
+// steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity), never before
+// the contact ahead of it (scouted times can be out of order);
+// spot: where in the picture (0..1) the change pops up, above the player who touched it.
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[]; rest: number[] }
+export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
+  let at = -Infinity
+  return { team, ...(color ? { color } : {}), set: r.set, past: r.past, rest: r.rest, steps: r.steps.map((s, k) => {
+    const spot = k && s.play ? spotOf?.(s.play) ?? null : null
+    if (k && s.play) at = Math.max(at, s.play.time + offsetSec)
+    return { at, p: s.p, ...(spot ? { spot } : {}) }
+  }) }
+}
+
+// Where a contact was made, a little above the player's head (picture 0..1), on a fitted court:
+// a reception's, dig's or freeball's own click (its start is where the ball came from), else where the
+// play started; zones stand in for missing clicks. w × h: the picture in pixels.
+const HEAD = 2.1 // metres above the floor
+export function contactSpot(play: Play, fit: CourtFit, w: number, h: number): Pt | null {
+  const c = playClicks(play)
+  const click = (play.skill === 'R' || play.skill === 'D' || play.skill === 'F' ? c.end ?? c.start : c.start ?? c.end) ?? null
+  if (!click) return null
+  const near = nearSide(fit, play) === play.side
+  const u = near ? click.u : 1 - click.u, v = near ? 1 - click.v : click.v
+  if (u < -0.3 || u > 1.3 || v < -0.3 || v > 1.3) return null
+  const p = shownAbove(fit.corners, w, h, u, v, HEAD)
+  return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 ? p : null
+}
+
+// ---- the monitor and the pops, as they stand at a moment ---------------------------------------
+// The monitor shows the whole set's line; its marker moves on to the newest touch in GLIDE_STEPS steps over
+// GLIDE_SEC. The touch's change pops up at the play (and under the number) for POP_SEC in POP_STEPS steps. The preview and the export
+// both draw these steps, so they look the same.
+export const GLIDE_SEC = 0.45, GLIDE_STEPS = 5, POP_SEC = 1.4, POP_STEPS = 7
+// values: the whole set; pos: where the marker is among them (between two while it moves); p: the chance now.
+export interface WinFrame { team: string; set: number; values: number[]; pos: number; p: number; delta: number | null }
+export interface WinPop { at: Pt; delta: number; age: number } // age 0..1 through POP_SEC
+const stepOf = (x: number, n: number) => Math.min(1, Math.floor(Math.max(0, x) * n) / n)
+const changeOf = (w: WinOverlay, k: number) => w.steps[k].p - w.steps[k - 1].p
+export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: WinPop[] } {
+  const n = winShownAt(w, t), k = n - 1, at = w.steps[k].at
+  const fresh = k >= 1 && Number.isFinite(at)
+  // From the last touch before this moment (touches scouted at the same time move the marker together).
+  const from = fresh ? w.steps.findIndex(s => s.at === at) - 1 : k
+  const pos = w.past.length + from + (k - from) * (fresh ? stepOf((t - at) / GLIDE_SEC, GLIDE_STEPS) : 1)
+  const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
+  const pops = w.steps.flatMap((s, j): WinPop[] => {
+    if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
+    const d = changeOf(w, j)
+    return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
+  })
+  return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }
+}
+// A key that changes exactly when the drawing does (the preview redraws on it).
+export const winFrameKey = (w: WinOverlay, t: number) => { const f = winFrameAt(w, t); return `${w.set}|${winShownAt(w, t)}|${f.frame.pos}|${f.frame.delta !== null}|${f.pops.map(p => p.age).join(',')}` }
+// The moments in [from, to) where the drawing changes: each touch and, with the monitor, its marker's steps
+// and its pop's steps (moments closer than MERGE_SEC fold into the first, so the export needs fewer layers).
+const MERGE_SEC = 0.03
+export function winBreaks(w: WinOverlay, from: number, to: number, monitor = true): number[] {
+  const out = new Set<number>([from])
+  for (const s of w.steps) {
+    if (!Number.isFinite(s.at)) continue
+    out.add(s.at)
+    if (!monitor) continue
+    for (let i = 0; i <= GLIDE_STEPS; i++) out.add(s.at + (GLIDE_SEC * i) / GLIDE_STEPS)
+    for (let i = 0; i <= POP_STEPS; i++) out.add(s.at + (POP_SEC * i) / POP_STEPS)
+  }
+  const sorted = [...out].filter(x => x >= from && x < to).sort((a, b) => a - b)
+  return sorted.filter((x, i) => !i || x - sorted[i - 1] >= MERGE_SEC)
+}
+// How many of the rally's points are on screen at video time t (at least its start).
+export const winShownAt = (w: WinOverlay, t: number) => Math.max(1, w.steps.filter(s => s.at <= t).length)
+// The line drawn with n of the rally's points.
+export const winLineOf = (w: WinOverlay, n: number) => [...w.past, ...w.steps.slice(0, n).map(s => s.p)]

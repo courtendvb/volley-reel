@@ -3327,5 +3327,16 @@ export const ES: Record<string, string> = {
   "勝率を大きく動かしたプレー — {0}": "Jugadas que más movieron la probabilidad — {0}",
   "変化": "Cambio",
   "第{0}セット": "Set {0}",
-  "線にマウスを乗せると、そのプレーと勝率が出ます": "Pasa el ratón por la línea para ver la jugada y las probabilidades"
+  "線にマウスを乗せると、そのプレーと勝率が出ます": "Pasa el ratón por la línea para ver la jugada y las probabilidades",
+  "勝率": "Prob. victoria",
+  "勝率の位置": "Posición de la prob. de victoria",
+  "勝率のサイズ": "Tamaño de la prob. de victoria",
+  "自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）": "La probabilidad de que tu equipo (el equipo analizado) gane el set y su línea, que crece con cada toque (calculada como en Análisis › Probabilidad de victoria)",
+  "自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）": "Muestra en el vídeo la probabilidad de que tu equipo gane el set, con una línea que crece con cada toque (todo este vídeo; posición y tamaño en los ajustes del vídeo)",
+  "勝率モニター": "Monitor de probabilidad de victoria",
+  "勝率モニターのサイズ": "Tamaño del monitor de probabilidad de victoria",
+  "タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ": "Muestra el cambio de probabilidad de cada toque (+12pts, etc.) sobre el jugador que tocó el balón. Solo en partidos con la cancha ajustada",
+  "プレーの近くに増減を出す": "Mostrar el cambio junto a la jugada",
+  "そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）": "Muestra la probabilidad de victoria de todo el set, de principio a fin, como una línea blanca sobre la parte inferior de la imagen, con una línea vertical roja que sigue el momento del vídeo (al 100 %, el cuarto inferior de la imagen)",
+  "そのセットの最初から最後までの勝率を画面の下に白い線で重ね、今の位置を赤い縦線で追います。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Muestra la probabilidad de victoria de todo el set, de principio a fin, como una línea blanca sobre la parte inferior de la imagen, con una línea vertical roja que sigue el momento del vídeo. También el cambio (+12pts, etc.) junto a la jugada (todo el vídeo; tamaño en Ajustes del vídeo)",
 }

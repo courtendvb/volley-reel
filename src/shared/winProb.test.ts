@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { bigSwings, contactModel, setWinProb, teamOdds, winLine, type RallyOdds } from './winProb'
+import { GLIDE_SEC, POP_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
+import { DEFAULT_CORNERS } from './courtGeometry'
+import { DEFAULT_OVERLAY, overlaySettings } from './overlay'
 
 const even: RallyOdds = { serve: 0.4, receive: 0.6 }
 
@@ -107,5 +109,98 @@ describe('the line of a set, contact by contact', () => {
     const set = winLine(l2[0], model, teamOdds(l2, model.serverWins))[0]
     expect(set.won).toBe(true)
     expect(set.points[set.points.length - 1].p).toBe(1)
+  })
+})
+
+describe('the win probability on the video', () => {
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const d = parseDVW(dvwOf([good, poor, good]))
+  const book = winBook([{ id: 'm', d, side: '*', label: '' }])
+  const sets = book('m')!.sets
+  const second = d.plays.filter(p => p.rallyId === d.plays.find(x => x.code.startsWith('*01RQ-'))!.rallyId && 'SREABDF'.includes(p.skill))
+
+  it('cuts a rally out of its set: the set so far, then its start and a point per contact', () => {
+    const r = winRally(sets, second[2])! // any play of the rally gives the same
+    expect(r).toEqual(winRally(sets, second[0]))
+    expect(r.past).toHaveLength(3) // the set's start and the first rally's first two contacts (its last contact's point is this rally's start)
+    expect(r.steps).toHaveLength(1 + second.length) // the first rally's end (this one's start), then each contact
+    expect(r.steps.slice(1).map(s => s.play)).toEqual(second)
+    expect([...r.past, ...r.steps.map(s => s.p)]).toEqual(sets[0].points.slice(0, r.past.length + r.steps.length).map(p => p.p))
+  })
+  it('grows with the video: the rally start from the clip beginning, each contact at its time', () => {
+    const w = winOverlay(winRally(sets, second[0])!, 'HTH', 10)
+    const first = second[0].time + 10, last = second[second.length - 1].time + 10
+    expect(winShownAt(w, -1e9)).toBe(1)
+    expect(winShownAt(w, first)).toBe(2)
+    expect(winShownAt(w, last)).toBe(w.steps.length)
+    expect(winLineOf(w, 1)).toEqual([...w.past, w.steps[0].p])
+  })
+  it('is off by default and kept when saved', () => {
+    expect(DEFAULT_OVERLAY.winProb.enabled).toBe(false)
+    expect(overlaySettings({}).winProb).toEqual(DEFAULT_OVERLAY.winProb)
+    expect(overlaySettings({ winProb: { enabled: true } }).winProb).toEqual({ ...DEFAULT_OVERLAY.winProb, enabled: true })
+  })
+  it('has nothing for a match coded all as home', () => {
+    expect(winBook([{ id: 'h', d: { ...d, allHome: true }, side: '*', label: '' }])('h')).toBeNull()
+  })
+})
+
+describe('the win probability monitor', () => {
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const d = parseDVW(dvwOf([good, poor, good, poor, good]))
+  const sets = winBook([{ id: 'm', d, side: '*', label: '' }])('m')!.sets
+  const rally = d.plays.filter(p => p.rallyId === d.plays.find(x => x.code.startsWith('*01RQ-'))!.rallyId && 'SREABDF'.includes(p.skill))
+  const spot = { x: 0.5, y: 0.4 }
+  const w = winOverlay(winRally(sets, rally[0])!, 'HTH', 0, undefined, () => spot)
+  const at = w.steps[2].at
+
+  it('shows the whole set all along, its marker moving on to each touch', () => {
+    const whole = sets[0].points.map(p => p.p), start = w.past.length
+    const before = winFrameAt(w, -1e9).frame, last = w.steps[w.steps.length - 1]
+    const now = winFrameAt(w, last.at).frame, mid = winFrameAt(w, last.at + GLIDE_SEC / 2).frame, later = winFrameAt(w, last.at + GLIDE_SEC + 0.01).frame
+    for (const f of [before, now, mid, later]) expect(f.values).toEqual(whole)
+    expect(w.rest.length).toBeGreaterThan(0) // the rallies after this one
+    expect(before.pos).toBe(start)
+    expect(now.pos).toBeLessThan(mid.pos)
+    expect(mid.pos).toBeLessThan(later.pos)
+    expect(later.pos).toBe(start + w.steps.length - 1)
+    expect(later.p).toBe(whole[later.pos])
+  })
+  it('keeps the touches in order when their scouted times are not', () => {
+    const r = winRally(sets, rally[0])!
+    const times = [5, 7, 6, 9, 9]
+    const x = winOverlay({ ...r, steps: r.steps.map((s, k) => (k && s.play ? { ...s, play: { ...s.play, time: times[k - 1] } } : s)) }, 'HTH', 0)
+    expect(x.steps.map(s => s.at)).toEqual([-Infinity, 5, 7, 7, 9, 9])
+    const pos = [0, 5, 6, 7, 7.5, 9, 9.5, 20].map(t => winFrameAt(x, t).frame.pos)
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos)
+  })
+  it('pops the change at the play while it is fresh, then lets it go', () => {
+    const fresh = winFrameAt(w, at + 0.05)
+    const change = w.steps[2].p - w.steps[1].p
+    expect(fresh.frame.delta).toBeCloseTo(change)
+    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: spot, delta: change, age: 0 })
+    const after = winFrameAt(w, at + POP_SEC + 0.01) // the pops of the touches at that moment are gone
+    expect(after.pops).toHaveLength(w.steps.filter(x => x.at > at && x.at <= at + POP_SEC + 0.01 && Math.round((x.p - w.steps[w.steps.indexOf(x) - 1].p) * 100)).length)
+    expect(winFrameAt(w, -1e9).pops).toEqual([])
+  })
+  it('breaks the export where the drawing changes, and only at the touches for the plate', () => {
+    const all = winBreaks(w, -1e9, 1e9), plate = winBreaks(w, -1e9, 1e9, false)
+    expect(plate.slice(1)).toEqual(w.steps.slice(1).map(s => s.at))
+    expect(all.length).toBeGreaterThan(plate.length)
+    expect([...all].sort((a, b) => a - b)).toEqual(all)
+  })
+  it('finds the touch in the picture, above the court, on a fitted match', () => {
+    const fit = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
+    const p = contactSpot({ ...rally[1], startClick: { u: 0.5, v: 0.2 }, endClick: { u: 0.5, v: 0.3 } }, fit, 1280, 720)
+    expect(p).not.toBeNull()
+    expect(p!.x).toBeGreaterThan(0.3)
+    expect(p!.x).toBeLessThan(0.7)
+  })
+  it('is a part of its own, off by default, with the pops on', () => {
+    expect(DEFAULT_OVERLAY.winMonitor).toMatchObject({ enabled: false, pops: true })
+    expect(overlaySettings({ winMonitor: { enabled: true } }).winMonitor).toEqual({ ...DEFAULT_OVERLAY.winMonitor, enabled: true })
+    expect(DEFAULT_OVERLAY.winProb).toEqual({ enabled: false, anchor: 'tr', scale: 1 })
   })
 })

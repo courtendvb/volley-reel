@@ -5,6 +5,7 @@ import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
 import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { CardStats } from './cardStats'
+import type { WinFrame, WinPop } from './winProb'
 import type { SlideBg } from './reel'
 
 
@@ -271,6 +272,143 @@ export function drawServeSpeed(ctx: Ctx, W: number, H: number, kmh: number, s: O
   ctx.restore()
 }
 
+// The team's chance of winning the set (shared/winProb.ts) on its own plate: an accent block saying
+// what it is and which set, the chance large, and the set's line so far beside it, growing touch by
+// touch (above the dashed middle the team is ahead in the chances). color: the team's, as the accent.
+export interface WinPlate { team: string; set: number; line: number[]; color?: string }
+export function drawWinProb(ctx: Ctx, W: number, H: number, d: WinPlate, s: OverlaySettings['winProb'], themeIn: LookTheme, at?: At): void {
+  const theme = withAccent(themeIn, d.color)
+  const k = (H / 720) * s.scale, L = lookOf(theme, k)
+  const h = 58 * k, slant = 12 * k
+  const tagFont = font(11 * k, 400), setFont = font(13 * k), numFont = font(30 * k), codeFont = font(12 * k, 400)
+  const p = d.line.length ? d.line[d.line.length - 1] : 0.5, num = `${Math.round(p * 100)}%`
+  ctx.save()
+  L.begin(ctx)
+  const tagW = Math.max(measure(ctx, 'WIN', tagFont, 0.2 * 11 * k), measure(ctx, 'PROB.', tagFont, 0.2 * 11 * k), measure(ctx, `SET ${d.set}`, setFont, 0)) + 30 * k
+  const numW = Math.max(measure(ctx, '100%', numFont, 0), measure(ctx, d.team, codeFont, 0.2 * 12 * k))
+  const chartW = 150 * k, plateW = numW + chartW + 46 * k
+  const total = tagW + plateW - 6 * k
+  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
+  const px = x + tagW - 6 * k
+  L.shape(ctx, 'plate', px, y, plateW, h, { tl: slant, br: slant }, { r: true })
+  L.shape(ctx, 'accent', x, y, tagW, h, { tl: slant, br: slant }, { l: true })
+  L.texts(ctx)
+  ctx.textBaseline = 'middle'
+  const sx = x + L.cut(slant) + (L.cut(slant) ? 6 : 14) * k
+  text(ctx, 'WIN', sx, y + h * 0.24, tagFont, L.onAccent, 0.2 * 11 * k)
+  text(ctx, 'PROB.', sx, y + h * 0.48, tagFont, L.onAccent, 0.2 * 11 * k)
+  text(ctx, `SET ${d.set}`, sx, y + h * 0.76, setFont, L.onAccent, 0)
+  const nx = px + L.cut(slant) + 12 * k
+  text(ctx, d.team, nx, y + h * 0.27, codeFont, L.sub, 0.2 * 12 * k)
+  text(ctx, num, nx, y + h * 0.64, numFont, L.text, 0)
+  // The line: as many points as there are so far across the chart's width.
+  const cx = nx + numW + 12 * k, cy = y + 8 * k, cw = chartW, ch = h - 16 * k, mid = cy + ch / 2
+  const pts = d.line.map((v, i) => [cx + (d.line.length > 1 ? (i / (d.line.length - 1)) * cw : cw), cy + (1 - v) * ch] as const)
+  ctx.shadowColor = 'transparent'
+  if (pts.length > 1) {
+    const area = new Path2D()
+    area.moveTo(pts[0][0], mid)
+    for (const [a, b] of pts) area.lineTo(a, b)
+    area.lineTo(pts[pts.length - 1][0], mid)
+    area.closePath()
+    for (const [top, color, alpha] of [[true, L.line, 0.45], [false, L.muted, 0.35]] as const) {
+      ctx.save()
+      ctx.beginPath(); ctx.rect(cx - 1, top ? cy - 1 : mid, cw + 2, ch / 2 + 1); ctx.clip()
+      ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fill(area)
+      ctx.restore()
+    }
+  }
+  ctx.strokeStyle = L.dash; ctx.lineWidth = 1 * k; ctx.setLineDash([3 * k, 3 * k])
+  ctx.beginPath(); ctx.moveTo(cx, mid); ctx.lineTo(cx + cw, mid); ctx.stroke()
+  ctx.setLineDash([])
+  if (pts.length > 1) {
+    ctx.strokeStyle = L.text; ctx.lineWidth = 1.6 * k; ctx.lineJoin = 'round'
+    ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.stroke()
+  }
+  const [ex, ey] = pts.length ? pts[pts.length - 1] : [cx + cw, mid]
+  ctx.fillStyle = theme.accent
+  ctx.beginPath(); ctx.arc(ex, ey, 3.2 * k, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+}
+
+// The win probability's monitor (shared/winProb.ts), a part of its own beside the plate above: no box, laid
+// across the bottom of the picture (a quarter of it at size 1) over a shade that darkens toward the bottom
+// edge. A white line runs through the whole set, start to end; a red upright marker follows where the video is
+// (d.pos), and the line still to come is fainter. The chance now stands large on the right, the last touch's
+// change under it.
+// Drawn under the other parts; clear: how much of each side the parts in the bottom corners take, which the
+// line and the number keep out of (monitorClear).
+const MONITOR_GREEN = '#3CFF8F', MONITOR_RED = '#FF5A5A', MARKER_RED = '#FF2B3D'
+export const MONITOR_BAND = 0.25 // the share of the picture's height at size 1
+export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: OverlaySettings['winMonitor'], clear: { left: number; right: number } = { left: 0, right: 0 }): void {
+  const k = H / 720, bh = Math.min(H, H * MONITOR_BAND * s.scale), top = H - bh
+  if (!(k > 0) || !(bh > 0) || !d.values.length) return // nothing to draw on
+  const u = bh / 180 // the band's own unit: its type and line grow with it
+  ctx.save()
+  ctx.shadowColor = 'transparent'
+  // The shade: clear at the top of the band, dark at the bottom edge.
+  const shade = ctx.createLinearGradient(0, top, 0, H)
+  shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(0.5, 'rgba(0,0,0,0.4)'); shade.addColorStop(1, 'rgba(0,0,0,0.72)')
+  ctx.fillStyle = shade; ctx.fillRect(0, top, W, bh)
+  // The number's column on the right; the line runs up to it.
+  const numW = 230 * u, pad = 24 * k
+  const lx = Math.max(pad, clear.left), edge = W - Math.max(pad, clear.right), rx = edge - numW, ly0 = top + bh * 0.12, ly1 = H - bh * 0.1
+  const yOf = (v: number) => ly1 - v * (ly1 - ly0)
+  // The 50% line, faint and dashed.
+  ctx.setLineDash([6 * u, 8 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+  ctx.beginPath(); ctx.moveTo(lx, yOf(0.5)); ctx.lineTo(rx, yOf(0.5)); ctx.stroke(); ctx.setLineDash([])
+  // The set's line: what the video has reached in full white, the rest fainter.
+  const v = d.values, end = Math.max(1, v.length - 1), pos = Math.max(0, Math.min(v.length - 1, d.pos))
+  const i0 = Math.floor(pos), here = v[i0] + ((v[i0 + 1] ?? v[i0]) - v[i0]) * (pos - i0)
+  const xAt = (i: number) => lx + ((rx - lx) * i) / end
+  const mx = xAt(pos), my = yOf(here)
+  const line = (pts: [number, number][]) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke() }
+  const all = v.map((q, i): [number, number] => [xAt(i), yOf(q)])
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = 2.5 * u
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 5 * u
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; line([[mx, my], ...all.slice(i0 + 1)])
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3 * u; line([...all.slice(0, i0 + 1), [mx, my]])
+  // The marker: the red upright, and a dot where it meets the line.
+  ctx.lineCap = 'butt'; ctx.lineWidth = 3 * u; ctx.strokeStyle = MARKER_RED
+  line([[mx, top + bh * 0.04], [mx, H]])
+  ctx.fillStyle = MARKER_RED; ctx.beginPath(); ctx.arc(mx, my, 7 * u, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowBlur = 0; ctx.beginPath(); ctx.arc(mx, my, 3.5 * u, 0, Math.PI * 2); ctx.fill()
+  // The number column: what it is, the chance, the last touch's change while it is fresh.
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * u
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
+  const nx = edge, mid = top + bh * 0.52
+  text(ctx, `${d.team}  ·  SET ${d.set}  WIN PROB.`, nx, mid - 50 * u, font(15 * u), 'rgba(255,255,255,0.85)', 0) // no letter spacing: text() spaces left to right only
+  text(ctx, `${Math.round(d.p * 100)}%`, nx, mid, font(64 * u), '#FFFFFF', 0)
+  if (d.delta !== null && Math.round(d.delta * 100)) text(ctx, ptsText(d.delta), nx, mid + 50 * u, font(24 * u), d.delta > 0 ? MONITOR_GREEN : MONITOR_RED, 0)
+  ctx.restore()
+}
+export const ptsText = (delta: number) => { const r = Math.round(delta * 100); return `${r > 0 ? '+' : '−'}${Math.abs(r)}pts` }
+
+// The change of a touch above the player who made it: it rises a little and fades out.
+export function drawWinPops(ctx: Ctx, W: number, H: number, pops: WinPop[], scale = 1): void {
+  const k = (H / 720) * scale
+  if (!(k > 0) || !pops.length) return
+  ctx.save()
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  for (const p of pops) {
+    // Shown at once (bigger for its first step), then it rises and fades over the last third.
+    const rise = p.age * 26 * k, alpha = p.age > 0.65 ? Math.max(0, (1 - p.age) / 0.35) : 1
+    const grow = p.age === 0 ? 1.15 : 1
+    const fs = 30 * k * grow, tone = p.delta > 0 ? MONITOR_GREEN : MONITOR_RED
+    const label = ptsText(p.delta), x = p.at.x * W, yy = p.at.y * H - rise
+    ctx.globalAlpha = alpha
+    ctx.font = font(fs)
+    ctx.lineWidth = 5 * k; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.75)'
+    ctx.strokeText(label, x, yy)
+    ctx.shadowColor = tone; ctx.shadowBlur = 10 * k
+    ctx.fillStyle = tone; ctx.fillText(label, x, yy)
+    ctx.shadowBlur = 0
+  }
+  ctx.restore()
+}
+
 // The clip's place in its marker group: the marker's number on the accent block (none for unmarked
 // clips), then "2 / 5" on the plate.
 export function drawClipCount(ctx: Ctx, W: number, H: number, d: ClipCount, s: OverlaySettings['clipCount'], theme: LookTheme, at?: At): void {
@@ -353,6 +491,8 @@ export interface ScreenParts {
   marker?: ClipCount | null // the marker's name
   speed?: { kmh: number; color?: string } | null
   figures?: { list: Figure[]; split: number; color?: string } | null
+  win?: WinPlate | null // the set's win probability
+  monitor?: WinFrame | null // the same as a monitor, as it shows now
 }
 
 // The standalone figures of a clip's caption data; they hide with the clip's caption.
@@ -375,13 +515,26 @@ export function clipParts(o: OverlaySettings, d: { scoreboard?: ScoreboardData |
   }
 }
 
+// The sides of the monitor's band taken by the parts in the bottom corners. A player's caption set there keeps
+// the same room whether or not it is on and however short the name, so the line doesn't shift between clips.
+const CAPTION_ROOM = 0.22 // of the picture's width
+function monitorClear(W: number, H: number, o: OverlaySettings, boxes: Box[]): { left: number; right: number } {
+  const top = H * (1 - MONITOR_BAND * o.winMonitor.scale), gap = H * 0.02, cap = o.playerCaption
+  const room = (a: Anchor) => (cap.enabled && cap.anchor === a ? W * CAPTION_ROOM : 0)
+  const low = boxes.filter(b => b.y + b.h > top && b.y > H / 2)
+  return {
+    left: Math.max(room('bl'), ...low.filter(b => b.x < W * 0.1).map(b => b.x + b.w + gap)),
+    right: Math.max(room('br'), ...low.filter(b => b.x + b.w > W * 0.9).map(b => W - b.x + gap)),
+  }
+}
+
 // Every part drawn, so that those set to the same place don't cover each other: they line up from
 // the frame's edge inwards, and some become one: the marker's name takes the clip count onto its
 // plate, the lineup hangs from the scoreboard at its width, and the serve speed joins the caption's
 // side. The speed comes up during the clip, so it is placed last and moves nothing else.
-// only: draw just the speed, or all but it (the export has the speed on a layer of its own), or
-// none. boxes: filled with where each part is.
-export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'rest' | 'none', boxes?: Box[]): void {
+// only: draw just the speed, just the win probability, or all but those two (the export has them on
+// layers of their own), or none. boxes: filled with where each part is.
+export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'win' | 'rest' | 'none', boxes?: Box[]): void {
   const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
   let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, last: Anchor | null = null
   // The next free spot at an anchor. join: right against the part before it.
@@ -395,7 +548,13 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     boxes?.push({ x: spot.x, y: anchor[0] === 't' ? spot.y : spot.y - beyond, w, h: h + beyond })
     return paint ? spot : null
   }
-  const rest = only !== 'speed' && only !== 'none'
+  const rest = only !== 'speed' && only !== 'win' && only !== 'none'
+  // The win probability's monitor lies across the bottom, under every other part (it changes during the clip, like the plate).
+  if (p.monitor && (only === undefined || only === 'win')) {
+    const taken: Box[] = []
+    drawParts(ctx, W, H, { ...p, monitor: null, speed: null }, o, theme, 'none', taken) // the speed comes and goes: it moves nothing
+    drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor, monitorClear(W, H, o, taken))
+  }
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
@@ -409,7 +568,9 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
   if (p.marker) drawMarkerName(ctx, W, H, shown(p.marker), o.markerName, theme, stack(o.markerName.anchor, rest), one)
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
-  if (p.speed && only !== 'rest') {
+  // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
+  if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))
+  if (p.speed && only !== 'rest' && only !== 'win') {
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed
     let at = stack(anchor, only !== 'none')

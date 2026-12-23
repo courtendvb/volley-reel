@@ -1,4 +1,5 @@
 import { t } from '../../shared/i18n'
+import { accentFill } from './accentFill'
 // The app's own look (not the video overlay colors): light / dark and the accent color.
 // Kept on this computer (localStorage), the same in every project.
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -35,6 +36,7 @@ function paint(): void {
   const root = document.documentElement
   root.dataset.theme = dark ? 'dark' : 'light'
   root.style.setProperty('--accent', current.accent)
+  root.style.setProperty('--accent-fill', accentFill(current.accent))
 }
 
 // "System" follows Windows' setting as it changes.

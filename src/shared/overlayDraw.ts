@@ -333,80 +333,67 @@ export function drawWinProb(ctx: Ctx, W: number, H: number, d: WinPlate, s: Over
   ctx.restore()
 }
 
-// The win probability's monitor (shared/winProb.ts), a part of its own beside the plate above: a dark screen with a
-// faint grid, a glowing trace that beats at every touch (a quick spike the way the chance moved, then
-// it settles at the new level) and scrolls left as the rally goes on, the chance large on the right
-// (green while the team is ahead in the chances, red behind) and the last touch's change under it.
-// q: how far the newest beat has run across (0..1).
+// The win probability's monitor (shared/winProb.ts), a part of its own beside the plate above: no box, laid
+// across the bottom of the picture (a quarter of it at size 1) over a shade that darkens toward the bottom
+// edge. A white line beats at every touch (a small bump, a sharp spike the way the chance moved, a dip,
+// then it settles at the new level) and scrolls left, fading out there; the chance stands large at its
+// right end, the last touch's change under it. q: how far the newest beat has run across (0..1).
+// Drawn under the other parts, so the captions stay on top of it.
 const MONITOR_GREEN = '#3CFF8F', MONITOR_RED = '#FF5A5A'
-export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: OverlaySettings['winMonitor'], at?: At): void {
-  const k = (H / 720) * s.scale
-  if (!(k > 0) || !d.values.length) return // nothing to draw on (and the grid's steps would never end)
-  const w = 400 * k, h = 140 * k, r = 10 * k, pad = 14 * k
-  const spot = at ? at(w, h) : place(s.anchor, w, h, W, H)
-  if (!spot) return
-  const { x, y } = spot
-  const p = d.values.length ? d.values[d.values.length - 1] : 0.5, ahead = p >= 0.5
-  const tone = ahead ? MONITOR_GREEN : MONITOR_RED
+export const MONITOR_BAND = 0.25 // the share of the picture's height at size 1
+export function drawWinMonitor(ctx: Ctx, W: number, H: number, d: WinFrame, s: OverlaySettings['winMonitor']): void {
+  const k = H / 720, bh = Math.min(H, H * MONITOR_BAND * s.scale), top = H - bh
+  if (!(k > 0) || !(bh > 0) || !d.values.length) return // nothing to draw on
+  const u = bh / 180 // the band's own unit: its type and line grow with it
+  const p = d.values[d.values.length - 1]
   ctx.save()
   ctx.shadowColor = 'transparent'
-  rounded(ctx, x, y, w, h, r); ctx.fillStyle = 'rgba(4,12,9,0.84)'; ctx.fill()
-  ctx.lineWidth = 1.5 * k; ctx.strokeStyle = 'rgba(60,255,143,0.35)'; ctx.stroke()
-  // Head: what it is, which set, whose chance.
-  ctx.textBaseline = 'middle'
-  const headY = y + 17 * k
-  text(ctx, `WIN PROB.  SET ${d.set}`, x + pad, headY, font(12 * k, 400), 'rgba(60,255,143,0.75)', 0.15 * 12 * k)
-  ctx.textAlign = 'right'
-  text(ctx, d.team, x + w - pad, headY, font(14 * k), d.color ?? 'rgba(255,255,255,0.85)', 0)
-  ctx.textAlign = 'left'
-  // The screen: the trace on the left, the number on the right.
-  const sx = x + pad, sy = y + 32 * k, sw = 250 * k, sh = h - 32 * k - 12 * k
-  ctx.save()
-  ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip()
-  ctx.strokeStyle = 'rgba(60,255,143,0.08)'; ctx.lineWidth = 1 * k
-  for (let gx = sx; gx <= sx + sw; gx += 16 * k) { ctx.beginPath(); ctx.moveTo(gx, sy); ctx.lineTo(gx, sy + sh); ctx.stroke() }
-  for (let gy = sy; gy <= sy + sh; gy += 16 * k) { ctx.beginPath(); ctx.moveTo(sx, gy); ctx.lineTo(sx + sw, gy); ctx.stroke() }
-  const yOf = (v: number) => sy + 4 * k + (1 - v) * (sh - 8 * k)
-  ctx.setLineDash([3 * k, 4 * k]); ctx.strokeStyle = 'rgba(60,255,143,0.35)'
-  ctx.beginPath(); ctx.moveTo(sx, yOf(0.5)); ctx.lineTo(sx + sw, yOf(0.5)); ctx.stroke(); ctx.setLineDash([])
-  // The trace: each step from one point to the next is a beat: flat, a spike past the new level, back to it.
-  const v = d.values, n = v.length, step = sw / (MONITOR_POINTS - 1), headX = sx + sw - 6 * k
+  // The shade: clear at the top of the band, dark at the bottom edge.
+  const shade = ctx.createLinearGradient(0, top, 0, H)
+  shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(0.5, 'rgba(0,0,0,0.4)'); shade.addColorStop(1, 'rgba(0,0,0,0.72)')
+  ctx.fillStyle = shade; ctx.fillRect(0, top, W, bh)
+  // The number's column on the right; the line runs up to it.
+  const numW = 230 * u, pad = 24 * k
+  const lx = 0, rx = W - numW - pad, ly0 = top + bh * 0.2, ly1 = H - bh * 0.12
+  const yOf = (v: number) => ly1 - v * (ly1 - ly0)
+  // The 50% line, faint and dashed.
+  ctx.setLineDash([6 * u, 8 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(255,255,255,0.28)'
+  ctx.beginPath(); ctx.moveTo(lx, yOf(0.5)); ctx.lineTo(rx, yOf(0.5)); ctx.stroke(); ctx.setLineDash([])
+  // The line: each step from one point to the next is a beat.
+  const v = d.values, n = v.length, step = (rx - lx) / (MONITOR_POINTS - 1)
   const head = n - 2 + d.q // where the head is, counted in points
-  const xAt = (i: number) => headX - (head - i) * step
-  const path: [number, number][] = [[xAt(0), yOf(v[0] ?? 0.5)]]
+  const xAt = (i: number) => rx - (head - i) * step
+  const path: [number, number][] = [[xAt(0), yOf(v[0])]]
   for (let i = 0; i + 1 < n; i++) {
     const a = yOf(v[i]), b = yOf(v[i + 1]), dir = b === a ? -1 : Math.sign(b - a)
-    // A heartbeat: a small bump, a sharp spike the way it moved (at least a fixed height), a dip back, settle.
-    const kick = Math.max(Math.abs(b - a) * 0.8, 18 * k) * dir
+    const kick = Math.max(Math.abs(b - a) * 0.8, 26 * u) * dir
     const beat: [number, number][] = [[i + 0.3, a], [i + 0.36, a + kick * 0.12], [i + 0.42, a], [i + 0.5, a - kick * 0.3], [i + 0.58, b + kick], [i + 0.66, b - kick * 0.45], [i + 0.74, b], [i + 1, b]]
     const last = i + 2 === n
     for (const [at, yy] of beat) {
       if (last && at > head) { // the newest beat, cut where the head is
-        const prev = path[path.length - 1]
-        const px = xAt(at), hx = xAt(head)
+        const prev = path[path.length - 1], px = xAt(at), hx = xAt(head)
         path.push([hx, prev[1] + (yy - prev[1]) * ((hx - prev[0]) / Math.max(1e-6, px - prev[0]))])
         break
       }
       path.push([xAt(at), yy])
     }
   }
-  if (n === 1) path.push([headX, yOf(v[0])])
-  const g = ctx.createLinearGradient(sx, 0, headX, 0)
-  g.addColorStop(0, 'rgba(60,255,143,0)'); g.addColorStop(0.35, 'rgba(60,255,143,0.55)'); g.addColorStop(1, MONITOR_GREEN)
-  ctx.strokeStyle = g; ctx.lineWidth = 2.2 * k; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-  ctx.shadowColor = MONITOR_GREEN; ctx.shadowBlur = 8 * k
+  if (n === 1) path.push([rx, yOf(v[0])])
+  const g = ctx.createLinearGradient(lx, 0, rx, 0)
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, 'rgba(255,255,255,0.55)'); g.addColorStop(1, '#FFFFFF')
+  ctx.strokeStyle = g; ctx.lineWidth = 3 * u; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+  ctx.shadowColor = 'rgba(255,255,255,0.8)'; ctx.shadowBlur = 10 * u
   ctx.beginPath(); path.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke()
   const [hx, hy] = path[path.length - 1]
-  ctx.fillStyle = '#E8FFF1'; ctx.shadowBlur = 12 * k
-  ctx.beginPath(); ctx.arc(hx, hy, 3.4 * k, 0, Math.PI * 2); ctx.fill()
-  ctx.restore()
-  // The number, and the last touch's change under it while it is fresh.
-  const nx = x + w - pad, ny = sy + sh * 0.4
-  ctx.textAlign = 'right'
-  ctx.shadowColor = tone; ctx.shadowBlur = 10 * k
-  text(ctx, `${Math.round(p * 100)}%`, nx, ny, font(42 * k), tone, 0)
-  ctx.shadowBlur = 0
-  if (d.delta !== null && Math.round(d.delta * 100)) text(ctx, ptsText(d.delta), nx, ny + 36 * k, font(18 * k), d.delta > 0 ? MONITOR_GREEN : MONITOR_RED, 0)
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowBlur = 16 * u
+  ctx.beginPath(); ctx.arc(hx, hy, 5 * u, 0, Math.PI * 2); ctx.fill()
+  // The number column: what it is, the chance, the last touch's change while it is fresh.
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * u
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
+  const nx = W - pad, mid = top + bh * 0.52
+  text(ctx, `${d.team}  ·  SET ${d.set}  WIN PROB.`, nx, mid - 50 * u, font(15 * u), 'rgba(255,255,255,0.85)', 0) // no letter spacing: text() spaces left to right only
+  text(ctx, `${Math.round(p * 100)}%`, nx, mid, font(64 * u), '#FFFFFF', 0)
+  if (d.delta !== null && Math.round(d.delta * 100)) text(ctx, ptsText(d.delta), nx, mid + 50 * u, font(24 * u), d.delta > 0 ? MONITOR_GREEN : MONITOR_RED, 0)
   ctx.restore()
 }
 export const ptsText = (delta: number) => { const r = Math.round(delta * 100); return `${r > 0 ? '+' : '−'}${Math.abs(r)}pts` }
@@ -561,6 +548,8 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     return paint ? spot : null
   }
   const rest = only !== 'speed' && only !== 'win' && only !== 'none'
+  // The win probability's monitor lies across the bottom, under every other part (it changes during the clip, like the plate).
+  if (p.monitor && (only === undefined || only === 'win')) drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor)
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
     const board = sb as (Box & { anchor: Anchor }) | null
@@ -576,7 +565,6 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
   // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
   if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))
-  if (p.monitor) drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor, stack(o.winMonitor.anchor, only === undefined || only === 'win'))
   if (p.speed && only !== 'rest' && only !== 'win') {
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed
@@ -872,15 +860,6 @@ export function place(a: Anchor, w: number, h: number, W: number, H: number): { 
   const x = a[1] === 'l' ? m : a[1] === 'r' ? W - m - w : (W - w) / 2
   const y = a[0] === 't' ? m : a[0] === 'm' ? (H - h) / 2 : H - m - h
   return { x, y }
-}
-
-function rounded(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r)
-  ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r)
-  ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r)
-  ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r)
-  ctx.closePath()
 }
 
 function font(px: number, weight = 700): string {

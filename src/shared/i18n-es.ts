@@ -3334,10 +3334,9 @@ export const ES: Record<string, string> = {
   "自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）": "La probabilidad de que tu equipo (el equipo analizado) gane el set y su línea, que crece con cada toque (calculada como en Análisis › Probabilidad de victoria)",
   "自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）": "Muestra en el vídeo la probabilidad de que tu equipo gane el set, con una línea que crece con cada toque (todo este vídeo; posición y tamaño en los ajustes del vídeo)",
   "勝率モニター": "Monitor de probabilidad de victoria",
-  "勝率モニターの位置": "Posición del monitor de probabilidad de victoria",
   "勝率モニターのサイズ": "Tamaño del monitor de probabilidad de victoria",
-  "勝率を、ボールに触るたびに波打つ心電図のようなモニターで大きく出します": "Muestra la probabilidad de victoria en grande, en un monitor que late como un electrocardiograma en cada toque",
   "タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ": "Muestra el cambio de probabilidad de cada toque (+12pts, etc.) sobre el jugador que tocó el balón. Solo en partidos con la cancha ajustada",
   "プレーの近くに増減を出す": "Mostrar el cambio junto a la jugada",
-  "勝率を、ボールに触るたびに波打つ大きなモニターで出し、プレーの近くに増減（+12pts など）を出します（この動画のすべて。位置と大きさは「動画の設定」）": "Muestra la probabilidad de victoria en un monitor grande que late en cada toque, con el cambio (+12pts, etc.) junto a la jugada (todo el vídeo; posición y tamaño en Ajustes del vídeo)",
+  "勝率を、画面の下に重ねた白い線で出します。ボールに触るたびに心電図のように波打ちます（大きさ 100% で画面の下 4 分の 1）": "Muestra la probabilidad de victoria como una línea blanca sobre la parte inferior de la imagen, que late como un electrocardiograma en cada toque (al 100 %, el cuarto inferior de la imagen)",
+  "勝率を、画面の下に重ねた白い線で出し、ボールに触るたびに波打たせます。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Muestra la probabilidad de victoria como una línea blanca sobre la parte inferior de la imagen que late en cada toque, con el cambio (+12pts, etc.) junto a la jugada (todo el vídeo; tamaño en Ajustes del vídeo)",
 }

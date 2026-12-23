@@ -5,7 +5,7 @@ import { winBreaks, winFrameAt, winLineOf, winShownAt, type WinOverlay } from '.
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
 import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
-import { drawCard, drawParts, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
+import { drawCard, drawParts, drawWinMonitor, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
 import { narrationEnabled, soundEnabled } from './narration'
@@ -360,19 +360,23 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   if (wo) {
     // A layer for each stretch where the plate, the monitor (its beat) or a pop stays the same: drawn as it
     // stands in the middle of the stretch. Zoomed, the parts stay on the screen and the pops go with the picture.
+    const under: ExportLayer[] = []
     const marks = winBreaks(wo, r.in, r.out, overlay.winMonitor.enabled), breaks = marks.map(t => (t <= r.in ? 0 : playedAt(ps, t, 'start'))) // in the clip as played
     for (let i = 0; i < marks.length; i++) {
       const from = breaks[i], to = i + 1 < marks.length ? breaks[i + 1] : played
       if (to - from < 0.001) continue
       const mid = (marks[i] + (i + 1 < marks.length ? marks[i + 1] : r.out)) / 2, now = winParts(mid)
       const shown = overlay.winMonitor.enabled && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
+      // The monitor goes under everything else (the court, the captions); the plate and the pops over it.
+      if (now.monitor) under.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawWinMonitor(ctx, W, H, now.monitor!, overlay.winMonitor)) })
       if (zoom) {
-        layers.push({ from, to, screen: true, png: await png(ctx => drawParts(ctx, W, H, { ...parts, ...now }, overlay, lookTheme(overlay), 'win')) })
+        if (now.win) layers.push({ from, to, screen: true, png: await png(ctx => drawParts(ctx, W, H, { ...parts, win: now.win }, overlay, lookTheme(overlay), 'win')) })
         if (shown.length) layers.push({ from, to, png: await png(ctx => drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale)) })
-      } else {
-        layers.push({ from, to, png: await png(ctx => { drawParts(ctx, W, H, { ...parts, ...now }, overlay, lookTheme(overlay), 'win'); drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale) }) })
+      } else if (now.win || shown.length) {
+        layers.push({ from, to, png: await png(ctx => { if (now.win) drawParts(ctx, W, H, { ...parts, win: now.win }, overlay, lookTheme(overlay), 'win'); drawWinPops(ctx, W, H, shown, overlay.winMonitor.scale) }) })
       }
     }
+    layers.unshift(...under)
   }
   // セットの軌道: the copies made here from the match's frames; ffmpeg lays them on and the picture on
   // screen back over them.

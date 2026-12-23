@@ -3334,10 +3334,9 @@ export const EN: Record<string, string> = {
   "自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）": "Your team's (the target team's) chance of winning the set, and the set's line, growing with every touch (worked out as in Analysis › Win probability)",
   "自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）": "Shows your team's chance of winning the set on the video, its line growing with every touch (all of this video; position and size in the video's settings)",
   "勝率モニター": "Win probability monitor",
-  "勝率モニターの位置": "Win probability monitor position",
   "勝率モニターのサイズ": "Win probability monitor size",
-  "勝率を、ボールに触るたびに波打つ心電図のようなモニターで大きく出します": "Shows the win probability large, on a monitor that beats like a heart monitor at every touch",
   "タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ": "Shows each touch's change in win probability (+12pts and so on) above the player who touched it. Only for matches with a fitted court",
   "プレーの近くに増減を出す": "Show the change near the play",
-  "勝率を、ボールに触るたびに波打つ大きなモニターで出し、プレーの近くに増減（+12pts など）を出します（この動画のすべて。位置と大きさは「動画の設定」）": "Shows the win probability on a large monitor that beats at every touch, with the change (+12pts and so on) near the play (the whole video; position and size in Video settings)",
+  "勝率を、画面の下に重ねた白い線で出します。ボールに触るたびに心電図のように波打ちます（大きさ 100% で画面の下 4 分の 1）": "Shows the win probability as a white line laid over the bottom of the picture, beating like a heart monitor at every touch (at 100% size, the bottom quarter of the picture)",
+  "勝率を、画面の下に重ねた白い線で出し、ボールに触るたびに波打たせます。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Shows the win probability as a white line over the bottom of the picture that beats at every touch, with the change (+12pts and so on) near the play (the whole video; size in Video settings)",
 }

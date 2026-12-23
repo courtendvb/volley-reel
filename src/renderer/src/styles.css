@@ -1814,3 +1814,7 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .trim-timing button:not(.link) { height: var(--control-md); padding: 0 var(--space-4); font-size: var(--fs-label); }
 .video-head, .reel-head, .video-add { align-items: center; }
 :is(.video-head, .reel-head, .video-add) :is(select, input, button:not(.gear, .card-toggle, .link)) { height: var(--control-md); padding-top: 0; padding-bottom: 0; font-size: var(--fs-body); }
+
+/* The view tab's 変更の範囲: its label on one line, apart from the layers it governs. */
+.court-scope { margin-bottom: var(--space-3); }
+.court-scope .field-label { width: auto; white-space: nowrap; }

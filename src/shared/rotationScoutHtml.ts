@@ -5,6 +5,7 @@
 // its own sheet, on the near half (the bottom), with the court tables turned round to match. The chart
 // is flat, or tilted: from across the net looking down at 55 degrees, from behind the team at 45.
 import { mix } from './overlayDraw'
+import { courtFloor, type Floor, type FloorKind, type Rect } from './rotationCourtFloor'
 import { codeColor, hasPlaceColor, placeColor } from './seasonColors'
 import { formationOf, runsOf, type RunEdits, type TeamRuns } from './rotationRuns'
 import { PLACES, type Place, type Rotation, type RotationScout, type TableData } from './rotationScout'
@@ -15,8 +16,8 @@ import type { TeamPt } from './rotationBoard'
 // run-ins and the shares of the sets; on the other, each usual course (a line or a cone) or every course.
 export const OPP_KINDS = ['course', 'cone', 'lines', 'none'] as const
 export type OppKind = typeof OPP_KINDS[number]
-export interface ChartLook { formation: boolean; runs: boolean; share: boolean; opp: OppKind; tilt: boolean; bottom: boolean }
-export const DEFAULT_CHART: ChartLook = { formation: true, runs: true, share: false, opp: 'course', tilt: false, bottom: false }
+export interface ChartLook { formation: boolean; runs: boolean; share: boolean; opp: OppKind; tilt: boolean; bottom: boolean; floor: FloorKind }
+export const DEFAULT_CHART: ChartLook = { formation: true, runs: true, share: false, opp: 'course', tilt: false, bottom: false, floor: 'white' }
 const USUAL_COLOR: Record<Place, string> = { left: '#2563EB', middle: '#16A34A', right: '#DC2626', pipe: '#7C3AED' }
 export const colorOf = (p: Place) => placeColor(p, USUAL_COLOR[p])
 // A usual course or its cone: the season's colour of the code, else the place's.
@@ -158,17 +159,23 @@ const svg = (viewBox: string, body: string) => `<svg class="chart" viewBox="${vi
   + '<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>'
   + `${body}</svg>`
 
+// The court's paint in a view. Flat, the white court has no surround.
+const SURROUND: Rect = [-0.5, -0.4, 9.5, 18.4]
+const paintOf = (v: View, look: ChartLook, r: Rotation) => courtFloor(look.floor, (x, y) => v.at({ u: 1 - x / 9, v: y / 18 }), SURROUND, r)
+
 // The court and the net from straight above.
-function plan(): string {
-  const attackLines = [L / 3, (L * 2) / 3].map(y => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="#CBD5E1" stroke-width="0.8"/>`).join('')
-  return `<rect x="0" y="0" width="${W}" height="${L}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1"/>${attackLines}`
-    + `<line x1="-4" y1="${L / 2}" x2="${W + 4}" y2="${L / 2}" stroke="#0F172A" stroke-width="2.2"/>`
+function plan(paint?: Floor): string {
+  const line = paint?.line ?? '#0F172A'
+  const attackLines = [L / 3, (L * 2) / 3].map(y => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${paint?.attack ?? (paint?.court ? '#94A3B8' : '#CBD5E1')}" stroke-width="0.8"/>`).join('')
+  const court = `<rect x="0" y="0" width="${W}" height="${L}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1"/>`
+  const painted = paint?.court ? `${paint.around}${court}${paint.court}<rect x="0" y="0" width="${W}" height="${L}" fill="none" stroke="${line}" stroke-width="1"/>` : court
+  return `${painted}${attackLines}<line x1="-4" y1="${L / 2}" x2="${W + 4}" y2="${L / 2}" stroke="#0F172A" stroke-width="2.2"/>`
 }
 
 // The floor and the net as a tilted view's camera sees them.
-function floorAndNet(on: NonNullable<View['tilt']>['on']): { floor: string; net: string } {
+function floorAndNet(on: NonNullable<View['tilt']>['on'], paint: Floor): { floor: string; net: string } {
   const at = (x: number, y: number, z = 0) => on(x, y, z).slice(0, 2).map(n => n.toFixed(1))
-  const area = (x0: number, y0: number, x1: number, y1: number, paint: string) => `<polygon points="${[at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)].join(' ')}" ${paint}/>`
+  const corners = [at(0, 0), at(9, 0), at(9, 18), at(0, 18)].join(' ')
   const line = (a: [number, number, number?], b: [number, number, number?], color: string, width: number) => {
     const [x1, y1] = at(...a), [x2, y2] = at(...b)
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"/>`
@@ -177,8 +184,9 @@ function floorAndNet(on: NonNullable<View['tilt']>['on']): { floor: string; net:
   const mesh = Array.from({ length: 13 }, (_, i) => line([i * 0.75, 9, foot], [i * 0.75, 9, NET], '#64748B', 0.25)).join('')
     + [0, 1, 2].map(i => line([0, 9, foot + i / 3], [9, 9, foot + i / 3], '#64748B', 0.25)).join('')
   return {
-    floor: area(-0.5, -0.4, 9.5, 18.4, 'fill="#EEF2F7"') + area(0, 0, 9, 18, 'fill="#FFFFFF" stroke="#0F172A" stroke-width="1"')
-      + [6, 12].map(y => line([0, y], [9, y], '#94A3B8', 0.8)).join('') + line([0, 9], [9, 9], '#0F172A', 1),
+    floor: paint.around + `<polygon points="${corners}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1"/>`
+      + (paint.court ? `${paint.court}<polygon points="${corners}" fill="none" stroke="${paint.line}" stroke-width="1"/>` : '')
+      + [6, 12].map(y => line([0, y], [9, y], paint.attack ?? '#94A3B8', 0.8)).join('') + line([0, 9], [9, 9], paint.line, 1),
     net: `<polygon points="${[at(0, 9, foot), at(9, 9, foot), at(9, 9, NET), at(0, 9, NET)].join(' ')}" fill="#0F172A" fill-opacity="0.07"/>${mesh}`
       + line([0, 9, NET], [9, 9, NET], '#0F172A', 1.8) + [-0.4, 9.4].map(x => line([x, 9], [x, 9, NET + 0.1], '#334155', 1.6)).join(''),
   }
@@ -190,7 +198,7 @@ const own = (v: View, r: Rotation, look: ChartLook, edits?: RunEdits) =>
 // The chart from straight above, for moving players and run-ins by hand (RotationRunEditor).
 export function rotationPlan(r: Rotation, look: ChartLook = DEFAULT_CHART, edits?: RunEdits): string {
   const v = viewOf({ ...look, tilt: false })
-  return svg('-6 -4 112 210', `${plan()}${own(v, r, look, edits)}${OPP[look.opp](v, r)}`)
+  return svg('-6 -4 112 210', `${plan(paintOf(v, look, r))}${own(v, r, look, edits)}${OPP[look.opp](v, r)}`)
 }
 
 // The sheet's chart. Tilted, the near side goes over the net and the far side under it; seen from across
@@ -198,7 +206,7 @@ export function rotationPlan(r: Rotation, look: ChartLook = DEFAULT_CHART, edits
 export function rotationChart(r: Rotation, look: ChartLook = DEFAULT_CHART, edits?: RunEdits): string {
   const v = viewOf(look)
   if (!v.tilt) return rotationPlan(r, look, edits)
-  const { floor, net } = floorAndNet(v.tilt.on), team = own(v, r, look, edits), other = OPP[look.opp](v, r)
+  const { floor, net } = floorAndNet(v.tilt.on, paintOf(v, look, r)), team = own(v, r, look, edits), other = OPP[look.opp](v, r)
   return svg(`-6 -4 112 ${Math.ceil(v.tilt.high) + 8}`, floor + (v.bottom ? other + net + team : net + team + other))
 }
 
@@ -235,11 +243,12 @@ export function chartNote(r: Pick<RotationScout, 'shareRec' | 'recent'>, look: C
     ...(look.runs ? ['each usual spiker\'s run in (estimated, not from the DVW)'] : []),
     ...(look.share ? [`share of the sets after ${r.shareRec === 'all' ? 'reception' : `a ${r.shareRec.split('').join(' or ')} reception`} (n: how many)`] : []),
   ]
+  const floor = look.floor === 'share' ? [`the team's half shaded by the share of the sets after ${r.shareRec === 'all' ? 'reception' : `a ${r.shareRec.split('').join(' or ')} reception`} (darker: more)`] : []
   const opp: Record<OppKind, string> = {
     course: 'each usual spiker\'s course', cone: 'each usual spiker\'s course as a cone',
     lines: `every attack's course in the latest ${r.recent} ${r.recent === 1 ? 'match' : 'matches'}, in the colour of the attacker's position (grey: none set)`, none: '',
   }
-  return `Chart: ${[...own, opp[look.opp]].filter(Boolean).join(', ') || 'the court'}`
+  return `Chart: ${[...own, ...floor, opp[look.opp]].filter(Boolean).join(', ') || 'the court'}`
 }
 export const sheetNote = (look: ChartLook) => `Rallies the team received, by the rotation at the reception (P: the setter\'s zone) · SO: rallies won · FBSO: won by a kill with the first attack · Court tables: set %, ${look.bottom ? 'net at the top, zones 4 3 2 over 5 · Pipe · 1' : 'net at the bottom, zones 1 · Pipe · 5 over 2 3 4'}; not shown or counted: zone 5, zone 1 in P1 P6 P5, zone 2 in P4 P3 P2 · REC and setter call tables: first attacks; TRANSITION: later attacks of those rallies; ATTACKERS, COMBINATIONS: all attacks of those rallies · (n): how many are counted`
 

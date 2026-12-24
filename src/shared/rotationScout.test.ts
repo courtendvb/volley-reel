@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS, rotationScout, TABLE_IDS, teamCalls, topCalls, type TableData } from './rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, planPoint, planTeamPoint, rotationChart, rotationPlan, rotationScoutHtml, seenTable } from './rotationScoutHtml'
+import { FLOORS } from './rotationCourtFloor'
 import { rotationScoutXlsx } from './rotationScoutXlsx'
 import { DEFAULT_EDITS, defaultRun, formationOf, movePlayer, P1_PRESETS, readRuns, readTeamRuns, runsOf } from './rotationRuns'
 import type { ParsedDVW, Play, Rally } from './types'
@@ -114,6 +115,17 @@ describe('rotation scouting sheet', () => {
     for (const tilt of [false, true]) for (const opp of OPP_KINDS) {
       expect(rotationChart(s.rotations[0], { ...bottom, share: true, tilt, opp })).not.toMatch(/NaN|undefined/)
     }
+  })
+  it('paints the court floor each way, flat and tilted', () => {
+    const s = rotationScout([d], 'IRI')!, rot = s.rotations[0]
+    for (const floor of FLOORS) for (const tilt of [false, true]) {
+      const svg = rotationChart(rot, { ...DEFAULT_CHART, floor, tilt })
+      expect(svg).not.toMatch(/NaN|undefined|Infinity/)
+      expect(svg).toBe(rotationChart(rot, { ...DEFAULT_CHART, floor, tilt })) // the boards don't move
+    }
+    expect(rotationChart(rot, { ...DEFAULT_CHART, floor: 'share' })).toContain('fill="#F97316"')
+    expect(rotationChart(s.rotations[2], { ...DEFAULT_CHART, floor: 'share' })).not.toContain('fill="#F97316"') // no sets
+    expect(rotationScoutHtml(s, { ...DEFAULT_CHART, floor: 'share' })).toContain('shaded by the share of the sets')
   })
   it('counts a player who changed number between matches as one', () => {
     const renumbered = { ...d, plays: d.plays.map(p => (p.side === 'a' && p.jersey === 2 ? { ...p, jersey: 12 } : p)) }

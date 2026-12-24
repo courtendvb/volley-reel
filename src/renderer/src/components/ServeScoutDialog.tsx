@@ -19,6 +19,7 @@ import { setSeason } from '../../../shared/seasonColors'
 import { logoColor } from '../assets'
 import { useSeasons } from '../seasons'
 import { RotationRunEditor } from './RotationRunEditor'
+import { FLOORS, type FloorKind } from '../../../shared/rotationCourtFloor'
 import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
 import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playerSheet'
@@ -64,13 +65,14 @@ function savedRotation(): RotationLook {
     if (!v) return fresh
     const preset = v.preset && v.preset in PRESETS ? v.preset : fresh.preset
     return {
-      look: v.look && OPP_KINDS.includes(v.look.opp) ? { formation: !!v.look.formation, runs: !!v.look.runs, share: !!v.look.share, opp: v.look.opp, tilt: !!v.look.tilt, bottom: !!v.look.bottom } : fresh.look,
+      look: v.look && OPP_KINDS.includes(v.look.opp) ? { formation: !!v.look.formation, runs: !!v.look.runs, share: !!v.look.share, opp: v.look.opp, tilt: !!v.look.tilt, bottom: !!v.look.bottom, floor: FLOORS.includes(v.look.floor) ? v.look.floor : 'white' } : fresh.look,
       shareRec: SHARE_RECS.includes(v.shareRec!) ? v.shareRec! : fresh.shareRec,
       preset,
       tables: v.tables?.length === PRESETS[preset].length && v.tables.every(x => TABLE_IDS.includes(x)) ? v.tables : PRESETS[preset],
     }
   } catch { return fresh }
 }
+const floorNames = (): Record<FloorKind, string> => ({ white: t('床: 白'), gym: t('床: 公式コート風'), front: t('床: 前衛ゾーンを濃く'), wood: t('床: 木の床'), share: t('床: 配分の濃淡') })
 const oppNames = (): Record<OppKind, string> => ({ course: t('相手側: 主なコース'), cone: t('相手側: コーン'), lines: t('相手側: 全コース（直近 5 試合）'), none: t('相手側: なし') })
 const shareName = (x: ShareRec) => (x === 'all' ? t('全レセプション') : t('{0} レセプション', x))
 const presetNames = (): Record<PresetId, string> => ({ overall: t('表: 総合'), distribution: t('表: 配分'), attackers: t('表: アタッカー'), serving: t('表: サーブ戦術') })
@@ -631,12 +633,15 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               <option value="2d">{t('図: 平面')}</option>
               <option value="3d">{t('図: 立体')}</option>
             </select>
+            <select value={rotation.look.floor} aria-label={t('コートの色')} title={t('コート図の床の色。「配分の濃淡」は、対象チーム側を配分の多い所ほど濃く塗ります')} onChange={e => setRotationLook({ look: { ...rotation.look, floor: e.target.value as FloorKind } })}>
+              {FLOORS.map(x => <option key={x} value={x}>{floorNames()[x]}</option>)}
+            </select>
             <label title={t('自チームの資料として使うとき、対象チームを図の下側にします（コートの表も向きを合わせます）')}><input type="checkbox" checked={rotation.look.bottom} onChange={e => setRotationLook({ look: { ...rotation.look, bottom: e.target.checked } })} />{t('上下を入れ替え')}</label>
             <span title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
             {(['formation', 'runs', 'share'] as const).map(k => (
               <label key={k}><input type="checkbox" checked={rotation.look[k]} onChange={e => setRotationLook({ look: { ...rotation.look, [k]: e.target.checked } })} />{k === 'formation' ? t('隊形') : k === 'runs' ? t('助走') : t('配分')}</label>
             ))}
-            {rotation.look.share && <select value={rotation.shareRec} aria-label={t('配分で数えるレセプション')} title={t('配分で数えるレセプション')} onChange={e => setRotationLook({ shareRec: e.target.value as ShareRec })}>
+            {(rotation.look.share || rotation.look.floor === 'share') && <select value={rotation.shareRec} aria-label={t('配分で数えるレセプション')} title={t('配分で数えるレセプション')} onChange={e => setRotationLook({ shareRec: e.target.value as ShareRec })}>
               {SHARE_RECS.map(x => <option key={x} value={x}>{shareName(x)}</option>)}
             </select>}
             <select value={rotation.look.opp} aria-label={t('図の相手側')} title={t('図の、相手側に出すもの')} onChange={e => setRotationLook({ look: { ...rotation.look, opp: e.target.value as OppKind } })}>

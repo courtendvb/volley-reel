@@ -4,7 +4,6 @@ import { keyName } from '../../../shared/keys'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawAnnotation, pickedAs, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
 import { PAN_MOST, frameOf, boardObjects, courtCorners, courtRoof, COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
-import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
 import { onCourt, redoll, redollAll } from '../../../shared/courtDoll'
 import { chartCamera, type ChartCourt } from '../../../shared/chartDoll'
@@ -18,6 +17,7 @@ import { t } from '../../../shared/i18n'
 import { AnnotationLayer, type AnnStyle, type Tool } from './AnnotationLayer'
 import { AnnotationTools } from './AnnotationTools'
 import { UiIcon } from './UiIcon'
+import { ZoomField } from './ZoomField'
 
 // A court drawing is kept as drawn on the court at 100% in the middle of the picture: zoomed and moved,
 // what was drawn grows, shrinks and moves with the court (the mannequins and landings are drawn again
@@ -170,10 +170,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
           <select value={court.angle} aria-label={t('コートの角度')} onChange={e => see({ ...court, angle: e.target.value as CourtAngle })}>
             {COURT_ANGLES.map(a => <option key={a} value={a}>{angleNames()[a]}</option>)}
           </select>
-          <label className="top">{t('図の拡大率')}
-            <input type="range" min={ZOOM.min} max={ZOOM.max} step={5} value={Math.round((court.zoom ?? 1) * 100)} onChange={e => see({ ...court, zoom: e.target.valueAsNumber / 100 })} />
-            <span>{Math.round((court.zoom ?? 1) * 100)}%</span>
-          </label>
+          <ZoomField value={Math.round((court.zoom ?? 1) * 100)} onChange={n => see({ ...court, zoom: n / 100 })} />
           <select value={court.paint ?? ''} aria-label={t('床の塗り')} onChange={e => see({ ...court, paint: (e.target.value || undefined) as CourtPaint | undefined })}>
             <option value="">{t('床: 塗らない')}</option>
             {COURT_PAINTS.map(p => <option key={p} value={p}>{paintNames()[p]}</option>)}

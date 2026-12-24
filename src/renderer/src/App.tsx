@@ -79,6 +79,7 @@ import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
+import { SaveState } from './components/SaveState'
 import { ServeScoutDialog } from './components/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
 import { RotationDialog } from './components/RotationDialog'
@@ -1536,7 +1537,7 @@ export function App() {
         {project && <button className="top-btn" onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}><TopIcon name="matches" />{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {internal && <ReadProgress />}
-        {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
+        {project && <SaveState state={saveState} title={t('シーンと動画は自動で保存されます')} onRetry={async () => { setError(null); await flushAll() }} />}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
           { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },

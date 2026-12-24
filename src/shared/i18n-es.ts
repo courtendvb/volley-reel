@@ -122,6 +122,8 @@ export const ES: Record<string, string> = {
   "{0}\nフォルダごとゴミ箱に移します。戻すときは、ゴミ箱から元に戻してください（試合の動画と DVW / VSM は消えません）。": "{0}\nLa carpeta entera va a la papelera. Para recuperarla, restáurala desde la papelera (los videos y DVW / VSM de los partidos se conservan).",
   "変更の保存を確認できませんでした。": "No se pudo confirmar que los cambios se hayan guardado.",
   "保存先の空き容量と接続を確認してください。保存せず終了すると、未保存の変更は失われます。": "Verifica la conexión y el espacio disponible en la unidad. Si sales sin guardar, perderás los cambios pendientes.",
+  "保存できていない変更を、もう一度保存します": "Volver a guardar los cambios que no se guardaron",
+  "「{0}」に上書きできませんでした。ほかのソフトで開いていれば閉じるか、別の名前で保存してください": "No se pudo reemplazar \"{0}\". Si está abierto en otro programa, ciérralo o guarda con otro nombre",
   "再試行": "Reintentar",
   "編集に戻る": "Volver a editar",
   "保存せず終了": "Salir sin guardar",

@@ -121,6 +121,8 @@ export const EN: Record<string, string> = {
   "{0}\nフォルダごとゴミ箱に移します。戻すときは、ゴミ箱から元に戻してください（試合の動画と DVW / VSM は消えません）。": "{0}\nThe whole folder goes to the trash. To get it back, restore it from the trash (the matches' videos and DVW / VSM files stay).",
   "変更の保存を確認できませんでした。": "Could not confirm that changes were saved.",
   "保存先の空き容量と接続を確認してください。保存せず終了すると、未保存の変更は失われます。": "Check the drive connection and free space. Quitting without saving will lose unsaved changes.",
+  "保存できていない変更を、もう一度保存します": "Try again to save the changes that were not saved",
+  "「{0}」に上書きできませんでした。ほかのソフトで開いていれば閉じるか、別の名前で保存してください": "\"{0}\" could not be replaced. If another program has it open, close it there or save under another name",
   "再試行": "Retry",
   "編集に戻る": "Return to editing",
   "保存せず終了": "Quit without saving",

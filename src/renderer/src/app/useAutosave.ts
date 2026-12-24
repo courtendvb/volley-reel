@@ -76,7 +76,9 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
       matchWrites.flush(), ...Array.from(extraSaves, save => save()),
     ])
     // If another edit arrived during the wait, stay in the editor.
-    return ok && allClean() && !matchWrites.dirty
+    const clean = ok && allClean()
+    if (clean) setSaveState('saved') // a failed change that was undone leaves nothing to write
+    return clean && !matchWrites.dirty
   }, [saveNow, matchWrites])
 
   useEffect(() => {
@@ -107,6 +109,6 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
     void deleteNow(key, entry)
   }, [])
 
-  const combined = saveState === 'error' || matchState === 'error' ? 'error' : matchState === 'pending' ? 'pending' : saveState
+  const combined: typeof saveState = saveState === 'error' || matchState === 'error' ? 'error' : matchState === 'pending' ? 'pending' : saveState
   return { matchWrites, saveState: combined, flushAll, markSaved, forget }
 }

@@ -14,6 +14,13 @@ describe('typeShares', () => {
       { label: 'H', value: '60%', count: '3/5', on: false }, { label: 'P', value: '20%', count: '1/5', on: true }, { label: 'T', value: '20%', count: '1/5', on: false },
     ])
   })
+  it('shares how attacks were hit among those of the play’s own tempo, over every match', () => {
+    const team = (plays: Play[]) => ({ teams: [{ code: 'HTH' }, { code: 'OPP' }], plays: plays.map(p => ({ ...p, playerKey: 'nine' })) }) as unknown as ParsedDVW
+    const one = team([att('H', 'Q'), att('P', 'Q'), att('H', 'H')]), two = team([att('H', 'Q'), att('H', 'Q'), att('T', 'H')])
+    const counts = (p: Play) => typeShares(one, p, DEFAULT_TYPE_RULES, [one, two])!.map(s => s.count)
+    expect(counts(one.plays[0])).toEqual(['3/4', '1/4', '0/4'])
+    expect(counts(one.plays[2])).toEqual(['1/2', '0/2', '1/2'])
+  })
   it('reads serves as SQ and SM', () => {
     const plays = [serve('Q'), serve('M'), serve('M'), serve('M')]
     expect(typeShares(dvw(plays), plays[0], DEFAULT_TYPE_RULES)!.map(s => [s.label, s.value, s.on])).toEqual([['SPIN', '25%', true], ['FLOAT', '75%', false]])

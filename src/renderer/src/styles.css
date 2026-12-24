@@ -489,6 +489,12 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .report-editor .tile.head { background: transparent; border-color: transparent; border-bottom: 1.5px solid var(--text); border-radius: 0; font-weight: 700; }
 .report-editor .tile.rule { height: 8px; padding: 0; background: transparent; border: 0; border-top: 1.5px solid var(--text); border-radius: 0; align-self: center; }
 .report-editor .tile.on { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+.report-editor .tile.dragging { opacity: .45; }
+.report-editor .tile.drop-before { box-shadow: -3px 0 0 var(--primary); }
+.report-editor .tile.drop-after { box-shadow: 3px 0 0 var(--primary); }
+.report-editor .tile.whole.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.report-editor .tile.whole.drop-after { box-shadow: 0 3px 0 var(--primary); }
+.report-editor .page-map-grid.drop-into { background: var(--primary-light); }
 .report-editor .tile.add { grid-column: span 4; height: var(--control-sm); padding: 0 var(--space-3); border: 1px dashed var(--border-strong); background: transparent; color: var(--sub); cursor: pointer; }
 .report-part-picker { grid-column: span 4; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .report-part-picker input { min-width: 0; }
@@ -558,6 +564,9 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .play-row .mark:hover { color: var(--primary); border-color: var(--primary); }
 .play-row .mark.on { color: #fff; font-weight: 600; }
 .play-row.in-scene { box-shadow: inset 3px 0 0 var(--border-strong); }
+/* In some scene of the project, open or not: a dot beside the set number. */
+.play-row .set { position: relative; }
+.play-row .used-dot { position: absolute; top: 50%; right: -2px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--primary); }
 
 .zone-courts { display: flex; gap: var(--space-5); }
 .zone-court { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
@@ -793,7 +802,11 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .modal.report-board .row { display: flex; gap: var(--space-2); align-items: center; }
 .modal.report-board .row > .grow { flex: 1; }
 .modal.report-board .board-view { flex-wrap: wrap; }
-.modal.report-board .board-view label.top { display: inline-flex; align-items: center; gap: var(--space-1); }
+.modal.report-board .board-view .zoom-field { display: inline-flex; align-items: center; gap: var(--space-1); }
+.zoom-field input[type="number"] { box-sizing: border-box; width: 64px; height: var(--control-sm); padding: 0 var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.report-editor .zoom-field input[type="range"] { flex: 1; min-width: 0; }
+/* The up and down buttons are always shown, not only under the pointer. */
+.zoom-field input[type="number"]::-webkit-inner-spin-button { opacity: 1; }
 .report-board .board-view input[type="range"] { width: 120px; }
 .board-slots { display: flex; gap: var(--space-3); padding: var(--space-4); background: var(--soft); border-radius: var(--radius-md); }
 .board-slot { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
@@ -1273,7 +1286,13 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 /* The edit mode: only the stage, as wide as the window. */
 .workspace.focus-edit { grid-template-columns: minmax(0, 1fr); }
 .workspace.focus-edit > .sidebar, .workspace.focus-edit > .right-col { display: none; }
-.focus-edit-btn.on { background: var(--primary-light); color: var(--primary-ink); border-color: var(--primary); }
+.focus-edit-btn.on, .palette-flyout-btn.on { background: var(--primary-light); color: var(--primary-ink); border-color: var(--primary); }
+/* The edit mode's palette, opening upwards from its button by the pencil. */
+.palette-flyout .palette-name { width: 180px; flex: none; }
+.palette-flyout-anchor { position: relative; display: inline-flex; }
+.palette-flyout-btn { min-width: 30px; padding: 2px 6px; }
+.palette-flyout { position: absolute; right: 0; bottom: calc(100% + var(--space-3)); z-index: 20; width: min(460px, 80vw); max-height: min(420px, 55vh); overflow: auto;
+  padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); font-size: var(--fs-label); }
 /* The match's picture correction (VideoLook.tsx): the SVG filter's holder takes no room; ☀ by the video, its sliders above it. */
 .look-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .look-wrap { position: relative; }

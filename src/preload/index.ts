@@ -53,6 +53,7 @@ const api: Api = {
   chooseExportFolder: names => ipcRenderer.invoke('export:chooseFolder', names),
   startExport: job => ipcRenderer.invoke('export:start', job),
   cancelExport: () => ipcRenderer.invoke('export:cancel'),
+  exportPreparing: on => ipcRenderer.send('export:preparing', on),
   onUpdateEvent: cb => {
     const h = (_e: unknown, ev: UpdateEvent) => cb(ev)
     ipcRenderer.on('update:event', h)

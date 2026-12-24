@@ -785,9 +785,9 @@ export function installSmoke(h: SmokeHost): void {
       const sceneWas = latest.current.reel?.sceneCard ?? latest.current.overlay.titleCard.sceneCards
       sceneBox?.click(); await sleep(400)
       const afterSwitch = text()
-      const titleInput = box.querySelectorAll<HTMLInputElement>('.xc-scene .xc-row:not(.xc-marker) .xc-title')[0]
+      const titleInput = box.querySelectorAll<HTMLTextAreaElement>('.xc-scene .xc-row:not(.xc-marker) .xc-title')[0]
       if (titleInput) {
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
         titleInput.focus()
         set.call(titleInput, 'CONFIRM TITLE'); titleInput.dispatchEvent(new Event('input', { bubbles: true })); titleInput.blur(); await sleep(400)
       }
@@ -795,6 +795,41 @@ export function installSmoke(h: SmokeHost): void {
       ;[...box.querySelectorAll<HTMLButtonElement>('.modal-actions button')][0].click(); await run
       confirmLog = { ...(confirmLog as object), cancelled: !document.querySelector('.export-confirm') }
       console.log('[smoke confirm] ' + JSON.stringify(confirmLog))
+    }
+    // Confirmed with the real mouse: cards switched, and a title still being typed when Export is clicked, for
+    // every kind of target. Each MP4 (-confirm-….mp4) must hold just that; the titles of two lines stay so.
+    const confirmExported: Record<string, unknown> = {}
+    if (opts.videoExportTo) {
+      const path = (k: string) => opts.videoExportTo!.replace(/\.mp4$/, `-confirm-${k}.mp4`)
+      const click = async (el: Element) => { const b = el.getBoundingClientRect(), p: [number, number] = [b.left + b.width / 2, b.top + b.height / 2]; await window.api.smokeDrag!([p, p]); await sleep(300) }
+      const wereReels = latest.current.reels, wereVideo = latest.current.video!
+      updateReel({ ...latest.current.reels.find(r => r.id === a.id)!, sceneCard: true, cardTitle: 'TWO\nLINES' }); await sleep(300)
+      for (const key of ['video', 'scene', 'marker:1']) {
+        const name = key.replace(':', ''), run = exportTarget(key)
+        const box = await waitFor(() => document.querySelector<HTMLElement>('.export-confirm'), 5000, 'export confirm')
+        const scenes = () => [...box.querySelectorAll('.xc-scene .xc-row:not(.xc-marker)')]
+        if (key === 'video') {
+          await click(box.querySelector('.xc-video input[type=checkbox]')!)
+          await click(scenes()[1].querySelector('input[type=checkbox]')!)
+          await click(scenes()[0].querySelector('.xc-title')!) // looked at only: its two lines must stay
+        }
+        if (key === 'scene') await click(box.querySelectorAll('.xc-marker input[type=checkbox]')[1])
+        await click(box.querySelector('.xc-marker .xc-title')!)
+        document.execCommand('selectAll'); document.execCommand('insertText', false, `TYPED ${name}`); await sleep(200)
+        await window.api.smokeShot!(`confirm-${name}.png`)
+        await window.api.smokeNextSave!(path(name))
+        // Once with no word to the field that it was left, as in a window without the focus.
+        const left = (e: Event) => e.stopImmediatePropagation()
+        if (key === 'scene') { window.addEventListener('focusout', left, true); window.addEventListener('blur', left, true) }
+        await click(box.querySelector('.modal-actions .primary')!)
+        window.removeEventListener('focusout', left, true); window.removeEventListener('blur', left, true)
+        await run
+        await waitFor(() => latest.current.exportState?.status === 'error' || (latest.current.exportState?.status === 'done' && latest.current.exportState.outPath?.includes(`-confirm-${name}`)) || null, 60000, `confirmed export ${key}`)
+        confirmExported[key] = { status: latest.current.exportState?.status, marker1: latest.current.reel?.markerNames[1], video: describe(currentPlan('video')), scene: describe(currentPlan('scene')) }
+      }
+      console.log('[smoke confirm export] ' + JSON.stringify(confirmExported))
+      for (const r of wereReels) updateReel(r)
+      updateVideo(wereVideo); await sleep(700)
     }
     // Through-play: which scene the editor shows a moment after each item starts.
     const timeline: string[] = []
@@ -946,7 +981,7 @@ export function installSmoke(h: SmokeHost): void {
     const cardObjects = (latest.current.reels.find(x => x.id === a.id)?.markerCardAnnotations?.[1] ?? []).map(x => x.kind)
     const planCard = currentPlan('video').find(it => it.kind === 'card' && it.card.marker === 1 && it.card.name === 'Kills')
     const planCardObjects = planCard?.kind === 'card' ? (planCard.card.annotations ?? []).length : null
-    return { confirmLog, planV1, lens, timeline, v1After, v2After, undo, planOff, dragged, markerExport, scenesExport, cardLayout, cardObjects, planCardObjects, exportChoices, markerScope, videoExport: opts.videoExportTo ?? null, exported }
+    return { confirmLog, confirmExported, planV1, lens, timeline, v1After, v2After, undo, planOff, dragged, markerExport, scenesExport, cardLayout, cardObjects, planCardObjects, exportChoices, markerScope, videoExport: opts.videoExportTo ?? null, exported }
   }
 
   // Each smoke scene gets its own video, taking over the overlay the smoke set on the scene

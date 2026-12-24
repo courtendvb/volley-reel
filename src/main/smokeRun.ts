@@ -90,6 +90,11 @@ export function registerSmokeIpc(c: SmokeContext): void {
     await writeFile(out, lines.join('\r\n'), encoding) // back in the copy's own encoding
     return { path: out, note: `added a point after line ${at + 1}, deleted line ${del + 1} (${code} @ ${time})` }
   })
+  // The next save dialog answers with this path (the export confirmed by a smoke run).
+  ipcMain.handle('smoke:nextSave', (_e, path: string) => {
+    const real = dialog.showSaveDialog.bind(dialog)
+    dialog.showSaveDialog = (async () => { dialog.showSaveDialog = real; return { canceled: false, filePath: path } }) as typeof dialog.showSaveDialog
+  })
   // The next open-file dialog answers with this path (the replace-scout button, driven by a smoke run).
   ipcMain.handle('smoke:nextOpen', (_e, path: string) => {
     const real = dialog.showOpenDialog.bind(dialog)

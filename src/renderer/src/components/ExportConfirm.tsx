@@ -23,15 +23,22 @@ export function confirmExport(info: ConfirmInfo): Promise<boolean> {
   })
 }
 
+// Keeps the title being typed. Export calls it itself: a field is not always told it was left (a window
+// without the focus), and what was typed must be in the video all the same.
+let keepTyped: (() => void) | null = null
+
 // The title is typed in place and kept on Enter or when the field is left; an empty one goes back to the name.
+// A title of several lines keeps them (Shift+Enter adds one).
+// A scene's or marker's title becomes its name as well (nameByCard).
 const Card = ({ on, title, set, rename }: { on: boolean; title: string; set?: (on: boolean) => void; rename?: (v: string) => void }) => (
   <label className={`xc-card ${on ? 'on' : 'off'}`} title={on ? t('タイトルカードを入れます') : t('タイトルカードは入りません')}>
     <input type="checkbox" checked={on} disabled={!set} onChange={e => set?.(e.target.checked)} />
     {on ? t('カード') : t('カードなし')}
-    {on && <input type="text" className="xc-title" key={title} defaultValue={title} disabled={!rename} aria-label={t('カードのタイトル')}
+    {on && <textarea className="xc-title" rows={title.split('\n').length} key={title} defaultValue={title} disabled={!rename} aria-label={t('カードのタイトル')}
       onClick={e => e.preventDefault()}
-      onBlur={e => { if (e.target.value !== title) rename?.(e.target.value.trim()) }}
-      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
+      onChange={e => { const el = e.target; keepTyped = () => { keepTyped = null; if (el.value !== title) rename?.(el.value.trim()) } }}
+      onBlur={() => keepTyped?.()}
+      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur() } }} />}
   </label>
 )
 
@@ -42,7 +49,8 @@ export function ExportConfirmHost() {
   useEffect(() => { ok.current?.focus() }, [open])
   if (!open) return null
   const { outline: o, sec } = open.build()
-  const cancel = () => open.done(false)
+  const cancel = () => { keepTyped = null; open.done(false) }
+  const go = () => { keepTyped?.(); open.done(true) }
   return (
     <div className="modal-backdrop ask-backdrop" onClick={cancel} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') cancel() }}>
       <div className="modal export-confirm" role="dialog" aria-modal="true" aria-labelledby="xc-title" onClick={e => e.stopPropagation()}>
@@ -66,7 +74,7 @@ export function ExportConfirmHost() {
         </div>
         <div className="modal-actions">
           <button onClick={cancel}>{t('キャンセル')}</button>
-          <button ref={ok} className="primary" onClick={() => open.done(true)}>{t('書き出す')}</button>
+          <button ref={ok} className="primary" onClick={go}>{t('書き出す')}</button>
         </div>
       </div>
     </div>

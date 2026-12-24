@@ -190,6 +190,7 @@ const api: Api = {
   smokeKey: key => ipcRenderer.invoke('smoke:key', key),
   smokeEditDvw: (id, code, time, to) => ipcRenderer.invoke('smoke:editDvw', id, code, time, to),
   smokeNextOpen: path => ipcRenderer.invoke('smoke:nextOpen', path),
+  smokeNextSave: path => ipcRenderer.invoke('smoke:nextSave', path),
   smokeScan: folders => ipcRenderer.invoke('smoke:scan', folders),
   smokeCreateProject: (dir, init) => ipcRenderer.invoke('smoke:createProject', dir, init),
   onFlushRequest: cb => {

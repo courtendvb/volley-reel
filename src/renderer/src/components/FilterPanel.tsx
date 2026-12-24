@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballName, hitName, skillName, tempoName } from '../../../shared/labels'
 import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
 import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
@@ -87,7 +87,7 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         <label className="field-label">{t('チーム')}</label>
         <Segmented value={f.team} onChange={team => set({ team, persons: [] })} options={[['all', t('すべて')], ['our', targetCode || t('対象チーム')], ['opp', t('相手')]]} />
         <label className="field-label short" title={t('ボールが画面の上と下のどちらへ向かうか（コートのグリッドを合わせた試合だけ）')}>{t('向き')}</label>
-        <Segmented value={f.dir ?? 'all'} onChange={dir => set({ dir })} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
+        <Segmented className="dir" value={f.dir ?? 'all'} onChange={dir => set({ dir })} render={dirLabel} options={[['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]]} />
       </div>
       {/* How the scene cuts a play (seconds, plays only or the whole rally): used often, so never folded. */}
       <div className="filter-row" title={t('シーンに入れるときの長さ。秒数は今開いているシーンの設定で、そのシーンのクリップすべてに効きます')}>
@@ -256,11 +256,17 @@ function SavedRow({ filter, onChange, saved, onSaved }: { filter: PlayFilter; on
   )
 }
 
-function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+// "↑ 下から上" as its arrow and its words, so the words can give way when the row is short of room.
+const dirLabel = (label: string) => {
+  const at = label.indexOf(' ')
+  return at < 0 ? label : <span className="dir-label"><span>{label.slice(0, at)}</span><span>{label.slice(at)}</span></span>
+}
+
+function Segmented<T extends string>({ value, onChange, options, className, render }: { value: T; onChange: (v: T) => void; options: [T, string][]; className?: string; render?: (label: string) => ReactNode }) {
   return (
-    <div className="segmented" role="radiogroup">
+    <div className={`segmented${className ? ` ${className}` : ''}`} role="radiogroup">
       {options.map(([v, label]) => (
-        <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{label}</button>
+        <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} title={render ? label : undefined} aria-label={render ? label : undefined} onClick={() => onChange(v)}>{render ? render(label) : label}</button>
       ))}
     </div>
   )

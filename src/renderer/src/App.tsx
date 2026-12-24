@@ -880,7 +880,7 @@ export function App() {
     if (!r || !b || !d) return null
     const code = d.teams[b.side === '*' ? 0 : 1]?.code ?? ''
     const m = matches[matchId], fit = m?.court
-    return winOverlay(r, code, m?.offsetSec ?? 0, telopColors[code.toUpperCase()], fit ? p => contactSpot(p, fit, m.width || 1280, m.height || 720) : undefined)
+    return winOverlay(r, code, b.side, m?.offsetSec ?? 0, telopColors[code.toUpperCase()], fit ? p => contactSpot(p, fit, m.width || 1280, m.height || 720) : undefined)
   }, [winBookNow, dvws, matches, telopColors])
   // The scoreboards a rallies-only cut burns into its picture, as the telops are set now.
   const boardsFor = (m: Match, pre: number) => rallyBoards(m, pre, overlay, settings?.ourTeamCodes ?? [], teamColors)

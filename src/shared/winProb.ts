@@ -10,7 +10,8 @@
 //   project has far fewer contacts, so the state is only the last contact, and a rare state leans on a
 //   coarser one (the skill alone, then the whole).
 // The set chance after a contact = p × (set chance if the team wins the rally) + (1 − p) × (if it loses),
-// so the line moves on every touch, and the most at the end of a close set.
+// so the line moves on every touch, and the most at the end of a close set. A set (toss) is the exception:
+// its evaluation alone would forget how good the pass was, so the chance holds until the attack.
 import { rallyFacts, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
@@ -138,6 +139,7 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
       const cs = contacts(f)
       cs.forEach((p, i) => {
         if (i === cs.length - 1 || !f.server) return // the last contact ends the rally: its point is the end below
+        if (p.skill === 'E') return // a set moves nothing until the attack (one that ends the rally is the end below)
         const srv = unlogit(logit(clamp(model.at(p, f.server))) + shift)
         const rally = weServe ? srv : 1 - srv
         push({ p: blend(score, rally), rally, score, play: p })
@@ -199,13 +201,14 @@ export function winRally(sets: WinSet[], play: Play): WinRally | null {
 // steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity), never before
 // the contact ahead of it (scouted times can be out of order);
 // spot: where in the picture (0..1) the change pops up, above the player who touched it.
-export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[]; rest: number[] }
-export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
+// opp: that player is on the other team, so the pop shows the change as their own chance sees it.
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt; opp?: boolean }[]; rest: number[] }
+export function winOverlay(r: WinRally, team: string, side: Side, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
   let at = -Infinity
   return { team, ...(color ? { color } : {}), set: r.set, past: r.past, rest: r.rest, steps: r.steps.map((s, k) => {
     const spot = k && s.play ? spotOf?.(s.play) ?? null : null
     if (k && s.play) at = Math.max(at, s.play.time + offsetSec)
-    return { at, p: s.p, ...(spot ? { spot } : {}) }
+    return { at, p: s.p, ...(spot ? { spot, ...(s.play!.side !== side ? { opp: true } : {}) } : {}) }
   }) }
 }
 
@@ -243,7 +246,8 @@ export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: W
   const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
   const pops = w.steps.flatMap((s, j): WinPop[] => {
     if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
-    const d = changeOf(w, j)
+    // By the player's own team: what lowers the drawn team's chance raises the other's by as much.
+    const d = s.opp ? -changeOf(w, j) : changeOf(w, j)
     return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
   })
   return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }

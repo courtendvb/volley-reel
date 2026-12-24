@@ -104,7 +104,7 @@ def build(shot, site_shot):
     <tr><td><b>Project</b></td><td>One target team and its matches. One project per team works best.</td></tr>
     <tr><td><b>Play</b></td><td>One line of the DVW (serve, reception, attack and so on).</td></tr>
     <tr><td><b>Clip</b></td><td>A short stretch of video cut around a play.</td></tr>
-    <tr><td><b>Marker</b></td><td>A number from 1 to 5 given to a clip. A scene groups its clips by marker.</td></tr>
+    <tr><td><b>Marker</b></td><td>A number from 1 to 6 given to a clip. A scene groups its clips by marker.</td></tr>
     <tr><td><b>Scene</b></td><td>Clips arranged by marker: one theme you want to show, such as aces or reception errors.</td></tr>
     <tr><td><b>Video</b></td><td>Scenes in order. This is what you export as an MP4, with a title card before each scene.</td></tr>
   </tbody>
@@ -156,7 +156,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li>Type team codes or dates in the box at the top to narrow the list (for example <code>RSH 2026-10</code>).</li>
   <li>The open button on a match makes a project of that one match with the chosen team as the target, for a quick look.</li>
-  <li><span class="ui">Delete</span> only removes the match from the library. The video and DVW files stay.</li>
+  <li><span class="ui">Delete</span> asks for <span class="ui">Library only</span> or <span class="ui">Files to the trash too</span>. Library only keeps the video and scout files. Files to the trash too also moves the match's video (and, for a rallies-only video, the .segments.json beside it) to the trash, where it can be restored. The scout file is kept: it is small, and the original is sometimes wanted later. When the full video of a match with a rallies-only version is deleted, projects that use the match switch to the rallies-only version the next time they open, and their scene clips and serve marks move to it. Files another match also uses are kept.</li>
 </ul>
 '''
 
@@ -197,7 +197,7 @@ def build(shot, site_shot):
     <tr><td>Left</td><td>Filters and the play list (<a href="04-find.html">chapter 4</a>).</td></tr>
     <tr><td>Middle</td><td>The video and four tabs below it: <b>Clips</b> for the clip's range and slow motion, <b>Objects</b> for what you draw, <b>Shows</b> for the scoreboard and court overlays, <b>Fix data</b> for the selected play's time and points and the match's time offset.</td></tr>
     <tr><td>Right</td><td>Three tabs: the scene, the video and Export (<a href="05-scene.html">chapter 5</a>).</td></tr>
-    <tr><td>Top</td><td>Home, matches, presets, data slides, match report, analysis, shortcuts and settings.</td></tr>
+    <tr><td>Top</td><td>Home, matches, Make (presets, data slides, reports and more), match report, analysis, shortcuts and settings.</td></tr>
   </tbody>
 </table></div>
 <p>Press <kbd>?</kbd> or <span class="ui">Shortcuts</span> for the list of keys.</p>
@@ -212,7 +212,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li>Press a row to play from just before it (the range repeats).</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> moves between plays, <kbd>Space</kbd> plays and pauses, <kbd>←</kbd> <kbd>→</kbd> steps back and forward, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> moves one frame.</li>
-  <li><b>1–5</b> at the right end puts the play into the scene (<a href="05-scene.html">chapter 5</a>).</li>
+  <li><b>1–6</b> at the right end puts the play into the scene (<a href="05-scene.html">chapter 5</a>).</li>
 </ul>
 
 <h2 id="filter">Filters</h2>
@@ -237,7 +237,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li><span class="ui">Clear filters</span> removes them all.</li>
   <li><span class="ui">+ Save conditions</span> keeps a set of filters under a name; press it to return to them.</li>
-  <li><span class="ui">Add results to the scene</span> puts all the matching plays into the current scene.</li>
+  <li><span class="ui">Add results to a marker…</span> puts all the matching plays into the marker you choose.</li>
 </ul>
 
 <h2 id="query">Detailed query</h2>
@@ -332,7 +332,7 @@ def build(shot, site_shot):
 <h2 id="scene">Putting plays into a scene</h2>
 <ol class="m-steps">
   <li>The first time, press <span class="ui">Create a video</span> and <span class="ui">Create a scene</span> on the right.</li>
-  <li>Press <b>1–5</b> at the right end of a play to add it to the current scene under that marker. Selecting a row and pressing <kbd>1</kbd>–<kbd>5</kbd> does the same.</li>
+  <li>Press <b>1–6</b> at the right end of a play to add it to the current scene under that marker. Selecting a row and pressing <kbd>1</kbd>–<kbd>6</kbd> does the same.</li>
   <li>The scene on the right lists clips by marker.</li>
 </ol>
 ''' + shot('scene', 'Attacks added to the scene under two markers. The scoreboard, player name and attack path appear on the video.') + '''
@@ -478,6 +478,8 @@ def build(shot, site_shot):
   <li><b>Analysis overlays</b>: whether the This play and This player's tendencies overlays appear on that clip.</li>
   <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Fix data</span> tab to show the average speed.</li>
   <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
+  <li><b>Win prob.</b>: the target team's chance of winning the set, as a number and a line that move with every touch.</li>
+  <li><b>Win probability monitor</b>: the whole set's line across the bottom of the picture, with a vertical line at the current moment. In a match with a court grid, the change can also appear above the player who touched the ball. <a href="08-data.html#winprob">Chapter 8</a> explains the numbers.</li>
 </ul>
 <p>The tab decides whether they show. Place, size, design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
 <p>Shows tab settings are saved with each video.</p>
@@ -488,7 +490,7 @@ def build(shot, site_shot):
 <p class="m-lead">Make numbers from the project's matches as well as video. Data slides can go into a video or be exported as PNG, PDF or PowerPoint.</p>
 
 <h2 id="slides">Data slides</h2>
-<p>Press <span class="ui">Make a data slide</span> at the top, choose the kind, team and players, and press <span class="ui">Create</span>. The slide goes into the chosen marker or becomes a scene's title card.</p>
+<p>Press <span class="ui">Make</span> → <span class="ui">Make a data slide</span> at the top, choose the kind, team and players, and press <span class="ui">Create</span>. The slide goes into the chosen marker or becomes a scene's title card.</p>
 ''' + shot('board', 'The data slide window, with a preview of the result.') + '''
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Kind</th><th>What it shows</th></tr></thead>
@@ -505,15 +507,26 @@ def build(shot, site_shot):
 
 <h2 id="preset">Making from a preset</h2>
 ''' + site_shot('preset.jpg', 'Make from a preset: a side-out video split by reception quality.', narrow=True) + '''
-<p><span class="ui">Make from a preset</span> builds a whole video of a fixed kind. Choose side-out, serve, block or attack and how to split it (by rotation, player, zone, result and so on). When you have more matches, <span class="ui">Remake</span> rebuilds it.</p>
+<p><span class="ui">Make</span> → <span class="ui">Make a video from a preset</span> builds a whole video of a fixed kind. Choose side-out, serve, block or attack and how to split it (by rotation, player, zone, result and so on). When you have more matches, <span class="ui">Remake</span> rebuilds it.</p>
+
+<h2 id="rallycut">Making a rallies-only match video</h2>
+<p><span class="ui">Make</span> → <span class="ui">Make a rallies-only match video</span> cuts out the time between sets, timeouts and rallies, and joins every rally into one video. A rally runs from the serve to the last play, with a margin before and after it (5 s before the serve and 7 s after the last play to start with). The picture is not re-encoded, and the source video and scout file are left as they are. The scissors button on a full video's row in the home screen's library does the same (there you can choose <span class="ui">Import the new video into the library</span>).</p>
+<p>It is saved in the library's folder as "match name_only_Rally.mp4" unless you choose otherwise. A scout file (.dvw or .vsm) with its times moved to the cut video is written beside it, with the codes and names you corrected here. With <span class="ui">Add the new video to this project as a match</span> ticked, it is imported as a match with offset 0, keeping the court grid and picture correction. In the library it shows <span class="ui">rallies only</span> under its length, and its full video shows <span class="ui">Rally cut made</span>. The library tells it by the <code>.segments.json</code> beside the video, so keep that file. Cuts fall on keyframes, so each rally may run a little longer than set.</p>
+<p>Scenes made on the full video keep using it. When the project has the rallies-only version, choose the source match in the same window and <span class="ui">Move the clips to the rallies-only version</span> appears. It moves all of that match's clips onto the cut and changes their start and end, objects' show times, slow motion and set distribution span to its times. Clips whose play is not in the cut's scout stay on the full video, and they are listed with the clips whose range includes a part that was cut. Ctrl+Z (⌘Z on a Mac) undoes it.</p>
 
 <h2 id="report">Match report</h2>
 ''' + site_shot('report-team.jpg', 'A team report over several matches.') + '''
 <p><span class="ui">Match report</span> makes a one-page A4 report of one match or all together: points, serve, reception and attack per player and the team totals. <b>Press a number to list just those plays.</b> It can be saved as PDF.</p>
 
+<h2 id="sheets">Reports</h2>
+<p><span class="ui">Make</span> → <span class="ui">Reports</span> puts a team's serves, attacks or rotations on A4 portrait pages, with charts and numbers. Tick any number of matches. It can be saved as PDF or Excel.</p>
+<p>On the attack sheet, <span class="ui">OH and OP charts</span> splits the outside hitters' and opposites' charts by opposing blocker, by pass or by attack code. With <span class="ui">OH/OP: by attack code</span>, each player gets charts for the four codes they hit most. For each player you can remove, reorder or add codes, or put two or more in one chart. The PDF and Excel files match.</p>
+
 <h2 id="analysis">Analysis</h2>
 ''' + site_shot('analysis-rotation.jpg', 'The rotation tab of the analysis.') + '''
-<p><span class="ui">Analysis</span> shows the target team's numbers in tables: side-out and break, reception and attack, rotations, and point runs.</p>
+<p><span class="ui">Analysis</span> shows the target team's numbers in tables: side-out and break, reception and attack, rotations, point runs, win probability, changes in set distribution and more.</p>
+<p id="winprob"><span class="ui">Win probability</span> follows the target team's chance of winning the set, touch by touch. It is worked out from the scores and play results of the project's matches. Choose a match to see a chart for each set, with the plays that moved the chance most below. Press a point on the chart or a play in the table to list that play. It is not available for a match where every play was entered on the home side.</p>
+<p>Press a number in a table to list the plays it counts. From there you can add them to a marker, or make a new video with <span class="ui">Make a video from these results</span>.</p>
 '''
 
     B['09-compare.html'] = '''
@@ -554,7 +567,7 @@ def build(shot, site_shot):
     <tr><td>Design</td><td>Slant, Box, Light or Float.</td></tr>
     <tr><td>Scoreboard</td><td>Shown or not, place, size and set count.</td></tr>
     <tr><td>Player caption</td><td>Place, size, and which of number, name, skill, evaluation, stats and photo.</td></tr>
-    <tr><td>Serve speed, rotation</td><td>Place and size (<a href="07-court.html#auto">chapter 7</a>).</td></tr>
+    <tr><td>Serve speed, rotation, win probability</td><td>Place and size. For the monitor, its size and whether the change shows near the play (<a href="07-court.html#auto">chapter 7</a>).</td></tr>
     <tr><td>Title cards</td><td>Whether they open the video, scenes and markers, and for how long.</td></tr>
     <tr><td>Fade</td><td>Whether clips and cards fade, and how long.</td></tr>
   </tbody>

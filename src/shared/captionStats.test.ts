@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
 import { DEFAULT_TYPE_RULES, typeShares } from './typeShare'
-import { captionData, captionStats, DEFAULT_OVERLAY } from './overlay'
+import { captionData, captionStats, captionWant, DEFAULT_OVERLAY } from './overlay'
 
 // The match of report.test.ts: a home serve the away #9 receives (+) and kills; #9's serve into the
 // net; a home ace by #2.
@@ -61,6 +61,12 @@ describe('figures over the project', () => {
     const again = parseDVW(DVW)
     expect(captionStats(d, p, [d, again])).toEqual([{ label: 'KILL', value: '100%', count: '2/2' }, { label: 'EFF', value: '100%', count: '' }])
     expect(typeShares(d, p, DEFAULT_TYPE_RULES, [d, again])?.map(r => r.count)).toEqual(typeShares(d, p, DEFAULT_TYPE_RULES)?.map(r => r.count.split('/').map(n => Number(n) * 2).join('/')))
+  })
+  it('counts the type shares over the project whatever the statistics count', () => {
+    const s = { ...DEFAULT_OVERLAY.playerCaption, showStats: true, showTypes: true }
+    const c = captionData(d, p, s, undefined, undefined, undefined, captionWant({ ...DEFAULT_OVERLAY, playerCaption: s }, DEFAULT_TYPE_RULES, [d, parseDVW(DVW)]))
+    expect(c.types![0].count).toBe('2/2')
+    expect(c.stats![0].count).toBe('1/1')
   })
   it('leaves out a match the team did not play', () => {
     expect(captionStats(d, p, [d, other])).toEqual(captionStats(d, p))

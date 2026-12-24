@@ -41,7 +41,7 @@ export interface OverlaySettings {
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
   // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
   figures: { enabled: boolean; anchor: Anchor; scale: number; stats: boolean; types: boolean
-    scope?: 'project' } // what the statistics and type shares count, here and inside the caption: missing = the play's match
+    scope?: 'project' } // what the statistics count, here and inside the caption: missing = the play's match. The type shares always count the project's
   // A serve's measured speed (hit to the reception's touch, serveMark.ts) on its own plate, from the touch on.
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
@@ -299,10 +299,11 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
 
 // The figures the video's settings need beyond the caption's own: its standalone statistics, and the
 // type shares (by these rules) wherever they are shown.
-export interface CaptionWant { stats: boolean; types: TypeRules | null; over?: ParsedDVW[] } // over: the matches counted (missing: the play's)
+export interface CaptionWant { stats: boolean; types: TypeRules | null; over?: ParsedDVW[]; typesOver?: ParsedDVW[] } // over, typesOver: the matches the statistics and the type shares count (missing: the play's)
 export const captionWant = (o: OverlaySettings, rules: TypeRules, project?: ParsedDVW[]): CaptionWant => ({
   ...(o.figures.scope === 'project' && project ? { over: project } : {}),
   stats: o.figures.enabled && o.figures.stats,
+  ...(project ? { typesOver: project } : {}),
   types: o.playerCaption.showTypes || (o.figures.enabled && o.figures.types) ? rules : null,
 })
 
@@ -317,7 +318,7 @@ export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['play
     name: s.showName ? name : null,
     line: o?.line !== undefined && o.line.trim() !== '' ? o.line.trim().toUpperCase() : autoLine,
     ...(s.showStats || want?.stats ? { stats: captionStats(dvw, play, want?.over) } : {}),
-    ...(want?.types ? { types: typeShares(dvw, play, want.types, want.over) } : {}),
+    ...(want?.types ? { types: typeShares(dvw, play, want.types, want.typesOver) } : {}),
   }
 }
 

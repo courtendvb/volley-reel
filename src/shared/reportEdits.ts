@@ -51,3 +51,28 @@ export function moveReportPage(template: ReportTemplate, from: number, to: numbe
   pages.splice(to, 0, page)
   return { ...template, pages }
 }
+
+// A part taken to a slot of a page (its own or another): the slots are counted as they stand before
+// the move, so slot n is in front of the page's n-th part. The same template comes back if nothing moves.
+export function moveReportPart(template: ReportTemplate, id: string, page: number, slot: number): ReportTemplate {
+  const from = template.pages.findIndex(p => p.some(b => b.id === id))
+  if (from < 0 || !template.pages[page]) return template
+  const i = template.pages[from].findIndex(b => b.id === id), part = template.pages[from][i]
+  const at = Math.max(0, Math.min(slot, template.pages[page].length))
+  if (page === from && (at === i || at === i + 1)) return template
+  const pages = template.pages.map(p => p.filter(b => b.id !== id))
+  pages[page].splice(page === from && at > i ? at - 1 : at, 0, part)
+  return { ...template, pages }
+}
+
+export interface PartBox { left: number; right: number; top: number; bottom: number; full: boolean } // full: the part takes a whole row
+// Where a part dropped at (x, y) goes among a page's parts: beside the nearest one, before or after it
+// by its left and right halves, or by its upper and lower ones where it takes a whole row.
+export function partDropAt(boxes: PartBox[], x: number, y: number): { at: number; after: boolean } | null {
+  let best: { at: number; after: boolean } | null = null, least = Infinity
+  boxes.forEach((b, at) => {
+    const far = Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))
+    if (far < least) { least = far; best = { at, after: b.full ? y > (b.top + b.bottom) / 2 : x > (b.left + b.right) / 2 } }
+  })
+  return best
+}

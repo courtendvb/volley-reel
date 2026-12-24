@@ -308,6 +308,7 @@ export interface Api {
   chooseExportFolder(fileNames: string[]): Promise<{ paths: string[]; existing: string[] } | null> // one .mp4 per name
   startExport(job: ExportJob): Promise<void>
   cancelExport(): Promise<void>
+  exportPreparing(on: boolean): void // closing the window asks first while one is prepared
   onExportEvent(cb: (e: ExportEvent) => void): () => void
   // Make → a video of the rallies only (shared/rallyCut.ts, main/rallyCutJob.ts)
   rallyCutEstimate(matchId: string, pre: number, post: number): Promise<RallyCutEstimate>
@@ -501,6 +502,7 @@ export type UpdateCheck = { state: 'off' | 'latest' | 'failed' } | { state: 'fou
 export type ExportEvent =
   | { type: 'progress'; ratio: number; item: number; items: number; elapsedSec: number }
   | { type: 'done'; outPath: string; elapsedSec: number; footageSec: number; sizeBytes: number
+      inUse?: string // the file asked for, open in another program: outPath is the free name used instead
       chaptersPath?: string; chapterCount?: number; shortChapters?: string[] } // the chapter list written, how many, those under 10 s
   | { type: 'error'; message: string }
   | { type: 'cancelled' }

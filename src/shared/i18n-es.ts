@@ -3361,4 +3361,7 @@ export const ES: Record<string, string> = {
   "タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ": "Muestra el cambio de probabilidad de cada toque (+12pts, etc.) sobre el jugador que tocó el balón. Solo en partidos con la cancha ajustada",
   "プレーの近くに増減を出す": "Mostrar el cambio junto a la jugada",
   "そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）": "Muestra la probabilidad de victoria de todo el set, de principio a fin, como una línea blanca sobre la parte inferior de la imagen, con una línea vertical roja que sigue el momento del vídeo (al 100 %, el cuarto inferior de la imagen)",
+  "入っているシーン: {0}": "En las escenas: {0}",
+  "{0}（動画: {1}）": "{0} (vídeo: {1})",
+  "ほか {0} シーン": "{0} escenas más",
 }

@@ -563,6 +563,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .play-row .mark:hover { color: var(--primary); border-color: var(--primary); }
 .play-row .mark.on { color: #fff; font-weight: 600; }
 .play-row.in-scene { box-shadow: inset 3px 0 0 var(--border-strong); }
+/* In some scene of the project, open or not: a dot beside the set number. */
+.play-row .set { position: relative; }
+.play-row .used-dot { position: absolute; top: 50%; right: -2px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--primary); }
 
 .zone-courts { display: flex; gap: var(--space-5); }
 .zone-court { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }

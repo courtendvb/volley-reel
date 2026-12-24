@@ -26,6 +26,11 @@ export const setTarget = (setNum: number) => (setNum >= 5 ? 15 : 25)
 // The chance that team A wins the set from a–b with `aServes`, A's rally odds `a` and B's `b`.
 // A wins a rally on its serve with a.serve, on B's with 1 − b.serve.
 export function setWinProb(score: [number, number], aServes: boolean, a: RallyOdds, b: RallyOdds, target = 25): number {
+  return setChances(a, b, target)(score, aServes)
+}
+
+// setWinProb for many scores of the same two teams: what one score worked out serves the next.
+export function setChances(a: RallyOdds, b: RallyOdds, target = 25): (score: [number, number], aServes: boolean) => number {
   const pServe = a.serve, pRecv = 1 - b.serve // A wins the rally: A serving, B serving
   // Tied at target − 1 or more: x with A serving, y with B serving.
   //   x = ps·(ps + (1−ps)·y) + (1−ps)·pr·x,  y = pr·(ps + (1−ps)·y) + (1−pr)·pr·x
@@ -46,7 +51,7 @@ export function setWinProb(score: [number, number], aServes: boolean, a: RallyOd
     memo.set(k, v)
     return v
   }
-  return w(score[0], score[1], aServes)
+  return (score, aServes) => w(score[0], score[1], aServes)
 }
 
 // ---- the chance of winning the rally after a contact ------------------------------------------
@@ -120,11 +125,13 @@ const clamp = (p: number) => Math.min(0.995, Math.max(0.005, p))
 // how much better or worse than usual this team (and its opponent) wins rallies on serve.
 export function winLine(m: ReportMatch, model: ContactModel, odds: { team: RallyOdds; opp: RallyOdds }): WinSet[] {
   const us = m.side
+  const chances = new Map<number, ReturnType<typeof setChances>>() // by the points a set is played to
   const sets = new Map<number, RallyFact[]>()
   for (const f of rallyFacts(m.d)) sets.set(f.set, [...(sets.get(f.set) ?? []), f])
   return [...sets.entries()].sort((a, b) => a[0] - b[0]).map(([set, facts]): WinSet => {
     const target = setTarget(set)
-    const setP = (s: [number, number], weServe: boolean) => setWinProb(s, weServe, odds.team, odds.opp, target)
+    const setP = chances.get(target) ?? setChances(odds.team, odds.opp, target)
+    chances.set(target, setP)
     // The set chance given the team's chance of winning this rally.
     const blend = (s: [number, number], rally: number) => rally * setP([s[0] + 1, s[1]], true) + (1 - rally) * setP([s[0], s[1] + 1], false)
     const points: WinPoint[] = []
@@ -161,20 +168,33 @@ export function bigSwings(sets: WinSet[], n = 5): { set: number; point: WinPoint
 }
 
 // ---- on the video --------------------------------------------------------------------------------
-// The project's matches as each team sees them: a book that gives a match's sets (computed once).
+// The matches on the video as each team sees them: a book that gives a match's sets (computed once).
 // side: the team whose chances are drawn (the target team when it plays, else the home team).
-export function winBook(all: ReportMatch[]): (id: string) => { sets: WinSet[]; side: ReportMatch['side'] } | null {
-  const model = contactModel(all)
+// counted: the target team's matches that 分析 counts (a match and its rallies-only cut once), so the video
+// shows the same figures as 勝率の推移. A match without that team leans on them, and on every match for its own odds
+// when they have none of its team.
+export function winBook(all: ReportMatch[], counted: ReportMatch[] = []): (id: string) => { sets: WinSet[]; side: ReportMatch['side'] } | null {
+  const base = counted.length ? counted : all, model = contactModel(base)
   const code = (m: ReportMatch) => (m.d.teams[m.side === '*' ? 0 : 1]?.code ?? '').toUpperCase()
+  // A team's matches, from its own side in each.
+  const played = (list: ReportMatch[], team: string) => list.flatMap(x => {
+    const i = x.d.teams.findIndex(t => t.code.toUpperCase() === team)
+    return i < 0 ? [] : [{ ...x, side: i === 0 ? '*' as const : 'a' as const }]
+  })
+  const teams = new Map<string, { team: RallyOdds; opp: RallyOdds }>()
+  const oddsOf = (team: string) => {
+    const hit = teams.get(team)
+    if (hit) return hit
+    const own = counted.some(x => code(x) === team) ? counted : played(base, team)
+    const v = teamOdds(own.length ? own : played(all, team), model.serverWins)
+    teams.set(team, v)
+    return v
+  }
   const cache = new Map<string, { sets: WinSet[]; side: ReportMatch['side'] } | null>()
   return id => {
     if (cache.has(id)) return cache.get(id)!
     const m = all.find(x => x.id === id)
-    // The team's rally odds from every project match it played, from its own side in each.
-    const odds = m && !m.d.allHome ? teamOdds(all.flatMap(x => {
-      const i = x.d.teams.findIndex(t => t.code.toUpperCase() === code(m))
-      return i < 0 ? [] : [{ ...x, side: i === 0 ? '*' as const : 'a' as const }]
-    }), model.serverWins) : null
+    const odds = m && !m.d.allHome ? oddsOf(code(m)) : null
     const v = m && odds ? { sets: winLine(m, model, odds), side: m.side } : null
     cache.set(id, v)
     return v

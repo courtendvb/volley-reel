@@ -156,6 +156,30 @@ describe('the win probability on the video', () => {
   })
 })
 
+describe('the matches the video counts', () => {
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const of = (id: string, rallies: Parameters<typeof dvwOf>[0]) => ({ id, d: parseDVW(dvwOf(rallies)), side: '*' as const, label: '' })
+  const m1 = of('1', [good, poor, good]), m2 = of('2', [poor, poor, good]), cut = { ...m1, id: 'cut' }
+  // Two other teams, only in a scene.
+  const other = of('x', [poor, poor, poor, poor])
+  other.d.teams = other.d.teams.map((t, i) => ({ ...t, code: `X${i}` })) as typeof other.d.teams
+  const counted = [m1, m2], model = contactModel(counted), odds = teamOdds(counted, model.serverWins)
+
+  it('are those of 分析: neither a cut beside its match nor a match of others moves the figures', () => {
+    const book = winBook([m1, m2, cut, other], counted)
+    expect(book('1')!.sets).toEqual(winLine(m1, model, odds))
+    expect(book('2')!.sets).toEqual(winLine(m2, model, odds))
+    expect(winBook([m1, m2, cut, other])('1')!.sets).not.toEqual(book('1')!.sets)
+  })
+  it('still draw a match that is not counted', () => {
+    const book = winBook([m1, m2, cut, other], counted)
+    expect(book('cut')!.sets).toEqual(book('1')!.sets)
+    expect(book('x')!.sets).toEqual(winLine(other, model, teamOdds([other], model.serverWins)))
+    expect(winBook([other], [])('x')).not.toBeNull()
+  })
+})
+
 describe('the win probability monitor', () => {
   const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
   const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }

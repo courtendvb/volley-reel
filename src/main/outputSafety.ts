@@ -1,10 +1,11 @@
 import { realpath, stat, lstat, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { t } from '../shared/i18n'
 import { rallyCutReportPath } from '../shared/rallyCut'
 import type { Match } from '../shared/types'
-import { retryBusy } from './store'
+import { isBusy, retryBusy } from './store'
 
 // Protect the entire library, not just the match being exported.
 export function matchSourcePaths(matches: readonly Match[]): string[] {
@@ -44,7 +45,8 @@ export async function assertSafeOutputs(outputs: readonly string[], sources: rea
 
 // All staged files are complete before any old output is moved. Roll back a partial publish.
 // If rollback itself fails, leave the backups beside the outputs for recovery, never delete them.
-export async function publishFiles(files: readonly { staged: string; target: string }[]): Promise<void> {
+// tries: how often a file that is held open is tried again (store.ts: retryBusy).
+export async function publishFiles(files: readonly { staged: string; target: string }[], tries?: number): Promise<void> {
   const entries = files.map(f => ({ ...f, backup: `${f.target}.vr-backup-${randomUUID()}`, hadOld: false, published: false }))
   for (const e of entries) {
     if (!(await stat(e.staged)).isFile()) throw new Error(`Not a file: ${e.staged}`)
@@ -56,15 +58,17 @@ export async function publishFiles(files: readonly { staged: string; target: str
   const moved: typeof entries = []
   try {
     for (const e of entries) {
-      if (e.hadOld) await retryBusy(() => rename(e.target, e.backup))
+      if (e.hadOld) await retryBusy(() => rename(e.target, e.backup), tries)
       moved.push(e)
-      await retryBusy(() => rename(e.staged, e.target))
+      await retryBusy(() => rename(e.staged, e.target), tries)
       e.published = true
     }
   } catch (error) {
     const failures: string[] = []
     for (const e of moved.reverse()) {
       try {
+        // The new file back where it was staged first, so the caller still has it.
+        if (e.published) await retryBusy(() => rename(e.target, e.staged)).catch(() => {})
         if (e.hadOld) await retryBusy(() => rename(e.backup, e.target))
         else if (e.published) await rm(e.target, { force: true })
       } catch { failures.push(e.hadOld ? e.backup : e.target) }
@@ -73,4 +77,22 @@ export async function publishFiles(files: readonly { staged: string; target: str
     throw error
   }
   await Promise.all(entries.filter(e => e.hadOld).map(e => rm(e.backup, { force: true }).catch(() => {})))
+}
+
+// publishFiles, but the new files are never lost to an old one that another program has open (a player, a sync
+// or a virus scan): after trying again for a moment they go under the first free names instead. named(n): the
+// targets' names with number n, in order. Returns where the files went.
+export async function publishOrKeep(files: readonly { staged: string; target: string }[], named: (n: number) => string[]): Promise<string[]> {
+  const targets = files.map(f => f.target)
+  try {
+    await publishFiles(files, 12) // about 3 seconds
+    return targets
+  } catch (e) {
+    if (!isBusy(e)) throw e
+    let n = 2
+    while (named(n).some(f => existsSync(f))) n++
+    const free = named(n)
+    await publishFiles(files.map((f, i) => ({ staged: f.staged, target: free[i] })))
+    return free
+  }
 }

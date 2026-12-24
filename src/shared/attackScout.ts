@@ -3,11 +3,13 @@
 // hitters by Zone4 attacks that weren't high balls (against the other team's opposite blocking on
 // their right, then against their setter), Zone4 high balls and the pipe; opposites by
 // Zone2 attacks that weren't high balls, Zone2 high balls, then the same from Zone1 (start zone 9);
-// middles by the two attacks (combinations) they hit most, two middles to a row. With a code table
+// middles by the two attacks (combinations) they hit most, two middles to a row. Outside hitters and
+// opposites can be split by the pass or by attack code instead (AttackSplit). With a code table
 // (codeTable.ts), its names are used, and codes it names the same count as one attack.
 // Pure: no files, no DOM. attackScoutHtml draws it.
 import { seasonMarks } from './seasonColors'
 import { clamp, type ServeLine, zoneLanding } from './serveScout'
+import type { CodeCharts } from './attackCodeCharts'
 import { EVERY_ATTACK } from './customReport'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from './sheetSlots'
 import type { ParsedDVW, Play, Player, PlayerRole } from './types'
@@ -21,10 +23,14 @@ const isHigh = (p: Play) => tempoOf(p) === 'H'
 
 export interface AttackCounts { n: number; kill: number; err: number; blocked: number }
 export interface AttackChart { id: string; label: string; counts: AttackCounts; lines: ServeLine[] }
+// Split by attack code: the codes of each chart, in order, and the player's codes that have none, to add.
+export interface CodeChoice { codes: string[]; label: string; n: number }
+export interface CodePick { shown: CodeChoice[]; rest: CodeChoice[] }
 export interface Attacker {
   key: string; jersey: number; name: string; role: PlayerRole | null; player: Player | null
   counts: AttackCounts // all their attacks
   charts: AttackChart[] // their kinds of attack, in the sheet's order
+  codePick?: CodePick // outside hitters and opposites, split by attack code
 }
 export interface AttackScout { code: string; name: string; matches: number; dates: string[]; total: AttackCounts; attackers: Attacker[] }
 
@@ -89,8 +95,9 @@ const byPass = (zone: number, name: string): Kind[] => [
   { id: `z${zone}h`, label: `${name} High ball`, has: p => p.startZone === zone && isHigh(p) },
 ]
 const KINDS_BY_PASS: Partial<Record<PlayerRole, Kind[]>> = { OH: byPass(4, 'Zone4'), OP: [...byPass(2, 'Zone2'), ...byPass(9, 'Zone1')] }
-// How the outside hitters' and opposites' attacks are split: by who blocks (block), or by the pass (pass).
-export type AttackSplit = 'block' | 'pass'
+// How the outside hitters' and opposites' attacks are split: by who blocks (block), by the pass (pass),
+// or by attack code, the most hit first (code).
+export type AttackSplit = 'block' | 'pass' | 'code'
 // Every kind of attack by its id, for the player sheet's places (the same id means the same attacks).
 const ATTACK_KINDS = new Map([...Object.values(KINDS), ...Object.values(KINDS_BY_PASS), OWN_RECEPTION].flat().map(k => [k!.id, k!]))
 
@@ -227,13 +234,42 @@ export function playerSlots(book: AttackBook, key: string): { slot: ChartSlot; l
   })
 }
 
-// The team's attackers over these matches (the team by its code). roles and tableNames: as in attackBook.
-export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}): AttackScout | null {
-  const { hitters, blockOf, ownRec, name, matches, dates, total } = attackBook(dvws, code, roles, tableNames)
+// One player's charts split by attack code: those chosen by hand, else the codes hit most, a row of
+// them. A chosen code with no attacks in these matches keeps its (empty) chart; codes the season names
+// the same are one, so a second chart of them is left out.
+export const CODE_CHARTS = 4
+function codeCharts(plays: Play[], table: Record<string, string>, names: Record<string, string>, chosen?: CodeCharts): { charts: AttackChart[]; pick: CodePick } {
+  const combos = byCombo(plays, table, names), used = new Set<string>()
+  // A code by its season's name, else the code with the file's name for it (the code alone where it is one of several).
+  const named = (c: string) => (names[c]?.includes(c) ? names[c] : `${c} ${names[c] ?? ''}`.trim())
+  const label = (c: string, short: boolean) => table[c.toUpperCase()] ?? (short ? c : named(c))
+  const shown = (chosen ?? combos.slice(0, CODE_CHARTS).map(x => [x.id])).flatMap(codes => {
+    const own = codes.filter(c => { const g = groupOf(c, table); return !used.has(g) && !!used.add(g) })
+    if (!own.length) return []
+    const groups = own.map(c => groupOf(c, table))
+    return [{ codes: own, label: own.map(c => label(c, own.length > 1)).join(' + '), plays: plays.filter(p => groups.includes(groupOf(comboKey(p), table))) }]
+  })
+  return {
+    charts: shown.map(x => chart(x.codes.join('+'), x.label, x.plays)),
+    pick: {
+      shown: shown.map(x => ({ codes: x.codes, label: x.label, n: x.plays.length })),
+      rest: combos.filter(x => !used.has(groupOf(x.id, table))).map(x => ({ codes: [x.id], label: label(x.id, false), n: x.plays.length })),
+    },
+  }
+}
+
+// The team's attackers over these matches (the team by its code). roles and tableNames: as in
+// attackBook; chosen: the charts chosen by hand for the split by attack code, by player key.
+export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}, split: AttackSplit = 'block', tableNames: Record<string, string> = {}, chosen: Record<string, CodeCharts> = {}): AttackScout | null {
+  const book = attackBook(dvws, code, roles, tableNames), { hitters, blockOf, ownRec, name, matches, dates, total } = book
   if (!matches) return null
+  const allNames = fileNames(book)
   for (const { a, plays, names } of hitters.values()) {
     const kinds = a.role ? (split === 'pass' ? KINDS_BY_PASS : KINDS)[a.role] : undefined
-    if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null, ownRec.has(p)))))
+    if (split === 'code' && (a.role === 'OH' || a.role === 'OP')) {
+      const x = codeCharts(plays, tableNames, { ...allNames, ...names }, chosen[a.key])
+      a.charts = x.charts; a.codePick = x.pick
+    } else if (kinds) a.charts = kinds.map(k => chart(k.id, k.label, plays.filter(p => k.has(p, blockOf.get(p) ?? null, ownRec.has(p)))))
     // A middle's (and anyone else's) two attacks hit most, by combination.
     else a.charts = byCombo(plays, tableNames, names).slice(0, 2).map(x => chart(x.id, x.label, x.plays))
   }
@@ -242,7 +278,7 @@ export function attackScout(dvws: ParsedDVW[], code: string, roles: Record<strin
 
 // The sheet's rows, four to a page: the outside hitters who attacked most (four), the opposites (two),
 // then the middles (four), two to a row. A row: one attacker, or two middles; an attacker with more
-// than four charts (an opposite split by the pass) takes a row for each four.
+// than four charts (an opposite split by the pass, codes added by hand) takes a row for each four.
 export const ATTACK_ROWS_PER_PAGE = 4
 export function attackRows(list: Attacker[]): Attacker[][] {
   const most = (role: PlayerRole, n: number) => list.filter(a => a.role === role && a.counts.n > 0).sort((a, b) => b.counts.n - a.counts.n).slice(0, n)

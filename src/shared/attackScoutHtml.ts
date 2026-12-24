@@ -60,6 +60,6 @@ export const ATTACK_CSS = `
 .ctitle { font-size: 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart .stats { border-top: 0; margin-top: 0; }
 .chart .note { min-height: 14px; }
-.memo { height: 100%; min-height: 40mm; border: 1px dashed #E2E8F0; border-radius: 3px; margin-top: 1mm; }
+.memo { height: calc(100% - 20px); min-height: 40mm; border: 1px dashed #E2E8F0; border-radius: 3px; margin-top: 1mm; }
 .empty-note { color: #64748B; font-size: 11px; }
 `

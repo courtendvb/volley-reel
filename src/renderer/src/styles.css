@@ -521,6 +521,13 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
 .slot-grid select { min-width: 0; }
 .slot-grid .wide { grid-column: span 2; }
+.code-picks { display: grid; gap: var(--space-3); max-height: 220px; overflow-y: auto; margin-top: var(--space-3); }
+.code-pick { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--space-2) var(--space-4); align-items: start; }
+.code-pick-name { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--control-sm); }
+.code-pick ol { list-style: none; margin: 0; padding: 0; }
+.code-pick ol, .code-pick-rest { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.code-pick-rest { grid-column: 2; }
+.code-pick .compare-chip select { height: var(--control-xs); width: 62px; padding: 0 var(--space-1); font-size: var(--fs-caption); }
 .insight-dialog { width: min(760px, 94vw); }
 .insight-dialog .filter-row .field-label { width: 100px; }
 .insight-dialog .check-picker { flex: none; width: 260px; }

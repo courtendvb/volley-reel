@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, attackEff, attackLine, attackPages, attackRows, attackScout, playerSlots, RESULT_COLOR, slotPlays, type Attacker } from './attackScout'
 import { attackScoutHtml } from './attackScoutHtml'
+import { attackScoutXlsx } from './attackScoutXlsx'
+import { strFromU8, unzipSync } from 'fflate'
 import { court, COURT_LOOK } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
@@ -77,6 +79,29 @@ describe('attack scouting sheet', () => {
   it('names a middle\'s attacks by the code table, codes of one name as one', () => {
     const named = attackScout([d], 'IRI', {}, 'block', { X1: 'Quick', X7: 'Quick' })!
     expect(named.attackers.find(a => a.jersey === 20)!.charts.map(c => [c.label, c.counts.n])).toEqual([['Quick', 3], ['XS', 1]])
+  })
+  it('splits by attack code on request: the four hit most, then as chosen by hand', () => {
+    const hits = (combo: string, n: number) => Array.from({ length: n }, () => att(5, 'M', '#', combo, 4, 6))
+    const d2 = match([...hits('V5', 6), ...hits('X5', 5), ...hits('P8', 4), ...hits('V6', 3), ...hits('CF', 2), att(20, 'Q', '#', 'X1', 3, 6)])
+    const oh = (chosen?: string[][], names?: Record<string, string>) => attackScout([d2], 'IRI', {}, 'code', names, chosen ? { IRI5: chosen } : {})!.attackers.find(a => a.jersey === 5)!
+    const got = (a: Attacker) => a.charts.map(c => [c.label, c.counts.n])
+    expect(got(oh())).toEqual([['V5', 6], ['X5', 5], ['P8', 4], ['V6', 3]])
+    expect(oh().codePick!.rest).toEqual([{ codes: ['CF'], label: 'CF', n: 2 }])
+    expect(got(oh([['P8'], ['V5', 'CF']]))).toEqual([['P8', 4], ['V5 + CF', 8]])
+    expect(oh([['P8'], ['V5', 'CF']]).codePick!.rest.map(x => x.label)).toEqual(['X5', 'V6'])
+    expect(got(oh([['ZZ'], ['V5']]))).toEqual([['ZZ', 0], ['V5', 6]]) // none in these matches: its place is kept
+    expect(got(oh([]))).toEqual([])
+    // Codes the season names the same are one, once.
+    expect(got(oh([['V5'], ['V6'], ['P8']], { V5: 'High', V6: 'High' }))).toEqual([['High', 9], ['P8', 4]])
+    // The Excel file has the same charts.
+    const files = unzipSync(attackScoutXlsx(attackScout([d2], 'IRI', {}, 'code', {}, { IRI5: [['V5', 'CF']] })!, {}))
+    const text = Object.keys(files).filter(k => k.endsWith('.xml')).map(k => strFromU8(files[k])).join('')
+    expect(text).toContain('V5 + CF')
+    expect(text).not.toContain('X5')
+    // More than a row of charts goes on to the next; the middles stay as they were.
+    const r5 = attackScout([d2], 'IRI', {}, 'code', {}, { IRI5: [['V5'], ['X5'], ['P8'], ['V6'], ['CF']] })!
+    expect(attackRows(r5.attackers).map(row => row.map(a => a.charts.length))).toEqual([[4], [1], [1]])
+    expect(r5.attackers.find(a => a.jersey === 20)!.codePick).toBeUndefined()
   })
   it('lays out the rows: outside hitters, opposites, then middles two to a row, four rows to a page', () => {
     const mk = (role: Attacker['role'], n: number, k: number): Attacker => ({ key: `k${k}`, jersey: k, name: '', role, player: null, counts: { n, kill: 0, err: 0, blocked: 0 }, charts: [] })

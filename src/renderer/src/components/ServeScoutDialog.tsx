@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { serveScout } from '../../../shared/serveScout'
-import { attackBook, attackCodes, attackScout, CONE_COLOR, kindLabel, type AttackSplit } from '../../../shared/attackScout'
+import { attackBook, attackCodes, attackRows, attackScout, CONE_COLOR, kindLabel, type AttackSplit } from '../../../shared/attackScout'
 import { attackScoutHtml } from '../../../shared/attackScoutHtml'
 import { attackScoutXlsx } from '../../../shared/attackScoutXlsx'
+import type { CodeCharts, TeamCodeCharts } from '../../../shared/attackCodeCharts'
+import { AttackCodePicker } from './AttackCodePicker'
 import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
@@ -250,12 +252,13 @@ function useSame<T>(value: T): T {
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, onClose }: {
+export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, codeCharts: projectCodeCharts, onCodeCharts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
   runs: Record<string, TeamRuns>; onRuns: (runs: Record<string, TeamRuns>) => void
   layouts: SheetLayouts; onLayouts: (layouts: SheetLayouts) => void // the player sheet's, kept in the project
+  codeCharts: TeamCodeCharts; onCodeCharts: (charts: TeamCodeCharts) => void // the attack sheet's by attack code, kept in the project
   report: ReportState; onReport: (report: ReportState) => Promise<void> // the custom report's forms and what is written in them
   codeTable: string; onCodeTable: (id: string) => void // the attack code table the project reads with ('': none)
   onClose: () => void
@@ -356,7 +359,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     return i < 0 ? [] : [{ d, id: m.id, sourceName: m.name, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }]
   }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? '')), [selection, dvws, team])
   const matchChoices = useMemo(() => sides.map(m => ({ key: matchKey(m), label: m.label, name: m.sourceName, dated: !!m.d.date })), [sides])
-  const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, or by the pass
+  const [split, setSplit] = useState<AttackSplit>('block') // the outside hitters' and opposites' charts: by who blocks, by the pass, or by attack code
+  const [codeCharts, setCodeCharts] = useState(projectCodeCharts) // held here too so a change shows at once
   // This computer's seasons (their code tables, made in 設定), and the project's (held here too so a change shows at once).
   const tables = useSeasons()
   const [tableId, setTableId] = useState(projectTable)
@@ -374,7 +378,14 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const fan = kind === 'attack' && attackView === 'fan'
   const fanLook = useMemo((): CourtLook => ({ ...look, fan: true, lines: false, dots: false, heat: false, cone: 'none' }), [look])
   const courtLook = fan ? fanLook : look
-  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames) : null), [kind, chosen, team, roles, split, codeNames, season])
+  const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames, codeCharts[team]) : null), [kind, chosen, team, roles, split, codeNames, codeCharts, season])
+  // The outside hitters and opposites on the sheet, whose charts by attack code can be changed.
+  const codePicks = useMemo(() => [...new Map((ra ? attackRows(ra.attackers).flat() : []).filter(a => a.codePick).map(a => [a.key, a])).values()], [ra])
+  const pickCodes = (key: string, list: CodeCharts | null) => { // null: back to the codes hit most
+    const { [key]: _old, ...others } = codeCharts[team] ?? {}
+    const next = { ...codeCharts, [team]: list ? { ...others, [key]: list } : others }
+    setCodeCharts(next); setSaved(null); onCodeCharts(next)
+  }
   const rs = useMemo(() => (kind === 'setter' ? setterScout(chosen, team, roles) : null), [kind, chosen, team, roles])
   const [rotation, setRotation] = useState(savedRotation)
   const setRotationLook = (part: Partial<RotationLook>) => {
@@ -644,6 +655,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { setSplit(e.target.value as AttackSplit); setSaved(null) }}>
             <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
             <option value="pass">{t('OH・OP: パス別')}</option>
+            <option value="code">{t('OH・OP: アタックコード別')}</option>
           </select>}
           {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tableMissing || season ? effectiveTableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { if (open) putOpen({ codeTableId: e.target.value }); else { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) } }}>
             {tableMissing && <option value={effectiveTableId} disabled>{t('シーズン表が見つかりません')}</option>}
@@ -763,6 +775,12 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
                 {TABLE_SLOTS.map(x => <option key={x} value={x}>{tableNames()[x]}</option>)}
               </select>
             ))}
+          </div>
+        </details>}
+        {kind === 'attack' && split === 'code' && !!codePicks.length && <details className="preset-roles" open>
+          <summary title={t('選手ごとに、図にするアタックコードを紙面に並ぶ順で決めます（プロジェクトに保存）')}>{t('図にするアタックコード')}</summary>
+          <div className="code-picks">
+            {codePicks.map(a => <AttackCodePicker key={a.key} name={`${a.jersey} ${a.name}`} pick={a.codePick!} changed={!!codeCharts[team]?.[a.key]} onChange={list => pickCodes(a.key, list)} />)}
           </div>
         </details>}
         <details className="preset-roles">

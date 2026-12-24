@@ -1558,8 +1558,8 @@ export function installSmoke(h: SmokeHost): void {
   // half speed and stops on the hold for its seconds; the export is as long as the clip played.
   // A serve's hit (起点) and its reception's touch (タッチ) set at the playhead from the trim bar: the bar
   // shows the speed from one to the other, the caption carries it, the flight lasts that long, and 外す clears it.
-  // The win probability plate: a kill late in a set, its clip shot at its start and just after the
-  // kill (the line one touch longer each time), the settings' row, and the clip exported.
+  // The win probability: a kill late in a set, its clip shot with the plate, then switched to the monitor in the
+  // settings' row and shot at its start and just after the kill (the line one touch further each time), and exported.
   const smokeWin = async (res: PlayRef[], exportTo?: string) => {
     const late = (x: PlayRef) => Math.max(x.play.score.home, x.play.score.away)
     const r = res.filter(x => x.play.skill === 'A' && x.play.effect === '#' && x.play.before.length >= 2).sort((a, b) => late(b) - late(a))[0]
@@ -1570,7 +1570,7 @@ export function installSmoke(h: SmokeHost): void {
     setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
     await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'win reel')
     const o0 = latest.current.overlay
-    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true }, winMonitor: { ...o0.winMonitor, enabled: true } }); await sleep(300)
+    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true, monitor: false } }); await sleep(300)
     const clip = () => latest.current.reel!.clips[ids[0]]
     activateClip(clip()); await sleep(800); playback.pause()
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready ? true : null, 20000, 'video')
@@ -1579,15 +1579,21 @@ export function installSmoke(h: SmokeHost): void {
     if (!win) throw new Error('no win data for the clip')
     const key = r.play.time + latest.current.matches[r.matchId].offsetSec
     const shots: Record<string, number> = {}
+    await playback.seekAndWait(key + 0.6); await sleep(400)
+    await api.smokeShot!('win-plate.png')
+    setOverlayOpen(true); await sleep(500)
+    document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')[1]?.click(); await sleep(400)
+    const place = document.querySelector<HTMLSelectElement>(`select[aria-label="${t('勝率の位置')}"]`)!
+    place.value = 'monitor'; place.dispatchEvent(new Event('change', { bubbles: true })); await sleep(400)
+    place.scrollIntoView({ block: 'center' }); await sleep(200)
+    await api.smokeShot!('win-dialog.png')
+    const form = latest.current.overlay.winProb
+    setOverlayOpen(false); await sleep(300)
     for (const [name, at] of [['win-start', range.in + 0.2], ['win-beat', key + 0.15], ['win-after', key + 0.6]] as const) {
       await playback.seekAndWait(at); await sleep(400)
       await api.smokeShot!(`${name}.png`)
       shots[name] = winShownAt(win, at)
     }
-    setOverlayOpen(true); await sleep(500)
-    document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')[1]?.click(); await sleep(400)
-    await api.smokeShot!('win-dialog.png')
-    setOverlayOpen(false)
     let exported: unknown = null
     if (exportTo) {
       const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'win smoke' })
@@ -1595,7 +1601,7 @@ export function installSmoke(h: SmokeHost): void {
       await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'win export done')
       exported = { state: latest.current.exportState?.status, clips: job.items.filter(i => i.kind === 'clip').map(i => (i.kind === 'clip' ? { in: i.in, out: i.out, layers: i.layers.map(l => [l.from ?? null, l.to ?? null]) } : null)) }
     }
-    return { win: { play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
+    return { win: { form, play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
   }
   const smokeServeTouch = async (res: PlayRef[], exportTo?: string) => {
     const r = res.find(x => x.play.skill === 'S' && x.play.startClick && x.play.endClick)
@@ -3089,7 +3095,29 @@ export function installSmoke(h: SmokeHost): void {
     await window.api.smokeShot!('palette-float.png')
     ;[...document.querySelectorAll<HTMLButtonElement>('.floating-head button')].find(b => b.textContent === '⧉ 戻す')!.click(); await sleep(300)
     ;[...document.querySelectorAll<HTMLElement>('.palette-tab')].find(t => t.textContent?.startsWith('すべて'))?.click() // leave the tab as it was
-    const palette = { inArrowTab, tabsBefore, tabsAfterDrop, floated, docked: !q('.floating-panel') }
+    // The edit mode's palette: closed until its button (by the pencil) is pressed; an item put in,
+    // Esc or a press outside closes it.
+    q<HTMLButtonElement>('.focus-edit-btn')!.click(); await sleep(500)
+    const flyBtn = () => q<HTMLButtonElement>('.palette-flyout-btn')!
+    const flyClosed = !q('.palette-flyout') && !!flyBtn()
+    flyBtn().click(); await sleep(400)
+    const fly = q<HTMLElement>('.palette-flyout')
+    const r = fly?.getBoundingClientRect()
+    const flyBox = r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), window: [window.innerWidth, window.innerHeight] } : null
+    await window.api.smokeShot!('palette-edit-mode.png')
+    const beforeUse = anns(1).length
+    q<HTMLButtonElement>('.palette-flyout .palette-use')!.click(); await sleep(700)
+    const flyUsed = { added: anns(1).length - beforeUse, closed: !q('.palette-flyout') }
+    flyBtn().click(); await sleep(300)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(300)
+    const flyEsc = !q('.palette-flyout') && !!q('.workspace.focus-edit')
+    flyBtn().click(); await sleep(300)
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(300)
+    const flyOutside = !q('.palette-flyout')
+    q<HTMLButtonElement>('.focus-edit-btn')!.click(); await sleep(400)
+    await window.api.smokeShot!('palette-normal.png')
+    const editMode = { flyClosed, flyBox, flyUsed, flyEsc, flyOutside, buttonGone: !q('.palette-flyout-btn'), floating: !!q('.floating-panel') }
+    const palette = { inArrowTab, tabsBefore, tabsAfterDrop, floated, docked: !q('.floating-panel'), editMode }
     return {
       palette, fdSteps, pastedImage: { w: +image.w.toFixed(3), h: +image.h.toFixed(3), selected: imageSelected }, pasteAfterCopy,
       notice, sameCount: same.length, pastedKinds: pasted.map(a => a.kind).sort(), pastedX: pr?.x, pastedShowFromRel: pr?.showFrom !== undefined ? +(pr.showFrom - in1).toFixed(2) : null,

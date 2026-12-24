@@ -237,16 +237,50 @@ export function withGroups(list: Annotation[], ids: string[]): string[] {
 // next object above (forward) or below (backward) them. They keep their order among themselves; the list
 // is drawn first to last. The background a slide starts with (its locked objects first in the list) stays
 // at the back.
+// A cylinder's side and top are stepped past, and step, as one.
 export type Stack = 'front' | 'forward' | 'backward' | 'back'
 export function restack(list: Annotation[], ids: string[], how: Stack): Annotation[] {
   const on = (a: Annotation) => ids.includes(a.id)
   if (how === 'front') return [...list.filter(a => !on(a)), ...list.filter(on)]
   if (how === 'back') { const rest = list.filter(a => !on(a)); let i = 0; while (i < rest.length && rest[i].locked) i++; return [...rest.slice(0, i), ...list.filter(on), ...rest.slice(i)] }
-  const out = [...list]
-  const step = (i: number, j: number) => { if (on(out[i]) && !on(out[j]) && !(j < i && out[j].locked)) [out[i], out[j]] = [out[j], out[i]] }
+  const out: Annotation[][] = []
+  for (const a of list) {
+    const last = out[out.length - 1]
+    if (last && discPair(list, a.id)?.side === last[0] && last[0] !== a) last.push(a); else out.push([a])
+  }
+  const step = (i: number, j: number) => { if (out[i].some(on) && !out[j].some(on) && !(j < i && out[j][0].locked)) [out[i], out[j]] = [out[j], out[i]] }
   if (how === 'forward') for (let i = out.length - 2; i >= 0; i--) step(i, i + 1)
   else for (let i = 1; i < out.length; i++) step(i, i - 1)
-  return out
+  return out.flat()
+}
+
+// The two parts a cylinder on the court is drawn as (disc.ts), from either one's id. To the user it is
+// one object. Several can be in one group: the first side goes with the first top, and so on. Null for
+// anything else, and for a part whose other one is gone.
+export type DiscShape = PointsAnnotation & { kind: 'polygon'; disc: DiscPart }
+const isDiscPart = (a: Annotation | undefined): a is DiscShape => a?.kind === 'polygon' && !!a.disc
+export function discPair(list: Annotation[], id: string): { side: DiscShape; top: DiscShape } | null {
+  const a = list.find(x => x.id === id)
+  if (!isDiscPart(a) || !a.groupId) return null
+  const parts = list.filter(isDiscPart).filter(x => x.groupId === a.groupId)
+  const sides = parts.filter(x => x.disc.part === 'side'), tops = parts.filter(x => x.disc.part === 'top')
+  const n = (a.disc.part === 'side' ? sides : tops).indexOf(a)
+  return sides[n] && tops[n] ? { side: sides[n], top: tops[n] } : null
+}
+// The object that stands for this one when it is picked: a cylinder's top for its side, else itself.
+export const pickedAs = (list: Annotation[], id: string): string => discPair(list, id)?.top.id ?? id
+
+// A group taken apart; its cylinders stay whole, each in a group of its own.
+export function ungroup(list: Annotation[], groupId: string, newId: () => string = () => crypto.randomUUID()): Annotation[] {
+  const own = new Map<string, string>()
+  return list.map(a => {
+    if (a.groupId !== groupId) return a
+    const { groupId: _g, ...rest } = a
+    const top = discPair(list, a.id)?.top.id
+    if (!top) return rest as Annotation
+    if (!own.has(top)) own.set(top, newId())
+    return { ...rest, groupId: own.get(top)! } as Annotation
+  })
 }
 
 // Zone paint (cells painted from the zone panel) is one object: its cells share a group, and what is set
@@ -326,11 +360,13 @@ export function asOneObject(list: Annotation[], id: string): string[] {
   const a = list.find(x => x.id === id)
   // The reception areas of a half, likewise; each grade keeps its own colour.
   if (a && isReception(a) && a.groupId) return list.filter(x => x.groupId === a.groupId && isReception(x)).map(x => x.id)
+  const disc = discPair(list, id)
+  if (disc) return [disc.side.id, disc.top.id]
   return a && isZonePaint(a) && a.groupId ? list.filter(x => x.groupId === a.groupId && isZonePaint(x)).map(x => x.id) : [id]
 }
 // The same change made on one object on the others: the keys it changed, set or removed (never its
 // id, place or shape).
-const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'curtain', 'reception', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
+const OWN_KEYS = new Set(['id', 'kind', 'points', 'cell', 'curtain', 'reception', 'disc', 'groupId', 'x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2'])
 export function sameChange(before: Annotation, after: Annotation, on: Annotation): Annotation {
   const b = before as unknown as Record<string, unknown>, a = after as unknown as Record<string, unknown>
   const next = { ...on } as unknown as Record<string, unknown>

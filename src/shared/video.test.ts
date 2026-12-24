@@ -4,7 +4,7 @@ import { DEFAULT_OVERLAY, type OverlaySettings } from './overlay'
 import { addClips, newReel, newSlide, newSlideScene, playOrder, putSlides, renameSlide, setSlidesHidden, toggleMarker, type Clip, type Reel } from './reel'
 import type { Match } from './types'
 import type { Annotation } from './annotation'
-import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, openingScene, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
+import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, openingScene, planVideo, playPlaces, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
 
 const D = parseDVW(`[3TEAMS]
 HTH;HOME;;;;
@@ -272,6 +272,17 @@ describe('the clip count', () => {
     expect(names).toEqual(['1:Serve receive', '1:Serve receive', '2:', '-:'])
     expect(groupCount(order(named), named, 1, named.groups[1][0])?.name).toBe('Serve receive')
     expect(groupCount(order(named), named, 'none', named.groups.none[0])?.name).toBeUndefined()
+  })
+})
+
+describe('playPlaces', () => {
+  it('names every scene that has the play, with the videos that use it', () => {
+    const items = D.plays.slice(0, 2).map(play => ({ matchId: 'M', play }))
+    const a = addClips(newReel('A'), items).reel, b = addClips(newReel('B'), items.slice(0, 1)).reel
+    const places = playPlaces([a, b], [newVideo('v1', [a.id, a.id]), newVideo('v2', [a.id])])
+    expect(places.get(`M:${items[0].play.id}`)).toEqual([{ scene: 'A', videos: ['v1', 'v2'] }, { scene: 'B', videos: [] }])
+    expect(places.get(`M:${items[1].play.id}`)).toEqual([{ scene: 'A', videos: ['v1', 'v2'] }])
+    expect(places.size).toBe(2)
   })
 })
 

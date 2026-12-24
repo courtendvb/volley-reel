@@ -6,7 +6,7 @@ import { ZonePainter } from './ZonePainter'
 import { Help } from './CourtControls'
 import { reshapeDisc, syncDiscSides } from '../../../shared/disc'
 import {
-  COLORS, DEFAULT_TEXT_BOX, imageOnFloor, type ImageFloorMode, asOneObject, isZonePaint, sameChange, emphasisOf, styleMany, boxQuad, hasFill, isPoints, withEmphasis, withGroups, withQuad,
+  COLORS, DEFAULT_TEXT_BOX, imageOnFloor, type ImageFloorMode, asOneObject, discPair, pickedAs, ungroup, isZonePaint, sameChange, emphasisOf, styleMany, boxQuad, hasFill, isPoints, withEmphasis, withGroups, withQuad,
   layTextOnFloor, refloorTexts, standTextOnFloor, withTextQuad,
   type Annotation, type Dash, type Emphasis, type Heads, type Pose, type StylePatch, type TextBox,
 } from '../../../shared/annotation'
@@ -64,7 +64,7 @@ const measure = () => (measureCtx ??= document.createElement('canvas').getContex
 
 const TOOLS: [Tool, ReactNode, string, string][] = [
   ['select', t('選択'), 'V', t('選択・移動・頂点の編集')], ['text', 'T', 'T', t('テキスト')], ['arrow', <UiIcon name="arrow" />, 'A', t('矢印')], ['curve', <UiIcon name="curve" />, 'B', t('曲線の矢印（ベジェ曲線。ドラッグで始点から終点へ。青い点を動かして曲げる）')],
-  ['circle', <UiIcon name="circle" />, 'C', t('円')], ['rect', <UiIcon name="rect" />, 'R', t('四角')], ['triangle', <UiIcon name="triangle" />, 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', <UiIcon name="figure" />, '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', <><UiIcon name="doll" />{t('マネキン')}</>, '', t('マネキン（コートの上をクリックして続けて置く。置いたマネキンはクリックで選んで直す。Esc で終わる）')], ['ball', <><UiIcon name="ball" />{t('ボール')}</>, '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', <UiIcon name="floorRect" />, '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', <UiIcon name="floorDisc" />, '', t('コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）')], ['polyline', <UiIcon name="polyline" />, 'L', t('折れ線（クリックで頂点）')],
+  ['circle', <UiIcon name="circle" />, 'C', t('円')], ['rect', <UiIcon name="rect" />, 'R', t('四角')], ['triangle', <UiIcon name="triangle" />, 'G', t('三角形（真ん中の丸をドラッグすると長い辺が曲がる）')], ['figure', <UiIcon name="figure" />, '', t('選手のシルエット（クリックで置く。ドラッグで大きさを決める）')], ['doll', <><UiIcon name="doll" />{t('マネキン')}</>, '', t('マネキン（コートの上をクリックして続けて置く。置いたマネキンはクリックで選んで直す。Esc で終わる）')], ['ball', <><UiIcon name="ball" />{t('ボール')}</>, '', t('ボール（コートの上をクリックで置く。マネキンと同じ縮尺。高さは後から変えられる）')], ['floorRect', <UiIcon name="floorRect" />, '', t('コート上の四角（コートの遠近に合わせて台形になる。頂点は後から動かせる）')], ['floorDisc', <UiIcon name="floorDisc" />, '', t('コート上の円柱（中心から外へドラッグ。描いたあとは、四角のつまみで半径、上の青い点で厚みを変えられる）')], ['polyline', <UiIcon name="polyline" />, 'L', t('折れ線（クリックで頂点）')],
   ['number', <UiIcon name="number" />, '', t('丸付き数字（クリックするごとに 1、2、3…。ダブルクリックで数字を直す）')],
   ['polygon', <UiIcon name="polygon" />, 'P', t('多角形（クリックで頂点）')], ['freehand', <UiIcon name="freehand" />, '', t('フリーハンド')], // no key: F and D step through the scene's clips
 ]
@@ -81,7 +81,10 @@ export function AnnotationTools(p: Props) {
   const [darkOpen, setDarkOpen] = useState(false) // the same panel, darkening zones
   // Silhouettes are put on slides only: the tool doesn't follow onto a video.
   useEffect(() => { if (!p.cardMode && p.tool === 'figure') p.onTool('select') }, [p.cardMode, p.tool]) // eslint-disable-line react-hooks/exhaustive-deps
-  const sel = p.annotations.find(a => a.id === p.selectedId) ?? null
+  // A cylinder is one object: its top stands for it.
+  const selId = p.selectedId && pickedAs(p.annotations, p.selectedId)
+  const sel = p.annotations.find(a => a.id === selId) ?? null
+  const extraIds = sel ? (p.extraIds ?? []).filter(id => !asOneObject(p.annotations, sel.id).includes(id)) : [] // other objects than the selected one
   // On a painted zone the change goes to the whole zone paint (asOneObject); otherwise to the one object.
   // A text on the floor whose words or look change is laid again for its new shape.
   const frame = p.frame && p.frame.w > 0 && p.frame.h > 0 ? p.frame : { w: 1280, h: 720 }
@@ -92,19 +95,16 @@ export function AnnotationTools(p: Props) {
   }
   // Several picked (Shift+click): the format applies to all of them and their groups, each taking
   // what suits its kind. The controls show the selected one's values.
-  const many = sel && p.extraIds?.length ? withGroups(p.annotations, [sel.id, ...p.extraIds]) : sel ? asOneObject(p.annotations, sel.id) : []
+  const many = sel && extraIds.length ? withGroups(p.annotations, [sel.id, ...extraIds]) : sel ? asOneObject(p.annotations, sel.id) : []
   const picked = p.annotations.filter(a => many.includes(a.id))
   // A disc's look is its top's: a picked side stands for its top, and the sides follow.
-  const discTop = (id: string) => {
-    const a = p.annotations.find(x => x.id === id)
-    return a?.kind === 'polygon' && a.disc?.part === 'side' ? p.annotations.find(x => x.groupId === a.groupId && x.kind === 'polygon' && x.disc?.part === 'top')?.id ?? id : id
-  }
   const set = (patch: StylePatch, on?: (a: Annotation) => boolean) => {
-    if (sel) change(syncDiscSides(styleMany(p.annotations, many.map(discTop), patch, on)))
+    if (sel) change(syncDiscSides(styleMany(p.annotations, many.map(id => pickedAs(p.annotations, id)), patch, on)))
     else p.onStyle({ ...p.style, ...patch } as AnnStyle)
   }
   const notText = (a: Annotation) => a.kind !== 'text', isText = (a: Annotation) => a.kind === 'text'
-  const disc = sel?.kind === 'polygon' ? sel.disc ?? null : null // part of a disc on the court
+  const disc = sel ? discPair(p.annotations, sel.id)?.top.disc ?? null : null // a cylinder on the court
+  const pickedCount = new Set(picked.map(a => pickedAs(p.annotations, a.id))).size // a cylinder counts once
 
   // What the controls show: the selection's values with the old-look defaults filled in.
   const scope = sel ? p.scopeOf(sel.id) ?? 'clip' : 'clip'
@@ -123,13 +123,13 @@ export function AnnotationTools(p: Props) {
     box: (sel?.kind === 'text' ? sel.box : p.style.box) ?? null,
     font: sel?.kind === 'text' ? sel.font ?? '' : '',
   }
-  const kinds = picked.length > 1 ? picked.map(a => a.kind) : [kind]
+  const kinds = pickedCount > 1 ? picked.map(a => a.kind) : [kind]
   const lineKinds = kinds.some(k => k === null || (k !== 'text' && k !== 'image'))
   const fillKinds = kinds.some(k => k === null || k === 'rect' || k === 'circle' || k === 'polygon')
   const textKinds = kinds.some(k => k === null || k === 'text')
   const setBox = (patch: Partial<TextBox>) => set({ box: { ...(v.box ?? DEFAULT_TEXT_BOX), ...patch } }, isText)
   // As the Delete key does: the picked ones and their groups (a zone paint goes whole).
-  const deleteButton = sel && <button onClick={() => { const ids = withGroups(p.annotations, [sel.id, ...(p.extraIds ?? [])]); p.onChange(p.annotations.filter(a => !ids.includes(a.id))); p.onSelect(null) }} title={t('削除 (Delete)')}>{t('削除')}</button>
+  const deleteButton = sel && <button onClick={() => { const ids = withGroups(p.annotations, [sel.id, ...extraIds]); p.onChange(p.annotations.filter(a => !ids.includes(a.id))); p.onSelect(null) }} title={t('削除 (Delete)')}>{t('削除')}</button>
   // The six stood at once: the formation, and the side to stand it on. The first of them is picked, so this
   // stays open to try another in its place.
   const formationRow = (stage: DollStage) => {
@@ -168,7 +168,7 @@ export function AnnotationTools(p: Props) {
           <button className={darkOpen ? 'on' : ''} aria-pressed={darkOpen} disabled={p.disabled} onClick={() => setDarkOpen(o => !o)}
             title={t('コートのゾーンを選んで、そのエリアを暗い幕で覆う')}>{t('ゾーンを暗くする')}</button>
         )}
-        {sel && sel.kind !== 'text' && sel.kind !== 'arrow' && sel.kind !== 'image' && !isDoll(sel) && !isSpots(sel) && (
+        {sel && sel.kind !== 'text' && sel.kind !== 'arrow' && sel.kind !== 'image' && !isDoll(sel) && !isSpots(sel) && !disc && (
           <button className={p.editPoints ? 'on' : ''} aria-pressed={p.editPoints} disabled={p.disabled}
             title={t('頂点をドラッグして形を変える。辺の中点を引くと頂点が増え、頂点をダブルクリックで消せます。四角・円は多角形になります。')}
             onClick={() => {
@@ -177,22 +177,18 @@ export function AnnotationTools(p: Props) {
             }}>{t('頂点の編集')}</button>
         )}
         {sel && p.onCopy && <button disabled={p.disabled} onClick={p.onCopy} title={keyName(t('選んだ図形を、少しずらして複製する (Ctrl+D。Ctrl+C と Ctrl+V でも)'))}>{t('複製')}</button>}
-        {sel && (p.extraIds?.length ?? 0) > 0 && (
+        {sel && extraIds.length > 0 && (
           <button title={t('選んだ図形をまとめて、一緒に選択・移動できるようにする（Shift+クリックで選び足す）')} disabled={p.disabled}
             onClick={() => {
-              const ids = withGroups(p.annotations, [sel.id, ...p.extraIds!]), g = crypto.randomUUID()
+              const ids = withGroups(p.annotations, [sel.id, ...extraIds]), g = crypto.randomUUID()
               p.onChange(p.annotations.map(a => (ids.includes(a.id) ? { ...a, groupId: g } : a)))
             }}>{t('グループ化')}</button>
         )}
-        {sel?.groupId && !(p.extraIds?.length) && !isZonePaint(sel) && (
+        {sel?.groupId && !extraIds.length && !isZonePaint(sel) && !(disc && p.annotations.filter(a => a.groupId === sel.groupId).length === 2) && (
           <button title={t('グループを解いて、図形を一つずつ扱う')} disabled={p.disabled}
-            onClick={() => p.onChange(p.annotations.map(a => {
-              if (a.groupId !== sel.groupId) return a
-              const { groupId: _g, ...rest } = a
-              return rest as Annotation
-            }))}>{t('グループ解除')}</button>
+            onClick={() => p.onChange(ungroup(p.annotations, sel.groupId!))}>{t('グループ解除')}</button>
         )}
-        <span className="muted small">{picked.length > 1 ? t('{0} 個をまとめて編集中', picked.length) : sel ? t('{0}{1} を編集中', isDoll(sel) ? t('マネキン') : isSpots(sel) ? (sel.kind === 'polygon' && sel.spots?.heat ? t('ヒートマップ') : sel.kind === 'polygon' && sel.spots?.from ? t('打点からのライン') : t('落下点')) : KIND_LABEL[sel.kind], sel.kind === 'text' ? t('「{0}」', sel.text) : '') : t('次に描く図形の書式')}</span>
+        <span className="muted small">{pickedCount > 1 ? t('{0} 個をまとめて編集中', pickedCount) : sel ? t('{0}{1} を編集中', isDoll(sel) ? t('マネキン') : isSpots(sel) ? (sel.kind === 'polygon' && sel.spots?.heat ? t('ヒートマップ') : sel.kind === 'polygon' && sel.spots?.from ? t('打点からのライン') : t('落下点')) : disc ? t('円柱') : KIND_LABEL[sel.kind], sel.kind === 'text' ? t('「{0}」', sel.text) : '') : t('次に描く図形の書式')}</span>
       </div>
 
       {p.court && zonesOpen && (
@@ -283,10 +279,10 @@ export function AnnotationTools(p: Props) {
         {p.court && (disc || p.tool === 'floorDisc') && (
           <Group title={t('円柱')}>
             <Num label={t('厚み（m）')} value={disc ? disc.z : p.style.discHeight ?? 0.2} min={0} max={5} step={0.1} disabled={p.disabled}
-              onChange={z => (disc && sel?.groupId ? p.onChange(reshapeDisc(p.annotations, sel.groupId, p.court!, { z }, p.dolls ? frame : undefined)) : p.onStyle({ ...p.style, discHeight: z }))} />
-            {disc && sel?.groupId && (
+              onChange={z => (disc && sel ? p.onChange(reshapeDisc(p.annotations, sel.id, p.court!, { z }, p.dolls ? frame : undefined)) : p.onStyle({ ...p.style, discHeight: z }))} />
+            {disc && sel && (
               <Num label={t('半径（m）')} value={disc.r} min={0.1} max={9} step={0.1} disabled={p.disabled}
-                onChange={r => p.onChange(reshapeDisc(p.annotations, sel.groupId!, p.court!, { r }, p.dolls ? frame : undefined))} />
+                onChange={r => p.onChange(reshapeDisc(p.annotations, sel.id, p.court!, { r }, p.dolls ? frame : undefined))} />
             )}
           </Group>
         )}
@@ -436,7 +432,7 @@ export function AnnotationTools(p: Props) {
               onChange={n => update({ ...sel, spots: { ...spots, size: n } } as Annotation)} />
           </Group>
         })()}
-        {sel && !(sel.kind === 'polygon' && (sel.figure || sel.doll || sel.spots)) && ((isPoints(sel) && sel.points.length > MAX_EDIT_POINTS) || ((sel.kind === 'polyline' || sel.kind === 'freehand') && sel.points.length >= 3) || sel.kind === 'polygon' || sel.kind === 'arrow') && <Group title={t('形')}>
+        {sel && !disc && !(sel.kind === 'polygon' && (sel.figure || sel.doll || sel.spots)) && ((isPoints(sel) && sel.points.length > MAX_EDIT_POINTS) || ((sel.kind === 'polyline' || sel.kind === 'freehand') && sel.points.length >= 3) || sel.kind === 'polygon' || sel.kind === 'arrow') && <Group title={t('形')}>
           {sel && isPoints(sel) && sel.points.length > MAX_EDIT_POINTS && (
             <button onClick={() => update(simplify(sel, 2, 1280, 720))} title={t('形を保ったまま点を減らし、頂点を編集できるようにする')}>{t('点を減らす（')}{sel.points.length}{t('点）')}</button>
           )}

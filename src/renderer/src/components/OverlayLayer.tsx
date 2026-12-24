@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followAt, lookTheme, pulseAt, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
+import { followAt, lookTheme, pulseAt, winForm, type CaptionData, type ClipCount, type ClipOverlayOverride, type FollowWindow, type OverlaySettings, type ScoreboardData } from '../../../shared/overlay'
 import { drawCard, drawParts, drawWinPops, figuresPart } from '../../../shared/overlayDraw'
 import { drawAnnotation } from '../../../shared/annotation'
 import { drawFlights, drawSlideMarks, flightsProgress } from '../../../shared/court'
@@ -52,7 +52,7 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
   winRef.current = win
   const winAt = (t: number) => { const f = followRef.current, i = f ? followIdx(t) : -1; return f ? (i >= 0 ? f.data(f.windows[i].playId)?.win ?? null : null) : winRef.current ?? null }
   // Redrawn when the monitor's beat or a pop moves on a step (shared/winProb.ts winFrameKey).
-  const winStep = (t: number) => { const o = settingsRef.current, w = o.winProb.enabled || o.winMonitor.enabled ? winAt(t) : null; return w ? winFrameKey(w, t) : '' }
+  const winStep = (t: number) => { const o = settingsRef.current, w = o.winProb.enabled ? winAt(t) : null; return w ? winFrameKey(w, t) : '' }
   const speedRef = useRef(speed)
   speedRef.current = speed
   const inSpeedAt = (t: number) => { const s = speedRef.current; return !!s && playback.attachedKey === s.key && t >= s.from - 0.01 && t <= s.to }
@@ -106,17 +106,17 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
     const board = inClip && !override?.scoreboard?.hidden ? scoreboard : null
     const said = inClip && settings.playerCaption.enabled && !override?.playerCaption?.hidden ? caption : null
     const counted = inClip && !f ? count : null
-    const winNow = (settings.winProb.enabled || settings.winMonitor.enabled) && inClip && win ? win : null
+    const form = winForm(settings), winNow = form && inClip && win ? win : null
     const winState = winNow ? winFrameAt(winNow, playback.current.time) : null
     drawParts(ctx, size.w, size.h, {
       scoreboard: settings.scoreboard.enabled ? board : null, lineup: settings.lineup.enabled ? board?.lineup : null,
       caption: said, photo: said ? packPhotoImage(said.photo) : null,
       count: settings.clipCount.enabled ? counted : null, marker: settings.markerName.enabled ? counted : null, speed: speedNow, figures: inClip ? figuresPart(settings, caption, override) : null,
       pulse: inClip ? st.pulse / 16 : 0,
-      win: winNow && settings.winProb.enabled ? { team: winNow.team, set: winNow.set, color: winNow.color, line: winLineOf(winNow, winShownAt(winNow, playback.current.time)) } : null,
-      monitor: settings.winMonitor.enabled ? winState?.frame ?? null : null,
+      win: winNow && form === 'plate' ? { team: winNow.team, set: winNow.set, color: winNow.color, line: winLineOf(winNow, winShownAt(winNow, playback.current.time)) } : null,
+      monitor: form === 'monitor' ? winState?.frame ?? null : null,
     }, settings, lookTheme(settings))
-    if (winState && settings.winMonitor.enabled && settings.winMonitor.pops) drawWinPops(ctx, size.w, size.h, winState.pops, settings.winMonitor.scale)
+    if (winState && form === 'monitor' && settings.winMonitor.pops) drawWinPops(ctx, size.w, size.h, winState.pops, settings.winMonitor.scale)
   }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, st.pulse, st.winN, win, count?.n, count?.total, count?.marker, count?.name])
 
   return <canvas ref={canvas} className="overlay-layer" data-testid="overlay-canvas" style={{ width: size.w, height: size.h }} />

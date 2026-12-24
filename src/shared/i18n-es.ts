@@ -996,6 +996,7 @@ export const ES: Record<string, string> = {
   "紙面の図や表をクリックすると、拡大して書き込めます": "Haz clic en una figura o tabla para ampliarla y escribir encima",
   "このレポートを削除": "Eliminar este informe",
   "ひな形の操作": "Opciones de la plantilla",
+  "レポートの操作": "Opciones del informe",
   "ひな形を削除": "Eliminar plantilla",
   "ひな形を複製": "Duplicar plantilla",
   "ひな形・保存したレポート": "Plantilla o informe guardado",

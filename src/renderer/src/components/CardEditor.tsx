@@ -1,3 +1,4 @@
+import { useReportMenu } from './ReportControls'
 import { PaletteColor } from './PaletteColor'
 import { Help } from './CourtControls'
 import { restyleBoard } from '../../../shared/board'
@@ -317,6 +318,21 @@ function ReflectDialog({ from, counts, onReflect, onClose }: { from: ReflectKind
 // Below the video while a slide is being edited: how long it stays up, reading its file again, done.
 // What can go on a slide from the court: from the play selected in the list.
 // The bar for a data slide: a sheet of data, so only what makes up that sheet.
+function SlideExport({ onSave, wholeVideo, board }: {
+  onSave: (as: 'png' | 'pdf' | 'pdf-video' | 'pptx') => void; wholeVideo?: boolean; board?: boolean
+}) {
+  const menu = useReportMenu()
+  return <details className="slide-export" ref={menu}>
+    <summary>{t('書き出し')}</summary>
+    <div onClick={() => { if (menu.current) menu.current.open = false }}>
+      <button onClick={() => onSave('png')} title={board ? t('このスライドを画像に書き出します') : t('このカードを画像に書き出します')}>{t('PNG に書き出す…')}</button>
+      <button onClick={() => onSave('pdf')} title={t('このシーンのカードとスライドを、順に 1 つの PDF にします')}>{t('PDF に書き出す…')}</button>
+      {wholeVideo && <button onClick={() => onSave('pdf-video')} title={t('動画の全シーンのカードとスライドを、順に 1 つの PDF にします')}>{t('動画全体を PDF に…')}</button>}
+      <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
+    </div>
+  </details>
+}
+
 export function BoardEditBar({ slide, onChange, onBoard, onSave, wholeVideo, onDone }: {
   slide: Slide; onChange: (s: Slide) => void; onBoard?: () => void; // missing: a slide this edition can't make again (board.ts canMake)
   onSave: (as: 'png' | 'pdf' | 'pdf-video' | 'pptx') => void; wholeVideo?: boolean; onDone: () => void
@@ -327,10 +343,7 @@ export function BoardEditBar({ slide, onChange, onBoard, onSave, wholeVideo, onD
       <b>{t('データスライド')}</b>
       {onBoard && <button onClick={onBoard} title={t('選手・アタックコード・人数などを変えて作り直します。手で足した図形とノートは残ります')}>{t('構成を変える…')}</button>}
       <span className="spacer" />
-      <button onClick={() => onSave('png')} title={t('このスライドを画像に書き出します')}>{t('PNG に書き出す…')}</button>
-      <button onClick={() => onSave('pdf')} title={t('このシーンのカードとスライドを、順に 1 つの PDF にします')}>{t('PDF に書き出す…')}</button>
-      {wholeVideo && <button onClick={() => onSave('pdf-video')} title={t('動画の全シーンのカードとスライドを、順に 1 つの PDF にします')}>{t('動画全体を PDF に…')}</button>}
-      <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
+      <SlideExport onSave={onSave} wholeVideo={wholeVideo} board />
       <button className="primary" onClick={onDone}>{t('完了')}</button>
       <div className="slide-marks">
         {look && <ChartShow value={look} skill={slide.board?.config.skill ?? slide.charts?.[0]?.chart.skill ?? 'A'} onChange={p => onChange(restyleBoard(slide, p))} />}
@@ -354,17 +367,13 @@ export function SlideEditBar({ slide, onChange, onReload, onDone, target, onMark
   const src = slide.bg.kind === 'image' ? slide.bg.source : undefined
   return (
     <div className="card-edit-bar">
-      <b>{slide.charts || src ? t('カード') : t('スライド')}{src ? t('「{0}」', `${src.name}${src.page ? ` p.${src.page}` : ''}`) : slide.bg.kind === 'blank' ? t('（無地）') : t('（静止画）')}</b>
+      <b className="slide-name">{slide.charts || src ? t('カード') : t('スライド')}{src ? t('「{0}」', `${src.name}${src.page ? ` p.${src.page}` : ''}`) : slide.bg.kind === 'blank' ? t('（無地）') : t('（静止画）')}</b>
       <label className="check">{t('表示')}
         <input type="number" aria-label={t('スライドを出す秒数')} min={0.5} max={120} step={0.5} value={slide.durationSec} style={{ width: 64 }}
           onChange={e => { const n = parseFloat(e.target.value); if (isFinite(n) && n >= 0.5) onChange({ ...slide, durationSec: Math.min(120, n) }) }} />{t('秒')}</label>
-      <span className="muted">{t('下の道具で文字・図形・画像を置けます')}</span>
       {onReload && <button onClick={onReload} title={t('{0} を読み直す（PowerPoint で直して書き出し直したとき）', src?.path ?? '')}>{t('元のファイルを読み直す')}</button>}
       <span className="spacer" />
-      <button onClick={() => onSave('png')} title={t('このカードを画像に書き出します')}>{t('PNG に書き出す…')}</button>
-      <button onClick={() => onSave('pdf')} title={t('このシーンのカードとスライドを、順に 1 つの PDF にします')}>{t('PDF に書き出す…')}</button>
-      {wholeVideo && <button onClick={() => onSave('pdf-video')} title={t('動画の全シーンのカードとスライドを、順に 1 つの PDF にします')}>{t('動画全体を PDF に…')}</button>}
-      <button onClick={() => onSave('pptx')} title={t('このシーンのスライドから選んで、1 つの PowerPoint ファイルにします')}>{t('PowerPoint に書き出す…')}</button>
+      <SlideExport onSave={onSave} wholeVideo={wholeVideo} />
       <button className="primary" onClick={onDone}>{t('完了')}</button>
       <div className="slide-marks">
         <span className="court-row-label" title={t('左の一覧で選んだプレーのコートの表示を、このスライドに固定して載せます')}>{t('コートの表示')}</span>

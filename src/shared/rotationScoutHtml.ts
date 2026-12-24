@@ -105,9 +105,11 @@ const runIns = (v: View, r: Rotation, edits?: RunEdits) => runsOf(r, edits).map(
 
 // The share of the sets where they are hit from; the hitters' numbers too when the six aren't drawn.
 const SHARE_AT: Record<Place, TeamPt> = { left: { u: 0.17, v: 0.43 }, middle: { u: 0.5, v: 0.43 }, right: { u: 0.83, v: 0.43 }, pipe: { u: 0.5, v: 0.28 } }
-function shares(v: View, r: Rotation, numbers: boolean): string {
+function shares(v: View, r: Rotation, numbers: boolean, squares: boolean): string {
   // Seen from across the net it hides the floor just behind it: the figures stand a little further back.
-  const spot = (p: Place) => v.at(v.tilt && !v.bottom ? { u: SHARE_AT[p].u, v: SHARE_AT[p].v - 0.04 } : SHARE_AT[p])
+  // With the squares shaded, a right side hit from zone 1 has its figure there.
+  const spot = (p: Place) => (squares && p === 'right' && ![1, 6, 5].includes(r.rot) ? v.at({ u: SHARE_AT.right.u, v: 0.25 })
+    : v.at(v.tilt && !v.bottom ? { u: SHARE_AT[p].u, v: SHARE_AT[p].v - 0.04 } : SHARE_AT[p]))
   const values = PLACES.map(p => {
     const [x, y] = spot(p)
     return text(x, y, r.shareN ? `${Math.round((r.shares[p] ?? 0) * 100)}%` : '–', 12, colorOf(p))
@@ -193,7 +195,7 @@ function floorAndNet(on: NonNullable<View['tilt']>['on'], paint: Floor): { floor
 }
 
 const own = (v: View, r: Rotation, look: ChartLook, edits?: RunEdits) =>
-  (look.runs ? runIns(v, r, edits) : '') + (look.formation ? players(v, r, edits) : '') + (look.share ? shares(v, r, !look.formation) : '')
+  (look.runs ? runIns(v, r, edits) : '') + (look.formation ? players(v, r, edits) : '') + (look.share ? shares(v, r, !look.formation, look.floor === 'share') : '')
 
 // The chart from straight above, for moving players and run-ins by hand (RotationRunEditor).
 export function rotationPlan(r: Rotation, look: ChartLook = DEFAULT_CHART, edits?: RunEdits): string {
@@ -243,7 +245,7 @@ export function chartNote(r: Pick<RotationScout, 'shareRec' | 'recent'>, look: C
     ...(look.runs ? ['each usual spiker\'s run in (estimated, not from the DVW)'] : []),
     ...(look.share ? [`share of the sets after ${r.shareRec === 'all' ? 'reception' : `a ${r.shareRec.split('').join(' or ')} reception`} (n: how many)`] : []),
   ]
-  const floor = look.floor === 'share' ? [`the team's half shaded by the share of the sets after ${r.shareRec === 'all' ? 'reception' : `a ${r.shareRec.split('').join(' or ')} reception`} (darker: more)`] : []
+  const floor = look.floor === 'share' ? [`the team's 3 m squares shaded by the share of the sets after ${r.shareRec === 'all' ? 'reception' : `a ${r.shareRec.split('').join(' or ')} reception`} (darker: more)`] : []
   const opp: Record<OppKind, string> = {
     course: 'each usual spiker\'s course', cone: 'each usual spiker\'s course as a cone',
     lines: `every attack's course in the latest ${r.recent} ${r.recent === 1 ? 'match' : 'matches'}, in the colour of the attacker's position (grey: none set)`, none: '',

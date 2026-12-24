@@ -126,6 +126,21 @@ describe('rotation scouting sheet', () => {
     expect(rotationChart(rot, { ...DEFAULT_CHART, floor: 'share' })).toContain('fill="#F97316"')
     expect(rotationChart(s.rotations[2], { ...DEFAULT_CHART, floor: 'share' })).not.toContain('fill="#F97316"') // no sets
     expect(rotationScoutHtml(s, { ...DEFAULT_CHART, floor: 'share' })).toContain('shaded by the share of the sets')
+    // Flat, the team at the top (100 x 200 for 9 x 18 m): the squares shaded, by their top left corner.
+    const squares = (rotation: number) => {
+      const svg = rotationChart({ ...rot, rot: rotation, shareN: 4, shares: { left: 0.25, middle: 0.25, right: 0.25, pipe: 0.25 } }, { ...DEFAULT_CHART, floor: 'share' })
+      return [...svg.matchAll(/<polygon points="([^"]+)" fill="#F97316"/g)].map(m => {
+        const c = m[1].split(' ').map(q => q.split(',').map(Number))
+        const xs = c.map(p => p[0]), ys = c.map(p => p[1])
+        expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)].map(Math.round)).toEqual([33, 33]) // 3 m x 3 m
+        return `${Math.round(Math.min(...xs))},${Math.round(Math.min(...ys))}`
+      })
+    }
+    expect(squares(1)).toEqual(['67,67', '33,67', '0,67', '33,33']) // zone 4 (their left, on the picture's right), 3, 2 at the net, the pipe behind
+    expect(squares(4)).toEqual(['67,67', '33,67', '0,33', '33,33']) // the right side from zone 1
+    // Its figure goes with it (17 across, 50 down: the zone 1 square).
+    const figures = rotationChart({ ...rot, rot: 4 }, { ...DEFAULT_CHART, floor: 'share', share: true })
+    expect(figures).toContain('x="17.0" y="50.0"')
   })
   it('counts a player who changed number between matches as one', () => {
     const renumbered = { ...d, plays: d.plays.map(p => (p.side === 'a' && p.jersey === 2 ? { ...p, jersey: 12 } : p)) }

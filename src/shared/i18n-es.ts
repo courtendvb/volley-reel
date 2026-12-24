@@ -223,6 +223,7 @@ export const ES: Record<string, string> = {
   "この比較を削除（動画は消えません）": "Eliminar esta comparación (los videos se conservan)",
   "比べる動画を選択": "Elige un video para comparar",
   "書き出し中です。終わるか、キャンセルしてからもう一度試してください": "Hay una exportación en curso. Espera a que termine o cancélala y vuelve a intentarlo",
+  "「{0}」は別のソフトで開かれています（再生中など）。閉じてから、もう一度書き出してください": "«{0}» está abierto en otro programa (por ejemplo, reproduciéndose). Ciérralo y vuelve a exportar",
   "書き出すクリップがありません": "No hay clips para exportar",
   "動画が見つかりません（試合 {0}）": "Video no encontrado (partido {0})",
   " チャプター.txt": " capitulos.txt",

@@ -20,7 +20,7 @@ import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
-import { assertSafeOutputs, publishFiles } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, publishFiles } from './outputSafety'
 
 class ExportCancelled extends Error {
   constructor() { super('cancelled') }
@@ -70,6 +70,7 @@ export class Exporter {
     const check = () => assertSafeOutputs([job.outPath, ...(chaptersPath ? [chaptersPath] : [])], [...protectedPaths(), ...job.items.flatMap(it => it.kind === 'clip' ? [videoOf(it.matchId), files.sound(it.matchId)] : [])])
     try {
       await check()
+      await assertNotInUse([job.outPath, chaptersPath])
       // A clip with a voice-over lasts as long as the voice when that is longer: its picture repeats.
       const dur = (it: ExportItem) => (it.kind === 'clip' ? narratedSec(clipPlayedSec(it, it.timing), hasNarration(it.narration) ? it.narration.sec : 0) : it.durationSec)
       const total = job.items.reduce((s, it) => s + dur(it), 0)
@@ -192,6 +193,7 @@ export class Exporter {
     try {
       const check = () => assertSafeOutputs([run.outPath], [run.left.file, run.right.file, ...protectedPaths()])
       await check()
+      await assertNotInUse([run.outPath])
       emit({ type: 'progress', ratio: 0, item: 0, items: 1, elapsedSec: 0 })
       await this.ffmpeg(compareArgs({ ...run, outPath: temp }), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
       await check()

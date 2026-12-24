@@ -10,7 +10,7 @@ import { cutCopy, cutEncode, measureStarts, planCut, probeCut, startPoints, type
 import type { Library } from './library'
 import { t } from '../shared/i18n'
 import { rallyCutReportPath, remap, rewriteScout, rewriteVsm, scoutRallies, segments, type RallyCutEstimate, type RallyCutEvent, type RallyCutJob } from '../shared/rallyCut.ts'
-import { assertSafeOutputs, matchSourcePaths, publishFiles } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, matchSourcePaths, publishFiles } from './outputSafety'
 
 const bins = (): Bins => ({ ffmpeg: ffmpegBin(), ffprobe: ffprobeBin() })
 
@@ -51,6 +51,7 @@ export class RallyCutter {
       const reportPath = rallyCutReportPath(job.outPath)
       const check = () => assertSafeOutputs([job.outPath, scoutPath, reportPath], matchSourcePaths([m, ...lib.list()]))
       await check()
+      await assertNotInUse([job.outPath, scoutPath, reportPath])
       const rs = scoutRallies(scout.text)
       if (!rs.length) throw new Error(t('{0} にラリーが見つかりません', basename(m.dvwPath)))
 

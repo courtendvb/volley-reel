@@ -205,7 +205,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                     </select>
                     {s.winProb.monitor ? scale(s.winMonitor.scale, v => set('winMonitor', { scale: v }), t('勝率のサイズ')) : scale(s.winProb.scale, v => set('winProb', { scale: v }), t('勝率のサイズ'))}
                   </>}</div>
-                {winForm(s) === 'monitor' && <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.pops, v => set('winMonitor', { pops: v }))}</div>}
+                {winForm(s) === 'monitor' && <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.playPops, v => set('winMonitor', { playPops: v }))}</div>}
               </section>
               {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'), <div className="filter-row indent">{markerNumber}</div>)}
               {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'), <div className="filter-row indent">{markerNumber}</div>)}

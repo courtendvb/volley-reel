@@ -135,7 +135,9 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={() => t('相手チームのローテーション')} />
         <div className="filter-row" title={t('選んだ選手がコートにいるとき（前衛・後衛も選べる）のプレーに絞る。リベロは選べません')}>
           <span className="field-label">{t('コート上')}</span>
-          <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={f.courtPlayers ?? []} onChange={courtPlayers => set({ courtPlayers })} options={people.map(personOption)} />
+          <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={f.courtPlayers ?? []} onChange={courtPlayers => set({ courtPlayers })}
+            options={people.map(p => ({ ...personOption(p), side: p.teamRole ?? undefined }))}
+            groups={{ our: targetCode || t('対象チーム'), opp: t('相手') }} />
           <Segmented value={f.courtRow ?? 'court'} onChange={courtRow => set({ courtRow })} options={[['court', t('どこでも')], ['front', t('前衛')], ['back', t('後衛')]]} />
         </div>
         <div className="filter-row" title={t('レセプション: サイドアウトの攻撃まで。トランジション: それ以外（ディグ・フリーボールからなど）。サーブはどちらでもない')}>

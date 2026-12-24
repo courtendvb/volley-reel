@@ -366,7 +366,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
       const from = breaks[i], to = i + 1 < marks.length ? breaks[i + 1] : played
       if (to - from < 0.001) continue
       const mid = (marks[i] + (i + 1 < marks.length ? marks[i + 1] : r.out)) / 2, now = winParts(mid)
-      const shown = form === 'monitor' && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
+      const shown = form === 'monitor' && overlay.winMonitor.playPops ? winFrameAt(wo, mid).pops : []
       // The monitor goes under everything else (the court, the captions); the plate and the pops over it.
       if (now.monitor) under.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, monitor: now.monitor }, overlay, lookTheme(overlay), 'win')) })
       if (zoom) {

@@ -3,7 +3,7 @@ import type { Match } from '../../../shared/types'
 import { playback, type PlaybackState } from '../playback'
 import { formatTime } from '../format'
 import { toggleMaximized, useMaximized } from '../maximize'
-import { cap, t } from '../../../shared/i18n'
+import { t } from '../../../shared/i18n'
 import type { VideoLook } from '../../../shared/videoLook'
 import { LookButton, LookFilter, lookStyle } from './VideoLook'
 import { zoomAmount, zoomView, type ZoomShot } from '../../../shared/autoZoom'
@@ -14,15 +14,16 @@ export interface PaneZoom { shot: ZoomShot; keys: number[]; scale: number }
 
 export interface EditModeSwitch { on: boolean; onToggle: () => void; tools?: ReactNode }
 
-// What ▶ plays: the match video where it stands, the open scene, or the whole video, each from its start.
-export type PlayRange = 'match' | 'scene' | 'video'
-export interface PaneRange { value: PlayRange; onChange: (r: PlayRange) => void; onStart: (r: Exclude<PlayRange, 'match'>) => void; can: { scene: boolean; video: boolean } }
+// What the buttons beside ▶ play through: the open scene or the whole video, each from its start.
+export type PlayRange = 'scene' | 'video'
+export interface PaneRange { onStart: (r: PlayRange) => void; can: Record<PlayRange, boolean>; now: { what: PlayRange; clip: number; clips: number } | null }
 
 // The video sits in a box with its exact aspect ratio, so an overlay (annotations) laid over the
 // box lines up with the picture — normalized 0..1 coordinates map straight onto it.
 // editMode: the edit mode's pencil, left of the maximize button: the stage alone, the side columns put away.
 // Its tools sit beside the pencil (what the put-away columns had that the stage still needs).
-// range: the switch beside ▶ for what it plays (the side columns have no play buttons of their own).
+// range: the buttons that play the open scene or the video through (the side columns have none of
+// their own), and what is playing through now. ▶ itself is always Space: the picture on screen.
 // onLook: the ☀ button for the match's picture correction (match.look), drawn on the video here.
 // zoom: the picture and the layers on it (overlay) close in on a player around their touch; the layers
 // of `screen` (the scoreboard, captions) stay where they are on the screen, over it.
@@ -96,10 +97,7 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: Ed
   const [s, setS] = useState<PlaybackState>(playback.current)
   useEffect(() => playback.subscribe(setS), [])
   const max = useMaximized()
-  // Outside a through-play, ▶ on the scene or the video starts it from its start; within one it pauses and goes on.
-  const through = range && range.value !== 'match' && !s.seq ? range.value : null
-  const empty = through !== null && !range!.can[through]
-  const pick = (r: PlayRange) => { if (s.seq) playback.stopSequence(); range!.onChange(r) }
+  const now = s.seq ? range?.now : null
   return (
       <div className="transport">
         <div className="transport-position">
@@ -113,17 +111,19 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: Ed
         </div>
         <div className="transport-actions">
           <div className="transport-steps">
-            <button className="transport-play" onClick={() => { if (through) range!.onStart(through); else playback.toggle() }} disabled={empty}
-              title={through === 'scene' ? t('このシーンを最初から再生') : through === 'video' ? t('動画を最初から再生') : t('再生 / 一時停止 (Space)')}><UiIcon name={s.paused || through ? 'play' : 'pause'} /></button>
-            {s.seq && <button onClick={() => playback.stopSequence()} title={t('通し再生を止める')}><UiIcon name="stop" /></button>}
+            <button className="transport-play" onClick={() => playback.toggle()} title={t('再生 / 一時停止 (Space)')}><UiIcon name={s.paused ? 'play' : 'pause'} /></button>
             <button onClick={() => playback.stepFrames(-1)} title={t('1フレーム戻る (Shift+←)')}><UiIcon name="stepBack" /></button>
             <button onClick={() => playback.stepFrames(1)} title={t('1フレーム進む (Shift+→)')}><UiIcon name="stepForward" /></button>
           </div>
           {range && (
-            <div className="segmented play-range" role="radiogroup" aria-label={t('▶ で再生するもの')}>
-              <button role="radio" aria-checked={range.value === 'match'} className={range.value === 'match' ? 'on' : ''} onClick={() => pick('match')} title={t('試合の映像を、今の位置から再生')}>{t('試合')}</button>
-              <button role="radio" aria-checked={range.value === 'scene'} className={range.value === 'scene' ? 'on' : ''} onClick={() => pick('scene')} title={t('開いているシーンを、最初から通しで再生')}>{cap(t('シーン'))}</button>
-              <button role="radio" aria-checked={range.value === 'video'} className={range.value === 'video' ? 'on' : ''} onClick={() => pick('video')} title={t('動画を、最初から通しで再生')}>{t('動画')}</button>
+            <div className="play-range">
+              {s.seq ? <>
+                {now && <span className="play-now">{now.what === 'scene' ? t('シーンを再生中') : t('動画を再生中')}{now.clips > 0 && <b>{now.clip} / {now.clips}</b>}</span>}
+                <button onClick={() => { playback.stopSequence(); playback.pause() }} title={t('通し再生を止める')}><UiIcon name="stop" />{t('止める')}</button>
+              </> : <>
+                <button onClick={() => range.onStart('scene')} disabled={!range.can.scene} title={t('開いているシーンを、最初から通しで再生')}><UiIcon name="play" />{t('シーンを再生')}</button>
+                <button onClick={() => range.onStart('video')} disabled={!range.can.video} title={t('動画を、最初から通しで再生')}><UiIcon name="play" />{t('動画を再生')}</button>
+              </>}
             </div>
           )}
           <div className="transport-end">

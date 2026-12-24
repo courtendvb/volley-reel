@@ -2,7 +2,7 @@
 // (表示範囲), merged for the editor and split back to where each lives; when they show; pictures put
 // in or pasted; the palette; and Ctrl+C / Ctrl+V of objects.
 import { useCallback, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { asOneObject, freshIds, pasteCopies, shiftTimes, storedZone, withGroups, type Annotation } from '../../../shared/annotation'
+import { asOneObject, freshIds, pasteCopies, pickedAs, shiftTimes, storedZone, withGroups, type Annotation } from '../../../shared/annotation'
 import { changed, mergeScoped, moveToScope, splitScoped, type AnnScope, type ScopedAnnotations } from '../../../shared/annotationScope'
 import { keyName } from '../../../shared/keys'
 import { setAnnotations, type Reel } from '../../../shared/reel'
@@ -134,7 +134,7 @@ export function useObjects({ latest, updateReel, updateVideo, cardEditRef, cardA
     if (!anns.length) return
     if (cardEditRef.current) setCardAnns([...cardAnnsRef.current, ...anns])
     else { const now = scopedNow(); if (!now) return; setAnns([...mergeScoped(now), ...anns]) }
-    setAnnTool('select'); selectAnn(anns[0].id)
+    setAnnTool('select'); selectAnn(pickedAs(anns, anns[0].id))
   }
   // Ctrl+C / Ctrl+V: the selected objects (with their groups) are kept here with times relative to
   // the clip's IN, like a palette item, and pasted as new objects on the clip or card being edited.
@@ -165,7 +165,7 @@ export function useObjects({ latest, updateReel, updateVideo, cardEditRef, cardA
     const list = cardEditRef.current ? cardAnnsRef.current : mergeScoped(scopedNow()!)
     const copies = pasteCopies(freshIds(c.anns.map(a => shiftTimes(a, at))), list)
     putPaletteItem(copies)
-    setExtraSel(copies.slice(1).map(a => a.id))
+    setExtraSel(copies.map(a => a.id).filter(id => id !== pickedAs(copies, copies[0].id)))
     return true
   }
 

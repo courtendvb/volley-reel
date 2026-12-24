@@ -1481,7 +1481,7 @@ export const EN: Record<string, string> = {
   "ゾーン {0}": "Zone {0}",
   "奥のコート": "Far court",
   "手前のコート（カメラ側）": "Near court (camera side)",
-  "コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）": "Cylinder on the court (drag from its centre outwards; it stands up in the court's perspective. Thickness and radius can be changed later)",
+  "コート上の円柱（中心から外へドラッグ。描いたあとは、四角のつまみで半径、上の青い点で厚みを変えられる）": "Cylinder on the court (drag from its centre outwards; then change its radius with the square handles and its thickness with the blue dot on top)",
   "円柱": "Cylinder",
   "厚み（m）": "Thickness (m)",
   "半径（m）": "Radius (m)",

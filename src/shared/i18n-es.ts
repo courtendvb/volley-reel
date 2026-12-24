@@ -1475,7 +1475,7 @@ export const ES: Record<string, string> = {
   "ゾーン {0}": "Zona {0}",
   "奥のコート": "Cancha lejana",
   "手前のコート（カメラ側）": "Cancha cercana (lado de la cámara)",
-  "コート上の円柱（中心から外へドラッグ。コートの遠近と厚みで立体に見える。厚みと半径は後から変えられる）": "Cilindro sobre la cancha (arrastra desde su centro hacia afuera; se levanta en la perspectiva de la cancha. El grosor y el radio se pueden cambiar después)",
+  "コート上の円柱（中心から外へドラッグ。描いたあとは、四角のつまみで半径、上の青い点で厚みを変えられる）": "Cilindro sobre la cancha (arrastra desde su centro hacia afuera; después cambia el radio con los tiradores cuadrados y el grosor con el punto azul de arriba)",
   "円柱": "Cilindro",
   "厚み（m）": "Grosor (m)",
   "半径（m）": "Radio (m)",

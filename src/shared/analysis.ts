@@ -15,7 +15,14 @@ export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of)
 // Each rally played to a point: who served, who won, both teams' rotations, each team's reception
 // and its first attack in the reception phase (the attack the reception was set for).
 export interface RallyFact { set: number; server: Side | null; wonBy: Side; rot: Record<Side, number | null>; rec: Partial<Record<Side, Play>>; first: Partial<Record<Side, Play>>; plays: Play[] }
-export function rallyFacts(d: ParsedDVW): RallyFact[] {
+// Kept per scouting file (one is never changed once read), since every report and every clickable number asks for them.
+const factsOf = new WeakMap<ParsedDVW, readonly RallyFact[]>()
+export function rallyFacts(d: ParsedDVW): readonly RallyFact[] {
+  let facts = factsOf.get(d)
+  if (!facts) factsOf.set(d, facts = readFacts(d))
+  return facts
+}
+function readFacts(d: ParsedDVW): RallyFact[] {
   const by = new Map<number, Play[]>()
   for (const p of d.plays) if (p.rallyId !== null) by.set(p.rallyId, [...(by.get(p.rallyId) ?? []), p])
   return d.rallies.flatMap((r): RallyFact[] => {
@@ -56,7 +63,7 @@ export const efficiency = (c: AttackCount) => percent(c.kill - c.err - c.blo, c.
 type Labeled<C> = C & { label: string }
 export interface Sides<R> { team: { rows: R[]; total: R }; opponents: { rows: R[]; total: R } }
 // One row per match for the team and its opponents, and a total of each.
-function perMatch<C extends object>(list: ReportMatch[], zeroOf: () => C, count: (facts: RallyFact[], side: Side) => C, totalLabel: string): Sides<Labeled<C>> {
+function perMatch<C extends object>(list: ReportMatch[], zeroOf: () => C, count: (facts: readonly RallyFact[], side: Side) => C, totalLabel: string): Sides<Labeled<C>> {
   const team: Labeled<C>[] = [], opponents: Labeled<C>[] = []
   for (const m of list) {
     const facts = rallyFacts(m.d)
@@ -105,7 +112,7 @@ export function sideOutReport(list: ReportMatch[], totalLabel = 'TOTAL'): Sides<
 // ---- serving ------------------------------------------------------------------------------------
 // What each server's serves did, over all the matches: aces, errors, break points, the reception the
 // other team made of them and its first attack after it. By server, by serve type (the code's type
-// letter) and by both, for the team and its opponents.
+// letter) and by both for the team; its opponents by serve type only.
 export interface ServeEffectCounts {
   n: number; ace: number; err: number; brk: number // serves, # and =, rallies the serving side won
   idx: number // every serve's SERVE_WEIGHTS added up (÷ n is the serve index)
@@ -115,11 +122,12 @@ export interface ServeEffectCounts {
 // key: the server's playerKey, the type letter, or both as `${playerKey}|${type}`.
 export interface ServeEffectLine extends ServeEffectCounts { key: string; person: string | null; type: string | null; name: string }
 export interface ServeEffectSide { servers: ServeEffectLine[]; types: ServeEffectLine[]; both: ServeEffectLine[]; total: ServeEffectCounts }
+export type ServeEffectTypes = Pick<ServeEffectSide, 'types' | 'total'>
 export const serveType = (p: Pick<Play, 'code'>) => p.code.charAt(4)
 
 const serveZero = (): ServeEffectCounts => ({ n: 0, ace: 0, err: 0, brk: 0, idx: 0, grades: byGrade(() => 0), attack: attackZero() })
 
-export function serveReport(list: ReportMatch[]): { team: ServeEffectSide; opponents: ServeEffectSide } {
+export function serveReport(list: ReportMatch[]): { team: ServeEffectSide; opponents: ServeEffectTypes } {
   const side = (who: (m: ReportMatch) => Side): ServeEffectSide => {
     const total = serveZero()
     const maps = [new Map<string, ServeEffectLine>(), new Map<string, ServeEffectLine>(), new Map<string, ServeEffectLine>()]
@@ -151,7 +159,8 @@ export function serveReport(list: ReportMatch[]): { team: ServeEffectSide; oppon
     both.sort((a, b) => order.indexOf(a.person!) - order.indexOf(b.person!) || b.n - a.n)
     return { servers, types, both, total }
   }
-  return { team: side(m => m.side), opponents: side(m => other(m.side)) }
+  const { types, total } = side(m => other(m.side))
+  return { team: side(m => m.side), opponents: { types, total } }
 }
 
 // ---- reception and the attack after it ----------------------------------------------------------
@@ -287,8 +296,8 @@ const runZero = (): RunCounts => ({ runs: 0, longest: 0, points: 0, by: Array<nu
 const addRun = (c: RunCounts, n: number) => { c.runs++; c.points += n; c.longest = Math.max(c.longest, n); c.by[Math.min(n, RUN_TOP) - RUN_MIN]++ }
 
 // Every run of RUN_MIN or more rallies won in a row within a set, in order: the rallies and the last one.
-export interface RunSpan { facts: RallyFact[]; last: RallyFact; n: number }
-export function runSpans(facts: RallyFact[]): RunSpan[] {
+export interface RunSpan { facts: readonly RallyFact[]; last: RallyFact; n: number }
+export function runSpans(facts: readonly RallyFact[]): RunSpan[] {
   const out: RunSpan[] = []
   let start = 0
   for (let i = 1; i <= facts.length; i++) {

@@ -150,6 +150,7 @@ describe('the serve effect report', () => {
   })
   it('counts the opponents apart', () => {
     expect(r.opponents.total).toMatchObject({ n: 1, err: 1, brk: 0, attack: { att: 0 } })
+    expect(Object.keys(r.opponents)).toEqual(['types', 'total']) // no player lines for them
   })
 })
 

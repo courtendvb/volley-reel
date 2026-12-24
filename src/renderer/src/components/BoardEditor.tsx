@@ -2,7 +2,7 @@ import { keyName } from '../../../shared/keys'
 // The report's drawing window: the video's drawing tools over a court (a court part) or over a figure or
 // table of the sheet, kept when it is closed.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { drawAnnotation, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
+import { drawAnnotation, pickedAs, reframe, translate, withGroups, zoomAbout, type Annotation } from '../../../shared/annotation'
 import { PAN_MOST, frameOf, boardObjects, courtCorners, courtRoof, COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtLines, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn, type CourtView, type Ink } from '../../../shared/reportBoard'
 import { ZOOM } from '../../../shared/customReport'
 import { angleNames, rangeNames, turnNames } from './CustomReportEditor'
@@ -104,7 +104,7 @@ export function BoardEditor({ initial, court: first, under: cell, dvws, roles, c
   const paste = (from: Annotation[]) => {
     if (!from.length) return
     const copies = pasteCopies(freshIds(from), list)
-    change([...list, ...copies]); setSelected(copies[0].id); setExtra(copies.slice(1).map(a => a.id))
+    change([...list, ...copies]); const head = pickedAs(copies, copies[0].id); setSelected(head); setExtra(copies.map(a => a.id).filter(id => id !== head))
   }
   const picked = () => { const ids = selected ? withGroups(list, [selected, ...extra]) : []; return list.filter(a => ids.includes(a.id)) }
   const select = (id: string | null) => { setSelected(id); setExtra([]); if (!id) setEditPoints(false) }

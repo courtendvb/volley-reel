@@ -1,4 +1,5 @@
-import type { Annotation } from './annotation'
+import { discPair, type Annotation, type DiscShape } from './annotation'
+import { dragHandle, handlesOf, type Handle } from './annotationEdit'
 import { courtCamera, floorAt, homography, project, type CourtFit, type Pt } from './court'
 import { mix } from './overlayDraw'
 
@@ -46,35 +47,85 @@ export function discShapes(corners: CourtFit['corners'], d: FloorDisc, s: { colo
   ]
 }
 
-// The disc again with a new size or thickness, each part keeping its own look. Where it stands is
-// taken from the picture: a disc dragged since it was drawn keeps its new place (its centre moved on
-// the floor as far as its top was moved in the picture).
-export function reshapeDisc(list: Annotation[], groupId: string, corners: CourtFit['corners'], patch: Partial<FloorDisc>, pic?: Pic): Annotation[] {
-  const top = list.find(a => a.kind === 'polygon' && a.groupId === groupId && a.disc?.part === 'top')
-  let at: Pick<FloorDisc, 'u' | 'v'> | null = null
-  if (top?.kind === 'polygon' && top.disc && top.points.length) {
-    const was = discOutline(corners, top.disc, pic).top[0], now = top.points[0], dx = now[0] - was[0], dy = now[1] - was[1]
-    if (Math.hypot(dx, dy) > 1e-4) {
-      const c = project(homography(corners), top.disc.u, top.disc.v), f = floorAt({ corners }, { x: c.x + dx, y: c.y + dy })
-      if (f) at = { u: f.x, v: f.y }
-    }
+// The disc one of whose parts has this id, again with a new size or thickness (or none: stood again where
+// it was moved to, as large as it is seen there), each part keeping its own look. Where it stands is taken
+// from the picture: a disc dragged since it was drawn keeps its new place (its centre moved on the floor as
+// far as its top was moved in the picture). Left as it is where it can't stand (past the horizon).
+export function reshapeDisc(list: Annotation[], id: string, corners: CourtFit['corners'], patch: Partial<FloorDisc>, pic?: Pic): Annotation[] {
+  const pair = discPair(list, id), was = pair && standing(pair.top, corners, pic)
+  if (!pair || !was) return list
+  const d = { ...was, ...patch }, o = discOutline(corners, d, pic)
+  if (![...o.top, ...o.side].every(p => p.every(v => v > -2 && v < 3))) return list // (NaN too) reaches past the horizon
+  return list.map(a => (a === pair.side ? { ...pair.side, points: o.side, disc: { ...d, part: 'side' } }
+    : a === pair.top ? { ...pair.top, points: o.top, disc: { ...d, part: 'top' } } : a))
+}
+
+// Where a disc stands now and its size, from its top as it is in the picture.
+function standing(top: DiscShape, corners: CourtFit['corners'], pic?: Pic): FloorDisc | null {
+  const { part: _p, ...d } = top.disc
+  if (!top.points.length) return d
+  const was = discOutline(corners, d, pic).top[0], now = top.points[0], dx = now[0] - was[0], dy = now[1] - was[1]
+  if (Math.hypot(dx, dy) <= 1e-4) return d
+  const c = project(homography(corners), d.u, d.v), f = floorAt({ corners }, { x: c.x + dx, y: c.y + dy })
+  return f && { ...d, u: f.x, v: f.y }
+}
+
+// Its handles, on the rim of its top: the highest one sets the thickness, the others the radius. Without
+// a court to stand on, those of a box round the whole of it. Null: not a disc.
+const RIM = [0, STEPS / 4, STEPS / 2, (STEPS * 3) / 4]
+export function discHandles(list: Annotation[], id: string, corners: CourtFit['corners'] | null, pic?: Pic): Handle[] | null {
+  const pair = discPair(list, id)
+  if (!pair) return null
+  const { side, top } = pair, rim = top.points
+  if (!corners || rim.length !== STEPS) return handlesOf({ ...side, points: [...side.points, ...rim] })
+  const high = RIM.reduce((b, i) => (rim[i][1] < rim[b][1] ? i : b))
+  const thick = !!heights(corners, pic) // a court seen from straight above shows no heights
+  return RIM.map(i => ({ id: `${thick && i === high ? 'z' : 'r'}${i}`, kind: thick && i === high ? 'ctrl' as const : 'resize' as const, x: rim[i][0], y: rim[i][1] }))
+}
+
+// One of those handles dragged to (x, y): the whole disc, its centre staying where it stands.
+export function dragDisc(list: Annotation[], id: string, handle: string, x: number, y: number, corners: CourtFit['corners'] | null, pic?: Pic, keepAspect = false): Annotation[] {
+  const pair = discPair(list, id)
+  if (!pair) return list
+  const m = /^([rz])(\d+)$/.exec(handle)
+  if (!corners || !m) {
+    const n = pair.side.points.length
+    const { a } = dragHandle({ ...pair.side, points: [...pair.side.points, ...pair.top.points] }, handle, x, y, { keepAspect })
+    if (a.kind !== 'polygon') return list
+    return list.map(o => (o === pair.side ? { ...pair.side, points: a.points.slice(0, n) } : o === pair.top ? { ...pair.top, points: a.points.slice(n) } : o))
   }
-  return list.map(a => {
-    if (a.kind !== 'polygon' || !a.disc || a.groupId !== groupId) return a
-    const d = { ...a.disc, ...(at ?? {}), ...patch }, o = discOutline(corners, d, pic)
-    return { ...a, points: d.part === 'top' ? o.top : o.side, disc: d }
-  })
+  const d = standing(pair.top, corners, pic), up = heights(corners, pic)
+  if (!d) return list
+  if (m[1] === 'z') {
+    if (!up) return list
+    const a = (Number(m[2]) / STEPS) * Math.PI * 2, u = d.u + (d.r / COURT_W) * Math.cos(a), v = d.v + (d.r / COURT_L) * Math.sin(a)
+    let lo = 0, hi = MAX_Z // the higher, the further up the picture
+    for (let i = 0; i < 20; i++) { const z = (lo + hi) / 2; if (up(u, v, z).y > y) lo = z; else hi = z }
+    return reshapeDisc(list, id, corners, { z: step(lo) }, pic)
+  }
+  // The radius is measured on the plane the top lies in.
+  const raised = up && d.z > 0 ? [up(0, 0, d.z), up(1, 0, d.z), up(0, 1, d.z), up(1, 1, d.z)] as CourtFit['corners'] : corners
+  const f = floorAt({ corners: raised }, { x, y })
+  return f ? reshapeDisc(list, id, corners, { r: step(Math.min(9, Math.max(0.1, Math.hypot((f.x - d.u) * COURT_W, (f.y - d.v) * COURT_L)))) }, pic) : list
+}
+const MAX_Z = 5 // metres
+const step = (m: number) => Math.round(m * 20) / 20 // to 5 cm
+
+// A point so many metres over the floor, in the picture (0..1); null when the court can't tell heights.
+function heights(corners: CourtFit['corners'], pic?: Pic): ((u: number, v: number, z: number) => Pt) | null {
+  const PW = PW0, PH = pic ? (PW0 * pic.h) / pic.w : PH0
+  const cam = courtCamera(corners.map(c => ({ x: c.x * PW, y: c.y * PH })) as [Pt, Pt, Pt, Pt], PW, PH)
+  return cam && ((u, v, z) => { const p = cam(u, v, z); return { x: p.x / PW, y: p.y / PH } })
 }
 
 // Discs' sides follow their tops: a darker shade of the top's fill at its opacity, and the same
 // outline (after the top's look was changed).
 export function syncDiscSides(list: Annotation[]): Annotation[] {
-  const tops = new Map(list.flatMap(a => (a.kind === 'polygon' && a.disc?.part === 'top' && a.groupId ? [[a.groupId, a] as const] : [])))
   return list.map(a => {
-    const top = a.kind === 'polygon' && a.disc?.part === 'side' && a.groupId ? tops.get(a.groupId) : undefined
-    if (!top || a.kind !== 'polygon' || top.kind !== 'polygon') return a
-    const fill = top.fill ?? top.color
-    const { dash: _d, lineOpacity: _l, ...rest } = a
+    const pair = discPair(list, a.id)
+    if (!pair || a !== pair.side) return a
+    const top = pair.top, fill = top.fill ?? top.color
+    const { dash: _d, lineOpacity: _l, ...rest } = pair.side
     return { ...rest, fill: mix(fill, '#000000', 0.35), color: top.color, width: top.width, fillOpacity: top.fillOpacity ?? 1, ...(top.dash ? { dash: top.dash } : {}),
       ...(top.lineOpacity !== undefined ? { lineOpacity: top.lineOpacity } : {}), ...(top.opacity !== undefined ? { opacity: top.opacity } : {}) }
   })

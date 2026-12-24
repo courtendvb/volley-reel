@@ -969,6 +969,8 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .video-scene { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); font-size: var(--fs-label); border-bottom: 1px solid var(--line); cursor: pointer; }
 .video-scene:hover { background: var(--soft); }
 .video-scene.current { background: var(--primary-light); }
+.video-scene .slide-thumb { flex: none; width: 48px; height: 27px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--soft); overflow: hidden; }
+.video-scene .slide-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .video-scene.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
 .scene-no { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font-size: var(--fs-caption); font-weight: 600; }
 .scene-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

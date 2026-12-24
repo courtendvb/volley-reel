@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Reel } from '../../../shared/reel'
+import { slidesOnly, slidesSec, type Reel, type Slide } from '../../../shared/reel'
 import { addScene, moveSceneAt, removeSceneAt, sharedPrefix, type Video } from '../../../shared/video'
 import { InlineTitle } from './InlineTitle'
 import { NameSelect } from './NameSelect'
@@ -8,6 +8,7 @@ import { ask, askYes } from './AskDialog'
 import { keyName } from '../../../shared/keys'
 import { formatLength } from '../format'
 import { UiIcon } from './UiIcon'
+import { dataUrl } from './SlidePickDialog'
 
 interface Props {
   part: 'head' | 'list' // the line above the right column's tabs, or the 動画の構成 tab
@@ -30,6 +31,8 @@ interface Props {
   sceneCardOn: (s: Reel) => boolean // the scene's card: its own choice, else the video's
   onSceneCard: (s: Reel, on: boolean) => void
   onNewScene: () => void
+  onNewSlide: () => void // a scene of one slide, listed here as a slide between the scenes
+  slideThumbs: (slides: Slide[]) => Promise<Uint8Array[]> // JPEGs
   onOpenOverlay: () => void
 }
 
@@ -98,6 +101,7 @@ export function VideoPanel(p: Props) {
 
       <div className="video-add">
         <button onClick={p.onNewScene} title={t('新しいシーンを作ってこの動画に入れる')}>{t('＋ 新しいシーン')}</button>
+        <button onClick={p.onNewSlide} title={t('スライドを 1 枚作って、シーンと同じようにこの動画に並べる')}>{t('＋ スライド')}</button>
         <select value="" onChange={e => { if (e.target.value) p.onChange(addScene(v, e.target.value)) }} aria-label={t('作ったシーンを入れる')}>
           <option value="">{t('作ったシーンを入れる…')}</option>
           {p.scenes.map(s => <option key={s.id} value={s.id}>{s.name}{v.sceneIds.includes(s.id) ? t('（追加済み）') : ''}</option>)}
@@ -109,6 +113,8 @@ export function VideoPanel(p: Props) {
         {v.sceneIds.map((id, i) => {
           const s = byId[id]
           const st = s ? p.sceneStats(s) : { clips: 0, sec: 0 }
+          // A scene of slides alone shows as its slide: no clips to count, and no card unless it was turned on.
+          const page = !!s && slidesOnly(s)
           return (
             <li key={`${id}-${i}`} draggable className={`video-scene${id === p.currentSceneId ? ' current' : ''}${dragOver?.i === i ? (dragOver.after ? ' drop-after' : ' drop-before') : ''}`}
               onClick={() => s && p.onSelectScene(id)}
@@ -129,17 +135,19 @@ export function VideoPanel(p: Props) {
               }}>
               <span className="grip" aria-hidden title={t('ドラッグで順番を変える')}>⠿</span>
               <span className="scene-no">{i + 1}</span>
+              {page && <SlideThumb slide={s.slides![0]} thumbs={p.slideThumbs} />}
               {s ? <InlineTitle className="scene-name" value={s.name} shown={presetPrefix && s.name.startsWith(presetPrefix) ? s.name.slice(presetPrefix.length) : undefined} placeholder={t('（名前なし）')} label={t('シーンの名前')} onChange={name => p.onRenameScene(id, name)} />
                 : <span className="scene-name">{t('（削除されたシーン）')}</span>}
               {s && usedIn(id) > 1 && <span className="shared" title={t('{0} 本の動画で使っています。直すとすべてに反映されます', usedIn(id))}>{t('共有')} {usedIn(id)}</span>}
-              <span className="muted">{t('{0} 本のクリップ・', st.clips)}{formatLength(st.sec)}</span>
+              {page ? <span className="muted">{s.slides!.length > 1 ? t('スライド {0} 枚・', s.slides!.length) : t('スライド・')}{formatLength(slidesSec(s))}</span>
+                : <span className="muted">{t('{0} 本のクリップ・', st.clips)}{formatLength(st.sec)}</span>}
               <span className="clip-actions" onClick={e => e.stopPropagation()}>
-                {s && (
+                {s && (!page || p.sceneCardOn(s)) && (
                   <button className={`card-toggle${p.sceneCardOn(s) ? ' on' : ''}`} aria-pressed={p.sceneCardOn(s)}
                     title={`${p.sceneCardOn(s) ? t('このシーンの前にタイトルカードを出す（クリックで出さない）') : t('このシーンの前にタイトルカードを出さない（クリックで出す）')}${s.sceneCard === undefined ? t('。今は動画の設定どおり') : ''}`}
                     onClick={() => p.onSceneCard(s, !p.sceneCardOn(s))}>{t('カード')}</button>
                 )}
-                {s && <button className="gear" aria-label={t('シーンのタイトルカードの見た目')} title={t('シーンのタイトルカードの見た目（位置・大きさ）を動画の画面で編集')}
+                {s && !page && <button className="gear" aria-label={t('シーンのタイトルカードの見た目')} title={t('シーンのタイトルカードの見た目（位置・大きさ）を動画の画面で編集')}
                   onClick={() => p.onEditCard(id)}><UiIcon name="gear" /></button>}
                 <button title={t('動画から外す（シーンは残ります）')} onClick={() => p.onChange(removeSceneAt(v, i))}>×</button>
               </span>
@@ -151,4 +159,18 @@ export function VideoPanel(p: Props) {
       <p className="count">{t('{0} シーン・', v.sceneIds.length)}{t('{0} クリップ・', total.clips)}{formatLength(total.sec)}{t('（タイトルカードを除く）')}</p>
     </section>
   )
+}
+
+// A small picture of a slide, made again when the slide changes (not each time the app draws: the
+// function making it is new on every draw).
+function SlideThumb({ slide, thumbs }: { slide: Slide; thumbs: (slides: Slide[]) => Promise<Uint8Array[]> }) {
+  const [url, setUrl] = useState('')
+  const make = useRef(thumbs)
+  make.current = thumbs
+  useEffect(() => {
+    let gone = false
+    void make.current([slide]).then(([jpeg]) => { if (!gone && jpeg) setUrl(dataUrl(jpeg)) }).catch(() => {})
+    return () => { gone = true }
+  }, [slide])
+  return <span className="slide-thumb" aria-hidden>{url && <img src={url} alt="" />}</span>
 }

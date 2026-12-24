@@ -329,6 +329,20 @@ export function newSlide(bg: SlideBg, durationSec = DEFAULT_SLIDE_SEC): Slide {
   return { id: uid(), group: 'none', after: null, durationSec, bg, annotations: [] }
 }
 
+// A scene of slides alone: no clips, and its slides all at its head (they play with no clip to follow).
+// The 動画の構成 tab lists it as a slide among the scenes, so a slide can stand between them.
+export function slidesOnly(r: Reel): boolean {
+  return !!r.slides?.length && r.slides.every(s => s.group === 'head') && Object.values(r.groups).every(ids => !ids.length)
+}
+
+// A new scene of one slide, its title card off (the slide stands in the video by itself).
+export function newSlideScene(name: string, slide: Slide, range?: Partial<RangeDefaults>): Reel {
+  return { ...newReel(name, range), sceneCard: false, slides: [{ ...slide, group: 'head', after: null }] }
+}
+
+// How long a scene's slides play (the switched-off ones left out).
+export const slidesSec = (r: Reel): number => (r.slides ?? []).reduce((t, s) => t + (s.hidden ? 0 : s.durationSec), 0)
+
 // A group as it is listed and played: its head slides, then each clip followed by its slides.
 // clipIds: the group's clips in display order ('none' is shown chronologically). 'head' has slides only.
 export function groupRows(reel: Reel, g: SlideGroup, clipIds: string[] = g === 'head' ? [] : reel.groups[g]): Row[] {

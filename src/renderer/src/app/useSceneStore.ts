@@ -2,7 +2,7 @@
 // and the settings (useUndo), and making, changing and deleting them. Every change goes into
 // `latest` at once too, for steps that follow in the same tick.
 import { useCallback, useState, type RefObject } from 'react'
-import { newReel, type Reel } from '../../../shared/reel'
+import { newReel, newSlide, newSlideScene, slidesOnly, type Reel } from '../../../shared/reel'
 import { applySettingsChange } from '../../../shared/settingsUndo'
 import type { ProjectInfo } from '../../../shared/types'
 import { addScene, dropScene, newVideo, openingScene, type Video } from '../../../shared/video'
@@ -135,6 +135,15 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
     record([{ kind: 'scene', id: r.id, value: null }, placeInVideo(r.id)], false)
     return r
   }
+  // A new scene of one blank slide (its card off), opened and put in the current video: the 動画の構成
+  // tab lists it as a slide among the scenes.
+  const makeSlideScene = (): Reel => {
+    const n = latest.current.reels.filter(slidesOnly).length + 1
+    const r = newSlideScene(t('スライド {0}', n), newSlide({ kind: 'blank' }), latest.current.settings?.range)
+    addScenes([r]); latest.current = { ...latest.current, reel: r }; showScene(r.id)
+    record([{ kind: 'scene', id: r.id, value: null }, placeInVideo(r.id)], false)
+    return r
+  }
   // Deleting a scene takes it out of every video that used it (one undo step for all of it).
   const deleteReel = (id: string) => {
     const users = latest.current.videos.filter(v => v.sceneIds.includes(id))
@@ -171,6 +180,6 @@ export function useSceneStore({ latest, setActiveClipId, setProject, setError }:
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
     matchWrites, saveState, flushAll, markSaved, forget, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
-    updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
+    updateReel, updateVideo, updateScene, withReel, makeScene, makeSlideScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   }
 }

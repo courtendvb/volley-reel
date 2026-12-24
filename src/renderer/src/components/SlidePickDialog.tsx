@@ -72,7 +72,7 @@ export function SlidePickDialog({ slides: sceneSlides, current, video, thumbs, o
   )
 }
 
-function dataUrl(jpeg: Uint8Array): string {
+export function dataUrl(jpeg: Uint8Array): string {
   let bin = ''
   for (let i = 0; i < jpeg.length; i += 0x8000) bin += String.fromCharCode(...jpeg.subarray(i, i + 0x8000))
   return `data:image/jpeg;base64,${btoa(bin)}`

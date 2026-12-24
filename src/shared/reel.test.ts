@@ -5,6 +5,7 @@ import {
   addClips, addClipsToMarker, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
   setServeSpeed, setSkillTime, setClipCourt, setOverlayOverride, toggleMarker, trimClip, findOverlaps, rangeDefaults, DEFAULT_RANGE, MIN_CLIP_SEC, parseFingerprint, type Reel,
   chronological, groupRows, newSlide, putSlides, removeSlide, setSlide, spotAt, setTag, sortByTag, clipEdits, withAllMarkers, cleanRange, cleanSkillSec, soleSkillSec,
+  newSlideScene, slidesOnly, slidesSec,
 } from './reel'
 
 const DVW = `[3TEAMS]
@@ -607,5 +608,28 @@ describe('the project\'s clip seconds', () => {
   it('start a new scene', () => {
     expect(rangeDefaults(newReel('a', { keyBefore: 5, keyAfter: 6 }))).toEqual({ ...DEFAULT_RANGE, keyBefore: 5, keyAfter: 6 })
     expect(rangeDefaults(newReel('b'))).toEqual(DEFAULT_RANGE)
+  })
+})
+
+describe('scenes of slides alone', () => {
+  it('makes one with its slide at the head and its title card off', () => {
+    const r = newSlideScene('スライド 1', newSlide({ kind: 'blank' }))
+    expect(r.sceneCard).toBe(false)
+    expect(r.slides).toMatchObject([{ group: 'head', after: null }])
+    expect(slidesOnly(r)).toBe(true)
+  })
+
+  it('is no longer one once it holds a clip, a slide in a marker, or nothing', () => {
+    const r = newSlideScene('s', newSlide({ kind: 'blank' }))
+    expect(slidesOnly(addClips(r, items([0])).reel)).toBe(false)
+    expect(slidesOnly(putSlides(r, [newSlide({ kind: 'blank' })], { group: 1, after: null, index: 0 }))).toBe(false)
+    expect(slidesOnly({ ...r, slides: [] })).toBe(false)
+    expect(slidesOnly(newReel('empty'))).toBe(false)
+  })
+
+  it('counts the seconds of its slides that play', () => {
+    const r = newSlideScene('s', newSlide({ kind: 'blank' }, 4))
+    const two = putSlides(r, [{ ...newSlide({ kind: 'blank' }, 2), hidden: true }, newSlide({ kind: 'blank' }, 3)], { group: 'head', after: null, index: 1 })
+    expect(slidesSec(two)).toBe(7)
   })
 })

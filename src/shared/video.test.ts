@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
 import { DEFAULT_OVERLAY, type OverlaySettings } from './overlay'
-import { addClips, newReel, newSlide, playOrder, putSlides, renameSlide, setSlidesHidden, toggleMarker, type Clip, type Reel } from './reel'
+import { addClips, newReel, newSlide, newSlideScene, playOrder, putSlides, renameSlide, setSlidesHidden, toggleMarker, type Clip, type Reel } from './reel'
 import type { Match } from './types'
 import type { Annotation } from './annotation'
 import { addScene, cardObjects, groupCount, planCounts, chapterMetadata, chapterText, planChapters, dropScene, moveSceneAt, newVideo, openingScene, planVideo, planVideoChapters, removeSceneAt, sceneFileNames, sharedPrefix, type PlanItem } from './video'
@@ -42,6 +42,15 @@ describe('videos made of scenes', () => {
     const plan = planVideo(video, scenes, order, cards({ sceneCards: true, enabled: true }), matches, ['HTH'])
     expect(describePlan(plan)).toEqual(['[scene:7番のアタック]', '[1:Kills]', '*07AQ#', '*07AQ-', '[2:Others]', '*07AQ+', '[scene:サーブ]', '[1:]', '*01SQ#'])
     expect(plan[0]).toMatchObject({ kind: 'card', card: { match: 'VS SMT · 2026-10-11', opp: 'SMT' } })
+  })
+
+  it('plays a scene of slides alone as its slide between the scenes, with no card even when scene cards are on', () => {
+    const page = newSlideScene('まとめ', { ...newSlide({ kind: 'blank' }), name: 'まとめ' })
+    const plan = planVideo(newVideo('v', [serve.id, page.id, attack.id]), { ...scenes, [page.id]: page }, order, cards({ sceneCards: true, enabled: false }), matches, ['HTH'])
+    const i = plan.findIndex(p => p.kind === 'card' && !!p.card.slide)
+    expect(plan.filter(p => p.kind === 'card' && !!p.card.slide)).toHaveLength(1)
+    expect(describePlan(plan.slice(0, i))).toEqual(['[scene:サーブ]', '*01SQ#'])
+    expect(describePlan(plan.slice(i + 1))[0]).toBe('[scene:7番のアタック]')
   })
 
   it('lets each marker of a scene turn its own card on or off', () => {

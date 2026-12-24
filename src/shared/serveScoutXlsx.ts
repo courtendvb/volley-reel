@@ -1,6 +1,6 @@
 // The serve scouting sheet (serveScout.ts) as an Excel file: the first sheet laid out like the pages
 // (A4 portrait, four cards to a row and three rows to a page (sheetPages), a page break between pages, each with the player's photo, numbers, their serves' court as a picture, the
-// kinds of serve, courses and lines for notes), so the staff can carry on editing it; the second the
+// kinds of serve and lines for notes), so the staff can carry on editing it; the second the
 // same numbers as a table. Pure: the courts and photos come in as pictures already drawn.
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, PER_ROW, sheetPages, SERVE_TYPES, TYPE_NAMES, type Server, type ServeScout } from './serveScout'
 import { cones, COURT_SHAPE, courtView, serveSheetShape, TYPE_COLOR, type ConeShape, type CourtShape, type TypeColors } from './serveScoutHtml'
@@ -15,9 +15,9 @@ const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 const COLS = 5, COL_W = 6.5, GAP_W = 1.5 // a card's columns and their width; the gap between cards
 const ROW_PT = 15, HEAD = 3, TYPE_ROWS = 2
-// The court's rows and the rows for notes: the flat court is taller, for fewer notes.
-const rowsOf = (g: CourtShape) => (g.persp === 0 ? { court: 14, notes: 1 } : { court: 8, notes: 4 })
-const blockOf = (g: CourtShape) => HEAD + rowsOf(g).court + TYPE_ROWS + 2 + rowsOf(g).notes // a card's rows
+// The court's rows and the rows for notes: the flat court is taller, for fewer notes (what the sheet can tell all on the first).
+const rowsOf = (g: CourtShape) => (g.persp === 0 ? { court: 14, notes: 3 } : { court: 10, notes: 4 })
+const blockOf = (g: CourtShape) => HEAD + rowsOf(g).court + TYPE_ROWS + rowsOf(g).notes // a card's rows
 const TOP = 4 // a page's rows above the cards
 
 function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): void {
@@ -68,16 +68,11 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
     const x = notes.types[i]
     put(sh, tr + i, col, x ? `${TYPE_NAMES[x.type]}${notes.types.length > 1 ? ` (${Math.round(x.share * 100)}%)` : ''}` : '', x ? { bold: true, align: 'center', size: 11, border: { color: TC[x.type], thick: true } } : {}, [1, COLS])
   }
-  // Where the serves in play went.
-  const cr = tr + TYPE_ROWS, placed = COURSES.reduce((a, k) => a + (s.courses[k] ?? 0), 0)
-  put(sh, cr, col, 'Course', { color: MUTED, size: 9 }, [2, 1])
-  COURSES.forEach((k, i) => {
-    put(sh, cr, col + 1 + i, COURSE_NAMES[k], { color: MUTED, align: 'center', size: 9 })
-    put(sh, cr + 1, col + 1 + i, share(s.courses[k] ?? 0, placed), { percent: true, align: 'center', size: 11, ...(k === 4 && notes.short ? { bold: true, color: '#DC2626' } : {}) })
-  })
   // Notes: what the sheet can tell, then room to write.
-  const lines = [notes.main, notes.one ? 'Only one serve' : null, notes.short ? (notes.short === 'many' ? 'Many Short' : 'Short Serve') : null].filter((v): v is string => !!v)
-  for (let i = 0; i < NOTE_ROWS; i++) put(sh, cr + 2 + i, col, i === NOTE_ROWS - 1 ? lines.slice(i).join(' / ') : lines[i] ?? '', { bottom: LINE, size: 11, ...(/Short/.test(lines[i] ?? '') ? { bold: true, color: '#DC2626' } : {}) }, [1, COLS])
+  const nr = tr + TYPE_ROWS
+  const told = [notes.main, notes.one ? 'Only one serve' : null, notes.short ? (notes.short === 'many' ? 'Many Short' : 'Short Serve') : null].filter((v): v is string => !!v)
+  const lines = NOTE_ROWS < 4 ? [told.join(' / ')] : told
+  for (let i = 0; i < NOTE_ROWS; i++) put(sh, nr + i, col, lines[i] ?? '', { bottom: LINE, size: 11, ...(/Short/.test(lines[i] ?? '') ? { bold: true, color: '#DC2626' } : {}) }, [1, COLS])
 }
 
 // courts / photos: by player key. logo: the team's, at the top left of each page (none: the place is left empty).
@@ -116,7 +111,7 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
       line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape, withIdx, TC) })
       row += BLOCK + 1
     }
-    put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8, shrink: true }, [1, 23])
+    put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Short: zones 2 3 4 and the near half of 9 8 7 · Cone: where most serves of a kind go', { color: MUTED, size: 8, shrink: true }, [1, 23])
     row += 1
     if (k < pages.length - 1) sh.breaks.push(row)
   })

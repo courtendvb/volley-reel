@@ -432,6 +432,7 @@ export interface Api {
   // Dev smoke check only: edit a match's DVW copy (adds a point, deletes one play line).
   smokeEditDvw?: (matchId: string, deleteCode: string, deleteTime: number, to?: string) => Promise<{ path: string; note: string }>
   smokeNextOpen?: (path: string) => Promise<void> // the next open-file dialog answers with this path
+  smokeNextSave?: (path: string) => Promise<void> // the next save dialog answers with this path
   // Dev smoke check only: the dialog-free versions of scanning folders and creating a project.
   smokeScan?: (folders: string[]) => Promise<ScanResult>
   smokeCreateProject?: (dir: string, init: ProjectInit) => Promise<ProjectInfo>

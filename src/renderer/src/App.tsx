@@ -26,7 +26,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { NarrationBar } from './components/NarrationBar'
 import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, setSoundEnabled, soundEnabled } from './narration'
 import { hasNarration } from '../../shared/narration'
-import { MARKERS, addClipsToMarker, newReel, setNarration, setSound } from '../../shared/reel'
+import { MARKERS, addClipsToMarker, nameByCard, newReel, setNarration, setSound } from '../../shared/reel'
 import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift, typeRules } from './keys'
 import { mergeSkillShift, shiftPlays, type SkillShift } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
@@ -1250,7 +1250,7 @@ export function App() {
         const now = new Date().toISOString(), { video: v, reels: rs } = latest.current
         if (!at.scene) { if (v) updateVideo({ ...v, cardTitle: value, updatedAt: now }); return }
         const s = rs.find(x => x.id === at.scene)
-        if (s) updateReel(at.marker === undefined ? { ...s, cardTitle: value, updatedAt: now } : { ...s, markerCardTitles: { ...s.markerCardTitles, [at.marker]: value }, updatedAt: now })
+        if (s) updateReel({ ...nameByCard(s, at.marker, value), updatedAt: now })
       } })
   // 通し in the list, as an MP4: the rally of the play picked, as the list plays it (same start and end, same windows).
   const exportListRally = () => {

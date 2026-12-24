@@ -334,7 +334,16 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .field-label { flex: none; width: 44px; font-size: var(--fs-label); color: var(--sub); }
 .filters .field-label { width: 60px; } /* fits 相手ローテ, the longest filter label */
 .filters .field-label.short { width: auto; }
-.filter-row.two { gap: var(--space-3); flex-wrap: wrap; }
+.filter-row.two { gap: var(--space-3); }
+/* Team and direction stay on one line: with a long team code (or language) the directions keep only
+   their arrows. The words wrap under the arrow, out of the button's one line of height. */
+.filter-row.two .segmented { flex: none; }
+.filter-row.two .segmented button { padding-inline: var(--space-3); white-space: nowrap; }
+.filter-row.two .segmented.dir { flex: 0 1 auto; min-width: 0; }
+.filter-row.two .segmented.dir button { flex: 0 1 auto; min-width: 28px; }
+.filter-row.two .segmented.dir button:first-child { flex: none; }
+.dir-label { display: flex; flex-wrap: wrap; justify-content: center; height: 1lh; overflow: hidden; }
+.dir-label > span { white-space: pre; }
 .hint { margin: 0; font-size: var(--fs-caption); color: var(--sub); }
 .count { margin: var(--space-1) 0 0; font-size: var(--fs-label); color: var(--sub); }
 .count b { color: var(--text); }
@@ -1775,7 +1784,7 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .xc-card.off { color: var(--sub); }
 .xc-card { display: inline-flex; align-items: baseline; gap: var(--space-2); cursor: pointer; }
 .xc-card input { flex: none; }
-.xc-card .xc-title { flex: 1; min-width: 6em; }
+.xc-card .xc-title { flex: 1; min-width: 6em; resize: none; font: inherit; line-height: 1.4; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-1) var(--space-4); }
 
 /* 分析 › セット配分の変化 */
 .set-shift { display: flex; flex-direction: column; gap: var(--space-4); }

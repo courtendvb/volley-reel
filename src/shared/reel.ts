@@ -209,6 +209,16 @@ export function markerCardOn(reel: Reel, m: Marker, videoDefault: boolean): bool
   return reel.markerCards?.[m] ?? videoDefault
 }
 
+// A title typed in the look before an export names the scene (or its marker) too, so the scene list, the
+// chapters and the card agree. A title of several lines stays on the card, and the name is it on one line.
+// An empty one only takes the card's own title off: the card shows the name again.
+export function nameByCard(reel: Reel, marker: Marker | undefined, title: string): Reel {
+  const lines = title.split('\n').map(l => l.trim()).filter(Boolean), name = lines.join(' ')
+  const own = lines.length > 1 ? lines.join('\n') : undefined
+  return marker === undefined ? { ...reel, name: name || reel.name, cardTitle: own }
+    : { ...reel, markerNames: { ...reel.markerNames, [marker]: name || reel.markerNames[marker] }, markerCardTitles: { ...reel.markerCardTitles, [marker]: own } }
+}
+
 // Give existing clips the chosen marker as well, without removing their other markers.
 export function addClipsToMarker(reel: Reel, items: Parameters<typeof addClips>[1], marker: Marker, mode?: ClipMode, keySec?: KeySec): Reel {
   const { reel: next, ids } = addClips(reel, items, marker, mode, keySec)

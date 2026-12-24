@@ -5,7 +5,7 @@ import {
   addClips, addClipsToMarker, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
   setServeSpeed, setSkillTime, setClipCourt, setOverlayOverride, toggleMarker, trimClip, findOverlaps, rangeDefaults, DEFAULT_RANGE, MIN_CLIP_SEC, parseFingerprint, type Reel,
   chronological, groupRows, newSlide, putSlides, removeSlide, setSlide, spotAt, setTag, sortByTag, clipEdits, withAllMarkers, cleanRange, cleanSkillSec, soleSkillSec,
-  newSlideScene, slidesOnly, slidesSec,
+  newSlideScene, slidesOnly, slidesSec, nameByCard,
 } from './reel'
 
 const DVW = `[3TEAMS]
@@ -631,5 +631,25 @@ describe('scenes of slides alone', () => {
     const r = newSlideScene('s', newSlide({ kind: 'blank' }, 4))
     const two = putSlides(r, [{ ...newSlide({ kind: 'blank' }, 2), hidden: true }, newSlide({ kind: 'blank' }, 3)], { group: 'head', after: null, index: 1 })
     expect(slidesSec(two)).toBe(7)
+  })
+})
+
+describe('a title typed in the look before an export', () => {
+  const base: Reel = { ...newReel('Attack'), cardTitle: 'Old', markerCardTitles: { 1: 'Old', 2: 'Kept' } }
+  it('names the scene, and the card follows the name', () => {
+    expect(nameByCard(base, undefined, ' Kills ')).toMatchObject({ name: 'Kills', cardTitle: undefined })
+  })
+  it('names the marker alone', () => {
+    const r = nameByCard(base, 1, 'Serve')
+    expect(r.name).toBe('Attack')
+    expect(r.markerNames[1]).toBe('Serve')
+    expect(r.markerCardTitles).toEqual({ 1: undefined, 2: 'Kept' })
+  })
+  it('keeps several lines on the card, on one line in the name', () => {
+    expect(nameByCard(base, undefined, 'Two\nlines')).toMatchObject({ name: 'Two lines', cardTitle: 'Two\nlines' })
+    expect(nameByCard(base, 1, 'Two\nlines').markerNames[1]).toBe('Two lines')
+  })
+  it('keeps the name when emptied', () => {
+    expect(nameByCard(base, undefined, ' ')).toMatchObject({ name: 'Attack', cardTitle: undefined })
   })
 })

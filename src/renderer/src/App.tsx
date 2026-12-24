@@ -44,10 +44,10 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinMonitorCheck, WinProbCheck } from './components/ClipOverlayRow'
-import { addScene, groupCount, newVideo, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinProbCheck } from './components/ClipOverlayRow'
+import { addScene, groupCount, newVideo, planScene, planVideo, playPlaces, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
-import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
+import { discPair, fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { cardClips, cardStats, fillPlanStats, shownStats, type CardStats } from '../../shared/cardStats'
@@ -79,6 +79,7 @@ import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
+import { SaveState } from './components/SaveState'
 import { ServeScoutDialog } from './components/ServeScoutDialog'
 import { AnalysisDialog } from './components/AnalysisDialog'
 import { RotationDialog } from './components/RotationDialog'
@@ -763,6 +764,17 @@ export function App() {
     return out
   }, [reel])
 
+  // Plays in any scene of the project, whichever is open on the right -> the line naming where.
+  const usedIn = useMemo(() => {
+    const out = new Map<string, string>()
+    for (const [key, places] of playPlaces(reels, videos)) {
+      const names = places.slice(0, 5).map(p => (p.videos.length ? t('{0}（動画: {1}）', p.scene, p.videos.join(t('、'))) : p.scene))
+      if (places.length > 5) names.push(t('ほか {0} シーン', places.length - 5))
+      out.set(key, t('入っているシーン: {0}', names.join(t('、'))))
+    }
+    return out
+  }, [reels, videos])
+
   const resultRefs = listRefs.filter(x => !x.play.deleted)
   const openResultDialog = () => {
     setFilterModal(false)
@@ -867,7 +879,7 @@ export function App() {
   const ourCodesKey = (settings?.ourTeamCodes ?? []).join(',')
   const countedKey = analysisMatches.map(m => m.id).join('|')
   const winBookNow = useMemo(() => {
-    if (!overlay.winProb.enabled && !overlay.winMonitor.enabled) return null
+    if (!overlay.winProb.enabled) return null
     const ours = ourCodesKey.toUpperCase().split(',').filter(Boolean)
     const counts = new Set(countedKey.split('|'))
     const all = Object.entries(dvws).flatMap(([id, d]) => {
@@ -876,7 +888,7 @@ export function App() {
       return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '', counted: i >= 0 && counts.has(id) }]
     })
     return winBook(all, all.filter(m => m.counted))
-  }, [overlay.winProb.enabled || overlay.winMonitor.enabled, dvws, ourCodesKey, countedKey])
+  }, [overlay.winProb.enabled, dvws, ourCodesKey, countedKey])
   const winFor = useCallback((matchId: string, play: Play): WinOverlay | null => {
     const b = winBookNow?.(matchId), d = dvws[matchId]
     const r = b && d ? winRally(b.sets, play) : null
@@ -1145,8 +1157,8 @@ export function App() {
   const listServe = listPlayOpen ? serveInfo(match, selectedPlay, null) : null
   const dataServe = serveInfo(match ?? undefined, selectedPlay, null) // データ修正: the selected play's serve marks, whether a clip of it is open or not
   // The clip's own objects on the timelines under 編集 and 図形.
-  // A zone paint is one lane, however many cells it has.
-  const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => !((isZonePaint(a) || isReception(a)) && a.groupId && all.findIndex(x => (isZonePaint(x) || isReception(x)) && x.groupId === a.groupId) < i)).map(a => ({
+  // A zone paint is one lane, however many cells it has; so is a cylinder.
+  const timelineObjects = active && activeInfo?.range ? active.annotations.filter((a, i, all) => discPair(all, a.id)?.side !== a && !((isZonePaint(a) || isReception(a)) && a.groupId && all.findIndex(x => (isZonePaint(x) || isReception(x)) && x.groupId === a.groupId) < i)).map(a => ({
     id: a.id, label: a.kind === 'text' ? `T ${a.text}` : isReception(a) ? t('レセプション範囲') : isZonePaint(a) && a.groupId ? t(isZoneDark(a) ? 'ゾーン暗幕（{0}）' : 'ゾーン塗り（{0}）', active.annotations.filter(x => isZonePaint(x) && x.groupId === a.groupId).length) : a.kind === 'polygon' && a.cell ? t('ゾーン {0}', zoneOfCell(a.cell)) : a.kind === 'polygon' && a.disc ? (a.disc.part === 'top' ? t('円柱') : t('円柱（側面）')) : KIND_LABEL[a.kind],
     from: a.showFrom ?? activeInfo.range!.in, to: a.showTo ?? activeInfo.range!.out, set: a.showFrom !== undefined || a.showTo !== undefined,
   })) : []
@@ -1539,7 +1551,7 @@ export function App() {
         {project && <button className="top-btn" onClick={() => setPicker('edit')} title={t('倉庫から試合を足す・外す')}><TopIcon name="matches" />{t('試合')} {project.matches.length}</button>}
         <span className="spacer" />
         {internal && <ReadProgress />}
-        {project && <span className={`save-state ${saveState}`} title={t('シーンと動画は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>}
+        {project && <SaveState state={saveState} title={t('シーンと動画は自動で保存されます')} onRetry={async () => { setError(null); await flushAll() }} />}
         {project && <TopMenu label={t('作る')} icon="make" items={[
           { label: t('プリセットから動画を作る'), icon: 'video', note: t('サイドアウト・サーブ・ブロック・アタックの動画を、決まった形のシーンに分けて作ります'), onClick: () => setPresetOpen(true), disabled: !project.matches.length },
           { label: t('インサイト'), icon: 'insight', note: t('対象チームの、はっきり偏っている傾向を自動で見つけ、それを示すプレーのシーンにまとめます'), onClick: () => setInsightOpen(true), disabled: !project.matches.length },
@@ -1689,7 +1701,7 @@ export function App() {
             {Object.keys(dvws).length
               ? <>
                 <PlayList refs={displayRefs} matches={matches} showMatch={matchIds.length !== 1 && (project?.matches.length ?? 0) > 1}
-                  currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
+                  currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} usedIn={usedIn} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
                   editor={quickCode ? { matchId: quickCode.matchId, playId: quickCode.play.id, node: (
                     <QuickCodeInput busy={scoutBusy} key={`${quickCode.matchId}:${quickCode.play.id}:${quickCode.play.code}`} code={quickCode.play.code}
                       onSave={(to, dir) => { quickNext.current = planQuickAdvance(listRefs, quickCode, dir); saveCode(quickCode, to, 'edit') }}
@@ -1905,7 +1917,7 @@ export function App() {
                 <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
                   {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
                 <div className="ann-row clip-overlay">
-                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><WinMonitorCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                   <span className="spacer" />
                   {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
                 </div>

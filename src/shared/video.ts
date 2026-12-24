@@ -51,6 +51,21 @@ export function openingScene(v: Video | null, scenes: { id: string }[]): string 
   return v.sceneIds.find(id => scenes.some(s => s.id === id)) ?? null
 }
 
+// Every play that is in some scene of the project, `${matchId}:${playId}` -> where: each scene's name
+// with the videos that use it, for the play list's mark.
+export function playPlaces(scenes: Reel[], videos: Video[]): Map<string, { scene: string; videos: string[] }[]> {
+  const out = new Map<string, { scene: string; videos: string[] }[]>()
+  for (const s of scenes) {
+    const place = { scene: s.name, videos: videos.filter(v => v.sceneIds.includes(s.id)).map(v => v.name) }
+    for (const key of new Set(Object.values(s.clips).map(c => `${c.matchId}:${c.playId}`))) {
+      const list = out.get(key)
+      if (list) list.push(place)
+      else out.set(key, [place])
+    }
+  }
+  return out
+}
+
 // By position, since the same scene may be in a video twice on purpose.
 export function removeSceneAt(v: Video, index: number): Video {
   return touch({ ...v, sceneIds: v.sceneIds.filter((_, i) => i !== index) })

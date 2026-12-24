@@ -1,4 +1,6 @@
 import { CloseGuard } from './closeGuard'
+import { CloseQuestion, stopWork } from './closeWork'
+import { saveFile } from './saveFile'
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -25,7 +27,7 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
-import { assertSafeOutputs, matchSourcePaths } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, matchSourcePaths } from './outputSafety'
 import { printPdf } from './printPdf'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
@@ -86,6 +88,8 @@ const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detecto
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
 const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
+let preparingExport = false // the page is drawing an export's overlays, or is between the videos of a run
+let preparingCompare = false // a comparison's videos are being made playable before its export
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -208,7 +212,19 @@ app.whenReady().then(async () => {
       })
       return answer === 0 ? 'retry' : answer === 2 ? 'discard' : 'stay'
     },
-    () => { flushed = true; exporter.cancel(); current.close() },
+    () => {
+      flushed = true
+      void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }])
+        .then(() => { if (!current.isDestroyed()) current.close() })
+    },
+  )
+  const question = new CloseQuestion(
+    () => exporter.running || preparingExport || preparingCompare || rallyCutter.running,
+    async () => (await dialog.showMessageBox(current, {
+      type: 'warning', message: t('書き出し中です。書き出しを中止して終了しますか？'), detail: t('書き出しは最初からやり直しになります。'),
+      buttons: [t('書き出しを続ける'), t('中止して終了')], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
+    () => guard.request(),
   )
   const onFlushed = (event: Electron.IpcMainEvent, id: number, ok: boolean) => {
     if (event.sender === current.webContents) guard.reply(id, ok)
@@ -218,7 +234,7 @@ app.whenReady().then(async () => {
   current.on('close', e => {
     if (flushed || updating || current.webContents.isDestroyed()) return
     e.preventDefault()
-    guard.request()
+    void question.request()
   })
   // ?smoke makes the renderer load its self-check code (smoke.ts); a normal start never does.
   const query = process.env.VR_SMOKE ? '?smoke' : ''
@@ -546,6 +562,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('MP4 に書き出す'), defaultPath: join(dir, `${safe}.mp4`), filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('video', dirname(r.filePath))
+    await assertNotInUse([r.filePath])
     return r.filePath
   })
 
@@ -558,7 +575,9 @@ function registerIpc(): void {
     if (r.canceled || !r.filePaths[0]) return null
     remembered('video', r.filePaths[0])
     const paths = names.map(n => join(r.filePaths[0], `${n}.mp4`))
-    return { paths, existing: paths.filter(p => existsSync(p)) }
+    const existing = paths.filter(p => existsSync(p))
+    await assertNotInUse(existing) // all of them now, not when the run reaches each
+    return { paths, existing }
   })
 
   // Starts in the background and returns at once; progress and the result arrive as export:event.
@@ -582,6 +601,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('MP4 に書き出す'), defaultPath: join(dir, `${safe}.mp4`), filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     lastCompareDir = dirname(r.filePath)
+    await assertNotInUse([r.filePath])
     return r.filePath
   })
   ipcMain.handle('compare:export', async (e, job: CompareExportJob) => {
@@ -595,7 +615,8 @@ function registerIpc(): void {
       const look = s.source.kind === 'match' ? cleanLook(library?.getMatch(s.source.matchId)?.look) : null // as the comparison's preview shows it
       return { file, width: info.width, height: info.height, durationSec: info.durationSec, startSec: Math.max(0, s.startSec), view: s.view, ...(look ? { look } : {}) }
     }
-    const left = await side(job.left), right = await side(job.right)
+    preparingCompare = true
+    const [left, right] = await (async () => [await side(job.left), await side(job.right)])().finally(() => { preparingCompare = false })
     const durationSec = runLength(job.durationSec, left, right)
     if (durationSec < 0.5) throw new Error(t('再生位置から先の長さが足りません。位置を戻してください'))
     void exporter.runCompare({ left, right, layout: job.layout, overlayAlpha: Math.min(1, Math.max(0, job.overlayAlpha)), durationSec, outPath: job.outPath }, ev => {
@@ -603,6 +624,7 @@ function registerIpc(): void {
     }, protectedPaths)
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
+  ipcMain.on('export:preparing', (_e, on: boolean) => { preparingExport = on })
 
   // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (the library's
   // folder by default, the scout file beside it under the same name); then the cut in the
@@ -619,6 +641,7 @@ function registerIpc(): void {
     const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
     const scoutPath = scoutPathFor(r.filePath, kind), reportPath = rallyCutReportPath(r.filePath)
     await assertSafeOutputs([r.filePath, scoutPath, reportPath], matchSourcePaths(lib().list()))
+    await assertNotInUse([r.filePath, scoutPath, reportPath])
     return { path: r.filePath, scoutPath, scoutExists: existsSync(scoutPath), reportExists: existsSync(reportPath) }
   })
   ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {
@@ -733,7 +756,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: ext === 'xlsx' ? t('Excel に書き出す') : t('スライドを書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: ext === 'pptx' ? 'PowerPoint' : ext === 'xlsx' ? 'Excel' : ext.toUpperCase(), extensions: [ext] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    await writeFile(r.filePath, data)
+    await saveFile(r.filePath, data)
     return r.filePath
   })
   // The match report as an A4 PDF: its page drawn in a hidden window, printed, saved where the user says.
@@ -743,7 +766,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('マッチレポートを PDF に書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    await writeFile(r.filePath, await printPdf(html))
+    await saveFile(r.filePath, await printPdf(html))
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())
@@ -759,7 +782,7 @@ function registerIpc(): void {
     if (install) { await lib().importPackData(zip); return { saved: m.name, packs: await lib().packs() } }
     const r = await dialog.showSaveDialog(win!, { title: t('パックを書き出す'), defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, '_')}.vrpack`, filters: [{ name: t('SyncScout Video Editor パック'), extensions: ['vrpack'] }] })
     if (r.canceled || !r.filePath) return { saved: null, packs: await lib().packs() }
-    await writeFile(r.filePath, zip)
+    await saveFile(r.filePath, zip)
     return { saved: r.filePath, packs: await lib().packs() }
   })
   ipcMain.handle('pack:remove', async (_e, id: string) => { await lib().removePack(id); return lib().packs() })

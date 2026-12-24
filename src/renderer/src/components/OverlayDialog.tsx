@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TELOP_LOOKS, lookTheme, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
+import { TELOP_LOOKS, lookTheme, winForm, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
 import { cardBackground, drawCaption, drawParts, figuresPart, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
@@ -29,7 +29,7 @@ type Tab = 'flow' | 'parts' | 'look'
 const TABS: [Tab, string][] = [['flow', t('動画の流れ')], ['parts', t('画面に出すもの')], ['look', t('見た目')]]
 // A made-up set for the sample of the win probability's parts.
 const WIN_SAMPLE = [0.55, 0.6, 0.52, 0.47, 0.5, 0.58, 0.66, 0.61, 0.7, 0.64, 0.72, 0.69, 0.76]
-type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'winProb' | 'clipCount' | 'markerName' | 'figures'
+type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCount' | 'markerName' | 'figures'
 
 // Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
 // every element separately, and the colors.
@@ -65,8 +65,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
       count: s.clipCount.enabled ? count : null, marker: s.markerName.enabled ? { ...count, name: 'MARKER' } : null,
       speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
       figures: figuresPart(s, caption),
-      win: s.winProb.enabled ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, line: WIN_SAMPLE } : null,
-      monitor: s.winMonitor.enabled ? { team: sample.scoreboard.left, set: 2, values: WIN_SAMPLE, pos: 8, p: WIN_SAMPLE[8], delta: 0.09 } : null,
+      win: winForm(s) === 'plate' ? { team: sample.scoreboard.left, set: 2, color: sample.caption.color, line: WIN_SAMPLE } : null,
+      monitor: winForm(s) === 'monitor' ? { team: sample.scoreboard.left, set: 2, values: WIN_SAMPLE, pos: 8, p: WIN_SAMPLE[8], delta: 0.09 } : null,
     }, s, lookTheme(s))
   }, [s, sample, tab])
 
@@ -93,8 +93,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
   // One switch, shown wherever a marker's number can be on screen.
   const markerNumber = <span title={t('タイトルカード・クリップの番号・マーカー名で共通の設定です')}>
     {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}</span>
-  // One choice for the statistics and type shares, inside the caption or on their own.
-  const figureScope = <label className="check">{t('集計する試合')}
+  // One choice for the statistics, inside the caption or on their own (the type shares count every match).
+  const figureScope = <label className="check">{t('統計を集計する試合')}
     <select value={s.figures.scope ?? 'match'} onChange={e => set('figures', { scope: e.target.value === 'project' ? 'project' : undefined })}>
       <option value="match">{t('そのプレーの試合')}</option>
       <option value="project">{t('プロジェクトの全試合')}</option>
@@ -179,26 +179,33 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 {check(t('評価'), s.playerCaption.showEvaluation, v => set('playerCaption', { showEvaluation: v }))}
                 <span title={t('テロップの横に、選手の数字（決定率など）を出す')}>
                   {check(t('統計'), !!s.playerCaption.showStats, v => set('playerCaption', { showStats: v }))}</span>
-                <span title={t('テロップの横に、その選手のアタック・サーブの種類の割合を出し、今のプレーの種類を目立たせる。ラベルとコードは設定の「オーバーレイ」で決める')}>
+                <span title={t('テロップの横に、その選手のアタック・サーブの種類の割合（プロジェクトの全試合の合計。アタックの打ち方は同じテンポのアタックの中で）を出し、今のプレーの種類を目立たせる。ラベルとコードは設定の「オーバーレイ」で決める')}>
                   {check(t('タイプ割合'), !!s.playerCaption.showTypes, v => set('playerCaption', { showTypes: v }))}</span>
-                {(s.playerCaption.showStats || s.playerCaption.showTypes) && figureScope}
+                {s.playerCaption.showStats && figureScope}
                 {check(t('写真（選手写真パックから。下のテロップは上に、上のテロップは下に出す）'), s.playerCaption.photo, v => set('playerCaption', { photo: v }))}
               </div>)}
               {part('figures', t('数字の独立表示'), [t('数字の位置'), t('数字のサイズ')], t('統計やタイプ割合を、選手テロップとは別の場所に出します。テロップをオフにしても出せます'),
                 <div className="filter-row indent">
                   {check(t('統計'), s.figures.stats, v => set('figures', { stats: v }))}
                   {check(t('タイプ割合'), s.figures.types, v => set('figures', { types: v }))}
-                  {figureScope}
+                  {s.figures.stats && figureScope}
                 </div>)}
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>
               <section><div className="filter-row" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>{check(t('レセプション範囲'), s.reception.enabled, v => set('reception', { enabled: v }))}</div></section>
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
-              {part('winProb', t('勝率'), [t('勝率の位置'), t('勝率のサイズ')], t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）'))}
               <section>
-                <div className="filter-row" title={t('そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）')}>{check(t('勝率モニター'), s.winMonitor.enabled, v => set('winMonitor', { enabled: v }))}<span className="spacer" />
-                  {s.winMonitor.enabled && scale(s.winMonitor.scale, v => set('winMonitor', { scale: v }), t('勝率モニターのサイズ'))}</div>
-                {s.winMonitor.enabled && <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.pops, v => set('winMonitor', { pops: v }))}</div>}
+                <div className="filter-row" title={winForm(s) === 'monitor' ? t('そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）') : t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）')}>
+                  {check(t('勝率'), s.winProb.enabled, v => set('winProb', { enabled: v }))}<span className="spacer" />
+                  {s.winProb.enabled && <>
+                    <select value={s.winProb.monitor ? 'monitor' : s.winProb.anchor} aria-label={t('勝率の位置')}
+                      onChange={e => set('winProb', e.target.value === 'monitor' ? { monitor: true } : { monitor: false, anchor: e.target.value as Anchor })}>
+                      {ANCHORS.map(([a, l]) => <option key={a} value={a}>{l}</option>)}
+                      <option value="monitor">{t('画面の下いっぱい（モニター）')}</option>
+                    </select>
+                    {s.winProb.monitor ? scale(s.winMonitor.scale, v => set('winMonitor', { scale: v }), t('勝率のサイズ')) : scale(s.winProb.scale, v => set('winProb', { scale: v }), t('勝率のサイズ'))}
+                  </>}</div>
+                {winForm(s) === 'monitor' && <div className="filter-row indent" title={t('タッチごとの勝率の増減（+12pts など）を、触った選手の頭の上に出します。コートを合わせた試合だけ')}>{check(t('プレーの近くに増減を出す'), s.winMonitor.pops, v => set('winMonitor', { pops: v }))}</div>}
               </section>
               {part('clipCount', t('クリップの番号（マーカーの中で何本目か）'), [t('クリップの番号の位置'), t('クリップの番号のサイズ')], t('マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か'), <div className="filter-row indent">{markerNumber}</div>)}
               {part('markerName', t('マーカー名（今見ているマーカー）'), [t('マーカー名の位置'), t('マーカー名のサイズ')], t('マーカー番号とマーカー名を、クリップの間ずっと出します。名前のないマーカーと、マーカーなしのクリップには出ません'), <div className="filter-row indent">{markerNumber}</div>)}

@@ -333,7 +333,7 @@ export function drawWinProb(ctx: Ctx, W: number, H: number, d: WinPlate, s: Over
   ctx.restore()
 }
 
-// The win probability's monitor (shared/winProb.ts), a part of its own beside the plate above: no box, laid
+// The win probability's monitor (shared/winProb.ts), shown instead of the plate above: no box, laid
 // across the bottom of the picture (a quarter of it at size 1) over a shade that darkens toward the bottom
 // edge. A white line runs through the whole set, start to end; a red upright marker follows where the video is
 // (d.pos), and the line still to come is fainter. The chance now stands large on the right, the last touch's

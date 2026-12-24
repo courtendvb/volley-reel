@@ -24,7 +24,7 @@ import { t } from '../../../shared/i18n'
 import { askYes } from '../components/AskDialog'
 import { confirmExport, type CardSwitches } from '../components/ExportConfirm'
 import { exportOutline } from '../../../shared/exportOutline'
-import { formatLength } from '../format'
+import { errorText, formatLength } from '../format'
 import { ExportPreparation } from './exportPreparation'
 
 const api = window.api
@@ -45,7 +45,10 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
   const { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf } = now
   const [exportState, setExportState] = useState<ExportState | null>(null)
   // Scene by scene: one MP4 after another (see exportScenes).
-  const sceneRun = useRef<{ snapshot: AppLatest; gridStyle: GridStyle; items: { name: string; plan: PlanItem[]; path: string }[]; i: number } | null>(null)
+  const sceneRun = useRef<{ snapshot: AppLatest; gridStyle: GridStyle; items: { name: string; plan: PlanItem[]; path: string }[]; i: number; moved: string[] } | null>(null)
+  // Before main has the job (its overlays being drawn), and between the videos of a scene-by-scene run.
+  const busy = exportState?.status === 'preparing' || exportState?.status === 'running'
+  useEffect(() => api.exportPreparing(busy), [busy])
 
   const preparation = useRef(new ExportPreparation())
   const cancelExport = () => {
@@ -57,12 +60,12 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
   const failPreparation = (signal: AbortSignal, e: unknown) => {
     if (signal.aborted) return // cancellation already reported, possibly a newer job has started
     preparation.current.finish(signal)
-    setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', (e as Error).message) })
+    setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', errorText(e)) })
   }
   const chooseOutput = async <T,>(choose: () => Promise<T>): Promise<T | null> => {
     try { return await choose() }
     catch (e) {
-      setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', (e as Error).message) })
+      setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', errorText(e)) })
       return null
     }
   }
@@ -75,19 +78,22 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     const run = sceneRun.current
     const n = run?.items.length ?? 1, at = run ? t('シーン {0} / {1}「{2}」: ', run.i + 1, n, run.items[run.i].name) : ''
     if (ev.type !== 'progress' && ev.type !== 'done') sceneRun.current = null
+    // The file asked for was open in another program: the video went beside it under another name.
+    const moved = ev.type === 'done' && ev.inUse ? t('。「{0}」は使用中で上書きできなかったため、「{1}」として保存しました', fileOf(ev.inUse), fileOf(ev.outPath)) : ''
+    if (moved) run?.moved.push(moved)
     if (ev.type === 'progress') setExportState(s => ({ ...(s ?? { message: '' }), status: 'running', ratio: ((run?.i ?? 0) + ev.ratio) / n, message: t('{0}{1} / {2} 本目を書き出し中{3}', at, ev.item + 1, ev.items, eta(ev.ratio, ev.elapsedSec)) }))
     else if (ev.type === 'done' && run && run.i + 1 < n) {
       run.i++
       const next = run.items[run.i]
       void startExportRef.current(next.path, { plan: next.plan, name: next.name, batch: true }).then(job => { if (!job && sceneRun.current === run) sceneRun.current = null })
     }
-    else if (ev.type === 'done' && run) { sceneRun.current = null; setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('シーンごとに {0} 本を書き出しました', n) }) }
+    else if (ev.type === 'done' && run) { sceneRun.current = null; setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('シーンごとに {0} 本を書き出しました', n) + run.moved.join('') }) }
     else if (ev.type === 'done') {
       // YouTube only shows chapters when there are 3 or more and each is 10 seconds or longer.
       const short = ev.shortChapters ?? [], few = (ev.chapterCount ?? 0) < 3
       const why = [few ? t('チャプターが {0} つだけ', ev.chapterCount) : '', short.length ? t('10 秒未満: {0}', short.join(t('、'))) : ''].filter(Boolean).join(t('・'))
       const chapters = !ev.chaptersPath ? (ev.chapterCount ? t('。チャプター {0} 個を動画に入れました（再生ソフトのチャプターから飛べます）', ev.chapterCount) : '') : t('。YouTube のチャプターを「{0}」に書き出しました{1}', ev.chaptersPath.split(/[\\/]/).pop(), why ? t('（{0}。YouTube では 3 つ以上・各 10 秒以上でないとチャプターになりません）', why) : '')
-      setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('書き出しました（{0} 秒分を {1} 秒、{2} MB）{3}', Math.round(ev.footageSec), Math.round(ev.elapsedSec), (ev.sizeBytes / 1e6).toFixed(1), chapters) })
+      setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('書き出しました（{0} 秒分を {1} 秒、{2} MB）{3}', Math.round(ev.footageSec), Math.round(ev.elapsedSec), (ev.sizeBytes / 1e6).toFixed(1), moved + chapters) })
     }
     else if (ev.type === 'error') setExportState({ status: 'error', ratio: 0, message: t('{0}書き出しに失敗しました: {1}{2}', at, ev.message, run ? t('（残りのシーンは書き出していません）') : '') })
     else setExportState({ status: 'cancelled', ratio: 0, message: t('書き出しをキャンセルしました{0}', run ? t('（{0} / {1} 本は書き出し済み）', run.i, n) : '') })
@@ -260,7 +266,7 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     const r = dir ? { paths: list.map(x => `${dir}/${x.file}.mp4`), existing: [] } : await chooseOutput(() => api.chooseExportFolder(list.map(x => x.file)))
     if (!r) return
     if (r.existing.length && !await askYes({ title: t('同じ名前のファイルが {0} 本あります。上書きしますか？', r.existing.length), body: r.existing.map(p => p.split(/[\\/]/).pop()).join('\n'), yes: t('上書きする'), danger: true })) return
-    const run = { snapshot, gridStyle, items: list.map((x, i) => ({ name: x.name, plan: x.plan, path: r.paths[i] })), i: 0 }
+    const run = { snapshot, gridStyle, items: list.map((x, i) => ({ name: x.name, plan: x.plan, path: r.paths[i] })), i: 0, moved: [] }
     sceneRun.current = run
     const first = run.items[0]
     if (!await startExport(first.path, { plan: first.plan, name: first.name, batch: true }) && sceneRun.current === run) sceneRun.current = null
@@ -325,6 +331,8 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
 
   return { exportState, setExportState, cancelExport, startExport, exportScenes, exportMarker, exportClip, exportRally, exportTargets, exportInfo, exportTarget, quality }
 }
+
+const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path
 
 function eta(ratio: number, elapsedSec: number): string {
   if (ratio < 0.03 || elapsedSec < 2) return ''

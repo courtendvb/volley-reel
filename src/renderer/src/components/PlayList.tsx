@@ -21,13 +21,14 @@ interface Props {
   selected: PlayKey | null
   onJump: (r: PlayRef) => void
   reelGroups: Map<string, string> // `${matchId}:${playId}` -> its markers "1,3" ('' = no marker), for plays in the scene
+  usedIn: Map<string, string> // `${matchId}:${playId}` -> the scenes (and videos) anywhere in the project that have it
   onMark: (r: PlayRef, m: Marker) => void
   onEditCode?: (r: PlayRef) => void // right-click: correct the play's code (codeEdit.ts)
   editor?: PlayKey & { node: ReactNode } // Enter: the code input, in that play's row (QuickCodeInput)
 }
 
 // Only the rows in view are rendered: "all matches" can be tens of thousands of plays.
-export function PlayList({ refs, matches, showMatch, currentMatchId, selected, onJump, reelGroups, onMark, onEditCode, editor }: Props) {
+export function PlayList({ refs, matches, showMatch, currentMatchId, selected, onJump, reelGroups, usedIn, onMark, onEditCode, editor }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(600)
@@ -93,7 +94,7 @@ export function PlayList({ refs, matches, showMatch, currentMatchId, selected, o
         key={r.play.deleted ? `${r.matchId}:d${r.play.line}` : `${r.matchId}:${r.play.id}`} r={r} top={i * ROW} odd={i % 2 === 1} tone={showMatch ? tones.get(r.matchId) : undefined}
         videoTime={r.play.time + (matches[r.matchId]?.offsetSec ?? 0)}
         selected={i === selIndex} now={r.matchId === currentMatchId && r.play.id === nowId} onJump={onJump} poss={poss}
-        marks={r.play.deleted ? null : reelGroups.get(`${r.matchId}:${r.play.id}`) ?? null} onMark={onMark} onEditCode={onEditCode}
+        marks={r.play.deleted ? null : reelGroups.get(`${r.matchId}:${r.play.id}`) ?? null} used={r.play.deleted ? undefined : usedIn.get(`${r.matchId}:${r.play.id}`)} onMark={onMark} onEditCode={onEditCode}
         editor={editor && !r.play.deleted && editor.matchId === r.matchId && editor.playId === r.play.id ? editor.node : undefined}
       />,
     )
@@ -142,9 +143,9 @@ function MatchHead({ it, name, tone, cur, style, className }: {
 }
 
 // odd: every other row is shaded a little (by its place in the list, so the stripes stay put while scrolling).
-const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, now, onJump, marks, onMark, onEditCode, poss, editor }: {
+const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, now, onJump, marks, used, onMark, onEditCode, poss, editor }: {
   r: PlayRef; top: number; odd: boolean; tone?: number; videoTime: number; selected: boolean; now: boolean; poss: boolean
-  onJump: (r: PlayRef) => void; marks: string | null; onMark: (r: PlayRef, m: Marker) => void; onEditCode?: (r: PlayRef) => void
+  onJump: (r: PlayRef) => void; marks: string | null; used?: string; onMark: (r: PlayRef, m: Marker) => void; onEditCode?: (r: PlayRef) => void
   editor?: ReactNode
 }) {
   const p = r.play
@@ -152,8 +153,8 @@ const PlayRow = memo(function PlayRow({ r, top, odd, tone, videoTime, selected, 
     <div role="listitem" style={{ top, height: ROW }}
       className={`play-row${odd ? ' odd' : ''}${tone === undefined ? '' : ` tone-${tone}`}${selected && !p.deleted ? ' selected' : ''}${now && !p.deleted ? ' now' : ''}${marks === '' ? ' in-scene' : ''}${p.deleted ? ' deleted' : ''}${editor ? ' editing' : ''}`} onClick={() => { if (!p.deleted) onJump(r) }}
       onContextMenu={onEditCode && p.line !== undefined ? e => { e.preventDefault(); onEditCode(r) } : undefined}
-      title={p.deleted ? t('削除したプレーです（右クリックで元に戻す）') : t('映像 {0}{1}', formatTime(videoTime), marks === '' ? t('・シーンに入っています（マーカーなし）') : '')}>
-      <span className="set">S{p.setNum}</span>
+      title={p.deleted ? t('削除したプレーです（右クリックで元に戻す）') : t('映像 {0}{1}', formatTime(videoTime), marks === '' ? t('・シーンに入っています（マーカーなし）') : '') + (used ? `\n${used}` : '')}>
+      <span className="set">S{p.setNum}{used && <i className="used-dot" role="img" aria-label={used} />}</span>
       <span className="score">{pad2(p.score.home)}-{pad2(p.score.away)}</span>
       <span className={`team${r.teamRole === 'our' ? ' ours' : ''}`}>{r.teamCode}</span>
       <span className="player"><b>{p.jersey}</b> {r.name}</span>

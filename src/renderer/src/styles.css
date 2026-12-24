@@ -488,6 +488,12 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .report-editor .tile.head { background: transparent; border-color: transparent; border-bottom: 1.5px solid var(--text); border-radius: 0; font-weight: 700; }
 .report-editor .tile.rule { height: 8px; padding: 0; background: transparent; border: 0; border-top: 1.5px solid var(--text); border-radius: 0; align-self: center; }
 .report-editor .tile.on { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+.report-editor .tile.dragging { opacity: .45; }
+.report-editor .tile.drop-before { box-shadow: -3px 0 0 var(--primary); }
+.report-editor .tile.drop-after { box-shadow: 3px 0 0 var(--primary); }
+.report-editor .tile.whole.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.report-editor .tile.whole.drop-after { box-shadow: 0 3px 0 var(--primary); }
+.report-editor .page-map-grid.drop-into { background: var(--primary-light); }
 .report-editor .tile.add { grid-column: span 4; height: var(--control-sm); padding: 0 var(--space-3); border: 1px dashed var(--border-strong); background: transparent; color: var(--sub); cursor: pointer; }
 .report-part-picker { grid-column: span 4; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .report-part-picker input { min-width: 0; }
@@ -557,6 +563,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .play-row .mark:hover { color: var(--primary); border-color: var(--primary); }
 .play-row .mark.on { color: #fff; font-weight: 600; }
 .play-row.in-scene { box-shadow: inset 3px 0 0 var(--border-strong); }
+/* In some scene of the project, open or not: a dot beside the set number. */
+.play-row .set { position: relative; }
+.play-row .used-dot { position: absolute; top: 50%; right: -2px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--primary); }
 
 .zone-courts { display: flex; gap: var(--space-5); }
 .zone-court { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }

@@ -96,13 +96,13 @@ async function replaceText(file: string, json: string): Promise<void> {
 
 // On Windows, antivirus scanners, OneDrive and Explorer's preview briefly hold files open, and a
 // copy or rename then fails with EPERM / EBUSY / EACCES. Such locks clear within moments.
+export const isBusy = (e: unknown) => ['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')
 export async function retryBusy<T>(fn: () => Promise<T>, tries = 6): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await fn()
     } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code
-      if (i >= tries || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) throw e
+      if (i >= tries || !isBusy(e)) throw e
       await new Promise(r => setTimeout(r, 50 * i))
     }
   }

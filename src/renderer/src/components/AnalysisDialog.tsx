@@ -1,6 +1,6 @@
 import { dateSpan } from '../../../shared/projectSelection'
 import { useEffect, useMemo, useState } from 'react'
-import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AfterRecTeam, type AttackCount, type AttackRef, type RecRow, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type SideOutRow } from '../../../shared/analysis'
+import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AfterRecTeam, type AttackCount, type AttackRef, type RecRow, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type ServeEffectTypes, type SideOutRow } from '../../../shared/analysis'
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
@@ -163,8 +163,8 @@ function Serves({ list, team }: { list: ReportMatch[]; team: string }) {
   ]
   const groups = [{ head: t('サーブ'), span: 4 + (internal ? 1 : 0) }, { head: t('相手のレセプション'), span: SERVE_GRADES.length }, { head: t('レセプションからの攻撃'), span: 3 }]
   const typeName = (type: string) => serveKind(type) || type
-  const sides = [[team, r.team, 'team'], [t('相手チーム'), r.opponents, 'opp']] as const
-  const tables = (name: string, s: ServeEffectSide, who: Who) => {
+  // The opponents by serve type only: their servers, over all the matches, are not what this report is for.
+  const tables = (name: string, s: ServeEffectTypes & Partial<ServeEffectSide>, who: Who) => {
     const line = (label: string, x: ServeEffectSide['total'], person: string | null, type: string | null): Line => ({
       label,
       picks: servePicks(list, who, person, type, SERVE_GRADES, internal),
@@ -174,15 +174,16 @@ function Serves({ list, team }: { list: ReportMatch[]; team: string }) {
     const total = line('TOTAL', s.total, null, null)
     return (
       <div key={who}>
-        <Table caption={t('サーバー別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.servers)} total={total} />
+        {s.servers && <Table caption={t('サーバー別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.servers)} total={total} />}
         <Table caption={t('サーブの種類別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.types)} total={total} />
-        <Table caption={t('サーバー・種類別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.both)} total={total} />
+        {s.both && <Table caption={t('サーバー・種類別 — {0}', name)} groups={groups} cols={cols} rows={rows(s.both)} total={total} />}
       </div>
     )
   }
   return (
     <>
-      {sides.map(([name, s, who]) => tables(name, s, who))}
+      {tables(team, r.team, 'team')}
+      {tables(t('相手チーム'), r.opponents, 'opp')}
       <p className="hint">{t('全試合の合計。BP%: そのサーブのラリーを取った割合。相手のレセプションは評価ごとの本数、攻撃はそのレセプションからの相手の最初のアタック（効果率は低いほどサーブが効いている）')}</p>
     </>
   )

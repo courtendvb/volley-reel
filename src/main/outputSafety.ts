@@ -1,7 +1,7 @@
 import { realpath, stat, lstat, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { t } from '../shared/i18n'
 import { rallyCutReportPath } from '../shared/rallyCut'
 import type { Match } from '../shared/types'
@@ -40,6 +40,21 @@ export async function assertSafeOutputs(outputs: readonly string[], sources: rea
   for (const path of protectedPaths) {
     const source = await identity(path)
     if (source && aliases.some(a => same(a, source))) reject()
+  }
+}
+
+// Refuses, before anything is encoded, an existing output that another program holds in a way that would
+// stop it being replaced at the end (a player with the video open). Renaming a file onto itself changes
+// nothing and fails in exactly those cases; opening it for writing would miss players that share writing.
+export async function assertNotInUse(outputs: readonly (string | null)[]): Promise<void> {
+  for (const file of outputs) {
+    if (!file) continue
+    try { await retryBusy(() => rename(file, file)) } // a scanner's hold clears within moments
+    catch (e) {
+      if (missing(e)) continue
+      if (!isBusy(e)) throw e
+      throw new Error(t('「{0}」は別のソフトで開かれています（再生中など）。閉じてから、もう一度書き出してください', basename(file)))
+    }
   }
 }
 

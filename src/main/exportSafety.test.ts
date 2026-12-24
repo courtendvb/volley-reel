@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { ffmpegBin, ffprobeBin } from './ffmpegPath'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
@@ -122,6 +122,25 @@ describe('Work folders left by an export that never finished', () => {
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 })
+
+it.runIf(process.platform === 'win32')('stops before encoding when another program has the output open', async () => {
+  const { exporter, events, run, compare, dir, outPath } = await fixture()
+  const encode = vi.fn()
+  Object.assign(exporter, { ffmpeg: encode })
+  // Held as a player that shares reading and writing holds it: only replacing the file fails.
+  const ps = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${outPath}','Open','Read','ReadWrite'); 'ok'; Start-Sleep 30; $f.Close()`])
+  const closed = new Promise<void>(r => ps.once('close', () => r()))
+  await new Promise(r => ps.stdout.once('data', r))
+  try {
+    for (const start of [() => run(), compare]) {
+      await start()
+      expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining('old.mp4') }))
+    }
+  } finally { ps.kill(); await closed }
+  expect(encode).not.toHaveBeenCalled()
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+}, 20000)
 
 it.runIf(process.env.FFMPEG_DIR)('leaves nothing half made when an encode is stopped to close the app', async () => {
   const { exporter, events, run, dir, job } = await fixture()

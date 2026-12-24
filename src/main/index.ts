@@ -27,7 +27,7 @@ import type { CompareSession, CompareSource } from '../shared/videoCompare'
 import { runLength, type CompareExportJob, type CompareExportSide, type CompareRunSide } from '../shared/compareExport'
 import type { ExportJob, ImportProgress, Match, ParsedDVW, PickedAsset, ProjectInit, ProjectSettings, ProjectSummary, SlideFile, PlayerRole, Side } from '../shared/types'
 import { Exporter } from './export'
-import { assertSafeOutputs, matchSourcePaths } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, matchSourcePaths } from './outputSafety'
 import { printPdf } from './printPdf'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
@@ -562,6 +562,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('MP4 に書き出す'), defaultPath: join(dir, `${safe}.mp4`), filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('video', dirname(r.filePath))
+    await assertNotInUse([r.filePath])
     return r.filePath
   })
 
@@ -574,7 +575,9 @@ function registerIpc(): void {
     if (r.canceled || !r.filePaths[0]) return null
     remembered('video', r.filePaths[0])
     const paths = names.map(n => join(r.filePaths[0], `${n}.mp4`))
-    return { paths, existing: paths.filter(p => existsSync(p)) }
+    const existing = paths.filter(p => existsSync(p))
+    await assertNotInUse(existing) // all of them now, not when the run reaches each
+    return { paths, existing }
   })
 
   // Starts in the background and returns at once; progress and the result arrive as export:event.
@@ -598,6 +601,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('MP4 に書き出す'), defaultPath: join(dir, `${safe}.mp4`), filters: [{ name: 'MP4', extensions: ['mp4'] }] })
     if (r.canceled || !r.filePath) return null
     lastCompareDir = dirname(r.filePath)
+    await assertNotInUse([r.filePath])
     return r.filePath
   })
   ipcMain.handle('compare:export', async (e, job: CompareExportJob) => {
@@ -637,6 +641,7 @@ function registerIpc(): void {
     const kind = extname(m.dvwPath).toLowerCase() === '.vsm' ? 'vsm' : 'dvw'
     const scoutPath = scoutPathFor(r.filePath, kind), reportPath = rallyCutReportPath(r.filePath)
     await assertSafeOutputs([r.filePath, scoutPath, reportPath], matchSourcePaths(lib().list()))
+    await assertNotInUse([r.filePath, scoutPath, reportPath])
     return { path: r.filePath, scoutPath, scoutExists: existsSync(scoutPath), reportExists: existsSync(reportPath) }
   })
   ipcMain.handle('rallycut:start', (e, job: RallyCutJob) => {

@@ -24,7 +24,7 @@ import { t } from '../../../shared/i18n'
 import { askYes } from '../components/AskDialog'
 import { confirmExport, type CardSwitches } from '../components/ExportConfirm'
 import { exportOutline } from '../../../shared/exportOutline'
-import { formatLength } from '../format'
+import { errorText, formatLength } from '../format'
 import { ExportPreparation } from './exportPreparation'
 
 const api = window.api
@@ -60,12 +60,12 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
   const failPreparation = (signal: AbortSignal, e: unknown) => {
     if (signal.aborted) return // cancellation already reported, possibly a newer job has started
     preparation.current.finish(signal)
-    setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', (e as Error).message) })
+    setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', errorText(e)) })
   }
   const chooseOutput = async <T,>(choose: () => Promise<T>): Promise<T | null> => {
     try { return await choose() }
     catch (e) {
-      setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', (e as Error).message) })
+      setExportState({ status: 'error', ratio: 0, message: t('書き出しに失敗しました: {0}', errorText(e)) })
       return null
     }
   }

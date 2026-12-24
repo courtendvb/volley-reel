@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { link, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertSafeOutputs, publishFiles, publishOrKeep } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, publishFiles, publishOrKeep } from './outputSafety'
 
 const dirs: string[] = []
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
@@ -106,3 +106,21 @@ it.runIf(windows)('keeps the new files under a free name while an old one stays 
   expect(await readFile(names(3)[1], 'utf8')).toBe('new text')
   expect((await readdir(dir)).sort()).toEqual(['source (2).txt', 'source (3).mp4', 'source (3).txt', 'source.mp4', 'source.txt'])
 }, 20000)
+
+// The same, held for as long as the test needs (share: what it lets others do meanwhile).
+async function holdShare(file: string, share: string) {
+  const ps = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${file}','Open','Read','${share}'); 'ok'; Start-Sleep 30; $f.Close()`])
+  const closed = new Promise<void>(r => ps.once('close', () => r()))
+  await new Promise(r => ps.stdout.once('data', r))
+  return () => { ps.kill(); return closed }
+}
+
+it.runIf(windows)('refuses an output another program has open, and leaves it as it was', async () => {
+  const { dir, source } = await fixture()
+  for (const share of ['Read', 'ReadWrite']) {
+    const release = await holdShare(source, share)
+    try { await expect(assertNotInUse([source])).rejects.toThrow('source.mp4') } finally { await release() }
+  }
+  expect(await readFile(source, 'utf8')).toBe('original')
+  await expect(assertNotInUse([source, join(dir, 'not-there.mp4'), null])).resolves.toBeUndefined()
+}, 30000)

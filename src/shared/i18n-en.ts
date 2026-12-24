@@ -230,6 +230,7 @@ export const EN: Record<string, string> = {
   "この比較を削除（動画は消えません）": "Delete this comparison (the videos stay)",
   "比べる動画を選択": "Choose a video to compare",
   "書き出し中です。終わるか、キャンセルしてからもう一度試してください": "An export is running. Wait for it to finish or cancel it, then try again",
+  "「{0}」は別のソフトで開かれています（再生中など）。閉じてから、もう一度書き出してください": "\"{0}\" is open in another program (for example, playing). Close it, then export again",
   "書き出すクリップがありません": "There are no clips to export",
   "動画が見つかりません（試合 {0}）": "Video not found (match {0})",
   " チャプター.txt": " chapters.txt",

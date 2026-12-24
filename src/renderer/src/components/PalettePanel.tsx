@@ -24,13 +24,11 @@ export function PalettePanel(p: {
   onUse: (anns: Annotation[]) => void
   disabled: boolean
   clipIn: number | null // the active clip's IN (null: a title card is being edited)
-  float?: { onDock: () => void } // always floating (the edit mode, with the side columns away); docking leaves it
 }) {
   const palette = usePalette()
   const [floating, setFloating] = useState(() => load('vr.paletteFloating') === '1')
   useEffect(() => keep('vr.paletteFloating', floating ? '1' : '0'), [floating])
   const badge = palette.items.length ? t('{0} 個', palette.items.length) : undefined
-  if (p.float) return <FloatingPanel title={t('パレット')} onDock={p.float.onDock} dockTitle={t('編集モードを終えて、右の列に戻す')}><PaletteBody {...p} wide onFloat={null} /></FloatingPanel>
   if (!floating) {
     return <Accordion id="palette" icon="palette" title={t('パレット')} badge={badge}><PaletteBody {...p} wide={false} onFloat={() => setFloating(true)} /></Accordion>
   }
@@ -43,6 +41,33 @@ export function PalettePanel(p: {
         <PaletteBody {...p} wide onFloat={null} />
       </FloatingPanel>
     </>
+  )
+}
+
+// The edit mode puts the right column away, palette and all: a button beside its pencil opens the
+// palette over the video only while it is wanted. Putting an item in, a press outside or Esc closes it.
+export function PaletteButton(p: Parameters<typeof PalettePanel>[0]) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: globalThis.PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    // Ahead of the app's own Esc; a name being typed keeps its Esc for itself.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement)) { e.stopPropagation(); setOpen(false) } }
+    window.addEventListener('pointerdown', outside, true)
+    window.addEventListener('keydown', esc, true)
+    return () => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', esc, true) }
+  }, [open])
+  return (
+    <span className="palette-flyout-anchor" ref={box}>
+      <button className={`palette-flyout-btn${open ? ' on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)}
+        title={t('パレット')} aria-label={t('パレット')}><UiIcon name="palette" /></button>
+      {open && (
+        <div className="palette-flyout" role="dialog" aria-label={t('パレット')}>
+          <PaletteBody {...p} onUse={anns => { p.onUse(anns); setOpen(false) }} wide onFloat={null} />
+        </div>
+      )}
+    </span>
   )
 }
 
@@ -178,7 +203,7 @@ function PaletteBody({ selection, onUse, disabled, clipIn, wide, onFloat }: Para
 
 // A panel floating over the app: dragged by its header, sized from its corner (both remembered),
 // kept inside the window. ▾ folds it to its header (remembered too), out of the way of the picture.
-function FloatingPanel({ title, onDock, dockTitle, children }: { title: string; onDock: () => void; dockTitle?: string; children: ReactNode }) {
+function FloatingPanel({ title, onDock, children }: { title: string; onDock: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const [rect, setRect] = useState(() => {
     const saved = (() => { try { return JSON.parse(load('vr.paletteRect') ?? 'null') as { x: number; y: number; w: number; h: number } | null } catch { return null } })()
@@ -213,7 +238,7 @@ function FloatingPanel({ title, onDock, dockTitle, children }: { title: string; 
         <button className="link floating-fold" aria-expanded={!folded} onClick={() => setFolded(f => !f)} title={folded ? t('開く') : t('たたむ')}><Chevron open={!folded} /></button>
         <UiIcon name="palette" className="accordion-icon" /><b>{title}</b>
         <span className="spacer" />
-        <button className="link" onClick={onDock} title={dockTitle ?? t('右の列に戻す')}>{t('⧉ 戻す')}</button>
+        <button className="link" onClick={onDock} title={t('右の列に戻す')}>{t('⧉ 戻す')}</button>
       </div>
       {!folded && <div className="floating-body">{children}</div>}
     </div>

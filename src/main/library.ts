@@ -23,6 +23,7 @@ import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
+import { saveFile } from './saveFile'
 import { needsPrepare, prepare, probe } from './media'
 import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
@@ -702,7 +703,7 @@ export class Library {
   // needs it) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
   async exportScout(id: string, outPath: string, format: 'dvw' | 'vsm'): Promise<number> {
     const r = await this.correctedScout(id, format)
-    await writeFile(outPath, Buffer.from(r.text, r.encoding))
+    await saveFile(outPath, Buffer.from(r.text, r.encoding))
     return r.skipped
   }
 

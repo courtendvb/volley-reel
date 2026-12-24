@@ -1,5 +1,6 @@
 import { CloseGuard } from './closeGuard'
 import { CloseQuestion, stopWork } from './closeWork'
+import { saveFile } from './saveFile'
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -750,7 +751,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: ext === 'xlsx' ? t('Excel に書き出す') : t('スライドを書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: ext === 'pptx' ? 'PowerPoint' : ext === 'xlsx' ? 'Excel' : ext.toUpperCase(), extensions: [ext] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    await writeFile(r.filePath, data)
+    await saveFile(r.filePath, data)
     return r.filePath
   })
   // The match report as an A4 PDF: its page drawn in a hidden window, printed, saved where the user says.
@@ -760,7 +761,7 @@ function registerIpc(): void {
     const r = await dialog.showSaveDialog(win!, { title: t('マッチレポートを PDF に書き出す'), defaultPath: dir ? join(dir, file) : file, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (r.canceled || !r.filePath) return null
     remembered('docs', dirname(r.filePath))
-    await writeFile(r.filePath, await printPdf(html))
+    await saveFile(r.filePath, await printPdf(html))
     return r.filePath
   })
   ipcMain.handle('pack:roster', () => lib().roster())
@@ -776,7 +777,7 @@ function registerIpc(): void {
     if (install) { await lib().importPackData(zip); return { saved: m.name, packs: await lib().packs() } }
     const r = await dialog.showSaveDialog(win!, { title: t('パックを書き出す'), defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, '_')}.vrpack`, filters: [{ name: t('SyncScout Video Editor パック'), extensions: ['vrpack'] }] })
     if (r.canceled || !r.filePath) return { saved: null, packs: await lib().packs() }
-    await writeFile(r.filePath, zip)
+    await saveFile(r.filePath, zip)
     return { saved: r.filePath, packs: await lib().packs() }
   })
   ipcMain.handle('pack:remove', async (_e, id: string) => { await lib().removePack(id); return lib().packs() })

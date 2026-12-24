@@ -10,7 +10,8 @@
 //   project has far fewer contacts, so the state is only the last contact, and a rare state leans on a
 //   coarser one (the skill alone, then the whole).
 // The set chance after a contact = p × (set chance if the team wins the rally) + (1 − p) × (if it loses),
-// so the line moves on every touch, and the most at the end of a close set.
+// so the line moves on every touch, and the most at the end of a close set. A set (toss) is the exception:
+// its evaluation alone would forget how good the pass was, so the chance holds until the attack.
 import { rallyFacts, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
@@ -138,6 +139,7 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
       const cs = contacts(f)
       cs.forEach((p, i) => {
         if (i === cs.length - 1 || !f.server) return // the last contact ends the rally: its point is the end below
+        if (p.skill === 'E') return // a set moves nothing until the attack (one that ends the rally is the end below)
         const srv = unlogit(logit(clamp(model.at(p, f.server))) + shift)
         const rally = weServe ? srv : 1 - srv
         push({ p: blend(score, rally), rally, score, play: p })

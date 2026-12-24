@@ -97,6 +97,16 @@ describe('the line of a set, contact by contact', () => {
     expect(after('*01RQ#').delta).toBeGreaterThan(0)
     expect(after('*01RQ-').delta).toBeLessThan(0)
   })
+  it('holds the chance over a set, until the attack', () => {
+    const set = { codes: ['a09SQ+', '*01RQ#', '*05EQ+', '*01AQ+', 'a09DQ#', 'a09AQ#'], won: 'a' as const }
+    const miss = { codes: ['a09SQ+', '*01RQ#', '*05EQ='], won: 'a' as const } // a set that loses the rally still moves it
+    const d3 = parseDVW(dvwOf([set, miss]))
+    const l3 = [{ d: d3, side: '*' as const, label: 'm' }]
+    const pts = winLine(l3[0], model, teamOdds(l3, model.serverWins))[0].points
+    expect(pts.filter(p => p.play?.skill === 'E').map(p => [p.play!.effect, p.end])).toEqual([['=', true]])
+    const attack = pts.findIndex(p => p.play?.code.startsWith('*01AQ+'))
+    expect(pts[attack - 1].play?.code.startsWith('*01RQ#')).toBe(true)
+  })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)
     expect(s).toHaveLength(3)

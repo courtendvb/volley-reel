@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { formationOf, keepBend, keepIn, movePlayer, P1_PRESETS, RUN_POINTS, runsOf, type Run, type RunEdits, type RunPoint, type TeamRuns } from '../../../shared/rotationRuns'
-import { colorOf, rotationChart } from '../../../shared/rotationScoutHtml'
+import { colorOf, DEFAULT_CHART, planPoint, planTeamPoint, rotationPlan } from '../../../shared/rotationScoutHtml'
 import type { Place, RotationScout } from '../../../shared/rotationScout'
 import type { TeamPt } from '../../../shared/rotationBoard'
 import { t } from '../../../shared/i18n'
@@ -8,11 +8,11 @@ import { t } from '../../../shared/i18n'
 // Chart A redrawn by hand: one rotation's court, large. Either the players are dragged to where they
 // stand to receive, or each run-in by a handle on its start, its two bends and its end. What was
 // dragged is kept (onRuns) when the pointer is let go.
-// The court with room around it for the bends that go outside.
-const VIEW = '-34 -28 168 236'
-const at = (p: TeamPt) => ({ x: (1 - p.u) * 100, y: p.v * 200 }) // as the chart draws it
 
-export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScout; runs: TeamRuns; onRuns: (runs: TeamRuns) => void }) {
+export function RotationRunEditor({ scout, runs, bottom, onRuns }: { scout: RotationScout; runs: TeamRuns; bottom: boolean; onRuns: (runs: TeamRuns) => void }) {
+  // The team is on the half it has on the sheet; the court with room around it for the bends that go outside.
+  const view = bottom ? '-34 -8 168 236' : '-34 -28 168 236'
+  const at = (p: TeamPt) => { const [x, y] = planPoint(p, bottom); return { x, y } }
   const [rot, setRot] = useState(1)
   const [drag, setDrag] = useState<{ place: Place; point: RunPoint; edits: RunEdits; player?: undefined } | { player: number; edits: RunEdits } | null>(null)
   const [moving, setMoving] = useState<'players' | 'runs'>('players')
@@ -25,7 +25,7 @@ export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScou
     const m = over.current?.getScreenCTM()
     if (!drag || !m) return
     const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
-    const raw = { u: 1 - q.x / 100, v: q.y / 200 }
+    const raw = planTeamPoint(q.x, q.y, bottom)
     const to = drag.player === undefined && (drag.point === 'c1' || drag.point === 'c2') ? keepBend(raw) : keepIn(raw)
     if (drag.player !== undefined) { setDrag({ ...drag, edits: movePlayer(r, drag.edits, drag.player, to) }); return }
     const run = list.find(x => x.place === drag.place)!
@@ -58,8 +58,8 @@ export function RotationRunEditor({ scout, runs, onRuns }: { scout: RotationScou
         {moving === 'runs' && list.length > 1 && [null, ...list.map(x => x.place)].map(p => <button key={p ?? 'all'} className={only === p ? 'primary' : ''} aria-pressed={only === p} style={p && only !== p ? { color: colorOf(p) } : undefined} onClick={() => setOnly(p)}>{p ? `● ${list.find(x => x.place === p)!.jersey}` : t('全部の矢印')}</button>)}
       </div>}
       <div style={{ position: 'relative', height: '60vh', minHeight: 320, aspectRatio: '168 / 236', background: '#FFFFFF', flex: 'none' }}>
-        <div style={{ position: 'absolute', inset: 0 }} dangerouslySetInnerHTML={{ __html: rotationChart(r, undefined, edits).replace(/viewBox="[^"]*"/, `viewBox="${VIEW}" style="width:100%;height:100%"`) }} />
-        <svg ref={over} viewBox={VIEW} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', overflow: 'visible' }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
+        <div style={{ position: 'absolute', inset: 0 }} dangerouslySetInnerHTML={{ __html: rotationPlan(r, { ...DEFAULT_CHART, bottom }, edits).replace(/viewBox="[^"]*"/, `viewBox="${view}" style="width:100%;height:100%"`) }} />
+        <svg ref={over} viewBox={view} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', overflow: 'visible' }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
           {moving === 'players' && formationOf(r, edits).map((s, i) => (
             <circle key={i} data-player={i} cx={at(s.at).x} cy={at(s.at).y} r={9} fill="transparent" stroke="#F59E0B" strokeWidth={0.8} strokeDasharray="2 2" style={{ cursor: 'grab' }}
               onPointerDown={e => { e.preventDefault(); over.current?.setPointerCapture(e.pointerId); setDrag({ player: i, edits }) }} />

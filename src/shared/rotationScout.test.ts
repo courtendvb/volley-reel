@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS, rotationScout, TABLE_IDS, teamCalls, topCalls, type TableData } from './rotationScout'
-import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml } from './rotationScoutHtml'
+import { DEFAULT_CHART, OPP_KINDS, planPoint, planTeamPoint, rotationChart, rotationPlan, rotationScoutHtml, seenTable } from './rotationScoutHtml'
+import { FLOORS } from './rotationCourtFloor'
 import { rotationScoutXlsx } from './rotationScoutXlsx'
 import { DEFAULT_EDITS, defaultRun, formationOf, movePlayer, P1_PRESETS, readRuns, readTeamRuns, runsOf } from './rotationRuns'
 import type { ParsedDVW, Play, Rally } from './types'
@@ -82,14 +83,64 @@ describe('rotation scouting sheet', () => {
     for (const ids of [PRESETS.distribution, TABLE_IDS.slice(0, 8), TABLE_IDS.slice(8, 16), TABLE_IDS.slice(10)]) {
       const some = rotationScout([d], 'IRI', ids)!
       for (const opp of OPP_KINDS) {
-        const kind = { ...DEFAULT_CHART, share: true, formation: opp !== 'none', opp }
+        const kind = { ...DEFAULT_CHART, share: true, formation: opp !== 'none', opp, tilt: true }
         const html = rotationScoutHtml(some, kind)
         expect(html).toContain('>P1<')
         expect(html).not.toMatch(/NaN|undefined|Infinity/)
         expect(rotationChart(some.rotations[2], kind)).not.toMatch(/NaN|undefined/)
+        expect(rotationPlan(some.rotations[2], kind)).not.toMatch(/NaN|undefined/)
         expect(rotationScoutXlsx(some, {}, kind).length).toBeGreaterThan(1000)
       }
     }
+  })
+  it('tilts the court on the sheet, and keeps it from above for moving players', () => {
+    const rot = rotationScout([d], 'IRI')!.rotations[0], tilted = { ...DEFAULT_CHART, tilt: true }
+    // The court's corners: the far end line (the team's), then the near one.
+    const court = rotationChart(rot, tilted).match(/<polygon points="([^"]+)" fill="#FFFFFF"/)![1].split(' ').map(q => q.split(',').map(Number))
+    expect(court[1][0] - court[0][0]).toBeLessThan(court[2][0] - court[3][0])
+    expect(court[0][1]).toBeLessThan(court[3][1])
+    expect(rotationPlan(rot, tilted)).toContain('<rect x="0" y="0" width="100" height="200"')
+    expect(rotationChart(rot)).toBe(rotationPlan(rot))
+  })
+  it('puts the team at the bottom, and turns the court tables to match', () => {
+    const s = rotationScout([d], 'IRI')!, bottom = { ...DEFAULT_CHART, bottom: true }
+    const u = 0.2, v = 0.1
+    expect(planPoint({ u, v })).toEqual([80, 20])
+    expect(planPoint({ u, v }, true)).toEqual([20, 180])
+    expect(planTeamPoint(20, 180, true)).toEqual({ u: 0.2, v: expect.closeTo(0.1) })
+    const table = s.rotations[0].tables[0]
+    expect(table.kind).toBe('grid')
+    expect(grid(seenTable(table, bottom))).toEqual([...grid(table)].reverse())
+    expect(rotationScoutHtml(s, bottom)).toContain('net at the top')
+    for (const tilt of [false, true]) for (const opp of OPP_KINDS) {
+      expect(rotationChart(s.rotations[0], { ...bottom, share: true, tilt, opp })).not.toMatch(/NaN|undefined/)
+    }
+  })
+  it('paints the court floor each way, flat and tilted', () => {
+    const s = rotationScout([d], 'IRI')!, rot = s.rotations[0]
+    for (const floor of FLOORS) for (const tilt of [false, true]) {
+      const svg = rotationChart(rot, { ...DEFAULT_CHART, floor, tilt })
+      expect(svg).not.toMatch(/NaN|undefined|Infinity/)
+      expect(svg).toBe(rotationChart(rot, { ...DEFAULT_CHART, floor, tilt })) // the boards don't move
+    }
+    expect(rotationChart(rot, { ...DEFAULT_CHART, floor: 'share' })).toContain('fill="#F97316"')
+    expect(rotationChart(s.rotations[2], { ...DEFAULT_CHART, floor: 'share' })).not.toContain('fill="#F97316"') // no sets
+    expect(rotationScoutHtml(s, { ...DEFAULT_CHART, floor: 'share' })).toContain('shaded by the share of the sets')
+    // Flat, the team at the top (100 x 200 for 9 x 18 m): the squares shaded, by their top left corner.
+    const squares = (rotation: number) => {
+      const svg = rotationChart({ ...rot, rot: rotation, shareN: 4, shares: { left: 0.25, middle: 0.25, right: 0.25, pipe: 0.25 } }, { ...DEFAULT_CHART, floor: 'share' })
+      return [...svg.matchAll(/<polygon points="([^"]+)" fill="#F97316"/g)].map(m => {
+        const c = m[1].split(' ').map(q => q.split(',').map(Number))
+        const xs = c.map(p => p[0]), ys = c.map(p => p[1])
+        expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)].map(Math.round)).toEqual([33, 33]) // 3 m x 3 m
+        return `${Math.round(Math.min(...xs))},${Math.round(Math.min(...ys))}`
+      })
+    }
+    expect(squares(1)).toEqual(['67,67', '33,67', '0,67', '33,33']) // zone 4 (their left, on the picture's right), 3, 2 at the net, the pipe behind
+    expect(squares(4)).toEqual(['67,67', '33,67', '0,33', '33,33']) // the right side from zone 1
+    // Its figure goes with it (17 across, 50 down: the zone 1 square).
+    const figures = rotationChart({ ...rot, rot: 4 }, { ...DEFAULT_CHART, floor: 'share', share: true })
+    expect(figures).toContain('x="17.0" y="50.0"')
   })
   it('counts a player who changed number between matches as one', () => {
     const renumbered = { ...d, plays: d.plays.map(p => (p.side === 'a' && p.jersey === 2 ? { ...p, jersey: 12 } : p)) }

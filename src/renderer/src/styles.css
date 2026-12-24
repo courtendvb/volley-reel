@@ -792,7 +792,11 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .modal.report-board .row { display: flex; gap: var(--space-2); align-items: center; }
 .modal.report-board .row > .grow { flex: 1; }
 .modal.report-board .board-view { flex-wrap: wrap; }
-.modal.report-board .board-view label.top { display: inline-flex; align-items: center; gap: var(--space-1); }
+.modal.report-board .board-view .zoom-field { display: inline-flex; align-items: center; gap: var(--space-1); }
+.zoom-field input[type="number"] { box-sizing: border-box; width: 64px; height: var(--control-sm); padding: 0 var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.report-editor .zoom-field input[type="range"] { flex: 1; min-width: 0; }
+/* The up and down buttons are always shown, not only under the pointer. */
+.zoom-field input[type="number"]::-webkit-inner-spin-button { opacity: 1; }
 .report-board .board-view input[type="range"] { width: 120px; }
 .board-slots { display: flex; gap: var(--space-3); padding: var(--space-4); background: var(--soft); border-radius: var(--radius-md); }
 .board-slot { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }

@@ -7,7 +7,8 @@ import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type
 import { useEffect, useRef, useState } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { ZoomField } from './ZoomField'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
 import { MAX_CHARTS, resizeSplit, SPLIT_BY, splitValues, startSplit, unsplit } from '../../../shared/serveSplit'
@@ -374,10 +375,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
             {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
           </div>}
-          {b.type === 'board' && <label className="top">{t('図の拡大率')}
-            <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
-            <span>{b.zoom ?? 100}%</span>
-          </label>}
+          {b.type === 'board' && <ZoomField key={`${template.id}:${b.id}:zoom`} value={b.zoom ?? 100} onChange={n => putBlock({ zoom: n === 100 ? undefined : n })} />}
           {b.type === 'board' && b.pan && <button className="link" onClick={() => putBlock({ pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           {b.type === 'board' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('コートを下地にする')}</label>}
           {b.type === 'board' && !b.plain && <div className="row">

@@ -199,13 +199,14 @@ export function winRally(sets: WinSet[], play: Play): WinRally | null {
 // steps[k].at: the video time its contact happens (the first, the rally's start, at −Infinity), never before
 // the contact ahead of it (scouted times can be out of order);
 // spot: where in the picture (0..1) the change pops up, above the player who touched it.
-export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt }[]; rest: number[] }
-export function winOverlay(r: WinRally, team: string, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
+// opp: that player is on the other team, so the pop shows the change as their own chance sees it.
+export interface WinOverlay { team: string; color?: string; set: number; past: number[]; steps: { at: number; p: number; spot?: Pt; opp?: boolean }[]; rest: number[] }
+export function winOverlay(r: WinRally, team: string, side: Side, offsetSec: number, color?: string, spotOf?: (p: Play) => Pt | null): WinOverlay {
   let at = -Infinity
   return { team, ...(color ? { color } : {}), set: r.set, past: r.past, rest: r.rest, steps: r.steps.map((s, k) => {
     const spot = k && s.play ? spotOf?.(s.play) ?? null : null
     if (k && s.play) at = Math.max(at, s.play.time + offsetSec)
-    return { at, p: s.p, ...(spot ? { spot } : {}) }
+    return { at, p: s.p, ...(spot ? { spot, ...(s.play!.side !== side ? { opp: true } : {}) } : {}) }
   }) }
 }
 
@@ -243,7 +244,8 @@ export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: W
   const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
   const pops = w.steps.flatMap((s, j): WinPop[] => {
     if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
-    const d = changeOf(w, j)
+    // By the player's own team: what lowers the drawn team's chance raises the other's by as much.
+    const d = s.opp ? -changeOf(w, j) : changeOf(w, j)
     return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
   })
   return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }

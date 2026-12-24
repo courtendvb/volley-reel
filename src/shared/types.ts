@@ -1,6 +1,7 @@
 import type { CodeRows, CodeTable } from './codeTable'
 import type { TeamRuns } from './rotationRuns'
 import type { SheetLayouts } from './sheetSlots'
+import type { TeamCodeCharts } from './attackCodeCharts'
 import type { ReportContents, ReportTemplate, SavedReport } from './customReport'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
@@ -168,6 +169,7 @@ export interface ProjectSettings {
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
   rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
   sheetLayouts?: SheetLayouts // what the player sheet puts where, for the positions changed by hand (shared/sheetSlots.ts)
+  attackCodeCharts?: TeamCodeCharts // the attack sheet split by attack code: the charts chosen by hand, by team code and player key (shared/attackCodeCharts.ts)
   reportTemplates?: ReportTemplate[] // the custom report's forms (shared/customReport.ts): the library's, the same in every project
   reportContent?: ReportContents // what is written into them, by form and opponent
   reportSaved?: SavedReport[] // reports kept as they were made

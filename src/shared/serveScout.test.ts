@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cardNotes, eff, serveLine, serveScout, serveTypeOf, sheetPages, type Server, type ServeLine } from './serveScout'
-import { cones, court, courses, serveScoutHtml } from './serveScoutHtml'
+import { attackShape, chartFloor, serveSheetShape, cones, court, COURT_LOOK, COURT_SHAPES, card, courtShapeId, courses, serveScoutHtml } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) serves: jersey, type (Q jump, M and H float), effect, where it landed.
@@ -52,6 +52,27 @@ describe('serve scouting sheet', () => {
     expect(n(pages[0])).toEqual([['S50', 'S10', 'OP40', 'OP5'], ['OH60', 'OH55', 'OH30', 'OH20'], ['MB45', 'MB40', 'MB35', 'OH12']])
     expect(n(pages[1])).toEqual([['S3', 'MB8', 'null4']])
     expect(n(sheetPages(list.map(s => (s.counts.n === 8 ? { ...s, counts: { ...s.counts, n: 15 } } : s)))[0])[2][3]).toBe('MB15')
+  })
+  it('draws the flat courts taller on the serve sheet, four to a row as ever', () => {
+    const flatLook = { ...COURT_LOOK, shape: COURT_SHAPES.find(x => x.id === 'flat')!.shape }
+    const cards = (html: string) => html.match(/<div class="card/g)!.length
+    expect(serveScoutHtml(r, {}, undefined, flatLook).match(/<section class="row flat">/g)).toHaveLength(3)
+    expect(serveScoutHtml(r)).not.toContain('<section class="row flat">')
+    expect(cards(serveScoutHtml(r, {}, undefined, flatLook))).toBe(cards(serveScoutHtml(r)))
+    // Its own plan: 1.6–1.7 times as long as wide, hits from wide and deep inside it.
+    const f = chartFloor(serveSheetShape(flatLook.shape)), [l, b] = f.on(0, 0), [rt, t] = f.on(1, 1)
+    expect((b - t) / (rt - l)).toBeGreaterThan(1.6); expect((b - t) / (rt - l)).toBeLessThan(1.7)
+    const deepest = 0.5 + 1.155 / 2 // of the serves in real scouts
+    expect(f.on(-0.1, deepest)[0]).toBeGreaterThan(0); expect(f.on(1.1, deepest)[1]).toBeGreaterThan(0)
+    expect(f.on(0.5, deepest)[1]).toBeLessThan(2) // and no empty room over them
+    expect(serveSheetShape()).toBe(COURT_SHAPES[0].shape)
+  })
+  it('keeps what the sheet can tell on the one line for notes the flat sheet has', () => {
+    const s = { ...r.servers[0], counts: { ...r.servers[0].counts, n: 10 }, courses: { 1: 6, 4: 4 } }
+    const html = card(s, undefined, COURT_LOOK, false, false, 1)
+    expect(html.match(/class="note/g)).toHaveLength(1)
+    expect(html).toContain('Zone1 Main · <b>※ Many Short</b>')
+    expect(card(s).match(/class="note/g)).toHaveLength(4)
   })
   it('puts players with no position in the empty places of the first page, most serves first', () => {
     let k = 0
@@ -194,5 +215,40 @@ describe('serve index', () => {
     const r = { code: 'X', name: 'X', matches: 1, dates: [], total: { n: 0, err: 0, ace: 0, pos: 0, idx: 0, brk: 0 }, servers: [] }
     expect(serveScoutHtml(r)).not.toMatch(/Idx|serve index/)
     expect(serveScoutHtml(r, {}, undefined, undefined, true)).toContain('<th>Idx</th>')
+  })
+})
+
+describe('the flat court', () => {
+  const flat = COURT_SHAPES.find(x => x.id === 'flat')!.shape, f = chartFloor(flat)
+  it('is as wide at the far end as at the near one, no taller than wide, with equal halves', () => {
+    const width = (u: number) => f.on(1, u)[0] - f.on(0, u)[0], y = (u: number) => f.on(0, u)[1]
+    expect(width(1)).toBeCloseTo(width(0))
+    expect(y(0) - y(0.5)).toBeCloseTo(y(0.5) - y(1))
+    expect(f.h).toBeLessThanOrEqual(f.w)
+    expect(y(0) - y(1)).toBeLessThanOrEqual(width(0))
+  })
+  it('keeps hits and landings wide of the court, and the deepest server, inside the drawing', () => {
+    for (const [x, u] of [[-0.1, 1.2], [1.1, 1.2], [-0.05, 0], [1.05, 0]]) {
+      const [px, py] = f.on(x, u)
+      expect(px).toBeGreaterThanOrEqual(0); expect(px).toBeLessThanOrEqual(f.w)
+      expect(py).toBeGreaterThanOrEqual(0); expect(py).toBeLessThanOrEqual(f.h)
+    }
+    expect(court([], 'x', { ...COURT_LOOK, shape: flat })).toContain(`viewBox="0 0 100 ${flat.height}"`)
+  })
+  it("leaves out the back of the attackers' side on an attack chart, so the side attacked is larger", () => {
+    const a = attackShape(flat), g = chartFloor(a), half = (x: typeof f) => (x.on(0, 0)[1] - x.on(0, 0.5)[1]) / x.h
+    expect(half(g)).toBeGreaterThan(half(f) * 1.4)
+    expect(g.on(0.5, 0.5 + 0.55 / 2)[1]).toBeGreaterThan(0) // the deepest back-row hits still show
+    expect(g.on(0.5, 1)[1]).toBeLessThan(0) // the end line doesn't
+    const [x, u] = g.under(...g.on(0.3, 0.7))!
+    expect(x).toBeCloseTo(0.3); expect(u).toBeCloseTo(0.7)
+    const look = { ...COURT_LOOK, shape: flat }
+    expect(court([], 'x', look, true, undefined, true)).toContain(`viewBox="0 0 100 ${a.height}" data-beyond="0.8"`)
+    expect(court([], 'x', look)).not.toContain('data-beyond')
+    for (const s of COURT_SHAPES.filter(s => s.id !== 'flat')) expect(attackShape(s.shape)).toBe(s.shape)
+  })
+  it('is still known in a saved report, where the shape is a copy', () => {
+    for (const x of COURT_SHAPES) expect(courtShapeId(JSON.parse(JSON.stringify(x.shape)))).toBe(x.id)
+    expect(courtShapeId()).toBe('std')
   })
 })

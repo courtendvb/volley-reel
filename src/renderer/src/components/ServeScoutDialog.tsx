@@ -9,7 +9,7 @@ import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
 import { serveColors } from '../keys'
-import { court, COURT_LOOK, COURT_SHAPE, COURT_SHAPES, DOT_SIZE, serveScoutHtml, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
+import { court, COURT_LOOK, COURT_SHAPES, courtShapeId, DOT_SIZE, serveScoutHtml, serveSheetShape, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
@@ -150,7 +150,7 @@ function chartCourtIn(el: Element): ChartCourt | undefined {
   if (!(net > 0 && end >= net)) return undefined
   const cell = el.getBoundingClientRect(), r = svg.getBoundingClientRect(), aspect = vb.width / vb.height
   const w = Math.min(r.width, r.height * aspect), h = w / aspect, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2
-  return { shape: { persp: 2 * (end / net - 1), height: vb.height }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
+  return { shape: { persp: 2 * (end / net - 1), height: vb.height, half: end / 2, ...(svg.dataset.beyond ? { beyond: Number(svg.dataset.beyond) } : {}) }, box: [(x - cell.left) / cell.width, (y - cell.top) / cell.height, w / cell.width, h / cell.height] }
 }
 type Picked = Under & { on: string } // on: the figures in it (reportBoard.ts figureMark)
 function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, content, onContent }: { html: string; zoom: number; onDrawn: (report: DrawnReport) => void
@@ -608,7 +608,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         setSaved(await api.saveCard(name, 'xlsx', attackScoutXlsx(ra, courts, shown, logoPic ?? undefined, courtLook.cone, look.shape, fan)))
       } else if (r) {
         const courts: Record<string, Pic> = {}
-        for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, look, false)) // the cones go in as shapes
+        for (const s of r.servers) courts[s.key] = await courtPng(court(s.lines, `${s.jersey}`, { ...look, shape: serveSheetShape(look.shape) }, false)) // the cones go in as shapes
         setSaved(await api.saveCard(name, 'xlsx', serveScoutXlsx(r, courts, shown, logoPic ?? undefined, look.cone, look.shape, internal, look.typeColors)))
       }
     } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
@@ -694,8 +694,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="none">{t('コーン: なし')}</option>
           </select>
           </>}
-          <select value={COURT_SHAPES.find(x => x.shape === (look.shape ?? COURT_SHAPE))?.id ?? 'std'} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
-            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{t('コート角度: {0}', x.label)}</option>)}
+          <select value={courtShapeId(look.shape)} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
+            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{x.id === 'flat' ? t('コート角度: 平面図（2D）') : t('コート角度: {0}', x.label)}</option>)}
           </select>
           </>}
           <span className="report-actions">

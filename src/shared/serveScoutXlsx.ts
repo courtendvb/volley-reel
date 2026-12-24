@@ -3,7 +3,7 @@
 // kinds of serve, courses and lines for notes), so the staff can carry on editing it; the second the
 // same numbers as a table. Pure: the courts and photos come in as pictures already drawn.
 import { aceHot, cardNotes, COURSE_NAMES, COURSES, PER_ROW, sheetPages, SERVE_TYPES, TYPE_NAMES, type Server, type ServeScout } from './serveScout'
-import { cones, COURT_SHAPE, courtView, TYPE_COLOR, type ConeShape, type CourtShape, type TypeColors } from './serveScoutHtml'
+import { cones, COURT_SHAPE, courtView, serveSheetShape, TYPE_COLOR, type ConeShape, type CourtShape, type TypeColors } from './serveScoutHtml'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
 import type { PlayerRole } from './types'
 
@@ -14,11 +14,14 @@ const share = (n: number, of: number) => (of ? n / of : '–')
 const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 const COLS = 5, COL_W = 6.5, GAP_W = 1.5 // a card's columns and their width; the gap between cards
-const ROW_PT = 15, HEAD = 3, COURT_ROWS = 8, TYPE_ROWS = 2, NOTE_ROWS = 4
-const BLOCK = HEAD + COURT_ROWS + TYPE_ROWS + 2 + NOTE_ROWS // a card's rows
+const ROW_PT = 15, HEAD = 3, TYPE_ROWS = 2
+// The court's rows and the rows for notes: the flat court is taller, for fewer notes.
+const rowsOf = (g: CourtShape) => (g.persp === 0 ? { court: 14, notes: 1 } : { court: 8, notes: 4 })
+const blockOf = (g: CourtShape) => HEAD + rowsOf(g).court + TYPE_ROWS + 2 + rowsOf(g).notes // a card's rows
 const TOP = 4 // a page's rows above the cards
 
 function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): void {
+  const { court: COURT_ROWS, notes: NOTE_ROWS } = rowsOf(shape)
   const c = s.counts, notes = cardNotes(s), pct: CellStyle = { percent: true, align: 'center', bold: true, size: 11 }
   // The photo in the first column, beside the name and the numbers.
   put(sh, row, col, '', {}, [HEAD, 1])
@@ -78,8 +81,9 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
 }
 
 // courts / photos: by player key. logo: the team's, at the top left of each page (none: the place is left empty).
-// cone: the cones' shape (none: no cones). withIdx: the serve index too (the team's own: src/internal/README.md).
-export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): Uint8Array {
+// courts drawn in serveSheetShape(look). cone: the cones' shape (none: no cones). withIdx: the serve index too (the team's own: src/internal/README.md).
+export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photos: Record<string, Pic> = {}, logo?: Pic, cone: ConeShape = 'polygon', look: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): Uint8Array {
+  const shape = serveSheetShape(look), BLOCK = blockOf(shape)
   const sh = sheet('Serve scouting', { fitPage: true, noGrid: true })
   for (let i = 0; i < PER_ROW * (COLS + 1) - 1; i++) sh.widths.set(i, i % (COLS + 1) === COLS ? GAP_W : COL_W)
   const t = r.total, when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
@@ -112,7 +116,7 @@ export function serveScoutXlsx(r: ServeScout, courts: Record<string, Pic>, photo
       line.forEach((s, i) => { if (s) card(sh, s, row, i * (COLS + 1), courts[s.key], photos[s.key], cone, shape, withIdx, TC) })
       row += BLOCK + 1
     }
-    put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8 }, [1, 23])
+    put(sh, row, 0, (withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : '') + 'BP% = serves whose rally was won · S= errors · Ace # · Course: the serves in play (Short: zones 2 3 4 and the near half of 9 8 7) · Cone: where most serves of a kind go', { color: MUTED, size: 8, shrink: true }, [1, 23])
     row += 1
     if (k < pages.length - 1) sh.breaks.push(row)
   })

@@ -57,8 +57,8 @@
   コミットは「何がどう変わったか」を命令形の 1 行で（例: `Keep recent projects from vanishing from the home list`）。
   PR 本文は短く、利用者から見た変化を書く。
 - README・docs・`src/internal/README.md` は日本語。機能を足したり挙動を変えたら、該当する README の説明も直す。
-- UI の文字列は**日本語でコードに書き**、英語・スペイン語は `src/shared/i18n-en.ts` / `i18n-es.ts`
-  （チーム専用は `src/internal/i18n-*.ts`）に足す。足し忘れると英語版に日本語が出るので、新しい文字列には必ず訳を付ける。
+- UI の文字列は**日本語でコードに書き**、英語・スペイン語・ポルトガル語（ブラジル）・イタリア語は
+  `src/shared/i18n-{en,es,pt,it}.ts`（チーム専用は `src/internal/i18n-*.ts`）に足す。4 言語とも必ず訳を付ける（欠けるとテストが落ちる）。
 - 用語（ユーザーが決めたもの）:
   - セッターの配分は「**セット配分**」／"Set distribution"。「トス配分」とは書かない。
   - 許可したアカウントだけに出る機能は「**チーム専用**」（英語のコメントでは "the team's own features"）。「身内版」「internal」と呼ばない。

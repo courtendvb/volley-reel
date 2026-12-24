@@ -54,5 +54,5 @@ setx VR_INTERNAL_EMAILS "a@example.com,b@example.com"
 
 1. コードは `src/internal/` に置く
 2. 本体から呼ぶ所は、`useInternal()` が true のときだけ出す
-3. 文言（`t('…')` の日本語）は `src/internal/i18n-en.ts`・`i18n-es.ts` に入れる（`shared/i18n.ts` が足す）
+3. 文言（`t('…')` の日本語）は `src/internal/i18n-en.ts`・`i18n-es.ts`・`i18n-pt.ts`・`i18n-it.ts` に入れる（`shared/i18n.ts` が足す）
 4. サイトとマニュアル（`site/`）には書かない

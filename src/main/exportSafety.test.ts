@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:f
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { clearOldWork, Exporter } from './export'
+import { stopWork } from './closeWork'
 import type { ExportJob } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
@@ -138,5 +139,17 @@ it.runIf(process.platform === 'win32')('stops before encoding when another progr
   } finally { ps.kill(); await closed }
   expect(encode).not.toHaveBeenCalled()
   expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+}, 20000)
+
+it.runIf(process.env.FFMPEG_DIR)('leaves nothing half made when an encode is stopped to close the app', async () => {
+  const { exporter, events, run, dir, job } = await fixture()
+  const png = execFileSync(ffmpegBin(), ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x180', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-'])
+  job.items = [{ kind: 'card', png, durationSec: 3600 }]
+  const pending = run()
+  await vi.waitFor(() => expect(events.mock.calls.some(([e]) => e.type === 'progress' && e.ratio > 0)).toBe(true), { timeout: 10000 })
+  await stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }])
+  expect(exporter.running).toBe(false)
+  await pending
   expect(await readdir(dir)).toEqual(['old.mp4'])
 }, 20000)

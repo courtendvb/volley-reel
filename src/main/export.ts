@@ -20,7 +20,8 @@ import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
-import { assertNotInUse, assertSafeOutputs, publishFiles } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, publishOrKeep } from './outputSafety'
+import { blankPng, layerRuns, pictureList } from './layerRuns'
 
 class ExportCancelled extends Error {
   constructor() { super('cancelled') }
@@ -28,6 +29,9 @@ class ExportCancelled extends Error {
 
 // Keep the final rename on the destination filesystem, even for projects on another drive.
 const stagingPath = (file: string) => join(dirname(file), '.vr-' + randomUUID() + '.mp4')
+
+// "<video> チャプター.txt" beside the MP4.
+const chaptersFile = (video: string) => video.replace(/\.mp4$/i, '') + t(' チャプター.txt')
 
 const WORK = '.vr-export-work-'
 const OLD_WORK_MS = 24 * 3600 * 1000
@@ -41,12 +45,16 @@ export async function clearOldWork(dir: string, now = Date.now()): Promise<void>
 }
 
 export class Exporter {
-  private async publish(temp: string, target: string): Promise<number> {
+  // The finished files into place; under a free name when another program holds the old ones.
+  private async publish(temp: string, target: string, chapters?: { staged: string; target: string }): Promise<{ outPath: string; sizeBytes: number; inUse?: string; chaptersPath?: string }> {
     const { size } = await stat(temp)
     if (!size) throw new Error(t('動画ファイルが空です。'))
     if (this.cancelled) throw new ExportCancelled()
-    await rename(temp, target)
-    return size
+    const [outPath, chaptersPath] = await publishOrKeep([{ staged: temp, target }, ...(chapters ? [chapters] : [])], n => {
+      const other = target.replace(/(\.mp4)?$/i, (ext = '') => ` (${n})${ext}`)
+      return chapters ? [other, chaptersFile(other)] : [other]
+    })
+    return { outPath, sizeBytes: size, ...(outPath !== target ? { inUse: target } : {}), ...(chaptersPath ? { chaptersPath } : {}) }
   }
 
   private child: ChildProcess | null = null
@@ -65,7 +73,7 @@ export class Exporter {
     const temp = stagingPath(job.outPath)
     let result: ExportEvent | null = null
     let cleanWork = false
-    const chaptersPath = job.chapters?.length && job.chaptersText ? job.outPath.replace(/\.mp4$/i, '') + t(' チャプター.txt') : null
+    const chaptersPath = job.chapters?.length && job.chaptersText ? chaptersFile(job.outPath) : null
     const chaptersTemp = chaptersPath ? `${temp}.txt` : null
     const check = () => assertSafeOutputs([job.outPath, ...(chaptersPath ? [chaptersPath] : [])], [...protectedPaths(), ...job.items.flatMap(it => it.kind === 'clip' ? [videoOf(it.matchId), files.sound(it.matchId)] : [])])
     try {
@@ -100,11 +108,11 @@ export class Exporter {
         if (it.kind === 'card') {
           const png = join(workDir, `card${i}.png`)
           await writeFile(png, it.png)
-          await this.ffmpeg(await cardArgs(it, png, job, workDir, i, enc, seg), report)
+          await this.ffmpeg(await cardArgs(it, png, job, workDir, i, enc, seg), report, workDir)
         } else {
           const video = videoOf(it.matchId)
           if (!video || !existsSync(video)) throw new Error(t('動画が見つかりません（試合 {0}）', it.matchId))
-          await this.ffmpeg(await clipArgs(it, video, job, workDir, i, enc), report)
+          await this.ffmpeg(await clipArgs(it, video, job, workDir, i, enc), report, workDir)
           if (hasNarration(it.narration) && voices.has(i) && it.narration.sec > clipPlayedSec(it, it.timing)) {
             // The voice is longer than the clip: its picture repeats until the voice ends (the pieces are the same encode, so a copy).
             const pass = join(workDir, `pass${String(i).padStart(4, '0')}.mp4`)
@@ -154,15 +162,12 @@ export class Exporter {
         const ch = chapterText(chapterList!, segStart[segments.length])
         await writeFile(chaptersTemp, ch.text, 'utf8')
         await check()
-        const { size } = await stat(temp)
-        if (!size) throw new Error(t('動画ファイルが空です。'))
-        if (this.cancelled) throw new ExportCancelled()
-        await publishFiles([{ staged: temp, target: job.outPath }, { staged: chaptersTemp, target: chaptersPath }])
-        result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes: size, chaptersPath, chapterCount: job.chapters.length, shortChapters: ch.short }
+        const made = await this.publish(temp, job.outPath, { staged: chaptersTemp, target: chaptersPath })
+        result = { type: 'done', ...made, elapsedSec: elapsed(), footageSec: total, chapterCount: job.chapters.length, shortChapters: ch.short }
       } else {
         await check()
-        const sizeBytes = await this.publish(temp, job.outPath)
-        result = { type: 'done', outPath: job.outPath, elapsedSec: elapsed(), footageSec: total, sizeBytes, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
+        const made = await this.publish(temp, job.outPath)
+        result = { type: 'done', ...made, elapsedSec: elapsed(), footageSec: total, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
       }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) {
@@ -197,7 +202,7 @@ export class Exporter {
       emit({ type: 'progress', ratio: 0, item: 0, items: 1, elapsedSec: 0 })
       await this.ffmpeg(compareArgs({ ...run, outPath: temp }), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
       await check()
-      result = { type: 'done', outPath: run.outPath, elapsedSec: elapsed(), footageSec: run.durationSec, sizeBytes: await this.publish(temp, run.outPath) }
+      result = { type: 'done', ...await this.publish(temp, run.outPath), elapsedSec: elapsed(), footageSec: run.durationSec }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }
       else result = { type: 'error', message: (e as Error).message }
@@ -215,10 +220,11 @@ export class Exporter {
     this.child?.kill()
   }
 
-  private ffmpeg(args: string[], onSec: (sec: number) => void): Promise<void> {
+  // cwd: the work folder, for arguments that name its files without a path (shorter: see layerRuns.ts).
+  private ffmpeg(args: string[], onSec: (sec: number) => void, cwd?: string): Promise<void> {
     if (this.cancelled) return Promise.reject(new ExportCancelled())
     return new Promise((resolve, reject) => {
-      const p = spawn(ffmpegBin(), ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], { windowsHide: true })
+      const p = spawn(ffmpegBin(), ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], { windowsHide: true, cwd })
       this.child = p
       let err = ''
       p.stdout.on('data', d => { for (const m of String(d).matchAll(/out_time_us=(\d+)/g)) onSec(+m[1] / 1e6) })
@@ -242,6 +248,12 @@ function encoderArgs(fpsStr: string): string[] {
     '-video_track_timescale', '15360', '-an']
 }
 
+// The filter graph from a file: with many layers it is longer than a command line may be.
+async function filterFile(dir: string, name: string, graph: string): Promise<string[]> {
+  await writeFile(join(dir, `${name}-filter.txt`), graph)
+  return ['-/filter_complex', `${name}-filter.txt`]
+}
+
 // A card is its picture held for its length, with any layers over it in their windows.
 async function cardArgs(it: Extract<ExportItem, { kind: 'card' }>, png: string, job: ExportJob, dir: string, i: number, enc: string[], seg: string): Promise<string[]> {
   const args = ['-loop', '1', '-framerate', job.fpsStr, '-t', it.durationSec.toFixed(3), '-i', png]
@@ -250,14 +262,14 @@ async function cardArgs(it: Extract<ExportItem, { kind: 'card' }>, png: string, 
   if (!it.layers?.length) return [...args, '-vf', `${base}${f}`, ...enc, seg]
   let fc = `[0:v]${base}[v0]`, last = 'v0'
   for (const [j, l] of it.layers.entries()) {
-    const file = join(dir, `card${i}-layer${j}.png`)
-    await writeFile(file, l.png)
+    const file = `card${i}-layer${j}.png`
+    await writeFile(join(dir, file), l.png)
     args.push('-i', file)
     fc += `;[${last}][${j + 1}:v]overlay=0:0:enable='between(t,${(l.from ?? 0).toFixed(3)},${(l.to ?? it.durationSec).toFixed(3)})'[v${j + 1}]`
     last = `v${j + 1}`
   }
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
-  return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, seg]
+  return [...args, ...await filterFile(dir, `card${i}`, fc), '-map', `[${last}]`, ...enc, seg]
 }
 
 // -ss before -i seeks fast and, because we re-encode, still cuts on the exact frame. Overlay
@@ -277,7 +289,7 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
   // as strobe.ts pixelDiff; soft from STROBE_KEY to twice it) inside the tube. The floor (RGB, as the page decoded
   // the HD video: BT.709) goes back to BT.709 YUV first, so its planes are read the way the clip's are.
   if (it.strobe) {
-    const st = it.strobe, file = async (name: string, data: Uint8Array) => { const f = join(dir, `clip${i}-${name}.png`); await writeFile(f, data); args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', f); return inputs++ }
+    const st = it.strobe, file = async (name: string, data: Uint8Array) => { const f = `clip${i}-${name}.png`; await writeFile(join(dir, f), data); args.push('-loop', '1', '-framerate', job.fpsStr, '-t', (dur + 1).toFixed(3), '-i', f); return inputs++ }
     const bg = await file('strobe-bg', st.bg), area = await file('strobe-area', st.area)
     fc += `;[${last}]split=3[sc][sk][sb]`
     let on = 'sb'
@@ -292,33 +304,49 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
     fc += `;[${on}][scur]overlay=enable='between(t,${st.from.toFixed(3)},${st.to.toFixed(3)})':eof_action=pass[strobe]`
     last = 'strobe'
   }
-  // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
-  const order = it.zoom ? [...it.layers.filter(l => !l.screen), ...it.layers.filter(l => l.screen)] : it.layers
-  const zoomAt = it.zoom ? order.findIndex(l => l.screen) : -1 // the zoom goes in before this layer (-1: after them all)
-  const zoom = () => { if (!it.zoom) return; fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`; last = 'vz' }
-  for (const [j, l] of order.entries()) {
-    if (j === zoomAt) zoom()
-    const png = join(dir, `clip${i}-layer${j}.png`)
-    await writeFile(png, l.png)
-    const from = l.from ?? 0, to = l.to ?? dur
-    const enable = layerEnable(l, from, to)
-    if (l.fadeIn || l.fadeOut) {
-      // A fading layer is the picture looped over the clip, its alpha faded at its window's ends.
-      args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
-      const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
-      const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
-      fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[v${j + 1}]`
-    } else {
-      args.push('-i', png)
-      fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[v${j + 1}]`
+  const layOn = async (layers: readonly ExportLayer[], side: string) => {
+    for (const [j, r] of layerRuns(layers, dur).entries()) {
+      const name = `clip${i}-${side}${j}`, v = `${side}${j}`
+      if (r.kind === 'list') {
+        const files: { file: string; ms: number }[] = []
+        for (const [k, p] of r.pictures.entries()) {
+          const file = p.layer ? `${name}-${k}.png` : `${name}-blank.png`
+          if (p.layer || !files.some(f => f.file === file)) await writeFile(join(dir, file), p.layer ? p.layer.png : blankPng(r.head))
+          files.push({ file, ms: p.ms })
+        }
+        await writeFile(join(dir, `${name}.txt`), pictureList(files))
+        args.push('-f', 'concat', '-safe', '0', '-i', `${name}.txt`)
+        fc += `;[${last}][${inputs}:v]overlay=0:0:eof_action=repeat[${v}]`
+      } else {
+        const l = r.layer, png = `${name}.png`
+        await writeFile(join(dir, png), l.png)
+        const from = l.from ?? 0, to = l.to ?? dur
+        const enable = layerEnable(l, from, to)
+        if (l.fadeIn || l.fadeOut) {
+          // A fading layer is the picture looped over the clip, its alpha faded at its window's ends.
+          args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
+          const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
+          const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
+          fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[${v}]`
+        } else {
+          args.push('-i', png)
+          fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[${v}]`
+        }
+      }
+      last = v
+      inputs++
     }
-    last = `v${j + 1}`
-    inputs++
   }
-  if (zoomAt < 0) zoom()
+  // With a zoom, the layers on the picture go on first and close in with it; the screen's go over the zoomed picture.
+  if (it.zoom) {
+    await layOn(it.layers.filter(l => !l.screen), 'pic')
+    fc += `;[${last}]${zoomFilter(it.zoom.at, it.zoom.keys, it.zoom.scale, fps(job.fpsStr))}[vz]`
+    last = 'vz'
+    await layOn(it.layers.filter(l => l.screen), 'scr')
+  } else await layOn(it.layers, 'lay')
   const f = fades(job.fadeSec, dur)
   if (f) { fc += `;[${last}]${f.slice(1)}[vf]`; last = 'vf' }
-  return [...args, '-filter_complex', fc, '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]
+  return [...args, ...await filterFile(dir, `clip${i}`, fc), '-map', `[${last}]`, ...enc, join(dir, `seg${String(i).padStart(4, '0')}.mp4`)]
 }
 
 // ":enable='…'" for a layer with a window (and a share of each period in it), or ''.

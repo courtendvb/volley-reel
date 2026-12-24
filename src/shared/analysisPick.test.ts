@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { recAttackReport, rotationReport, runReport, sideOutReport } from './analysis'
-import { attackerPicks, filterPick, receiverPicks, recGradePicks, rotationPicks, runPicks, sideOutPicks, type Pick } from './analysisPick'
+import { recAttackReport, rotationReport, runReport, serveReport, sideOutReport } from './analysis'
+import { attackerPicks, filterPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutPicks, type Pick } from './analysisPick'
 import { applyFilter, buildRefs, EMPTY_FILTER } from './filter'
 import type { ProjectSettings } from './types'
 
@@ -81,6 +81,15 @@ describe('the plays behind the analysis numbers', () => {
     // 回数 shows the rallies of all the team's runs: as many as the points in them.
     const rallies = new Set(picks[0] ? Object.values(picks[0].pin!).flat() : [])
     expect(rallies.size).toBeGreaterThanOrEqual(runs.total.for.points)
+  })
+  it('finds the serves, receptions and attacks of each serve row', () => {
+    const r = serveReport(list), G = ['#', '+', '!', '-', '/'] as const
+    const rows = [['team', r.team.total, null, null], ['opp', r.opponents.total, null, null],
+      ...[...r.team.servers, ...r.team.types, ...r.team.both].map(x => ['team', x, x.person, x.type] as const),
+      ...r.opponents.types.map(x => ['opp', x, x.person, x.type] as const)] as const
+    for (const [who, c, person, type] of rows)
+      expect(servePicks(list, who, person, type, [...G], false).map(found)).toEqual([c.n, c.ace, c.err, 0, ...G.map(g => c.grades[g]), c.attack.att, c.attack.kill, 0])
+    expect(servePicks(list, 'team', null, null, [...G], true)).toHaveLength(13)
   })
   it('searches a count of one skill', () => {
     const p = filterPick(list, 'team', { skills: ['S'], effects: ['#'] })

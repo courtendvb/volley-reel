@@ -1,4 +1,5 @@
 import { CloseGuard } from './closeGuard'
+import { CloseQuestion, stopWork } from './closeWork'
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -86,6 +87,8 @@ const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detecto
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
 const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
+let preparingExport = false // the page is drawing an export's overlays, or is between the videos of a run
+let preparingCompare = false // a comparison's videos are being made playable before its export
 let updating = false // restarting into a downloaded update (the renderer saved already)
 let win: BrowserWindow | null = null
 // One installed copy at a time: starting it again (a double click, say) brings the open window forward
@@ -208,7 +211,19 @@ app.whenReady().then(async () => {
       })
       return answer === 0 ? 'retry' : answer === 2 ? 'discard' : 'stay'
     },
-    () => { flushed = true; exporter.cancel(); current.close() },
+    () => {
+      flushed = true
+      void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }])
+        .then(() => { if (!current.isDestroyed()) current.close() })
+    },
+  )
+  const question = new CloseQuestion(
+    () => exporter.running || preparingExport || preparingCompare || rallyCutter.running,
+    async () => (await dialog.showMessageBox(current, {
+      type: 'warning', message: t('書き出し中です。書き出しを中止して終了しますか？'), detail: t('書き出しは最初からやり直しになります。'),
+      buttons: [t('書き出しを続ける'), t('中止して終了')], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
+    () => guard.request(),
   )
   const onFlushed = (event: Electron.IpcMainEvent, id: number, ok: boolean) => {
     if (event.sender === current.webContents) guard.reply(id, ok)
@@ -218,7 +233,7 @@ app.whenReady().then(async () => {
   current.on('close', e => {
     if (flushed || updating || current.webContents.isDestroyed()) return
     e.preventDefault()
-    guard.request()
+    void question.request()
   })
   // ?smoke makes the renderer load its self-check code (smoke.ts); a normal start never does.
   const query = process.env.VR_SMOKE ? '?smoke' : ''
@@ -599,7 +614,8 @@ function registerIpc(): void {
       const look = s.source.kind === 'match' ? cleanLook(library?.getMatch(s.source.matchId)?.look) : null // as the comparison's preview shows it
       return { file, width: info.width, height: info.height, durationSec: info.durationSec, startSec: Math.max(0, s.startSec), view: s.view, ...(look ? { look } : {}) }
     }
-    const left = await side(job.left), right = await side(job.right)
+    preparingCompare = true
+    const [left, right] = await (async () => [await side(job.left), await side(job.right)])().finally(() => { preparingCompare = false })
     const durationSec = runLength(job.durationSec, left, right)
     if (durationSec < 0.5) throw new Error(t('再生位置から先の長さが足りません。位置を戻してください'))
     void exporter.runCompare({ left, right, layout: job.layout, overlayAlpha: Math.min(1, Math.max(0, job.overlayAlpha)), durationSec, outPath: job.outPath }, ev => {
@@ -607,6 +623,7 @@ function registerIpc(): void {
     }, protectedPaths)
   })
   ipcMain.handle('export:cancel', () => exporter.cancel())
+  ipcMain.on('export:preparing', (_e, on: boolean) => { preparingExport = on })
 
   // Make → a video of the rallies only (rallyCutJob.ts): what it would keep; where it goes (the library's
   // folder by default, the scout file beside it under the same name); then the cut in the

@@ -15,13 +15,13 @@ const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 const COLS = 5, COL_W = 6.5, GAP_W = 1.5 // a card's columns and their width; the gap between cards
 const ROW_PT = 15, HEAD = 3, TYPE_ROWS = 2
-// The court's rows and the rows for notes: the flat court is taller, for fewer notes (what the sheet can tell all on the first).
-const rowsOf = (g: CourtShape) => (g.persp === 0 ? { court: 14, notes: 3 } : { court: 10, notes: 4 })
-const blockOf = (g: CourtShape) => HEAD + rowsOf(g).court + TYPE_ROWS + rowsOf(g).notes // a card's rows
+const NOTE_ROWS = 3 // the rows for notes, what the sheet can tell all on the first
+const courtRows = (g: CourtShape) => (g.persp === 0 ? 14 : 11) // the flat court is taller
+const blockOf = (g: CourtShape) => HEAD + courtRows(g) + TYPE_ROWS + NOTE_ROWS // a card's rows
 const TOP = 4 // a page's rows above the cards
 
 function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo?: Pic, cone: ConeShape = 'polygon', shape: CourtShape = COURT_SHAPE, withIdx = false, TC: TypeColors = TYPE_COLOR): void {
-  const { court: COURT_ROWS, notes: NOTE_ROWS } = rowsOf(shape)
+  const COURT_ROWS = courtRows(shape)
   const c = s.counts, notes = cardNotes(s), pct: CellStyle = { percent: true, align: 'center', bold: true, size: 11 }
   // The photo in the first column, beside the name and the numbers.
   put(sh, row, col, '', {}, [HEAD, 1])
@@ -71,8 +71,7 @@ function card(sh: Sheet, s: Server, row: number, col: number, court?: Pic, photo
   // Notes: what the sheet can tell, then room to write.
   const nr = tr + TYPE_ROWS
   const told = [notes.main, notes.one ? 'Only one serve' : null, notes.short ? (notes.short === 'many' ? 'Many Short' : 'Short Serve') : null].filter((v): v is string => !!v)
-  const lines = NOTE_ROWS < 4 ? [told.join(' / ')] : told
-  for (let i = 0; i < NOTE_ROWS; i++) put(sh, nr + i, col, lines[i] ?? '', { bottom: LINE, size: 11, ...(/Short/.test(lines[i] ?? '') ? { bold: true, color: '#DC2626' } : {}) }, [1, COLS])
+  for (let i = 0; i < NOTE_ROWS; i++) put(sh, nr + i, col, i ? '' : told.join(' / '), { bottom: LINE, size: 11, ...(!i && notes.short ? { bold: true, color: '#DC2626' } : {}) }, [1, COLS])
 }
 
 // courts / photos: by player key. logo: the team's, at the top left of each page (none: the place is left empty).

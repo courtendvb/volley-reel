@@ -35,19 +35,20 @@ const SERVE_ORDER: ServeType[] = ['float', 'jump']
 // receivers' end line (missing: END_HALF), beyond: how far along it is drawn (of the whole length; missing: BEYOND).
 export interface CourtShape { persp: number; height: number; half?: number; beyond?: number }
 export const COURT_SHAPE: CourtShape = { persp: 0.8, height: 65 }
-// The shapes to choose from, numbered as 角度 1–5 (the weakest to the strongest perspective, the tall one
-// last), then the plan from straight above. The plan is squashed on purpose, so it isn't too tall for a card;
+// The shapes to choose from, numbered as 角度 1–3 (the weakest to the strongest perspective), then the plan from straight above. The plan is squashed on purpose, so it isn't too tall for a card;
 // it is narrower, as nothing narrows into the distance: hits from wide of the side lines need the room.
 export const COURT_SHAPES: { id: string; label: string; shape: CourtShape }[] = [
   { id: 'std', label: '1', shape: COURT_SHAPE },
   { id: '5', label: '2', shape: { persp: 1.3, height: 65 } },
   { id: '6', label: '3', shape: { persp: 1.8, height: 65 } },
-  { id: '7', label: '4', shape: { persp: 2.5, height: 65 } },
-  { id: '9', label: '5', shape: { persp: 1.3, height: 78 } },
   { id: 'flat', label: '2D', shape: { persp: 0, height: 78, half: 41 } },
 ]
 // Which of them a shape is, by its numbers: a saved report's comes back as a copy.
 export const courtShapeId = (g: CourtShape = COURT_SHAPE) => COURT_SHAPES.find(x => x.shape.persp === g.persp && x.shape.height === g.height)?.id ?? 'std'
+// The shape a saved report is drawn in now: one no longer offered (there were a stronger perspective and a
+// taller court) is the one narrowing most nearly as much.
+export const keptShape = (g: CourtShape): CourtShape => (COURT_SHAPES.some(x => x.shape.persp === g.persp && x.shape.height === g.height) ? g
+  : COURT_SHAPES.map(x => x.shape).reduce((a, b) => (Math.abs(b.persp - g.persp) < Math.abs(a.persp - g.persp) ? b : a)))
 // An attack chart's plan leaves out the back of the attackers' side: only the first 5.4 m from the net are
 // drawn (of 5199 attacks, 2 were hit from further back), so the side they land on is larger.
 const ATTACK_FLAT: CourtShape = { persp: 0, height: 70, half: 41, beyond: 0.8 }
@@ -57,7 +58,7 @@ export const attackShape = (g: CourtShape = COURT_SHAPE): CourtShape => (g.persp
 // Only 1.45 m behind the servers' end line shows (of 3717 serves, none was hit from further back).
 const SERVE_FLAT: CourtShape = { persp: 0, height: 112, half: 31, beyond: 1.05 }
 // The courts in perspective fill a card's width already, so there they are drawn deeper instead.
-const SERVE_DEEPER = 1.22
+const SERVE_DEEPER = 1.37
 export const serveSheetShape = (g: CourtShape = COURT_SHAPE): CourtShape => (g.persp === 0 ? SERVE_FLAT : { ...g, height: Math.round(g.height * SERVE_DEEPER) })
 const W = 100, END_HALF = 48, BEYOND = 1.2 // half the width at the receivers' end line; how far past the far end line is drawn (of the whole length)
 let G: CourtShape = COURT_SHAPE // the shape being drawn: court() and cones() set it for their call
@@ -308,7 +309,7 @@ export function serveScoutHtml(r: ServeScout, photos: Record<string, string> = {
     + `<table class="totals"><tr>${withIdx ? '<th>Idx</th>' : ''}<th>BP%</th><th>S=</th><th>Ace</th><th>TOTAL</th></tr><tr>${withIdx ? `<td>${serveIdx(t)}</td>` : ''}<td>${rate(t.brk, t.n)}</td><td>${rate(t.err, t.n)}</td><td${aceHot(t) ? ' class="ace"' : ''}>${rate(t.ace, t.n)}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}<span><i class="dot"></i>Ace</span><span><i class="cone"></i>Course</span><span><i class="short"></i>Short</span></div></header>`
   const page = (rows: (Server | null)[][], k: number) => `<div class="page">${header(k)}`
-    + rows.map(row => `<section class="row ${flat ? 'flat' : 'deep'}">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, drawn, withIdx, false, flat ? 3 : 4)).join('')}</section>`).join('')
+    + rows.map(row => `<section class="row ${flat ? 'flat' : 'deep'}">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, drawn, withIdx, false, 3)).join('')}</section>`).join('')
     + '<div class="spring"></div>'
     + `<footer>${withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : ''}BP% = serves whose rally was won · S= errors · Ace # · Short: zones 2 3 4 and the near half of 9 8 7 · Cone: where most serves of a kind go (the widest tenth each side left out)</footer></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>Serve scouting</title><style>${CSS}</style></head><body>${pages.map(page).join('')}</body></html>`
@@ -351,7 +352,7 @@ svg.court[data-beyond] + .n { top: 0; padding: 1mm 0 1px 2px; background: #FFFFF
 .courses { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 10.5px; text-align: center; margin-top: 2px; white-space: nowrap; }
 .courses em { display: block; font-style: normal; color: #64748B; font-size: 7.5px; line-height: 1.2; } .courses .hot { color: #DC2626; font-weight: 700; }
 .note { border-bottom: 1px solid #CBD5E1; min-height: 17px; font-size: 10px; line-height: 1.7; } .note.warn { font-weight: 700; }
-.row.deep, .row.flat { padding: 1mm 0; } .row.deep svg.court { max-height: 35.5mm; } .row.deep .photo { width: 10.2mm; height: 13mm; }
+.row.deep, .row.flat { padding: 1mm 0; } .row.deep svg.court { max-height: 40mm; } .row.deep .photo { width: 10.2mm; height: 13mm; }
 .row.flat svg.court { max-height: 46mm; } .row.flat .photo { width: 9mm; height: 11.5mm; }
 .row.flat .types { grid-template-columns: 1fr 1fr; min-height: 16px; } .row.flat .type.none { display: none; } .row.flat .type:has(+ .none) { grid-column: 1 / -1; }
 .spring { flex: 1; }

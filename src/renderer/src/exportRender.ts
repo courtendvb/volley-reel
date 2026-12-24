@@ -4,7 +4,7 @@ import { clearHeadline } from '../../shared/headline'
 import { winBreaks, winFrameAt, winLineOf, winShownAt, type WinOverlay } from '../../shared/winProb'
 import { BLINK_ON, drawAnnotation, emphasisOf, fitZones, emphasisSec, isAnimated, type Anim, type Annotation, type Emphasis } from '../../shared/annotation'
 import type { Card } from '../../shared/video'
-import { exportHeight, lookTheme, pulseAt, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
+import { exportHeight, lookTheme, pulseAt, winForm, PULSE_LEAD_SEC, type FollowWindow, type CaptionData, type ClipCount, type OverlaySettings, type ScoreboardData, type SpeedData } from '../../shared/overlay'
 import { drawCard, drawParts, drawWinPops, clipParts, figuresPart, type Box } from '../../shared/overlayDraw'
 import type { Clip, Group } from '../../shared/reel'
 import { hasNarration } from '../../shared/narration'
@@ -225,14 +225,14 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   // A headline keeps clear of the parts on screen (the serve speed too, from the start, so nothing jumps).
   const measure = new OffscreenCanvas(W, H).getContext('2d')!, boxes: Box[] = []
   const sizes = clipParts(overlay, data, o, count, data?.speed && data.speed.touchSec < r.out ? data.speed : null, cap => packPhotoImage(cap.photo))
-  // The win probability (winProb.ts): its plate and monitor as they stand at the clip's start place them among the parts.
-  const wo = part !== 'court' && (overlay.winProb.enabled || overlay.winMonitor.enabled) ? data?.win ?? null : null
+  // The win probability (winProb.ts): its plate or monitor as it stands at the clip's start places it among the parts.
+  const form = winForm(overlay), wo = part !== 'court' && form ? data?.win ?? null : null
   const winParts = (t: number) => {
     if (!wo) return { win: null, monitor: null }
     const { frame } = winFrameAt(wo, t)
     return {
-      win: overlay.winProb.enabled ? { team: wo.team, set: wo.set, color: wo.color, line: winLineOf(wo, winShownAt(wo, t)) } : null,
-      monitor: overlay.winMonitor.enabled ? frame : null,
+      win: form === 'plate' ? { team: wo.team, set: wo.set, color: wo.color, line: winLineOf(wo, winShownAt(wo, t)) } : null,
+      monitor: form === 'monitor' ? frame : null,
     }
   }
   const winStart = winParts(r.in)
@@ -361,12 +361,12 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     // A layer for each stretch where the plate, the monitor (its marker) or a pop stays the same: drawn as it
     // stands in the middle of the stretch. Zoomed, the parts stay on the screen and the pops go with the picture.
     const under: ExportLayer[] = []
-    const marks = winBreaks(wo, r.in, r.out, overlay.winMonitor.enabled), breaks = marks.map(t => (t <= r.in ? 0 : playedAt(ps, t, 'start'))) // in the clip as played
+    const marks = winBreaks(wo, r.in, r.out, form === 'monitor'), breaks = marks.map(t => (t <= r.in ? 0 : playedAt(ps, t, 'start'))) // in the clip as played
     for (let i = 0; i < marks.length; i++) {
       const from = breaks[i], to = i + 1 < marks.length ? breaks[i + 1] : played
       if (to - from < 0.001) continue
       const mid = (marks[i] + (i + 1 < marks.length ? marks[i + 1] : r.out)) / 2, now = winParts(mid)
-      const shown = overlay.winMonitor.enabled && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
+      const shown = form === 'monitor' && overlay.winMonitor.pops ? winFrameAt(wo, mid).pops : []
       // The monitor goes under everything else (the court, the captions); the plate and the pops over it.
       if (now.monitor) under.push({ from, to, ...(zoom ? { screen: true } : {}), png: await png(ctx => drawParts(ctx, W, H, { ...parts, monitor: now.monitor }, overlay, lookTheme(overlay), 'win')) })
       if (zoom) {

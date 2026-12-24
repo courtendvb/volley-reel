@@ -1,8 +1,9 @@
+import { spawn } from 'node:child_process'
 import { afterEach, expect, it } from 'vitest'
 import { link, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertSafeOutputs, publishFiles } from './outputSafety'
+import { assertSafeOutputs, publishFiles, publishOrKeep } from './outputSafety'
 
 const dirs: string[] = []
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
@@ -67,5 +68,41 @@ it('restores previous outputs if a later rename fails', async () => {
   await expect(publishFiles([{ staged, target: source }, { staged, target: scout }])).rejects.toThrow()
   expect(await readFile(source, 'utf8')).toBe('original')
   expect(await readFile(scout, 'utf8')).toBe('old scout')
-  expect((await readdir(dir)).sort()).toEqual(['scout.dvw', 'source.mp4'])
+  expect((await readdir(dir)).sort()).toEqual(['new', 'scout.dvw', 'source.mp4']) // the new video is still there for the caller
 })
+
+// Another program with the file open, as a player has it: Windows then refuses to replace it.
+async function hold(file: string, ms: number) {
+  const ps = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${file}','Open','Read','Read'); 'ok'; Start-Sleep -Milliseconds ${ms}; $f.Close()`])
+  const closed = new Promise<void>(r => ps.once('close', () => r()))
+  await new Promise(r => ps.stdout.once('data', r))
+  return { release: () => { ps.kill(); return closed }, closed }
+}
+const windows = process.platform === 'win32'
+
+it.runIf(windows)('replaces a file another program held for a moment', async () => {
+  const { dir, source } = await fixture()
+  const staged = join(dir, 'new')
+  await writeFile(staged, 'new video')
+  const h = await hold(source, 300)
+  expect(await publishOrKeep([{ staged, target: source }], () => { throw new Error('no other name is needed') })).toEqual([source])
+  await h.closed
+  expect(await readFile(source, 'utf8')).toBe('new video')
+}, 20000)
+
+it.runIf(windows)('keeps the new files under a free name while an old one stays open', async () => {
+  const { dir, source } = await fixture()
+  const text = join(dir, 'source.txt'), staged = join(dir, 'new'), stagedText = join(dir, 'new.txt')
+  await writeFile(text, 'old text'); await writeFile(staged, 'new video'); await writeFile(stagedText, 'new text')
+  await writeFile(join(dir, 'source (2).txt'), 'taken')
+  const names = (n: number) => [join(dir, `source (${n}).mp4`), join(dir, `source (${n}).txt`)]
+  const h = await hold(text, 15000) // the second of the two: the video was in place already and comes back out
+  try {
+    expect(await publishOrKeep([{ staged, target: source }, { staged: stagedText, target: text }], names)).toEqual(names(3))
+  } finally { await h.release() }
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(text, 'utf8')).toBe('old text')
+  expect(await readFile(names(3)[0], 'utf8')).toBe('new video')
+  expect(await readFile(names(3)[1], 'utf8')).toBe('new text')
+  expect((await readdir(dir)).sort()).toEqual(['source (2).txt', 'source (3).mp4', 'source (3).txt', 'source.mp4', 'source.txt'])
+}, 20000)

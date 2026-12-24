@@ -148,19 +148,11 @@ export function LineupCheck({ overlay: s, onOverlay }: { overlay: OverlaySetting
   )
 }
 
-// The team's chance of winning the set, growing touch by touch (the video's setting).
+// The team's chance of winning the set, moving touch by touch, as the plate or the monitor (the video's setting).
 export function WinProbCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
   return (
-    <label className="check" title={t('自チームがそのセットを取る確率を、ボールに触るたびに線で伸ばして動画に出します（この動画のすべて。位置と大きさは「動画の設定」）')}>
+    <label className="check" title={t('自チームがそのセットを取る確率を、線と数字で動画に出します（この動画のすべて。画面の下いっぱいに出すモニターへの切り替えと、位置・大きさは「動画の設定」）')}>
       <input type="checkbox" checked={s.winProb.enabled} onChange={e => onOverlay({ ...s, winProb: { ...s.winProb, enabled: e.target.checked } })} /> {t('勝率')}</label>
-  )
-}
-
-// The whole set's line across the bottom of the picture, a red marker following the video, with each touch's change at the play.
-export function WinMonitorCheck({ overlay: s, onOverlay }: { overlay: OverlaySettings; onOverlay: (s: OverlaySettings) => void }) {
-  return (
-    <label className="check" title={t('そのセットの最初から最後までの勝率を画面の下に白い線で重ね、今の位置を赤い縦線で追います。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）')}>
-      <input type="checkbox" checked={s.winMonitor.enabled} onChange={e => onOverlay({ ...s, winMonitor: { ...s.winMonitor, enabled: e.target.checked } })} /> {t('勝率モニター')}</label>
   )
 }
 

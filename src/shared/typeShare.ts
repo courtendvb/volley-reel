@@ -44,16 +44,20 @@ function rowOf(rows: TypeRow[], p: Play, by: AttackBy): number {
   return rows.findIndex(r => r.codes.toUpperCase().split(/[\s,、]+/).some(c => c === code || c === p.skill + code))
 }
 
-// The shares of the play's player over the whole match (or every match in `over`), among the plays the rows cover. Null for skills
-// other than serve and attack, or when none of the player's plays has a listed code. A row without a
-// label is left out.
+// The shares of the play's player over the play's match and every match in `over`, among the plays the
+// rows cover. How an attack was hit (H, P, T) is shared among the player's attacks of the play's own
+// type (tempo): a quick against the other quicks, a high ball against the other high balls. Null for
+// skills other than serve and attack, or when none of the plays counted has a listed code. A row
+// without a label is left out.
 export function typeShares(dvw: ParsedDVW, play: Play, rules: TypeRules, over?: ParsedDVW[]): TypeShare[] | null {
   if (play.skill !== 'S' && play.skill !== 'A') return null
   const rows = (play.skill === 'S' ? rules.serve : rules.attack).filter(r => r.label.trim() && r.codes.trim())
   const by = rules.attackBy
+  const tempo = play.skill === 'A' && by === 'hit' ? playCode(play, 'type') : null // null: every play counts
   const n = rows.map(() => 0)
   for (const m of matchesOfPlayer(dvw, play, over)) for (const p of m.dvw.plays) {
     if (p.skill !== play.skill || p.side !== m.side || !m.is(p)) continue
+    if (tempo !== null && playCode(p, 'type') !== tempo) continue
     const i = rowOf(rows, p, by)
     if (i >= 0) n[i]++
   }

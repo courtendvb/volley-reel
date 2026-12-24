@@ -104,7 +104,7 @@ def build(shot, site_shot):
     <tr><td><b>Proyecto</b></td><td>Un equipo analizado y sus partidos. Lo mejor es un proyecto por equipo.</td></tr>
     <tr><td><b>Jugada</b></td><td>Una línea del DVW (saque, recepción, ataque, etc.).</td></tr>
     <tr><td><b>Clip</b></td><td>Un tramo corto de video recortado alrededor de una jugada.</td></tr>
-    <tr><td><b>Marcador</b></td><td>Un número del 1 al 5 que se pone a un clip. La escena agrupa sus clips por marcador.</td></tr>
+    <tr><td><b>Marcador</b></td><td>Un número del 1 al 6 que se pone a un clip. La escena agrupa sus clips por marcador.</td></tr>
     <tr><td><b>Escena</b></td><td>Clips ordenados por marcador: un tema que quieres mostrar, como los puntos de saque o los errores de recepción.</td></tr>
     <tr><td><b>Video</b></td><td>Escenas en orden. Es lo que se exporta como MP4, con una tarjeta de título antes de cada escena.</td></tr>
   </tbody>
@@ -156,7 +156,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li>Escribe códigos o fechas arriba para filtrar la lista (por ejemplo <code>RSH 2026-10</code>).</li>
   <li>El botón de abrir de un partido crea un proyecto solo con él, con el equipo elegido como analizado, para verlo rápido.</li>
-  <li><span class="ui">Eliminar</span> solo lo quita de la biblioteca. El video y el DVW no se borran.</li>
+  <li><span class="ui">Eliminar</span> pregunta <span class="ui">Solo de la biblioteca</span> o <span class="ui">Archivos también a la papelera</span>. Solo de la biblioteca conserva los archivos de vídeo y scouting. Archivos también a la papelera mueve además el vídeo del partido (y, en un vídeo solo con los rallies, el .segments.json de al lado) a la papelera, desde donde se puede restaurar. El archivo de scouting se conserva: es pequeño y a veces se necesita el original más tarde. Si se elimina el vídeo completo de un partido que tiene versión solo con los rallies, los proyectos que usan ese partido cambian a esa versión la próxima vez que se abren, y sus clips de escenas y marcas de saque pasan a ella. Se conservan los archivos que usa otro partido.</li>
 </ul>
 '''
 
@@ -197,7 +197,7 @@ def build(shot, site_shot):
     <tr><td>Izquierda</td><td>Filtros y lista de jugadas (<a href="04-find.html">capítulo 4</a>).</td></tr>
     <tr><td>Centro</td><td>El video y cuatro pestañas: <b>Clips</b> (rango del clip y cámara lenta), <b>Objetos</b> (lo que dibujas), <b>Mostrar</b> (marcador y vistas sobre la cancha) y <b>Corregir datos</b> (hora y puntos de la jugada elegida y desfase del partido).</td></tr>
     <tr><td>Derecha</td><td>Tres pestañas: la escena, el video y Exportar (<a href="05-scene.html">capítulo 5</a>).</td></tr>
-    <tr><td>Arriba</td><td>Inicio, partidos, plantillas, diapositivas de datos, reporte, análisis, atajos y configuración.</td></tr>
+    <tr><td>Arriba</td><td>Inicio, partidos, Crear (plantillas, diapositivas de datos, informes y más), reporte, análisis, atajos y configuración.</td></tr>
   </tbody>
 </table></div>
 <p>Pulsa <kbd>?</kbd> o <span class="ui">Atajos</span> para ver las teclas.</p>
@@ -212,7 +212,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li>Al pulsar una fila se reproduce desde un poco antes (el rango se repite).</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> cambia de jugada, <kbd>Space</kbd> reproduce y pausa, <kbd>←</kbd> <kbd>→</kbd> retrocede y avanza, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> mueve un fotograma.</li>
-  <li><b>1–5</b>, a la derecha, agregan la jugada a la escena (<a href="05-scene.html">capítulo 5</a>).</li>
+  <li><b>1–6</b>, a la derecha, agregan la jugada a la escena (<a href="05-scene.html">capítulo 5</a>).</li>
 </ul>
 
 <h2 id="filter">Filtros</h2>
@@ -237,7 +237,7 @@ def build(shot, site_shot):
 <ul class="dots">
   <li><span class="ui">Borrar filtros</span> los quita todos.</li>
   <li><span class="ui">+ Guardar condiciones</span> guarda los filtros con un nombre; púlsalo para volver a ellos.</li>
-  <li><span class="ui">Agregar resultados a la escena</span> mete todas las jugadas encontradas en la escena actual.</li>
+  <li><span class="ui">Añadir resultados a un marcador…</span> mete todas las jugadas encontradas en el marcador que elijas.</li>
 </ul>
 
 <h2 id="query">Búsqueda detallada</h2>
@@ -332,7 +332,7 @@ def build(shot, site_shot):
 <h2 id="scene">Agregar jugadas a una escena</h2>
 <ol class="m-steps">
   <li>La primera vez, pulsa <span class="ui">Crear un video</span> y <span class="ui">Crear una escena</span> a la derecha.</li>
-  <li>Pulsa <b>1–5</b> en una jugada para agregarla a la escena con ese marcador. También puedes elegir la fila y pulsar <kbd>1</kbd>–<kbd>5</kbd>.</li>
+  <li>Pulsa <b>1–6</b> en una jugada para agregarla a la escena con ese marcador. También puedes elegir la fila y pulsar <kbd>1</kbd>–<kbd>6</kbd>.</li>
   <li>La escena, a la derecha, lista los clips por marcador.</li>
 </ol>
 ''' + shot('scene', 'Ataques agregados con dos marcadores. Sobre el video aparecen el marcador de puntos, el nombre y la trayectoria.') + '''
@@ -478,6 +478,8 @@ def build(shot, site_shot):
   <li><b>Superposiciones de análisis</b>: si las vistas de Esta jugada y Tendencias del jugador salen en ese clip.</li>
   <li><b>Velocidad de saque</b>: marca el golpe del saque y el toque del receptor en la pestaña <span class="ui">Corregir datos</span> para ver la velocidad media.</li>
   <li><b>Rotación</b>: los seis jugadores de cada equipo en una cancha pequeña, el cercano abajo.</li>
+  <li><b>Prob. victoria</b>: la probabilidad de que el equipo analizado gane el set, con una cifra y una línea que se mueven en cada toque.</li>
+  <li><b>Monitor de probabilidad de victoria</b>: la línea de todo el set en la parte baja de la imagen, con una línea vertical en el momento actual. En un partido con la cuadrícula ajustada, el cambio también puede aparecer sobre el jugador que tocó el balón. El <a href="08-data.html#winprob">capítulo 8</a> explica las cifras.</li>
 </ul>
 <p>La pestaña decide si se muestran. Posición, tamaño, diseño y colores se cambian en <span class="ui">Configuración del video</span> (<a href="10-export.html">capítulo 10</a>).</p>
 <p>La configuración de la pestaña Mostrar se guarda con cada video.</p>
@@ -488,7 +490,7 @@ def build(shot, site_shot):
 <p class="m-lead">Además de video, puedes sacar cifras de los partidos del proyecto. Las diapositivas de datos entran en un video o se exportan como PNG, PDF o PowerPoint.</p>
 
 <h2 id="slides">Diapositivas de datos</h2>
-<p>Pulsa <span class="ui">Crear una diapositiva de datos</span> arriba, elige tipo, equipo y jugadores, y pulsa <span class="ui">Crear</span>. La diapositiva entra en el marcador elegido o pasa a ser la tarjeta de una escena.</p>
+<p>Pulsa <span class="ui">Crear</span> → <span class="ui">Crear una diapositiva de datos</span> arriba, elige tipo, equipo y jugadores, y pulsa <span class="ui">Crear</span>. La diapositiva entra en el marcador elegido o pasa a ser la tarjeta de una escena.</p>
 ''' + shot('board', 'La ventana de diapositivas de datos, con una vista previa.') + '''
 <div class="m-scroll"><table class="m-table">
   <thead><tr><th>Tipo</th><th>Qué muestra</th></tr></thead>
@@ -505,15 +507,26 @@ def build(shot, site_shot):
 
 <h2 id="preset">Crear desde una plantilla</h2>
 ''' + site_shot('preset.jpg', 'Crear desde una plantilla: un video de side-out dividido por calidad de recepción.', narrow=True) + '''
-<p><span class="ui">Crear desde una plantilla</span> arma un video completo de un tipo fijo. Elige side-out, saque, bloqueo o ataque y cómo dividirlo (por rotación, jugador, zona, resultado…). Con más partidos, <span class="ui">Rehacer</span> lo reconstruye.</p>
+<p><span class="ui">Crear</span> → <span class="ui">Crear un video desde una plantilla</span> arma un video completo de un tipo fijo. Elige side-out, saque, bloqueo o ataque y cómo dividirlo (por rotación, jugador, zona, resultado…). Con más partidos, <span class="ui">Rehacer</span> lo reconstruye.</p>
+
+<h2 id="rallycut">Crear un vídeo del partido solo con los rallies</h2>
+<p><span class="ui">Crear</span> → <span class="ui">Crear un vídeo del partido solo con los rallies</span> quita el tiempo entre sets, tiempos muertos y rallies, y une todos los rallies en un solo vídeo. Un rally va del saque a la última jugada, con un margen antes y después (al principio, 5 s antes del saque y 7 s después de la última jugada). La imagen no se recodifica, y el vídeo y el archivo de scouting originales no se modifican. El botón de tijeras en la fila de un vídeo completo de la biblioteca, en la pantalla de inicio, hace lo mismo (ahí puedes elegir <span class="ui">Importar el nuevo vídeo a la biblioteca</span>).</p>
+<p>Se guarda en la carpeta de la biblioteca como «nombre del partido_only_Rally.mp4», salvo que elijas otro lugar. Junto al vídeo se guarda un archivo de scouting (.dvw o .vsm) con los tiempos ajustados al vídeo recortado, con los códigos y nombres que corregiste aquí. Con <span class="ui">Añadir el nuevo vídeo a este proyecto como partido</span> marcado, se importa como partido con desfase 0 y conserva la cuadrícula de la pista y la corrección de imagen. En la biblioteca aparece <span class="ui">solo rallies</span> bajo su duración, y su vídeo completo muestra <span class="ui">Con versión de rallies</span>. La biblioteca lo reconoce por el <code>.segments.json</code> junto al vídeo, así que no lo borres. Los cortes caen en fotogramas clave, así que cada rally puede durar un poco más de lo indicado.</p>
+<p>Las escenas hechas con el vídeo completo lo siguen usando. Si el proyecto tiene la versión de rallies, elige el partido de origen en la misma ventana y aparece <span class="ui">Mover los clips a la versión de rallies</span>. Pasa todos los clips de ese partido a la versión recortada y ajusta su inicio y fin, los tiempos de los objetos, la cámara lenta y el rango de la distribución de colocación. Los clips cuya jugada no está en el scouting recortado siguen en el vídeo completo y se listan junto con los que incluyen una parte recortada. Ctrl+Z (⌘Z en Mac) lo deshace.</p>
 
 <h2 id="report">Reporte del partido</h2>
 ''' + site_shot('report-team.jpg', 'Un reporte de equipo de varios partidos.') + '''
 <p><span class="ui">Reporte del partido</span> hace un informe A4 de una página de un partido o de todos: puntos, saque, recepción y ataque por jugador y totales. <b>Pulsa una cifra para listar solo esas jugadas.</b> Se puede guardar en PDF.</p>
 
+<h2 id="sheets">Informes</h2>
+<p><span class="ui">Crear</span> → <span class="ui">Informes</span> reúne los saques, ataques o rotaciones de un equipo en páginas A4 verticales, con gráficos y cifras. Marca los partidos que quieras. Se puede guardar en PDF o Excel.</p>
+<p>En la hoja de ataque, <span class="ui">Gráficos de OH y OP</span> divide los gráficos de atacantes de punta y opuestos por bloqueador rival, por recepción o por código de ataque. Con <span class="ui">OH/OP: por código de ataque</span>, cada jugador tiene gráficos de los cuatro códigos que más usa. Para cada jugador puedes quitar, ordenar o agregar códigos, o juntar dos o más en un gráfico. El PDF y el Excel salen igual.</p>
+
 <h2 id="analysis">Análisis</h2>
 ''' + site_shot('analysis-rotation.jpg', 'La pestaña de rotaciones del análisis.') + '''
-<p><span class="ui">Análisis</span> muestra en tablas las cifras del equipo analizado: side-out y break, recepción y ataque, rotaciones y rachas de puntos.</p>
+<p><span class="ui">Análisis</span> muestra en tablas las cifras del equipo analizado: side-out y break, recepción y ataque, rotaciones, rachas de puntos, probabilidad de victoria, cambios en la distribución de pases y más.</p>
+<p id="winprob"><span class="ui">Probabilidad de victoria</span> sigue, toque a toque, la probabilidad de que el equipo analizado gane el set. Se calcula con los tanteos y los resultados de las jugadas de los partidos del proyecto. Elige un partido para ver un gráfico por set y, debajo, las jugadas que más movieron la probabilidad. Pulsa un punto del gráfico o una jugada de la tabla para mostrarla en la lista. No está disponible en partidos con todas las jugadas registradas en el lado local.</p>
+<p>Pulsa una cifra de una tabla para listar las jugadas que cuenta. Desde ahí puedes agregarlas a un marcador o crear un video nuevo con <span class="ui">Crear un vídeo con estos resultados</span>.</p>
 '''
 
     B['09-compare.html'] = '''
@@ -554,7 +567,7 @@ def build(shot, site_shot):
     <tr><td>Diseño</td><td>Diagonal, Recuadro, Claro o Flotante.</td></tr>
     <tr><td>Marcador de puntos</td><td>Si se muestra, posición, tamaño y número de sets.</td></tr>
     <tr><td>Rótulo del jugador</td><td>Posición, tamaño y cuáles de número, nombre, fundamento, evaluación, estadísticas y foto.</td></tr>
-    <tr><td>Velocidad de saque, rotación</td><td>Posición y tamaño (<a href="07-court.html#auto">capítulo 7</a>).</td></tr>
+    <tr><td>Velocidad de saque, rotación, probabilidad de victoria</td><td>Posición y tamaño. En el monitor, su tamaño y si el cambio se muestra junto a la jugada (<a href="07-court.html#auto">capítulo 7</a>).</td></tr>
     <tr><td>Tarjetas de título</td><td>Si abren el video, las escenas y los marcadores, y su duración.</td></tr>
     <tr><td>Fundido</td><td>Si clips y tarjetas se funden, y cuánto.</td></tr>
   </tbody>

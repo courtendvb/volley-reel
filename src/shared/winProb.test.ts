@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
 import { GLIDE_SEC, POP_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
 import { DEFAULT_CORNERS } from './courtGeometry'
-import { DEFAULT_OVERLAY, overlaySettings } from './overlay'
+import { DEFAULT_OVERLAY, overlaySettings, winForm } from './overlay'
 
 const even: RallyOdds = { serve: 0.4, receive: 0.6 }
 
@@ -249,9 +249,22 @@ describe('the win probability monitor', () => {
     expect(p!.x).toBeGreaterThan(0.3)
     expect(p!.x).toBeLessThan(0.7)
   })
-  it('is a part of its own, off by default, with the pops on', () => {
-    expect(DEFAULT_OVERLAY.winMonitor).toMatchObject({ enabled: false, pops: true })
-    expect(overlaySettings({ winMonitor: { enabled: true } }).winMonitor).toEqual({ ...DEFAULT_OVERLAY.winMonitor, enabled: true })
-    expect(DEFAULT_OVERLAY.winProb).toEqual({ enabled: false, anchor: 'tr', scale: 1 })
+  it('is a form of the win probability, off by default, with the pops on', () => {
+    expect(DEFAULT_OVERLAY.winMonitor).toEqual({ scale: 1, pops: true })
+    expect(DEFAULT_OVERLAY.winProb).toEqual({ enabled: false, anchor: 'tr', scale: 1, monitor: false })
+    const form = (p: Parameters<typeof overlaySettings>[0]) => winForm(overlaySettings(p))
+    expect(form({})).toBeNull()
+    expect(form({ winProb: { enabled: true } })).toBe('plate')
+    expect(form({ winProb: { enabled: true, monitor: true } })).toBe('monitor')
+    expect(form({ winProb: { enabled: false, monitor: true } })).toBeNull()
+  })
+  it('keeps a monitor saved with its old switch, also beside a plate, and lets it be turned off after', () => {
+    const both = overlaySettings({ winProb: { enabled: true, anchor: 'bl', scale: 1.2 }, winMonitor: { enabled: true, scale: 0.8, pops: false } })
+    expect(winForm(both)).toBe('monitor')
+    expect(both.winProb).toEqual({ enabled: true, anchor: 'bl', scale: 1.2, monitor: true })
+    expect(both.winMonitor).toEqual({ scale: 0.8, pops: false })
+    expect(winForm(overlaySettings({ winMonitor: { enabled: true } }))).toBe('monitor')
+    expect(winForm(overlaySettings({ winProb: { enabled: true }, winMonitor: { enabled: false } }))).toBe('plate')
+    expect(winForm(overlaySettings({ ...both, winProb: { ...both.winProb, enabled: false } }))).toBeNull()
   })
 })

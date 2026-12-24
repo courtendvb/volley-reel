@@ -3356,4 +3356,7 @@ export const EN: Record<string, string> = {
   "プレーの近くに増減を出す": "Show the change near the play",
   "そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）": "Shows the win probability over the whole set, start to end, as a white line laid over the bottom of the picture, with a red upright line following where the video is (at 100% size, the bottom quarter of the picture)",
   "そのセットの最初から最後までの勝率を画面の下に白い線で重ね、今の位置を赤い縦線で追います。プレーの近くに増減（+12pts など）も出します（この動画のすべて。大きさは「動画の設定」）": "Lays the win probability over the whole set, start to end, across the bottom of the picture as a white line, with a red upright line following where the video is. Also shows the change (+12pts and so on) near the play (the whole video; size in Video settings)",
+  "入っているシーン: {0}": "In scenes: {0}",
+  "{0}（動画: {1}）": "{0} (video: {1})",
+  "ほか {0} シーン": "{0} more scenes",
 }

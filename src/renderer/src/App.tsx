@@ -45,7 +45,7 @@ import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinMonitorCheck, WinProbCheck } from './components/ClipOverlayRow'
-import { addScene, groupCount, newVideo, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
+import { addScene, groupCount, newVideo, planScene, planVideo, playPlaces, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
@@ -762,6 +762,17 @@ export function App() {
     if (reel) for (const c of Object.values(reel.clips)) out.set(`${c.matchId}:${c.playId}`, markersOf(reel, c.id).join(','))
     return out
   }, [reel])
+
+  // Plays in any scene of the project, whichever is open on the right -> the line naming where.
+  const usedIn = useMemo(() => {
+    const out = new Map<string, string>()
+    for (const [key, places] of playPlaces(reels, videos)) {
+      const names = places.slice(0, 5).map(p => (p.videos.length ? t('{0}（動画: {1}）', p.scene, p.videos.join(t('、'))) : p.scene))
+      if (places.length > 5) names.push(t('ほか {0} シーン', places.length - 5))
+      out.set(key, t('入っているシーン: {0}', names.join(t('、'))))
+    }
+    return out
+  }, [reels, videos])
 
   const resultRefs = listRefs.filter(x => !x.play.deleted)
   const openResultDialog = () => {
@@ -1689,7 +1700,7 @@ export function App() {
             {Object.keys(dvws).length
               ? <>
                 <PlayList refs={displayRefs} matches={matches} showMatch={matchIds.length !== 1 && (project?.matches.length ?? 0) > 1}
-                  currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
+                  currentMatchId={matchId} selected={selected} onJump={jump} reelGroups={reelGroups} usedIn={usedIn} onMark={markPlay} onEditCode={r => (r.play.deleted ? restorePlay(r) : setCodeEditing({ ref: r, mode: 'edit' }))}
                   editor={quickCode ? { matchId: quickCode.matchId, playId: quickCode.play.id, node: (
                     <QuickCodeInput busy={scoutBusy} key={`${quickCode.matchId}:${quickCode.play.id}:${quickCode.play.code}`} code={quickCode.play.code}
                       onSave={(to, dir) => { quickNext.current = planQuickAdvance(listRefs, quickCode, dir); saveCode(quickCode, to, 'edit') }}

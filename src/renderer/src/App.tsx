@@ -240,7 +240,7 @@ export function App() {
     reels, setReels, reelId, setReelId, videos, setVideos, videoId, setVideoId, reel, video,
     matchWrites, saveState, flushAll, markSaved, record, undoRedo, clearHistory, undoTop,
     putScene, putVideo, addScenes, addVideo, showScene, removeScenes, sceneSnap, videoSnap,
-    updateReel, updateVideo, updateScene, withReel, makeScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
+    updateReel, updateVideo, updateScene, withReel, makeScene, makeSlideScene, deleteReel, createVideo, scenesOnlyIn, selectVideo, deleteVideo,
   } = useSceneStore({ latest, setActiveClipId, setProject, setError })
   const { staleSlides, checkSlideFiles, laterSlides, reloadSlideFiles } = useSlideFiles(() => latest.current.reels, updateReel, setProgress, setNotice)
   const {
@@ -1946,6 +1946,7 @@ export function App() {
               videos={videos} video={video} scenes={reels} sceneStats={sceneStats} currentSceneId={reelId}
               onSelectVideo={id => { closeCard(); selectVideo(id) }} onNewVideo={() => { closeCard(); createVideo() }} onDeleteVideo={deleteVideoUndoable} onRemake={id => void remakePresetVideo(id)} onChange={updateVideo}
               onSelectScene={id => { closeCard(); setReelId(id); setActiveClipId(null); setRightTab('scene') }} onNewScene={() => { closeCard(); makeScene(); setRightTab('scene') }}
+              onNewSlide={() => { closeCard(); const r = makeSlideScene(); setRightTab('scene'); editCard(r.id, null, r.slides![0].id) }} slideThumbs={slideThumbs}
               onEditCard={id => editCard(id, null)} onEditVideoCard={() => editCard(null, null)}
               videoCardOn={!!overlay.titleCard.videoCard} onVideoCard={on => setOverlay({ ...overlay, titleCard: { ...overlay.titleCard, videoCard: on } })}
               sceneCardOn={s => s.sceneCard ?? overlay.titleCard.sceneCards}

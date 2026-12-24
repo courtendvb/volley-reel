@@ -97,6 +97,16 @@ describe('the line of a set, contact by contact', () => {
     expect(after('*01RQ#').delta).toBeGreaterThan(0)
     expect(after('*01RQ-').delta).toBeLessThan(0)
   })
+  it('holds the chance over a set, until the attack', () => {
+    const set = { codes: ['a09SQ+', '*01RQ#', '*05EQ+', '*01AQ+', 'a09DQ#', 'a09AQ#'], won: 'a' as const }
+    const miss = { codes: ['a09SQ+', '*01RQ#', '*05EQ='], won: 'a' as const } // a set that loses the rally still moves it
+    const d3 = parseDVW(dvwOf([set, miss]))
+    const l3 = [{ d: d3, side: '*' as const, label: 'm' }]
+    const pts = winLine(l3[0], model, teamOdds(l3, model.serverWins))[0].points
+    expect(pts.filter(p => p.play?.skill === 'E').map(p => [p.play!.effect, p.end])).toEqual([['=', true]])
+    const attack = pts.findIndex(p => p.play?.code.startsWith('*01AQ+'))
+    expect(pts[attack - 1].play?.code.startsWith('*01RQ#')).toBe(true)
+  })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)
     expect(s).toHaveLength(3)
@@ -129,7 +139,7 @@ describe('the win probability on the video', () => {
     expect([...r.past, ...r.steps.map(s => s.p)]).toEqual(sets[0].points.slice(0, r.past.length + r.steps.length).map(p => p.p))
   })
   it('grows with the video: the rally start from the clip beginning, each contact at its time', () => {
-    const w = winOverlay(winRally(sets, second[0])!, 'HTH', 10)
+    const w = winOverlay(winRally(sets, second[0])!, 'HTH', '*', 10)
     const first = second[0].time + 10, last = second[second.length - 1].time + 10
     expect(winShownAt(w, -1e9)).toBe(1)
     expect(winShownAt(w, first)).toBe(2)
@@ -146,6 +156,30 @@ describe('the win probability on the video', () => {
   })
 })
 
+describe('the matches the video counts', () => {
+  const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
+  const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
+  const of = (id: string, rallies: Parameters<typeof dvwOf>[0]) => ({ id, d: parseDVW(dvwOf(rallies)), side: '*' as const, label: '' })
+  const m1 = of('1', [good, poor, good]), m2 = of('2', [poor, poor, good]), cut = { ...m1, id: 'cut' }
+  // Two other teams, only in a scene.
+  const other = of('x', [poor, poor, poor, poor])
+  other.d.teams = other.d.teams.map((t, i) => ({ ...t, code: `X${i}` })) as typeof other.d.teams
+  const counted = [m1, m2], model = contactModel(counted), odds = teamOdds(counted, model.serverWins)
+
+  it('are those of 分析: neither a cut beside its match nor a match of others moves the figures', () => {
+    const book = winBook([m1, m2, cut, other], counted)
+    expect(book('1')!.sets).toEqual(winLine(m1, model, odds))
+    expect(book('2')!.sets).toEqual(winLine(m2, model, odds))
+    expect(winBook([m1, m2, cut, other])('1')!.sets).not.toEqual(book('1')!.sets)
+  })
+  it('still draw a match that is not counted', () => {
+    const book = winBook([m1, m2, cut, other], counted)
+    expect(book('cut')!.sets).toEqual(book('1')!.sets)
+    expect(book('x')!.sets).toEqual(winLine(other, model, teamOdds([other], model.serverWins)))
+    expect(winBook([other], [])('x')).not.toBeNull()
+  })
+})
+
 describe('the win probability monitor', () => {
   const good = { codes: ['a09SQ+', '*01RQ#', '*05AQ#'], won: '*' as const }
   const poor = { codes: ['a09SQ+', '*01RQ-', '*05AQ-', 'a09DQ+', 'a09AQ#'], won: 'a' as const }
@@ -153,7 +187,7 @@ describe('the win probability monitor', () => {
   const sets = winBook([{ id: 'm', d, side: '*', label: '' }])('m')!.sets
   const rally = d.plays.filter(p => p.rallyId === d.plays.find(x => x.code.startsWith('*01RQ-'))!.rallyId && 'SREABDF'.includes(p.skill))
   const spot = { x: 0.5, y: 0.4 }
-  const w = winOverlay(winRally(sets, rally[0])!, 'HTH', 0, undefined, () => spot)
+  const w = winOverlay(winRally(sets, rally[0])!, 'HTH', '*', 0, undefined, () => spot)
   const at = w.steps[2].at
 
   it('shows the whole set all along, its marker moving on to each touch', () => {
@@ -171,7 +205,7 @@ describe('the win probability monitor', () => {
   it('keeps the touches in order when their scouted times are not', () => {
     const r = winRally(sets, rally[0])!
     const times = [5, 7, 6, 9, 9]
-    const x = winOverlay({ ...r, steps: r.steps.map((s, k) => (k && s.play ? { ...s, play: { ...s.play, time: times[k - 1] } } : s)) }, 'HTH', 0)
+    const x = winOverlay({ ...r, steps: r.steps.map((s, k) => (k && s.play ? { ...s, play: { ...s.play, time: times[k - 1] } } : s)) }, 'HTH', '*', 0)
     expect(x.steps.map(s => s.at)).toEqual([-Infinity, 5, 7, 7, 9, 9])
     const pos = [0, 5, 6, 7, 7.5, 9, 9.5, 20].map(t => winFrameAt(x, t).frame.pos)
     expect([...pos].sort((a, b) => a - b)).toEqual(pos)
@@ -180,10 +214,27 @@ describe('the win probability monitor', () => {
     const fresh = winFrameAt(w, at + 0.05)
     const change = w.steps[2].p - w.steps[1].p
     expect(fresh.frame.delta).toBeCloseTo(change)
-    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: spot, delta: change, age: 0 })
+    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: spot, delta: w.steps[2].opp ? -change : change, age: 0 })
     const after = winFrameAt(w, at + POP_SEC + 0.01) // the pops of the touches at that moment are gone
     expect(after.pops).toHaveLength(w.steps.filter(x => x.at > at && x.at <= at + POP_SEC + 0.01 && Math.round((x.p - w.steps[w.steps.indexOf(x) - 1].p) * 100)).length)
     expect(winFrameAt(w, -1e9).pops).toEqual([])
+  })
+  it('pops the change as the touching player\'s team sees it', () => {
+    // The other team's pass, the team's two touches, then theirs again: each pop is signed for its own side.
+    const x = winOverlay(winRally(sets, rally[0])!, 'HTH', '*', 0, undefined, () => spot)
+    let theirs = 0
+    rally.forEach((play, i) => {
+      const k = i + 1, change = x.steps[k].p - x.steps[k - 1].p
+      const own = play.side === '*' ? change : -change
+      if (play.side !== '*') theirs++
+      if (Math.round(change * 100)) expect(winFrameAt(x, x.steps[k].at).pops).toContainEqual({ at: spot, delta: own, age: 0 })
+    })
+    expect(theirs).toBeGreaterThan(0)
+    // Their winning attack lowers the team's chance, and shows as a gain above their player.
+    const last = x.steps.length - 1
+    expect(x.steps[last].p).toBeLessThan(x.steps[last - 1].p)
+    expect(winFrameAt(x, x.steps[last].at).pops.at(-1)!.delta).toBeGreaterThan(0)
+    expect(winFrameAt(x, x.steps[last].at).frame.delta).toBeLessThan(0) // the monitor stays the team's
   })
   it('breaks the export where the drawing changes, and only at the touches for the plate', () => {
     const all = winBreaks(w, -1e9, 1e9), plate = winBreaks(w, -1e9, 1e9, false)

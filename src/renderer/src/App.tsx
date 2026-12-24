@@ -863,25 +863,28 @@ export function App() {
   }, [video, project?.settings.overlay, project?.settings.theme])
   // The library's team colors, unless the video has its own 配色.
   const telopColors = useMemo(() => telopTeamColors(overlay, teamColors), [overlay, teamColors])
-  // The win probability on the video (winProb.ts): each match's sets from the project's matches, as the
+  // The win probability on the video (winProb.ts): each match's sets, counted from the matches 分析 counts, as the
   // target team sees them (the home team in a match it did not play). Only while the video shows it.
   const ourCodesKey = (settings?.ourTeamCodes ?? []).join(',')
+  const countedKey = analysisMatches.map(m => m.id).join('|')
   const winBookNow = useMemo(() => {
     if (!overlay.winProb.enabled && !overlay.winMonitor.enabled) return null
     const ours = ourCodesKey.toUpperCase().split(',').filter(Boolean)
-    return winBook(Object.entries(dvws).flatMap(([id, d]) => {
+    const counts = new Set(countedKey.split('|'))
+    const all = Object.entries(dvws).flatMap(([id, d]) => {
       if (!d) return []
       const i = d.teams.findIndex(x => ours.includes(x.code.toUpperCase()))
-      return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '' }]
-    }))
-  }, [overlay.winProb.enabled || overlay.winMonitor.enabled, dvws, ourCodesKey])
+      return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '', counted: i >= 0 && counts.has(id) }]
+    })
+    return winBook(all, all.filter(m => m.counted))
+  }, [overlay.winProb.enabled || overlay.winMonitor.enabled, dvws, ourCodesKey, countedKey])
   const winFor = useCallback((matchId: string, play: Play): WinOverlay | null => {
     const b = winBookNow?.(matchId), d = dvws[matchId]
     const r = b && d ? winRally(b.sets, play) : null
     if (!r || !b || !d) return null
     const code = d.teams[b.side === '*' ? 0 : 1]?.code ?? ''
     const m = matches[matchId], fit = m?.court
-    return winOverlay(r, code, m?.offsetSec ?? 0, telopColors[code.toUpperCase()], fit ? p => contactSpot(p, fit, m.width || 1280, m.height || 720) : undefined)
+    return winOverlay(r, code, b.side, m?.offsetSec ?? 0, telopColors[code.toUpperCase()], fit ? p => contactSpot(p, fit, m.width || 1280, m.height || 720) : undefined)
   }, [winBookNow, dvws, matches, telopColors])
   // The scoreboards a rallies-only cut burns into its picture, as the telops are set now.
   const boardsFor = (m: Match, pre: number) => rallyBoards(m, pre, overlay, settings?.ourTeamCodes ?? [], teamColors)

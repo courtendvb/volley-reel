@@ -1558,8 +1558,8 @@ export function installSmoke(h: SmokeHost): void {
   // half speed and stops on the hold for its seconds; the export is as long as the clip played.
   // A serve's hit (起点) and its reception's touch (タッチ) set at the playhead from the trim bar: the bar
   // shows the speed from one to the other, the caption carries it, the flight lasts that long, and 外す clears it.
-  // The win probability plate: a kill late in a set, its clip shot at its start and just after the
-  // kill (the line one touch longer each time), the settings' row, and the clip exported.
+  // The win probability: a kill late in a set, its clip shot with the plate, then switched to the monitor in the
+  // settings' row and shot at its start and just after the kill (the line one touch further each time), and exported.
   const smokeWin = async (res: PlayRef[], exportTo?: string) => {
     const late = (x: PlayRef) => Math.max(x.play.score.home, x.play.score.away)
     const r = res.filter(x => x.play.skill === 'A' && x.play.effect === '#' && x.play.before.length >= 2).sort((a, b) => late(b) - late(a))[0]
@@ -1570,7 +1570,7 @@ export function installSmoke(h: SmokeHost): void {
     setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
     await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'win reel')
     const o0 = latest.current.overlay
-    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true }, winMonitor: { ...o0.winMonitor, enabled: true } }); await sleep(300)
+    setOverlay({ ...o0, winProb: { ...o0.winProb, enabled: true, monitor: false } }); await sleep(300)
     const clip = () => latest.current.reel!.clips[ids[0]]
     activateClip(clip()); await sleep(800); playback.pause()
     await waitFor(() => playback.attachedKey === r.matchId && playback.current.ready ? true : null, 20000, 'video')
@@ -1579,15 +1579,21 @@ export function installSmoke(h: SmokeHost): void {
     if (!win) throw new Error('no win data for the clip')
     const key = r.play.time + latest.current.matches[r.matchId].offsetSec
     const shots: Record<string, number> = {}
+    await playback.seekAndWait(key + 0.6); await sleep(400)
+    await api.smokeShot!('win-plate.png')
+    setOverlayOpen(true); await sleep(500)
+    document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')[1]?.click(); await sleep(400)
+    const place = document.querySelector<HTMLSelectElement>(`select[aria-label="${t('勝率の位置')}"]`)!
+    place.value = 'monitor'; place.dispatchEvent(new Event('change', { bubbles: true })); await sleep(400)
+    place.scrollIntoView({ block: 'center' }); await sleep(200)
+    await api.smokeShot!('win-dialog.png')
+    const form = latest.current.overlay.winProb
+    setOverlayOpen(false); await sleep(300)
     for (const [name, at] of [['win-start', range.in + 0.2], ['win-beat', key + 0.15], ['win-after', key + 0.6]] as const) {
       await playback.seekAndWait(at); await sleep(400)
       await api.smokeShot!(`${name}.png`)
       shots[name] = winShownAt(win, at)
     }
-    setOverlayOpen(true); await sleep(500)
-    document.querySelectorAll<HTMLButtonElement>('.ov-tabs [role=tab]')[1]?.click(); await sleep(400)
-    await api.smokeShot!('win-dialog.png')
-    setOverlayOpen(false)
     let exported: unknown = null
     if (exportTo) {
       const job = await startExport(exportTo, { plan: currentPlan('scene'), name: 'win smoke' })
@@ -1595,7 +1601,7 @@ export function installSmoke(h: SmokeHost): void {
       await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'win export done')
       exported = { state: latest.current.exportState?.status, clips: job.items.filter(i => i.kind === 'clip').map(i => (i.kind === 'clip' ? { in: i.in, out: i.out, layers: i.layers.map(l => [l.from ?? null, l.to ?? null]) } : null)) }
     }
-    return { win: { play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
+    return { win: { form, play: r.play.code, score: r.play.score, set: win.set, past: win.past.length, spots: win.steps.filter(s => s.spot).length, steps: win.steps.map(s => [Number.isFinite(s.at) ? +(s.at - range.in).toFixed(2) : null, Math.round(s.p * 100)]), shots, range, exported } }
   }
   const smokeServeTouch = async (res: PlayRef[], exportTo?: string) => {
     const r = res.find(x => x.play.skill === 'S' && x.play.startClick && x.play.endClick)

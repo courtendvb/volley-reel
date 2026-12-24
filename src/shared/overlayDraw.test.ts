@@ -256,7 +256,7 @@ describe('the win probability monitor', () => {
         : k === 'moveTo' || k === 'lineTo' ? (x: number) => { if (dashed) xs.push(x) }
           : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : Reflect.get(o, k),
     })
-    const o = overlaySettings({ winMonitor: { enabled: true }, playerCaption: { anchor } } as Parameters<typeof overlaySettings>[0])
+    const o = overlaySettings({ winProb: { enabled: true, monitor: true }, playerCaption: { anchor } } as Parameters<typeof overlaySettings>[0])
     drawParts(spy, 1280, 720, { caption, monitor: { team: 'HTH', set: 1, values: [0.5, 0.6, 0.4, 1], pos: 1.5, p: 0.6, delta: null } }, o, lookTheme(o), 'win')
     return xs
   }

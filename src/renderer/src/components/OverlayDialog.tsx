@@ -93,8 +93,8 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
   // One switch, shown wherever a marker's number can be on screen.
   const markerNumber = <span title={t('タイトルカード・クリップの番号・マーカー名で共通の設定です')}>
     {check(t('マーカー番号'), s.titleCard.showMarkerNumber !== false, v => set('titleCard', { showMarkerNumber: v }))}</span>
-  // One choice for the statistics and type shares, inside the caption or on their own.
-  const figureScope = <label className="check">{t('集計する試合')}
+  // One choice for the statistics, inside the caption or on their own (the type shares count every match).
+  const figureScope = <label className="check">{t('統計を集計する試合')}
     <select value={s.figures.scope ?? 'match'} onChange={e => set('figures', { scope: e.target.value === 'project' ? 'project' : undefined })}>
       <option value="match">{t('そのプレーの試合')}</option>
       <option value="project">{t('プロジェクトの全試合')}</option>
@@ -179,16 +179,16 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
                 {check(t('評価'), s.playerCaption.showEvaluation, v => set('playerCaption', { showEvaluation: v }))}
                 <span title={t('テロップの横に、選手の数字（決定率など）を出す')}>
                   {check(t('統計'), !!s.playerCaption.showStats, v => set('playerCaption', { showStats: v }))}</span>
-                <span title={t('テロップの横に、その選手のアタック・サーブの種類の割合を出し、今のプレーの種類を目立たせる。ラベルとコードは設定の「オーバーレイ」で決める')}>
+                <span title={t('テロップの横に、その選手のアタック・サーブの種類の割合（プロジェクトの全試合の合計。アタックの打ち方は同じテンポのアタックの中で）を出し、今のプレーの種類を目立たせる。ラベルとコードは設定の「オーバーレイ」で決める')}>
                   {check(t('タイプ割合'), !!s.playerCaption.showTypes, v => set('playerCaption', { showTypes: v }))}</span>
-                {(s.playerCaption.showStats || s.playerCaption.showTypes) && figureScope}
+                {s.playerCaption.showStats && figureScope}
                 {check(t('写真（選手写真パックから。下のテロップは上に、上のテロップは下に出す）'), s.playerCaption.photo, v => set('playerCaption', { photo: v }))}
               </div>)}
               {part('figures', t('数字の独立表示'), [t('数字の位置'), t('数字のサイズ')], t('統計やタイプ割合を、選手テロップとは別の場所に出します。テロップをオフにしても出せます'),
                 <div className="filter-row indent">
                   {check(t('統計'), s.figures.stats, v => set('figures', { stats: v }))}
                   {check(t('タイプ割合'), s.figures.types, v => set('figures', { types: v }))}
-                  {figureScope}
+                  {s.figures.stats && figureScope}
                 </div>)}
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>

@@ -91,15 +91,20 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
 // a header row above the columns, each spanning some of them, with a gap before each.
 type Cell = string | number
 interface Col { head: string; cls?: string; title?: string }
-interface Line { label: string; cells: Cell[]; title?: string; picks?: Pick[]; key?: string; cls?: string } // picks: what each cell shows when clicked; key: when labels repeat
+interface Line { label: string; cells: Cell[]; title?: string; pickLabel?: string; picks?: Pick[]; key?: string; cls?: string } // picks: what each cell shows when clicked; key: when labels repeat
 function Table({ caption, groups, cols, rows, total, rowHead = '' }: { caption: string; groups?: { head: string; span: number }[]; cols: Col[]; rows: Line[]; total?: Line; rowHead?: string }) {
   const starts = new Set<number>() // the columns that open a group
-  groups?.reduce((at, g) => { starts.add(at); return at + g.span }, 0)
+  let groupHeadsOffset = 0
+  const groupHeads = groups?.flatMap(g => {
+    starts.add(groupHeadsOffset)
+    groupHeadsOffset += g.span
+    return Array<string>(g.span).fill(g.head)
+  })
   const cls = (i: number) => [cols[i]?.cls, starts.has(i) ? 'group-start' : ''].filter(Boolean).join(' ') || undefined
   const line = (r: Line, isTotal = false) => (
     <tr key={r.key ?? r.label} className={[isTotal ? 'total' : '', r.cls ?? ''].join(' ').trim() || undefined}>
       <th title={r.title ?? r.label}>{r.label}</th>
-      {r.cells.map((c, i) => <JTd key={i} cls={cls(i)} pick={r.picks?.[i]} label={`${caption} — ${r.label} — ${cols[i]?.head ?? ''}`}>{c}</JTd>)}
+      {r.cells.map((c, i) => <JTd key={i} cls={cls(i)} pick={r.picks?.[i]} label={[caption, r.pickLabel ?? r.label, groupHeads?.[i], cols[i]?.head].filter(Boolean).join(' — ')}>{c}</JTd>)}
     </tr>
   )
   return (
@@ -328,7 +333,7 @@ function AttackDetail({ list, team, roles }: { list: ReportMatch[]; team: string
     const groups = [...cols.map(c => ({ head: comboLabel(c), span })), { head: t('合計'), span }]
     const line = (refsOf: (code: string) => AttackRef[], all: AttackRef[], s: AttackSplit) => join([...cols.map(c => three(refsOf(c.code), s)), three(all, s)])
     const of = (x: typeof players[number]) => (code: string) => x.combos.find(c => c.code === code)?.refs ?? []
-    const rows: Line[] = ps.flatMap(x => (byRec ? splits.filter(s => s !== 'all') : []).reduce<Line[]>((out, s) => [...out, { key: `${x.key}|${s}`, label: splitName(s), cls: 'sub', ...line(of(x), x.refs, s) }],
+    const rows: Line[] = ps.flatMap(x => (byRec ? splits.filter(s => s !== 'all') : []).reduce<Line[]>((out, s) => [...out, { key: `${x.key}|${s}`, label: splitName(s), pickLabel: `${x.name} — ${splitName(s)}`, cls: 'sub', ...line(of(x), x.refs, s) }],
       [{ key: x.key, label: x.name, cls: byRec ? 'lead' : undefined, ...line(of(x), x.refs, 'all') }]))
     const allRefs = ps.flatMap(x => x.refs), sumOf = (code: string) => ps.flatMap(x => of(x)(code))
     return (

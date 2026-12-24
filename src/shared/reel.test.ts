@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
 import type { Play } from './types'
 import {
-  addClips, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
+  addClips, addClipsToMarker, copyClipTo, copySlideTo, clipRange, defaultRange, groupOf, markersOf, moveClip, newReel, placeGroup, playOrder, relink, relinkCount, removeClip,
   setServeSpeed, setSkillTime, setClipCourt, setOverlayOverride, toggleMarker, trimClip, findOverlaps, rangeDefaults, DEFAULT_RANGE, MIN_CLIP_SEC, parseFingerprint, type Reel,
   chronological, groupRows, newSlide, putSlides, removeSlide, setSlide, spotAt, setTag, sortByTag, clipEdits, withAllMarkers, cleanRange, cleanSkillSec, soleSkillSec,
 } from './reel'
@@ -21,6 +21,16 @@ a01SQ=~~~15B;;;;;;;;1;1;2;1;130;;
 `
 const d = parseDVW(DVW)
 const items = (ids: number[], matchId = 'A') => ids.map(i => ({ matchId, play: d.plays[i] }))
+
+it('adds a search result to the chosen marker in order and preserves other marker assignments', () => {
+  const existing = addClips(newReel('r'), items([0, 1]))
+  const marked = toggleMarker(toggleMarker(existing.reel, existing.ids[0], 1), existing.ids[0], 2)
+  const result = addClipsToMarker(marked, items([2, 0, 1, 2]), 2)
+  expect(result.groups[1]).toEqual([existing.ids[0]])
+  expect(result.groups[2].map(id => result.clips[id].playId)).toEqual([0, 2, 1])
+  expect(result.groups.none).toEqual([])
+  expect(addClipsToMarker(result, items([0, 1, 2]), 2)).toBe(result)
+})
 
 function reelWith(ids: number[]): { reel: Reel; c: string[] } {
   const { reel, ids: c } = addClips(newReel('r'), items(ids))

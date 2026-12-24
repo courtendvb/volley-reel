@@ -376,6 +376,9 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .accent-swatch.on { box-shadow: 0 0 0 2px var(--text); }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); color: var(--sub); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
+.modal.result-dialog { width: min(520px, 90vw); }
+.result-dialog select { max-width: 100%; }
+.result-dialog .modal-actions { flex-wrap: wrap; }
 .rallycut-dialog { width: min(560px, 92vw); }
 .rallycut-margin input { width: 72px; }
 .modal.rallycut-dialog .filter-row .field-label { width: 10em; }

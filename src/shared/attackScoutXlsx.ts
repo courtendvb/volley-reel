@@ -5,7 +5,7 @@
 // notes). The second sheet has the same numbers as a table. Pure: the courts and photos come in drawn.
 import { attackEff, attackPages, CONE_COLOR, type AttackCounts, type Attacker, type AttackScout } from './attackScout'
 import { FAN_NOTE } from './attackScoutHtml'
-import { cones, COURT_SHAPE, courtView, type ConeShape, type CourtShape } from './serveScoutHtml'
+import { attackShape, cones, COURT_SHAPE, courtView, type ConeShape, type CourtShape } from './serveScoutHtml'
 import type { Pic } from './serveScoutXlsx'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
 import type { PlayerRole } from './types'
@@ -57,7 +57,7 @@ function chart(sh: Sheet, row: number, slot: number, title: string | null, c: Pa
   if (court && c) {
     const k = Math.min((cardW - 8) / court.width, (rowPx(ROW_PT) * COURT_ROWS - 6) / court.height), w = court.width * k, h = court.height * k, x0 = (cardW - w) / 2, y0 = 3
     sh.pictures.push({ data: court.data, type: court.type, col, row: cr, x: x0, y: y0, w, h })
-    const view = courtView(shape), sx = w / view.w, sy = h / view.h
+    const view = courtView(attackShape(shape)), sx = w / view.w, sy = h / view.h
     for (const cn of cones(c, cone, shape, true)) {
       const ps = cn.points.map(([px, py]): [number, number] => [x0 + px * sx, y0 + py * sy])
       const left = Math.min(...ps.map(p => p[0])), top = Math.min(...ps.map(p => p[1]))

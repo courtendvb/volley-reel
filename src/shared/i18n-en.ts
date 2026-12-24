@@ -2915,6 +2915,7 @@ export const EN: Record<string, string> = {
   "ボールが落ちた位置の多さを、色の濃さで示します": "Shows how many balls landed where, by how deep the colour is",
   "コートの形": "Court shape",
   "コートの遠近（見え方）": "The court's perspective (how it is seen)",
+  "コート角度: 平面図（2D）": "Court angle: flat (2D)",
   "コート角度: {0}": "Court angle: {0}",
   "OH・OP の図": "OH and OP charts",
   "OH と OP の図の分け方": "How the outside hitters' and opposites' charts are split",

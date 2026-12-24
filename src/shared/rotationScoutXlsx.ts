@@ -3,7 +3,7 @@
 // chart (a picture) and its eight tables. The numbers are cells, so they can be edited. The second
 // sheet has the tables as a list. Pure: the charts come in drawn.
 import type { Rotation, RotationScout, TableData } from './rotationScout'
-import { chartNote, colorOf, DEFAULT_CHART, SHEET_NOTE, tintOf, type ChartLook } from './rotationScoutHtml'
+import { chartNote, colorOf, DEFAULT_CHART, seenTable, sheetNote, tintOf, type ChartLook } from './rotationScoutHtml'
 import { dateOf } from './serveScoutHtml'
 import type { Pic } from './serveScoutXlsx'
 import { colPx, put, rowPx, sheet, xlsx, type CellStyle, type Sheet } from './xlsx'
@@ -40,7 +40,7 @@ function table(sh: Sheet, row: number, col: number, t: TableData, high: number) 
   t.rows.forEach((cells, k) => cells.forEach((v, i) => put(sh, row + 2 + k, col + i * w, v, b, [1, w])))
 }
 
-function block(sh: Sheet, r: Rotation, row: number, col: number, chart?: Pic) {
+function block(sh: Sheet, r: Rotation, row: number, col: number, look: ChartLook, chart?: Pic) {
   const { n, won, firstBall } = r.rate
   put(sh, row, col, `P${r.rot}`, { bold: true, size: 14 }, [2, CHART])
   ;([['N', n, false], ['SO', n ? won / n : '–', true], ['FBSO', n ? firstBall / n : '–', true]] as const).forEach(([head, v, percent], i) => {
@@ -52,7 +52,7 @@ function block(sh: Sheet, r: Rotation, row: number, col: number, chart?: Pic) {
   const top = row + 3
   for (let k = 0; k < MEMO; k++) for (let c = 0; c < BLOCK; c++) sh.cells.set(`${top + DOWN + k},${col + c}`, { v: '', s: { bottom: LINE } })
   const per = r.tables.length / 2, high = Math.floor(DOWN / per)
-  r.tables.forEach((t, i) => table(sh, top + (i % per) * high, col + CHART + Math.floor(i / per) * (TABLE + 1), t, high))
+  r.tables.forEach((t, i) => table(sh, top + (i % per) * high, col + CHART + Math.floor(i / per) * (TABLE + 1), seenTable(t, look), high))
   if (chart) {
     const boxW = colPx(COL_W) * CHART, boxH = rowPx(ROW_PT) * DOWN, k = Math.min((boxW - 4) / chart.width, (boxH - 4) / chart.height)
     sh.pictures.push({ data: chart.data, type: chart.type, col, row: top, x: (boxW - chart.width * k) / 2, y: 2, w: chart.width * k, h: chart.height * k })
@@ -75,10 +75,10 @@ export function rotationScoutXlsx(r: RotationScout, charts: Record<number, Pic>,
   let row = 3
   for (let i = 0; i < 3; i++) {
     for (let k = 0; k < ROWS; k++) sh.heights.set(row + k, ROW_PT)
-    ;[r.rotations[i], r.rotations[i + 3]].forEach((rot, c) => block(sh, rot, row, c * (BLOCK + GAP), charts[rot.rot]))
+    ;[r.rotations[i], r.rotations[i + 3]].forEach((rot, c) => block(sh, rot, row, c * (BLOCK + GAP), look, charts[rot.rot]))
     row += ROWS + 1
   }
-  put(sh, row, 0, `${chartNote(r, look)} · ${SHEET_NOTE}`, { color: MUTED, size: 7, wrap: true }, [1, COLS])
+  put(sh, row, 0, `${chartNote(r, look)} · ${sheetNote(look)}`, { color: MUTED, size: 7, wrap: true }, [1, COLS])
   sh.heights.set(row, 46)
   return xlsx([sh, data(r)])
 }

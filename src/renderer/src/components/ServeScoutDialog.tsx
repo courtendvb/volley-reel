@@ -64,7 +64,7 @@ function savedRotation(): RotationLook {
     if (!v) return fresh
     const preset = v.preset && v.preset in PRESETS ? v.preset : fresh.preset
     return {
-      look: v.look && OPP_KINDS.includes(v.look.opp) ? { formation: !!v.look.formation, runs: !!v.look.runs, share: !!v.look.share, opp: v.look.opp } : fresh.look,
+      look: v.look && OPP_KINDS.includes(v.look.opp) ? { formation: !!v.look.formation, runs: !!v.look.runs, share: !!v.look.share, opp: v.look.opp, tilt: !!v.look.tilt, bottom: !!v.look.bottom } : fresh.look,
       shareRec: SHARE_RECS.includes(v.shareRec!) ? v.shareRec! : fresh.shareRec,
       preset,
       tables: v.tables?.length === PRESETS[preset].length && v.tables.every(x => TABLE_IDS.includes(x)) ? v.tables : PRESETS[preset],
@@ -627,6 +627,11 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="custom">{t('カスタム')}</option>
           </select>
           {kind === 'rotation' && <>
+            <select value={rotation.look.tilt ? '3d' : '2d'} aria-label={t('図の見え方')} title={t('コート図を、真上から（平面）か、斜め上から（立体）で描きます')} onChange={e => setRotationLook({ look: { ...rotation.look, tilt: e.target.value === '3d' } })}>
+              <option value="2d">{t('図: 平面')}</option>
+              <option value="3d">{t('図: 立体')}</option>
+            </select>
+            <label title={t('自チームの資料として使うとき、対象チームを図の下側にします（コートの表も向きを合わせます）')}><input type="checkbox" checked={rotation.look.bottom} onChange={e => setRotationLook({ look: { ...rotation.look, bottom: e.target.checked } })} />{t('上下を入れ替え')}</label>
             <span title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
             {(['formation', 'runs', 'share'] as const).map(k => (
               <label key={k}><input type="checkbox" checked={rotation.look[k]} onChange={e => setRotationLook({ look: { ...rotation.look, [k]: e.target.checked } })} />{k === 'formation' ? t('隊形') : k === 'runs' ? t('助走') : t('配分')}</label>
@@ -817,7 +822,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             onContent={next => editPaper({ template, content: next })} />
           {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} content={written ?? {}} onContent={next => editPaper({ template, content: next })} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
-          : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} onRuns={setRuns} />
+          : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} bottom={rotation.look.bottom} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
           : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}

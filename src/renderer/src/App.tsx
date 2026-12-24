@@ -44,7 +44,7 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinMonitorCheck, WinProbCheck } from './components/ClipOverlayRow'
+import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinProbCheck } from './components/ClipOverlayRow'
 import { addScene, groupCount, newVideo, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { discPair, fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
@@ -868,7 +868,7 @@ export function App() {
   const ourCodesKey = (settings?.ourTeamCodes ?? []).join(',')
   const countedKey = analysisMatches.map(m => m.id).join('|')
   const winBookNow = useMemo(() => {
-    if (!overlay.winProb.enabled && !overlay.winMonitor.enabled) return null
+    if (!overlay.winProb.enabled) return null
     const ours = ourCodesKey.toUpperCase().split(',').filter(Boolean)
     const counts = new Set(countedKey.split('|'))
     const all = Object.entries(dvws).flatMap(([id, d]) => {
@@ -877,7 +877,7 @@ export function App() {
       return [{ id, d, side: i === 1 ? 'a' as const : '*' as const, label: '', counted: i >= 0 && counts.has(id) }]
     })
     return winBook(all, all.filter(m => m.counted))
-  }, [overlay.winProb.enabled || overlay.winMonitor.enabled, dvws, ourCodesKey, countedKey])
+  }, [overlay.winProb.enabled, dvws, ourCodesKey, countedKey])
   const winFor = useCallback((matchId: string, play: Play): WinOverlay | null => {
     const b = winBookNow?.(matchId), d = dvws[matchId]
     const r = b && d ? winRally(b.sets, play) : null
@@ -1906,7 +1906,7 @@ export function App() {
                 <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
                   {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
                 <div className="ann-row clip-overlay">
-                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><WinMonitorCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
+                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
                   <span className="spacer" />
                   {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
                 </div>

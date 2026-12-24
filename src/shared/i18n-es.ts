@@ -1554,7 +1554,6 @@ export const ES: Record<string, string> = {
   "マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か": "Muestra el número del marcador y \"2 / 5\". Un clip sin marcador cuenta entre los clips sin marcador",
   "オン: ネットを上にして、セッターの側から見る。オフ: ネットを下にして、相手の側から見る": "Activado: la red arriba, vista desde el lado del armador. Desactivado: la red abajo, vista desde el otro lado",
   "オン: 打った側のエンドラインを下にする。オフ: 打った側のエンドラインを上にする": "Activado: la línea de fondo del que golpea abajo. Desactivado: arriba",
-  "編集モードを終えて、右の列に戻す": "Salir del modo edición: volver a la columna derecha",
   "トスを、ローテ・セッターコール・相手のローテで絞る": "Limitar los armados a algunas rotaciones, llamadas del armador o rotaciones del otro equipo",
   "絞り込み": "Filtro",
   "トスの絞り込み": "Filtro de armados",

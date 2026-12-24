@@ -3095,7 +3095,29 @@ export function installSmoke(h: SmokeHost): void {
     await window.api.smokeShot!('palette-float.png')
     ;[...document.querySelectorAll<HTMLButtonElement>('.floating-head button')].find(b => b.textContent === '⧉ 戻す')!.click(); await sleep(300)
     ;[...document.querySelectorAll<HTMLElement>('.palette-tab')].find(t => t.textContent?.startsWith('すべて'))?.click() // leave the tab as it was
-    const palette = { inArrowTab, tabsBefore, tabsAfterDrop, floated, docked: !q('.floating-panel') }
+    // The edit mode's palette: closed until its button (by the pencil) is pressed; an item put in,
+    // Esc or a press outside closes it.
+    q<HTMLButtonElement>('.focus-edit-btn')!.click(); await sleep(500)
+    const flyBtn = () => q<HTMLButtonElement>('.palette-flyout-btn')!
+    const flyClosed = !q('.palette-flyout') && !!flyBtn()
+    flyBtn().click(); await sleep(400)
+    const fly = q<HTMLElement>('.palette-flyout')
+    const r = fly?.getBoundingClientRect()
+    const flyBox = r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), window: [window.innerWidth, window.innerHeight] } : null
+    await window.api.smokeShot!('palette-edit-mode.png')
+    const beforeUse = anns(1).length
+    q<HTMLButtonElement>('.palette-flyout .palette-use')!.click(); await sleep(700)
+    const flyUsed = { added: anns(1).length - beforeUse, closed: !q('.palette-flyout') }
+    flyBtn().click(); await sleep(300)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(300)
+    const flyEsc = !q('.palette-flyout') && !!q('.workspace.focus-edit')
+    flyBtn().click(); await sleep(300)
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(300)
+    const flyOutside = !q('.palette-flyout')
+    q<HTMLButtonElement>('.focus-edit-btn')!.click(); await sleep(400)
+    await window.api.smokeShot!('palette-normal.png')
+    const editMode = { flyClosed, flyBox, flyUsed, flyEsc, flyOutside, buttonGone: !q('.palette-flyout-btn'), floating: !!q('.floating-panel') }
+    const palette = { inArrowTab, tabsBefore, tabsAfterDrop, floated, docked: !q('.floating-panel'), editMode }
     return {
       palette, fdSteps, pastedImage: { w: +image.w.toFixed(3), h: +image.h.toFixed(3), selected: imageSelected }, pasteAfterCopy,
       notice, sameCount: same.length, pastedKinds: pasted.map(a => a.kind).sort(), pastedX: pr?.x, pastedShowFromRel: pr?.showFrom !== undefined ? +(pr.showFrom - in1).toFixed(2) : null,

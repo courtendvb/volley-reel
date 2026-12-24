@@ -52,7 +52,7 @@ import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, 
 import { cardPlayers, cardTeams, fillPlanFrames, topPhoto } from '../../shared/cardPeople'
 import { cardClips, cardStats, fillPlanStats, shownStats, type CardStats } from '../../shared/cardStats'
 import { FadeLayer } from './components/FadeLayer'
-import { PalettePanel } from './components/PalettePanel'
+import { PaletteButton, PalettePanel } from './components/PalettePanel'
 import { PlayerPhotos } from './components/PlayerPhotos'
 import { ExportPanel, type ExportTarget } from './components/ExportPanel'
 import { VideoPanel } from './components/VideoPanel'
@@ -1714,13 +1714,11 @@ export function App() {
           {subCourtSwitch()}
           </aside>
           <section className="stage">
-            {focusEdit && (
-              // The edit mode puts the right column away, palette and all: the palette floats instead.
-              <PalettePanel disabled={!cardEditCard && !(active && activeInfo?.range)} selection={paletteSelection} onUse={putPaletteItem}
-                clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} float={{ onDock: () => setFocusEdit(false) }} />
-            )}
             {match && (
-              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f) }} zoom={paneZoom}
+              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
+                <PaletteButton disabled={!cardEditCard && !(active && activeInfo?.range)} selection={paletteSelection} onUse={putPaletteItem}
+                  clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} />
+              ) }} zoom={paneZoom}
                 screen={cardEditCard || !zoomLayout ? undefined : size => {
                   // On the screen, not on the picture: they stay put while it zooms, over everything on the picture (as the export has them).
                   const here = active && activeInfo?.range && active.matchId === match.id ? { key: active.matchId, ...activeInfo.range } : null

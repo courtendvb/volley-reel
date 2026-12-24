@@ -1281,7 +1281,13 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 /* The edit mode: only the stage, as wide as the window. */
 .workspace.focus-edit { grid-template-columns: minmax(0, 1fr); }
 .workspace.focus-edit > .sidebar, .workspace.focus-edit > .right-col { display: none; }
-.focus-edit-btn.on { background: var(--primary-light); color: var(--primary-ink); border-color: var(--primary); }
+.focus-edit-btn.on, .palette-flyout-btn.on { background: var(--primary-light); color: var(--primary-ink); border-color: var(--primary); }
+/* The edit mode's palette, opening upwards from its button by the pencil. */
+.palette-flyout .palette-name { width: 180px; flex: none; }
+.palette-flyout-anchor { position: relative; display: inline-flex; }
+.palette-flyout-btn { min-width: 30px; padding: 2px 6px; }
+.palette-flyout { position: absolute; right: 0; bottom: calc(100% + var(--space-3)); z-index: 20; width: min(460px, 80vw); max-height: min(420px, 55vh); overflow: auto;
+  padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); font-size: var(--fs-label); }
 /* The match's picture correction (VideoLook.tsx): the SVG filter's holder takes no room; ☀ by the video, its sliders above it. */
 .look-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .look-wrap { position: relative; }

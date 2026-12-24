@@ -1560,7 +1560,6 @@ export const EN: Record<string, string> = {
   "マーカー番号と「2 / 5」を出します。マーカーなしのクリップは、マーカーなしの中で何本目か": "Shows the marker's number and \"2 / 5\". An unmarked clip counts among the unmarked clips",
   "オン: ネットを上にして、セッターの側から見る。オフ: ネットを下にして、相手の側から見る": "On: the net at the top, seen from the setter's side. Off: the net at the bottom, seen from across it",
   "オン: 打った側のエンドラインを下にする。オフ: 打った側のエンドラインを上にする": "On: the hitter's end line at the bottom. Off: the hitter's end line at the top",
-  "編集モードを終えて、右の列に戻す": "Leave the edit mode: back in the right column",
   "トスを、ローテ・セッターコール・相手のローテで絞る": "Keep the sets to some rotations, setter calls or the other team's rotations",
   "絞り込み": "Filter",
   "トスの絞り込み": "Set filter",

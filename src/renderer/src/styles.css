@@ -333,6 +333,7 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .filter-row select { flex: 1; min-width: 0; }
 .field-label { flex: none; width: 44px; font-size: var(--fs-label); color: var(--sub); }
 .filters .field-label { width: 60px; } /* fits 相手ローテ, the longest filter label */
+body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .filters .field-label.short { width: auto; }
 .filter-row.two { gap: var(--space-3); }
 /* Team and direction stay on one line: with a long team code (or language) the directions keep only

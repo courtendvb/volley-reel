@@ -345,14 +345,20 @@ const rowOf = (zone: number | null | undefined, rotation: number | null): 'front
   zone === 2 ? 'front' : zone === 1 || zone === 9 ? 'back'
     : rotation === 1 || rotation === 5 || rotation === 6 ? 'front' : rotation === 2 || rotation === 3 || rotation === 4 ? 'back' : null
 
-// The places' names, in the scout's terms on the Japanese and English screens, in Spanish on the
-// Spanish ones (SD, the setter's dump, is la segunda).
+// The places' names, in the scout's terms on the Japanese and English screens, and in the interface's
+// own words on the others (SD, the setter's dump, is la segunda / a segunda / il tocco di seconda).
 const SET_NAMES: Record<SetTarget, string> = { left: 'Zone4', middle: 'Zone3', right: 'Zone2/1', pipe: 'Pipe', dump: 'SD' }
 const SET_NAMES_ES: Record<SetTarget, string> = { left: 'Zona 4', middle: 'Zona 3', right: 'Zona 2/1', pipe: 'Pipe', dump: 'Segunda' }
-export const setTargetName = (k: SetTarget): string => (getLang() === 'es' ? SET_NAMES_ES : SET_NAMES)[k]
+const SET_NAMES_PT: Record<SetTarget, string> = { ...SET_NAMES_ES, dump: 'Segunda' }
+const SET_NAMES_IT: Record<SetTarget, string> = { ...SET_NAMES_ES, dump: 'Seconda' }
+const zoneNames = (): boolean => getLang() === 'ja' || getLang() === 'en' // "Zone4", as the scout writes it
+export const setTargetName = (k: SetTarget): string => {
+  const l = getLang()
+  return (l === 'es' ? SET_NAMES_ES : l === 'pt' ? SET_NAMES_PT : l === 'it' ? SET_NAMES_IT : SET_NAMES)[k]
+}
 // A place's name on a chart: Zone2/1 as Zone2 or Zone1 when all its sets were from that one row.
 export const setPlaceName = (c: Pick<SetChart, 'rightRow'>, k: SetTarget): string =>
-  k === 'right' && c.rightRow ? `${getLang() === 'es' ? 'Zona ' : 'Zone'}${c.rightRow === 'front' ? 2 : 1}` : setTargetName(k)
+  k === 'right' && c.rightRow ? `${zoneNames() ? 'Zone' : 'Zona '}${c.rightRow === 'front' ? 2 : 1}` : setTargetName(k)
 
 // The places most and least set to (of those set to at all), for the red and blue frames.
 export function setExtremes(c: SetChart): { most: SetTarget | null; least: SetTarget | null } {

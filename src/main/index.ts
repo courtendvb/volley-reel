@@ -48,7 +48,7 @@ import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
 import { makePlayCheck } from './playCheck'
 import { setMacMenu } from './macMenu'
 import { DETECT_H, DETECT_W, detectCourt } from '../shared/courtDetect'
-import { getLang, setLang, t, type Lang } from '../shared/i18n'
+import { getLang, setLang, systemLang, t, type Lang } from '../shared/i18n'
 import { stripDevEnv } from './devEnv'
 import { PING_EVERY_MS, sendPing } from './ping'
 
@@ -154,7 +154,7 @@ const remembered = (kind: ExportKind, dir: string) => {
 app.whenReady().then(async () => {
   // The interface language (設定 → Language); the first start follows Windows' display language.
   // (VR_LANG=en|ja picks one for a development run without touching the saved setting.)
-  setLang((process.env.VR_LANG as Lang | undefined) ?? readSettings().lang ?? (app.getLocale().startsWith('ja') ? 'ja' : app.getLocale().startsWith('es') ? 'es' : 'en'))
+  setLang((process.env.VR_LANG as Lang | undefined) ?? readSettings().lang ?? systemLang(app.getLocale()))
   account = new Account({
     dir: app.getPath('userData'),
     appVersion: app.getVersion(),
@@ -701,7 +701,8 @@ function registerIpc(): void {
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
     const [, name = 'index.html', hash = ''] = (page ?? '').match(/^([0-9a-z-]+\.html)(#[0-9a-z-]+)?$/) ?? []
-    return shell.openExternal(pathToFileURL(join(site, 'manual', getLang(), name)).href + hash)
+    const lang = getLang(), written = lang === 'pt' || lang === 'it' ? 'en' : lang // no manual in Portuguese or Italian yet
+    return shell.openExternal(pathToFileURL(join(site, 'manual', written, name)).href + hash)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 

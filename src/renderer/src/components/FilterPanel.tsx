@@ -27,6 +27,7 @@ interface Props {
   targetCode: string // the project's target team, shown on the team button
   teamFilterLimited: boolean // some plays in scope have no known team (all-home input)
   dirUnknown: number // plays in scope whose way on screen isn't known (no fitted court)
+  analysisResult?: boolean
   onAddAll: () => void
   saved: SavedFilter[] // the saved conditions: those without players are every project's, the others this project's
   onSaved: (list: SavedFilter[]) => void
@@ -37,7 +38,7 @@ const EFFECT_KEYS = ['#', '+', '!', '-', '/', '=']
 const NEAR_SKILLS = [...SKILL_CODES, 'F']
 const nearSkillName = (s: string) => s === 'F' ? freeballName() : skillName(s)
 
-export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, skillSec, shown, total, teamFilterLimited, dirUnknown, onAddAll, saved, onSaved, quick }: Props) {
+export function FilterPanel({ filter: f, onChange, people, details, targetCode, extract, onExtract, through, onThrough, range: d, onRange, skillSec, shown, total, teamFilterLimited, dirUnknown, analysisResult, onAddAll, saved, onSaved, quick }: Props) {
   const set = (patch: Partial<PlayFilter>) => onChange({ ...f, ...patch })
   const effectHint = f.skills.length === 1 ? effectNames(f.skills[0]) : null
   const detailCount = f.tempos.length + f.combos.length + f.hits.length + f.startZones.length + f.endZones.length
@@ -191,8 +192,8 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         <p className="count"><b>{shown.toLocaleString()}</b> / {total.toLocaleString()} {t('プレー')}</p>
         <span className="spacer" />
         <button className="link quiet" onClick={() => onChange(EMPTY_FILTER)} disabled={f === EMPTY_FILTER}>{t('条件をクリア')}</button>
-        <button onClick={onAddAll} disabled={!shown || shown === total}
-          title={shown === total ? t('条件で絞り込んでから追加してください') : undefined}>{t('結果をシーンに追加')}</button>
+        <button onClick={onAddAll} disabled={!shown || (!analysisResult && shown === total)}
+          title={!analysisResult && shown === total ? t('条件で絞り込んでから追加してください') : undefined}>{t('結果をマーカーに追加')}…</button>
       </div>
     </div>
   )

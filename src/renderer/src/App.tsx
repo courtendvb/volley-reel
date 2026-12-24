@@ -26,7 +26,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { NarrationBar } from './components/NarrationBar'
 import { ensureNarration, narrationEnabled, narrationItem, setNarrationEnabled, setSoundEnabled, soundEnabled } from './narration'
 import { hasNarration } from '../../shared/narration'
-import { setNarration, setSound } from '../../shared/reel'
+import { MARKERS, addClipsToMarker, newReel, setNarration, setSound } from '../../shared/reel'
 import { receptionAreas, receptionOpacity, setStopRecs, setStopSec, skillSec, withSetStop, skillShift, typeRules } from './keys'
 import { mergeSkillShift, shiftPlays, type SkillShift } from '../../shared/skillShift'
 import { TrimBar } from './components/TrimBar'
@@ -45,7 +45,7 @@ import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
 import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinMonitorCheck, WinProbCheck } from './components/ClipOverlayRow'
-import { addScene, groupCount, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
+import { addScene, groupCount, newVideo, planScene, planVideo, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
 import { CardEditBar, CardEditor, BoardEditBar, SlideEditBar, type CardInserts, type SlideMark } from './components/CardEditor'
@@ -194,7 +194,7 @@ export function App() {
   const soleSecRef = useRef(soleSec)
   soleSecRef.current = soleSec
   // A number of the 分析 window that names its plays: the list shows just those, until the filter is changed (a new filter object) or it is lifted.
-  const [pinned, setPinned] = useState<{ pin: Pin; label: string; filter: PlayFilter } | null>(null)
+  const [pinned, setPinned] = useState<{ pin?: Pin; label: string; filter: PlayFilter } | null>(null)
   const pin = pinned && pinned.filter === filter ? pinned : null
   const packs = usePacks() // player photos, for the caption's photo
   const packsRef = useRef(packs)
@@ -514,6 +514,8 @@ export function App() {
   const [subZoom, setSubZoom] = useState(() => { try { const v = Number(localStorage.getItem('vr.subZoom')); return v >= SUB_ZOOM_MIN && v <= SUB_ZOOM_MAX ? v : 1 } catch { return 1 } })
   const [courtFixZones, setCourtFixZones] = useState(false)
   const [filterModal, setFilterModal] = useState(false) // while the small court is open the filter lives in a modal
+  const [resultMarker, setResultMarker] = useState<Marker | null>(null)
+  useEffect(() => setResultMarker(null), [project?.path])
   const [clickFixing, setClickFixing] = useState(false) // dragging on the video's court to correct the selected play's clicks
   const [scoutEditsOf, setScoutEditsOf] = useState<string | null>(null) // the match whose corrections are listed
   const [scoutBusy, setScoutBusy] = useState(false)
@@ -761,9 +763,33 @@ export function App() {
     return out
   }, [reel])
 
-  const addPlays = useCallback((refs: PlayRef[], group: Group = 'none') => {
-    withReel(r => addClips(r, refs.map(x => ({ matchId: x.matchId, play: x.play })), group, extractRef.current, soleSecRef.current).reel)
-  }, [withReel])
+  const resultRefs = listRefs.filter(x => !x.play.deleted)
+  const openResultDialog = () => {
+    setFilterModal(false)
+    setResultMarker(typeof activeGroup === 'number' ? activeGroup : 1)
+  }
+  const addResultsToMarker = (marker: Marker) => {
+    if (!resultRefs.length) return
+    withReel(r => addClipsToMarker(r, resultRefs, marker, extractRef.current, soleSecRef.current))
+    setResultMarker(null)
+    setRightTab('scene')
+  }
+  const makeResultVideo = () => {
+    if (!pin || !resultRefs.length) return
+    const name = pin.label
+    const { reel: scene } = addClips({
+      ...newReel(name, settings?.range),
+      sceneCard: true,
+      cardTitle: name.split(' — ').join('\n'),
+      markerCards: { 1: false },
+    }, resultRefs, 1, extractRef.current, soleSecRef.current)
+    const v = newVideo(name, [scene.id], { ...settings?.overlay, titleCard: { ...settings?.overlay?.titleCard, videoCard: false } })
+    closeCard()
+    record([{ kind: 'video', id: v.id, value: null }, { kind: 'scene', id: scene.id, value: null }], false)
+    addScenes([scene]); addVideo(v); showScene(scene.id)
+    setResultMarker(null)
+    setRightTab('scene')
+  }
   // The court's marks on a slide: taken from the play selected in the list, and fixed there.
   const slideTarget = selectedPlay && match?.court ? `#${selectedPlay.jersey} ${playLabel(selectedPlay.skill, selectedPlay.effect)}` : null
   const markSlide = (s: Slide, mark: SlideMark, on: boolean) => {
@@ -1640,18 +1666,18 @@ export function App() {
             {courtFixOn && (
               <>
                 <FilterPanel quick filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
-                  range={listRange} skillSec={soleSec} onRange={null} shown={listRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} onAddAll={() => addPlays(listRefs)} saved={[]} onSaved={() => {}} />
+                  range={listRange} skillSec={soleSec} onRange={null} shown={resultRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown} analysisResult={!!pin} onAddAll={openResultDialog} saved={[]} onSaved={() => {}} />
                 <div className="filter-folded"><button className="small" onClick={() => setFilterModal(true)}>{t('フィルター')}…</button><span className="muted small">{listRefs.filter(x => !x.play.deleted).length} / {scopeRefs.length}</span>
                   <span className="spacer" />
-                  <button className="small" disabled={!listRefs.length || listRefs.length === scopeRefs.length} title={listRefs.length === scopeRefs.length ? t('条件で絞り込んでから追加してください') : undefined} onClick={() => addPlays(listRefs)}>{t('結果をシーンに追加')}</button></div>
+                  <button className="small" disabled={!resultRefs.length || (!pin && resultRefs.length === scopeRefs.length)} title={!pin && resultRefs.length === scopeRefs.length ? t('条件で絞り込んでから追加してください') : undefined} onClick={openResultDialog}>{t('結果をマーカーに追加')}…</button></div>
               </>
             )}
-            {pin && <div className="pin-note"><span title={pin.label}>{t('分析の数字: {0}', pin.label)}</span><span className="spacer" /><button className="small" onClick={() => setPinned(null)}>{t('絞り込みを解除')}</button></div>}
+            {pin && <div className="pin-note"><span title={pin.label}>{t('分析の数字: {0}', pin.label)}</span><span className="spacer" /><button className="small" onClick={() => { setPinned(null); if (!pin.pin) setFilter({ ...EMPTY_FILTER }) }}>{t('絞り込みを解除')}</button></div>}
             {(() => { const panel = (<FilterPanel
               filter={filter} onChange={setFilter} people={people} details={details} targetCode={settings?.ourTeamCodes[0] ?? ''} extract={extract} onExtract={setExtract} through={listThrough} onThrough={setListThrough}
               range={listRange} skillSec={soleSec} onRange={reel ? d => updateReel({ ...reel, rangeDefaults: d, updatedAt: new Date().toISOString() }) : settings ? d => void saveSettings({ ...settings, range: d }) : null}
-              shown={listRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
-              onAddAll={() => addPlays(listRefs)}
+              shown={resultRefs.length} total={scopeRefs.length} teamFilterLimited={teamFilterLimited} dirUnknown={dirUnknown}
+              analysisResult={!!pin} onAddAll={openResultDialog}
               saved={settings?.filters ?? []} onSaved={filters => { if (settings) void saveSettings({ ...settings, filters }, false) }}
             />)
               return courtFixOn
@@ -2036,12 +2062,37 @@ export function App() {
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
       {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={async x => { const current = latest.current.settings; if (!current) throw new Error("Report project is no longer open"); await saveSettings({ ...current, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {resultMarker !== null && project && (
+        <div className="modal-backdrop" onClick={() => setResultMarker(null)}>
+          <form className="modal result-dialog" role="dialog" aria-modal="true" aria-label={t('結果をマーカーに追加')}
+            onClick={e => e.stopPropagation()}
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setResultMarker(null) } }}
+            onSubmit={e => { e.preventDefault(); addResultsToMarker(resultMarker) }}>
+            <h2>{t('結果をマーカーに追加')}</h2>
+            {pin && <div className="muted">{pin.label}</div>}
+            <label>{t('マーカー')}{' '}
+              <select autoFocus value={resultMarker} onChange={e => setResultMarker(Number(e.target.value) as Marker)}>
+                {MARKERS.map(m => {
+                  const name = reel?.markerNames[m]?.trim()
+                  return <option key={m} value={m}>{name ? t('マーカー {0}「{1}」', m, name) : t('マーカー {0}', m)} · {t('{0} クリップ', reel?.groups[m].length ?? 0)}</option>
+                })}
+              </select>
+            </label>
+            <div className="modal-actions">
+              {pin && <button type="button" disabled={!resultRefs.length} onClick={makeResultVideo}>{t('この結果から動画を作る')}</button>}
+              <span className="spacer" />
+              <button type="button" onClick={() => setResultMarker(null)}>{t('キャンセル')}</button>
+              <button className="primary" disabled={!resultRefs.length}>{t('追加')}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {analysisOpen && project && (
         <AnalysisDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
-            setFilter(f); setPinned(p.pin ? { pin: p.pin, label, filter: f } : null)
+            setFilter(f); setPinned({ pin: p.pin, label, filter: f })
             setFocusEdit(false); setAnalysisOpen(false)
           }} />
       )}

@@ -209,6 +209,21 @@ export function markerCardOn(reel: Reel, m: Marker, videoDefault: boolean): bool
   return reel.markerCards?.[m] ?? videoDefault
 }
 
+// Give existing clips the chosen marker as well, without removing their other markers.
+export function addClipsToMarker(reel: Reel, items: Parameters<typeof addClips>[1], marker: Marker, mode?: ClipMode, keySec?: KeySec): Reel {
+  const { reel: next, ids } = addClips(reel, items, marker, mode, keySec)
+  const present = new Set(reel.groups[marker])
+  const added = [...new Set(ids)].filter(id => !present.has(id))
+  if (!added.length) return reel
+  const marked = new Set(added)
+  const groups = {
+    ...next.groups,
+    [marker]: [...reel.groups[marker], ...added],
+    none: next.groups.none.filter(id => !marked.has(id)),
+  }
+  return keepSlides(reel, { ...next, groups })
+}
+
 // Number keys and the list's 1–6: adds that marker (keeping any others), or takes it off when the
 // clip has it; null (0) takes every marker off. With `when` (a clip's [match date, video time]) the
 // clip goes into the group in time order — before the first clip that comes later — so a group

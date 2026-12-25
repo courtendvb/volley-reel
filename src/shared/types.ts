@@ -1,6 +1,7 @@
 import type { CodeRows, CodeTable } from './codeTable'
 import type { TeamRuns } from './rotationRuns'
 import type { SheetLayouts } from './sheetSlots'
+import type { TeamCodeCharts } from './attackCodeCharts'
 import type { ReportContents, ReportTemplate, SavedReport } from './customReport'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
@@ -9,6 +10,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { DefenceAverage } from '../internal/defenceReport'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
@@ -151,6 +153,8 @@ export interface Match {
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
   rallyCut?: RallyCutMark // the video is a rallies-only cut of another (its .segments.json beside it); missing: a full video
+  season?: string // the season it is in, by id (matchSeason.ts); '' set to none by hand; missing: not decided yet
+  seasonAuto?: true // the season was given by the app: it follows the match's projects until one is picked by hand
   result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 
@@ -168,6 +172,7 @@ export interface ProjectSettings {
   tabLook?: TabLook // how the 表示 tab's things look (courtStyle.ts): the last set in any video; missing: each video's own
   rotationRuns?: Record<string, TeamRuns> // the rotation sheet's players and run-ins moved by hand, by team code (shared/rotationRuns.ts)
   sheetLayouts?: SheetLayouts // what the player sheet puts where, for the positions changed by hand (shared/sheetSlots.ts)
+  attackCodeCharts?: TeamCodeCharts // the attack sheet split by attack code: the charts chosen by hand, by team code and player key (shared/attackCodeCharts.ts)
   reportTemplates?: ReportTemplate[] // the custom report's forms (shared/customReport.ts): the library's, the same in every project
   reportContent?: ReportContents // what is written into them, by form and opponent
   reportSaved?: SavedReport[] // reports kept as they were made
@@ -295,6 +300,9 @@ export interface Api {
   codeTables(): Promise<CodeTable[]>
   saveCodeTables(tables: CodeTable[]): Promise<void>
   useSeason(id: string): Promise<void>
+  copySeason(from: string, to: string): Promise<void> // what the library keeps for a season (logos, colours, positions, rosters), for a copy of it
+  setMatchSeason(ids: string[], season: string): Promise<LibraryInfo> // '' none
+  defenceAverage(season: string): Promise<DefenceAverage> // over the library's matches of the season (チーム専用; internal/defenceReport.ts)
   pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>
@@ -306,6 +314,7 @@ export interface Api {
   chooseExportFolder(fileNames: string[]): Promise<{ paths: string[]; existing: string[] } | null> // one .mp4 per name
   startExport(job: ExportJob): Promise<void>
   cancelExport(): Promise<void>
+  exportPreparing(on: boolean): void // closing the window asks first while one is prepared
   onExportEvent(cb: (e: ExportEvent) => void): () => void
   // Make → a video of the rallies only (shared/rallyCut.ts, main/rallyCutJob.ts)
   rallyCutEstimate(matchId: string, pre: number, post: number): Promise<RallyCutEstimate>
@@ -499,6 +508,7 @@ export type UpdateCheck = { state: 'off' | 'latest' | 'failed' } | { state: 'fou
 export type ExportEvent =
   | { type: 'progress'; ratio: number; item: number; items: number; elapsedSec: number }
   | { type: 'done'; outPath: string; elapsedSec: number; footageSec: number; sizeBytes: number
+      inUse?: string // the file asked for, open in another program: outPath is the free name used instead
       chaptersPath?: string; chapterCount?: number; shortChapters?: string[] } // the chapter list written, how many, those under 10 s
   | { type: 'error'; message: string }
   | { type: 'cancelled' }

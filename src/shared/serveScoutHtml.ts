@@ -13,7 +13,7 @@ export const rate = (n: number, of: number) => (of ? pc(n / of) : '–')
 export const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 export const TYPE_COLOR: Record<ServeType, string> = { jump: '#DC2626', float: '#EAB308' }
-// The colours chosen in 設定 → 資料を作る (a missing or malformed one: the usual).
+// The colours chosen in 設定 → 資料の色 (a missing or malformed one: the usual).
 export type TypeColors = Record<ServeType, string>
 export const cleanTypeColors = (v: unknown): TypeColors => {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<ServeType, unknown>>
@@ -31,19 +31,36 @@ const SERVE_ORDER: ServeType[] = ['float', 'jump']
 // to the top (one vanishing point), so nothing bends at the net.
 // x across 0–1 as the receivers see it; depth 0 (net) – 1 (end line) on either side.
 // The shape: persp how strongly it narrows into the distance (0: seen from straight above, no
-// narrowing), height how tall the drawing is (it is always 100 wide).
-export interface CourtShape { persp: number; height: number }
+// narrowing), height how tall the drawing is (it is always 100 wide), half: half the court's width at the
+// receivers' end line (missing: END_HALF), beyond: how far along it is drawn (of the whole length; missing: BEYOND).
+export interface CourtShape { persp: number; height: number; half?: number; beyond?: number }
 export const COURT_SHAPE: CourtShape = { persp: 0.8, height: 65 }
-// The shapes to choose from, numbered as 角度 1–5 (the weakest to the strongest perspective, the tall one last).
+// The shapes to choose from, numbered as 角度 1–5 (the weakest to the strongest perspective, the tall one
+// last), then the plan from straight above. The plan is squashed on purpose, so it isn't too tall for a card;
+// it is narrower, as nothing narrows into the distance: hits from wide of the side lines need the room.
 export const COURT_SHAPES: { id: string; label: string; shape: CourtShape }[] = [
   { id: 'std', label: '1', shape: COURT_SHAPE },
   { id: '5', label: '2', shape: { persp: 1.3, height: 65 } },
   { id: '6', label: '3', shape: { persp: 1.8, height: 65 } },
   { id: '7', label: '4', shape: { persp: 2.5, height: 65 } },
   { id: '9', label: '5', shape: { persp: 1.3, height: 78 } },
+  { id: 'flat', label: '2D', shape: { persp: 0, height: 78, half: 41 } },
 ]
+// Which of them a shape is, by its numbers: a saved report's comes back as a copy.
+export const courtShapeId = (g: CourtShape = COURT_SHAPE) => COURT_SHAPES.find(x => x.shape.persp === g.persp && x.shape.height === g.height)?.id ?? 'std'
+// An attack chart's plan leaves out the back of the attackers' side: only the first 5.4 m from the net are
+// drawn (of 5199 attacks, 2 were hit from further back), so the side they land on is larger.
+const ATTACK_FLAT: CourtShape = { persp: 0, height: 70, half: 41, beyond: 0.8 }
+export const attackShape = (g: CourtShape = COURT_SHAPE): CourtShape => (g.persp === 0 ? ATTACK_FLAT : g)
+// The serve sheet's own plan: it has the room for a court nearer its real proportions, 1.65 times as long
+// as wide (really 2). Elsewhere a court is only 30 mm tall, and one that long would be tiny.
+// Only 1.45 m behind the servers' end line shows (of 3717 serves, none was hit from further back).
+const SERVE_FLAT: CourtShape = { persp: 0, height: 112, half: 31, beyond: 1.05 }
+export const serveSheetShape = (g: CourtShape = COURT_SHAPE): CourtShape => (g.persp === 0 ? SERVE_FLAT : g)
 const W = 100, END_HALF = 48, BEYOND = 1.2 // half the width at the receivers' end line; how far past the far end line is drawn (of the whole length)
 let G: CourtShape = COURT_SHAPE // the shape being drawn: court() and cones() set it for their call
+const halfOf = (g: CourtShape) => g.half ?? END_HALF
+const rise = (g: CourtShape) => { const b = g.beyond ?? BEYOND; return (g.height - 5) * (1 + g.persp * b) / b }
 const withShape = <T>(g: CourtShape, f: () => T): T => { const was = G; G = g; try { return f() } finally { G = was } }
 // The court drawing's size (its viewBox), for placing the cones over its picture in the Excel file.
 export const courtView = (g: CourtShape = COURT_SHAPE) => ({ w: W, h: g.height })
@@ -51,23 +68,23 @@ export const COURT_VIEW = courtView()
 // A point u along the whole court, from the receivers' end line (0) to the server's (1): how wide the
 // court is drawn there (scale 1 at the bottom) and how far up.
 const scale = (u: number) => 1 / (1 + G.persp * u)
-const up = (u: number) => { const k = (G.height - 5) * (1 + G.persp * BEYOND) / BEYOND; return k * u * scale(u) }
-const place = (x: number, u: number): [number, number] => [W / 2 + (x - 0.5) * 2 * END_HALF * scale(u), G.height - 2 - up(u)]
+const up = (u: number) => rise(G) * u * scale(u)
+const place = (x: number, u: number): [number, number] => [W / 2 + (x - 0.5) * 2 * halfOf(G) * scale(u), G.height - 2 - up(u)]
 
 // The court of a drawing of this shape, for what stands on it (chartDoll.ts): where a spot of the floor
 // is on the drawing (x across 0–1, u along 0–1 from the receivers' end line, in the viewBox's units), how
 // many of them a metre across is there, and the spot under a point of the drawing (null above the far
 // distance). Off the court too.
 export function chartFloor(g: CourtShape) {
-  const k = (g.height - 5) * (1 + g.persp * BEYOND) / BEYOND
+  const k = rise(g)
   {
     const on = (x: number, u: number) => withShape(g, () => place(x, u))
-    const metre = (u: number) => (2 * END_HALF * (1 / (1 + g.persp * u))) / 9
+    const metre = (u: number) => (2 * halfOf(g) * (1 / (1 + g.persp * u))) / 9
     const under = (sx: number, sy: number): [number, number] | null => {
-      const rise = g.height - 2 - sy, d = k - g.persp * rise
+      const above = g.height - 2 - sy, d = k - g.persp * above
       if (d <= 1e-6) return null
-      const u = rise / d
-      return [0.5 + (sx - W / 2) / (2 * END_HALF / (1 + g.persp * u)), u]
+      const u = above / d
+      return [0.5 + (sx - W / 2) / (2 * halfOf(g) / (1 + g.persp * u)), u]
     }
     return { w: W, h: g.height, on, metre, under }
   }
@@ -140,7 +157,7 @@ function heatMap(lines: ServeLine[]): string {
 // multi: a cone for each course the landings bunch along (courses()), not one over them all (attacks).
 // The points are kept inside the drawing (a ball landing wide of the court would take a cone off it).
 export function cones(lines: ServeLine[], shape: ConeShape = 'polygon', g: CourtShape = COURT_SHAPE, multi = false): { type: ServeType; points: [number, number][] }[] {
-  return withShape(g, () => coneShapes(lines, shape, multi))
+  return withShape(multi ? attackShape(g) : g, () => coneShapes(lines, shape, multi))
 }
 const inView = (ps: [number, number][]): [number, number][] => ps.map(([x, y]) => [Math.min(W, Math.max(0, x)), Math.min(G.height, Math.max(0, y))])
 function coneShapes(lines: ServeLine[], shape: ConeShape, multi = false): { type: ServeType; points: [number, number][] }[] {
@@ -223,8 +240,9 @@ function fan(lines: ServeLine[]): { under: string; over: string } {
 // the zone lines only the courts' outlines, the attack lines, the net and the short area stay. withCones:
 // false leaves the cones out (the Excel file draws them as shapes of their own). A line's own colour (an
 // attack's, by its result) wins over its type's; coneColor: the cones' colour in place of the types'.
+// multi: an attack chart (a cone per course, attackShape()).
 export function court(lines: ServeLine[], id: string, look: CourtLook = COURT_LOOK, withCones = true, coneColor?: string, multi = false): string {
-  return withShape(look.shape ?? COURT_SHAPE, () => drawCourt(lines, id, look, withCones, coneColor, multi))
+  return withShape(multi ? attackShape(look.shape) : look.shape ?? COURT_SHAPE, () => drawCourt(lines, id, look, withCones, coneColor, multi))
 }
 function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: boolean, coneColor?: string, multi = false): string {
   const corners = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)].map(pt).join(' ')
@@ -245,7 +263,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
       + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${((l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3) * (look.dotSize ?? 1)).toFixed(2)}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
   const shares = look.fan ? fan(lines) : { under: '', over: '' }
-  return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}" aria-label="${esc(id)}">`
+  return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}"${G.beyond ? ` data-beyond="${G.beyond}"` : ''} aria-label="${esc(id)}">`
     + `<polygon points="${far}" fill="#FAFAFA" stroke="#94A3B8" stroke-width="0.6"/><polygon points="${corners}" fill="#FFFFFF" stroke="#0F172A" stroke-width="0.8"/>`
     + `<polygon points="${short}" fill="#F1F5F9"/>${look.heat ? heatMap(lines) : ''}${shares.under}${cone}${zones}`
     + `<line x1="${(at(0, 0)[0] - 3).toFixed(1)}" y1="${NET_Y().toFixed(1)}" x2="${(at(1, 0)[0] + 3).toFixed(1)}" y2="${NET_Y().toFixed(1)}" stroke="#0F172A" stroke-width="1.6"/>${marks}${shares.over}</svg>`
@@ -254,7 +272,8 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
 // photo: the player's photo as a data: URL, beside their name (none: the name and numbers only).
 // null: an empty place on the page.
 // bare: without the photo and name (the player sheet has them over all its parts).
-export function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false, bare = false): string {
+// noteLines: 4, or 1 with what the sheet can tell all on it.
+export function card(s: Server | null, photo?: string, look: CourtLook = COURT_LOOK, withIdx = false, bare = false, noteLines = 4): string {
   if (!s) return '<div class="card empty"></div>'
   const c = s.counts, notes = cardNotes(s)
   const role = s.role ? `<span class="role" style="background:${ROLE_FILL[s.role]};color:${s.role === 'S' ? '#0F172A' : '#FFFFFF'}">${s.role}</span>` : '<span class="role none">–</span>'
@@ -264,7 +283,8 @@ export function card(s: Server | null, photo?: string, look: CourtLook = COURT_L
   while (types.length < 2) types.push('<div class="type none"></div>')
   const lines = [notes.main, notes.one ? 'Only one serve' : null].filter(Boolean).map(x => `<div class="note">${esc(x!)}</div>`)
   if (notes.short) lines.push(`<div class="note warn">※ ${notes.short === 'many' ? 'Many Short' : 'Short Serve'}</div>`)
-  while (lines.length < 4) lines.push('<div class="note"></div>') // room to write by hand
+  if (noteLines === 1 && lines.length > 1) lines.splice(0, lines.length, `<div class="note">${esc(notes.main ?? 'Only one serve')} · <b>※ ${notes.short === 'many' ? 'Many Short' : 'Short Serve'}</b></div>`)
+  while (lines.length < noteLines) lines.push('<div class="note"></div>') // room to write by hand
   const stats = `<div class="stats">${withIdx ? `<span>Idx <b>${serveIdx(c)}</b></span>` : ''}<span>BP% <b>${rate(c.brk, c.n)}</b></span><span>S= <b>${rate(c.err, c.n)}</b></span><span>Ace <b class="${aceHot(c) ? 'ace' : ''}">${rate(c.ace, c.n)}</b></span></div>`
   // The photo, the position over the number, the name; the numbers on a line of their own below.
   const head = bare ? '' : `<div class="head">${photo ? `<img class="photo" src="${photo}" alt="">` : ''}<div class="id">${role}<b class="no">${s.jersey}</b></div>`
@@ -278,14 +298,14 @@ export function card(s: Server | null, photo?: string, look: CourtLook = COURT_L
 // logo: the team's logo as a data: URL, at the top left (none: the place is left empty, for one by hand).
 // look: what the courts show (CourtLook). withIdx: the serve index too (the team's own: src/internal/README.md).
 export function serveScoutHtml(r: ServeScout, photos: Record<string, string> = {}, logo?: string, look: CourtLook = COURT_LOOK, withIdx = false): string {
-  const t = r.total, pages = sheetPages(r.servers)
+  const t = r.total, flat = look.shape?.persp === 0, drawn = { ...look, shape: serveSheetShape(look.shape) }, pages = sheetPages(r.servers)
   const when = r.dates.length ? (r.dates.length === 1 ? dateOf(r.dates[0]) : `${dateOf(r.dates[0])} – ${dateOf(r.dates[r.dates.length - 1])}`) : ''
   const legend = (['float', 'jump'] as ServeType[]).map(k => `<span><i style="background:${(look.typeColors ?? TYPE_COLOR)[k]}"></i>${TYPE_NAMES[k]}</span>`).join('')
   const header = (k: number) => `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(r.name)}</h1><div class="sub">Serve scouting · ${r.matches} ${r.matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}${pages.length > 1 ? ` · ${k + 1}/${pages.length}` : ''}</div></div>`
     + `<table class="totals"><tr>${withIdx ? '<th>Idx</th>' : ''}<th>BP%</th><th>S=</th><th>Ace</th><th>TOTAL</th></tr><tr>${withIdx ? `<td>${serveIdx(t)}</td>` : ''}<td>${rate(t.brk, t.n)}</td><td>${rate(t.err, t.n)}</td><td${aceHot(t) ? ' class="ace"' : ''}>${rate(t.ace, t.n)}</td><td>${t.n}</td></tr></table>`
     + `<div class="legend">${legend}<span><i class="dot"></i>Ace</span><span><i class="cone"></i>Course</span><span><i class="short"></i>Short</span></div></header>`
   const page = (rows: (Server | null)[][], k: number) => `<div class="page">${header(k)}`
-    + rows.map(row => `<section class="row">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, look, withIdx)).join('')}</section>`).join('')
+    + rows.map(row => `<section class="row${flat ? ' flat' : ''}">${[0, 1, 2, 3].map(i => card(row[i] ?? null, row[i] ? photos[row[i]!.key] : undefined, drawn, withIdx, false, flat ? 1 : 4)).join('')}</section>`).join('')
     + '<div class="spring"></div>'
     + `<footer>${withIdx ? 'Idx = serve index, (# × 1 + / × 0.752 + + × 0.455 + ! × 0.344 + - × 0.281) ÷ serves · ' : ''}BP% = serves whose rally was won · S= errors · Ace # · Courses of the serves in play: Z1 Zone1, Z6 Zone6, Z5 Zone5 (with the deep half of 9 8 7), Short zones 2 3 4 and the near half of 9 8 7 · Cone: where most serves of a kind go (the widest tenth each side left out)</footer></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>Serve scouting</title><style>${CSS}</style></head><body>${pages.map(page).join('')}</body></html>`
@@ -317,6 +337,7 @@ h1 { margin: 0; font-size: 22px; font-style: italic; letter-spacing: 0.5px; whit
 .no { font-size: 17px; line-height: 1.05; } .name { display: block; font-weight: 700; font-size: 13.5px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 svg.court { display: block; width: 100%; height: auto; max-height: 30mm; margin: 1mm auto 0; }
 .court-box { position: relative; } .court-box .n { position: absolute; top: 1mm; right: 0; font-size: 12px; font-weight: 700; color: #334155; text-align: right; line-height: 1; } .court-box .n em { display: block; font-style: normal; font-weight: 400; font-size: 7px; color: #64748B; }
+svg.court[data-beyond] + .n { top: 0; padding: 1mm 0 1px 2px; background: #FFFFFF; }
 .head { display: flex; gap: 5px; align-items: flex-end; }
 .photo { width: 11mm; height: 14mm; object-fit: cover; object-position: top; border-radius: 2px; background: #F1F5F9; flex: none; }
 .head-text { flex: 1; min-width: 0; padding-bottom: 2px; }
@@ -327,6 +348,8 @@ svg.court { display: block; width: 100%; height: auto; max-height: 30mm; margin:
 .courses { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 10.5px; text-align: center; margin-top: 2px; white-space: nowrap; }
 .courses em { display: block; font-style: normal; color: #64748B; font-size: 7.5px; line-height: 1.2; } .courses .hot { color: #DC2626; font-weight: 700; }
 .note { border-bottom: 1px solid #CBD5E1; min-height: 17px; font-size: 10px; line-height: 1.7; } .note.warn { font-weight: 700; }
+.row.flat svg.court { max-height: 48.5mm; } .row.flat .photo { width: 9mm; height: 11.5mm; }
+.row.flat .types { grid-template-columns: 1fr 1fr; min-height: 16px; } .row.flat .type.none { display: none; } .row.flat .type:has(+ .none) { grid-column: 1 / -1; }
 .spring { flex: 1; }
 footer { color: #64748B; font-size: 6.5px; margin-top: 2px; }
 `

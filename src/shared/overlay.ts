@@ -41,16 +41,17 @@ export interface OverlaySettings {
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
   // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
   figures: { enabled: boolean; anchor: Anchor; scale: number; stats: boolean; types: boolean
-    scope?: 'project' } // what the statistics and type shares count, here and inside the caption: missing = the play's match
+    scope?: 'project' } // what the statistics count, here and inside the caption: missing = the play's match. The type shares always count the project's
   // A serve's measured speed (hit to the reception's touch, serveMark.ts) on its own plate, from the touch on.
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
   // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
-  winProb: { enabled: boolean; anchor: Anchor; scale: number }
-  // The whole set's line across the bottom of the picture, a red marker following the video (scale 1: a
-  // quarter of its height); pops: each touch's change (+12pts) above the player who made it, where the court is fitted.
-  winMonitor: { enabled: boolean; scale: number; pops: boolean }
+  // monitor: across the bottom of the picture instead (winMonitor), the plate's place kept for going back to it.
+  winProb: { enabled: boolean; anchor: Anchor; scale: number; monitor: boolean }
+  // The monitor's own settings: the whole set's line, a red marker following the video (scale 1: a quarter of the
+  // picture's height); pops: each touch's change (+12pts) above the player who made it, where the court is fitted.
+  winMonitor: { scale: number; pops: boolean }
   // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.
   reception: { enabled: boolean }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
@@ -137,8 +138,8 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   figures: { enabled: false, anchor: 'ml', scale: 1, stats: true, types: true },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
-  winProb: { enabled: false, anchor: 'tr', scale: 1 },
-  winMonitor: { enabled: false, scale: 1, pops: true },
+  winProb: { enabled: false, anchor: 'tr', scale: 1, monitor: false },
+  winMonitor: { scale: 1, pops: true },
   reception: { enabled: false },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   markerName: { enabled: false, anchor: 'bc', scale: 1 },
@@ -150,7 +151,13 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
 }
 
 // What gets saved: any part may be missing, and missing parts fall back to the defaults.
-export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look' | 'palette'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook; palette?: 'video' }
+// winMonitor.enabled: from when the monitor had a switch of its own.
+export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look' | 'palette'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook; palette?: 'video'; winMonitor?: { enabled?: boolean } }
+
+// How the win probability shows, if at all: one of the two, never both.
+export function winForm(o: OverlaySettings): 'plate' | 'monitor' | null {
+  return !o.winProb.enabled ? null : o.winProb.monitor ? 'monitor' : 'plate'
+}
 
 // Reels saved before M6 have no overlay settings; partial objects keep the defaults underneath.
 export function overlaySettings(saved: OverlayPatch | undefined): OverlaySettings {
@@ -164,8 +171,9 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     figures: { ...DEFAULT_OVERLAY.figures, ...(s.figures ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
-    winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}) },
-    winMonitor: { ...DEFAULT_OVERLAY.winMonitor, ...(s.winMonitor ?? {}) },
+    // A monitor turned on by its old switch stays on, also over a plate that was on beside it.
+    winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}), ...(s.winMonitor?.enabled ? { enabled: true, monitor: true } : {}) },
+    winMonitor: { scale: s.winMonitor?.scale ?? DEFAULT_OVERLAY.winMonitor.scale, pops: s.winMonitor?.pops ?? DEFAULT_OVERLAY.winMonitor.pops },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },
@@ -291,10 +299,11 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
 
 // The figures the video's settings need beyond the caption's own: its standalone statistics, and the
 // type shares (by these rules) wherever they are shown.
-export interface CaptionWant { stats: boolean; types: TypeRules | null; over?: ParsedDVW[] } // over: the matches counted (missing: the play's)
+export interface CaptionWant { stats: boolean; types: TypeRules | null; over?: ParsedDVW[]; typesOver?: ParsedDVW[] } // over, typesOver: the matches the statistics and the type shares count (missing: the play's)
 export const captionWant = (o: OverlaySettings, rules: TypeRules, project?: ParsedDVW[]): CaptionWant => ({
   ...(o.figures.scope === 'project' && project ? { over: project } : {}),
   stats: o.figures.enabled && o.figures.stats,
+  ...(project ? { typesOver: project } : {}),
   types: o.playerCaption.showTypes || (o.figures.enabled && o.figures.types) ? rules : null,
 })
 
@@ -309,7 +318,7 @@ export function captionData(dvw: ParsedDVW, play: Play, s: OverlaySettings['play
     name: s.showName ? name : null,
     line: o?.line !== undefined && o.line.trim() !== '' ? o.line.trim().toUpperCase() : autoLine,
     ...(s.showStats || want?.stats ? { stats: captionStats(dvw, play, want?.over) } : {}),
-    ...(want?.types ? { types: typeShares(dvw, play, want.types, want.over) } : {}),
+    ...(want?.types ? { types: typeShares(dvw, play, want.types, want.typesOver) } : {}),
   }
 }
 

@@ -87,7 +87,7 @@ function Fold({ id, title, tip, count, children }: { id: string; title: string; 
 }
 
 // セット is also a set of the match ("Set" in Spanish too); the skill is el armado there.
-const MARK_TABS: [MarkSkill, string][] = [['S', t('サーブ')], ['A', t('アタック')], ['E', getLang() === 'es' ? skillName('E') : t('セット')]]
+const MARK_TABS: [MarkSkill, string][] = [['S', t('サーブ')], ['A', t('アタック')], ['E', ['ja', 'en'].includes(getLang()) ? t('セット') : skillName('E')]]
 const tabName = (k: MarkSkill) => MARK_TABS.find(([x]) => x === k)![1]
 
 // The court grid for the match on screen: fit its corners, what to show, which team is near. What

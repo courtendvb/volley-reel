@@ -7,7 +7,7 @@ import { Project } from './project'
 import { Library } from './library'
 import { EMPTY_FILTER } from '../shared/filter'
 
-const library = { getMatch: () => undefined, missing: () => ({ videos: [], dvws: [] }), sharedSettings: () => ({}), setShared: async () => {}, reportTemplates: () => [], setReportTemplates: async () => {}, roles: () => ({}), setRoles: async () => {}, adoptRoles: async () => 0, savedFilters: () => [], setSavedFilters: async () => {}, adoptFilters: async () => {} } as unknown as Library
+const library = { getMatch: () => undefined, seasons: () => [], missing: () => ({ videos: [], dvws: [] }), sharedSettings: () => ({}), setShared: async () => {}, reportTemplates: () => [], setReportTemplates: async () => {}, roles: () => ({}), setRoles: async () => {}, adoptRoles: async () => 0, savedFilters: () => [], setSavedFilters: async () => {}, adoptFilters: async () => {} } as unknown as Library
 let dir = ''
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'vr-project-')) })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })

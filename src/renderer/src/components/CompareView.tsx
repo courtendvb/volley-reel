@@ -6,6 +6,7 @@ import { alignCourts } from '../../../shared/compareFit'
 import { applyGesture, autoCompareName, emptyPane, nameAfterSource, offsetFor, other, partnerTime, stepTime, withZoom, type CompareFile, type CompareLayout, type CompareSession, type CompareSource, type PaneGesture, type Side } from '../../../shared/videoCompare'
 import { ComparePane, type GestureTarget, type PaneMedia } from './ComparePane'
 import { errorText } from '../format'
+import { SaveState } from './SaveState'
 import { t } from '../../../shared/i18n'
 import { UiIcon } from './UiIcon'
 
@@ -276,7 +277,7 @@ export function CompareView({ initial, library, onExit, onError, onOpened }: Pro
       <div className="compare-bar">
         <button onClick={() => void exit()} title={t('倉庫とプロジェクトの一覧に戻る')}>{t('ホーム')}</button>
         <input className="compare-name" value={s.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} aria-label={t('比較の名前')} />
-        <span className={`save-state ${saveState}`} title={t('比較は自動で保存されます')}>{saveState === 'saved' ? t('保存済み') : saveState === 'pending' ? t('保存中…') : t('保存に失敗')}</span>
+        <SaveState state={saveState} title={t('比較は自動で保存されます')} onRetry={save} />
         <span className="spacer" />
         <div className="segmented" role="radiogroup" aria-label={t('並べ方')}>
           {([['side', t('左右')], ['stack', t('上下')], ['overlay', t('重ねる')]] as const satisfies readonly (readonly [CompareLayout, string])[]).map(([v, l]) => (

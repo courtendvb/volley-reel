@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyReportParts, copyReportTemplate, emptyReportHistory, moveReportPage, recordReportEdit, redoReportEdit, undoReportEdit, withoutReportParts, type ReportPaper } from './reportEdits'
+import { copyReportParts, copyReportTemplate, emptyReportHistory, moveReportPage, moveReportPart, partDropAt, recordReportEdit, redoReportEdit, undoReportEdit, withoutReportParts, type ReportPaper } from './reportEdits'
 import type { ReportTemplate } from './customReport'
 
 const template: ReportTemplate = { id: 'form', name: 'Scouting', font: 'arial', head: '#112233', lineup: { setter: '#445566' }, pages: [[{ id: 'a', type: 'attack', width: 4, groups: { OH: { top: 2 } } }], [{ id: 'ab', type: 'board', width: 2 }]] }
@@ -28,6 +28,35 @@ describe('report copies', () => {
   it('moves pages without changing their identity or contents', () => {
     expect(moveReportPage(template, 0, 1).pages).toEqual([template.pages[1], template.pages[0]])
     expect(moveReportPage(template, 0, -1)).toBe(template)
+  })
+})
+
+describe('a part dragged on the page map', () => {
+  const form: ReportTemplate = { id: 'form', name: 'Form', pages: [['a', 'b', 'c'], ['d'], []].map(p => p.map(id => ({ id, type: 'text' as const, width: 2 as const }))) }
+  const ids = (x: ReportTemplate) => x.pages.map(p => p.map(b => b.id).join(''))
+  it('goes to the slot it is dropped at, forwards and backwards', () => {
+    expect(ids(moveReportPart(form, 'a', 0, 2))).toEqual(['bac', 'd', ''])
+    expect(ids(moveReportPart(form, 'a', 0, 3))).toEqual(['bca', 'd', ''])
+    expect(ids(moveReportPart(form, 'c', 0, 0))).toEqual(['cab', 'd', ''])
+  })
+  it('goes to another page, an empty one too', () => {
+    expect(ids(moveReportPart(form, 'b', 1, 0))).toEqual(['ac', 'bd', ''])
+    expect(ids(moveReportPart(form, 'd', 2, 0))).toEqual(['abc', '', 'd'])
+    expect(ids(form)).toEqual(['abc', 'd', ''])
+  })
+  it('leaves the form alone when dropped where it was, or when it is not there', () => {
+    expect(moveReportPart(form, 'b', 0, 1)).toBe(form)
+    expect(moveReportPart(form, 'b', 0, 2)).toBe(form)
+    expect(moveReportPart(form, 'x', 0, 0)).toBe(form)
+    expect(moveReportPart(form, 'a', 9, 0)).toBe(form)
+  })
+  it('finds the place from the nearest part', () => {
+    const boxes = [{ left: 0, right: 48, top: 0, bottom: 20, full: false }, { left: 52, right: 100, top: 0, bottom: 20, full: false }, { left: 0, right: 100, top: 24, bottom: 44, full: true }]
+    expect(partDropAt(boxes, 10, 10)).toEqual({ at: 0, after: false })
+    expect(partDropAt(boxes, 90, 10)).toEqual({ at: 1, after: true })
+    expect(partDropAt(boxes, 90, 28)).toEqual({ at: 2, after: false })
+    expect(partDropAt(boxes, 10, 60)).toEqual({ at: 2, after: true })
+    expect(partDropAt([], 10, 10)).toBeNull()
   })
 })
 

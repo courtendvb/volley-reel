@@ -71,14 +71,31 @@ export function sideOutGradePicks(list: ReportMatch[], who: Who): Pick[] {
 // A row of a serve table (person: the server, type: the serve type; null: any): 本数, エース, ミス, BP%,
 // with idx (the team's own) Idx, then the receptions by each of grades, 打数, 決定率, 効果率.
 export function servePicks(list: ReportMatch[], who: Who, person: string | null, type: string | null, grades: Grade[], idx: boolean): Pick[] {
-  const mine = (f: RallyFact, s: Side) => {
-    const sv = f.plays.find(p => p.skill === 'S')
-    return sv && sv.side === s && (person === null || sv.playerKey === person) && (type === null || serveType(sv) === type) ? sv : null
+  // One walk over the rallies fills every cell: a table has a row per server.
+  const cell = () => ({}) as Pin
+  const all = cell(), ace = cell(), err = cell(), first = cell(), kill = cell(), rec = grades.map(cell)
+  for (const m of list) {
+    const id = m.id
+    if (!id) continue
+    const s = sideOf(m, who), o = other(s)
+    const add = (pin: Pin, p: Play) => { (pin[id] ??= []).push(p.id) }
+    for (const f of rallyFacts(m.d)) {
+      if (f.server !== s) continue
+      const sv = f.plays.find(p => p.skill === 'S')!
+      if ((person !== null && sv.playerKey !== person) || (type !== null && serveType(sv) !== type)) continue
+      add(all, sv)
+      if (sv.effect === '#') add(ace, sv)
+      if (sv.effect === '=') add(err, sv)
+      const r = f.rec[o], a = f.first[o]
+      if (!r) continue
+      grades.forEach((g, i) => { if (r.effect === g) add(rec[i], r) })
+      if (!a) continue
+      add(first, a)
+      if (a.effect === '#') add(kill, a)
+    }
   }
-  const serves = (effect?: string) => rallyPick(list, who, (f, s) => { const sv = mine(f, s); return !!sv && (!effect || sv.effect === effect) && [sv] })
-  const rec = (g: Grade) => rallyPick(list, who, (f, s) => { const r = f.rec[other(s)]; return !!mine(f, s) && r?.effect === g && [r] })
-  const first = (effect?: string) => rallyPick(list, who, (f, s) => { const o = other(s), a = f.first[o]; return !!mine(f, s) && !!f.rec[o] && !!a && (!effect || a.effect === effect) && [a] })
-  return [serves(), serves('#'), serves('='), null, ...(idx ? [null] : []), ...grades.map(rec), first(), first('#'), null]
+  const order = ids(list), pick = (pin: Pin) => pinPick(pin, order)
+  return [pick(all), pick(ace), pick(err), null, ...(idx ? [null] : []), ...rec.map(pick), pick(first), pick(kill), null]
 }
 
 // ---- reception and the attack after it -------------------------------------------------------------

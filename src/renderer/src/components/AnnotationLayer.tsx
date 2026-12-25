@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { composing } from '../keys'
 import {
-  animAt, applyStyle, bounds, curveControls, drawAnnotation, fadeAlpha, isAnimated, hitTest, normalizeBox, pointsBox, translate, visibleAt, withGroups,
+  animAt, applyStyle, bounds, curveControls, drawAnnotation, fadeAlpha, isAnimated, hitTest, normalizeBox, pointsBox, translate, visibleAt, withGroups, discPair, pickedAs,
   type Annotation, type AnnotationKind, type ImageAnnotation, type ImageLookup, type Rect, type StylePatch, type Pose, nextNumber, numberCircle, refloorTexts } from '../../../shared/annotation'
 import { snapMove, unionBox, type Guide } from '../../../shared/annotationAlign'
 import { setAnnFrame } from '../annFrame'
@@ -15,7 +15,7 @@ import { t } from '../../../shared/i18n'
 import { keyName } from '../../../shared/keys'
 import { typingIn } from '../escape'
 import { floorAt, floorRect, type CourtFit } from '../../../shared/court'
-import { discOutline, discShapes, type FloorDisc } from '../../../shared/disc'
+import { discHandles, discOutline, discShapes, dragDisc, reshapeDisc, type FloorDisc } from '../../../shared/disc'
 
 const SCOPE_COLOR: Record<AnnScope, string> = { clip: '#4B61D1', marker: '#7C3AED', scene: '#D97706', video: '#059669' }
 const SCOPE_TAG: Record<AnnScope, string> = { clip: '', marker: t('マーカー全体'), scene: t('シーン全体'), video: t('動画全体') }
@@ -126,7 +126,10 @@ export function AnnotationLayer(p: Props) {
     : null
   const shown = drag?.mode === 'draw' ? [...p.annotations, drag.draft] : pathDraft ? [...p.annotations, pathDraft] : p.annotations
   const selected = p.editable && p.selectedId ? p.annotations.find(a => a.id === p.selectedId) ?? null : null
-  const handles = selected ? handlesOf(selected, p.editPoints) : []
+  // A cylinder is one object, though it is drawn as two: its handles and its frame go round the whole of it.
+  const discPic = p.dolls ? p.size : undefined
+  const selDisc = selected && discPair(p.annotations, selected.id)
+  const handles = selected ? discHandles(p.annotations, selected.id, p.floor ?? null, discPic) ?? handlesOf(selected, p.editPoints) : []
   const ghost = placing && hover && !hover.over && !drag ? nextDoll(hover.pt, 'next-doll') : null
   const cropImg = p.cropping && selected?.kind === 'image' ? selected : null
 
@@ -147,7 +150,7 @@ export function AnnotationLayer(p: Props) {
         if (img) { ctx.save(); ctx.globalAlpha = 0.35; ctx.drawImage(img, f.x * p.size.w, f.y * p.size.h, f.w * p.size.w, f.h * p.size.h); ctx.restore() }
       }
       // Moving objects move as the video goes; paused, the one selected for editing shows whole, as its handles do.
-      const still = p.always || !vis || (p.editable && a.id === p.selectedId && playback.current.paused)
+      const still = p.always || !vis || (p.editable && (a.id === p.selectedId || a === selDisc?.side || a === selDisc?.top) && playback.current.paused)
       drawAnnotation(ctx, a, p.size.w, p.size.h, p.images ?? assetImage, still ? undefined : animAt(a, time, p.clip))
     }
     if (ghost) { ctx.globalAlpha = 0.5; drawAnnotation(ctx, ghost, p.size.w, p.size.h) }
@@ -155,9 +158,9 @@ export function AnnotationLayer(p: Props) {
     // The other selected objects and the selected one's group: a thin frame each.
     if (selected) {
       for (const id of withGroups(p.annotations, [selected.id, ...(p.extraIds ?? [])])) {
-        if (id === selected.id) continue
+        if (id === selected.id || id === selDisc?.side.id || id === selDisc?.top.id) continue
         const o = p.annotations.find(a => a.id === id)
-        if (!o) continue
+        if (!o || discPair(p.annotations, id)?.top === o) continue // a cylinder's side has the frame round it all
         const b = bounds(ctx, o, p.size.w, p.size.h)
         ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#4B61D1'
         ctx.strokeRect(b.x * p.size.w - 4, b.y * p.size.h - 4, b.w * p.size.w + 8, b.h * p.size.h + 8)
@@ -165,7 +168,7 @@ export function AnnotationLayer(p: Props) {
       }
     }
     if (selected) {
-      const b = bounds(ctx, selected, p.size.w, p.size.h)
+      const b = bounds(ctx, selDisc?.side ?? selected, p.size.w, p.size.h)
       const scope = p.scopeOf?.(selected.id) ?? 'clip'
       const frame = () => ctx.strokeRect(b.x * p.size.w - 6, b.y * p.size.h - 6, b.w * p.size.w + 12, b.h * p.size.h + 12)
       ctx.strokeStyle = SCOPE_COLOR[scope]
@@ -337,8 +340,9 @@ export function AnnotationLayer(p: Props) {
     if (p.tool === 'select' || placed) {
       const h = placed ? null : handleAt(pt)
       if (h && selected) { playback.pause(); setDrag({ mode: 'handle', id: selected.id, handle: h.id }); return }
-      const hit = placed ?? hitTest(ctx2d(), p.annotations, pt[0], pt[1], p.size.w, p.size.h)
-      if (e.shiftKey && hit && selected && hit.id !== selected.id && p.onToggleExtra) { p.onToggleExtra(hit.id); return }
+      const under = placed ?? hitTest(ctx2d(), p.annotations, pt[0], pt[1], p.size.w, p.size.h)
+      const hit = under && (discPair(p.annotations, under.id)?.top ?? under) // a cylinder is picked whole, wherever it is clicked
+      if (e.shiftKey && hit && selected && hit.id !== pickedAs(p.annotations, selected.id) && p.onToggleExtra) { p.onToggleExtra(hit.id); return }
       const keep = !!hit && (hit.id === selected?.id || (p.extraIds ?? []).includes(hit.id))
       if (!keep) p.onSelect(hit?.id ?? null) // a click on the selection keeps it (and drags all of it)
       if (hit) {
@@ -387,7 +391,9 @@ export function AnnotationLayer(p: Props) {
       setGuides(snap?.guides ?? [])
       const floor = p.floor ? { corners: p.floor, W: p.size.w, H: p.size.h } : null // texts on the floor move over it
       const moved = new Map([drag.orig, ...drag.others].map(a => [a.id, translate(a, dx, dy, floor)]))
-      const next = annsRef.current.map(a => moved.get(a.id) ?? a)
+      let next = annsRef.current.map(a => moved.get(a.id) ?? a)
+      // Cylinders move over the floor, as large as they are seen where they come to stand.
+      if (p.floor) for (const id of moved.keys()) if (discPair(next, id)?.top.id === id) next = reshapeDisc(next, id, p.floor, {}, discPic)
       annsRef.current = next
       p.onChange(next)
       return
@@ -404,6 +410,11 @@ export function AnnotationLayer(p: Props) {
     if (drag.mode === 'handle') {
       const cur = annsRef.current.find(a => a.id === drag.id)
       if (!cur) return
+      if (discPair(annsRef.current, cur.id)) {
+        annsRef.current = dragDisc(annsRef.current, cur.id, drag.handle, x, y, p.floor ?? null, discPic, e.shiftKey)
+        p.onChange(annsRef.current)
+        return
+      }
       // Shift: box corners keep their proportions; vertices and arrow ends line up with a neighbor.
       const snap = e.shiftKey && /^([pc][12]|[vm]\d+)$/.test(drag.handle)
       const [sx, sy] = snap ? snapToNeighbors(cur, drag.handle, x, y, p.size.w, p.size.h) : [x, y]
@@ -418,7 +429,7 @@ export function AnnotationLayer(p: Props) {
     const next: Annotation = d.kind === 'arrow' ? { ...d, x2: x, y2: y, ...(d.c1 ? curveControls(d.x1, d.y1, x, y) : {}) }
       : d.kind === 'freehand' ? { ...d, points: [...d.points, [x, y]] }
       : d.kind === 'rect' || d.kind === 'circle' ? { ...d, w: x - drag.from[0], h: y - drag.from[1] }
-      : d.kind === 'polygon' && p.tool === 'floorDisc' ? (() => { const dc = discAt(drag.from, [x, y]); return dc && p.floor ? { ...d, points: discOutline(p.floor, dc, p.dolls ? p.size : undefined).side, disc: { ...dc, part: 'top' as const } } : d })()
+      : d.kind === 'polygon' && p.tool === 'floorDisc' ? (() => { const dc = discAt(drag.from, [x, y]); return dc && p.floor ? { ...d, points: discOutline(p.floor, dc, discPic).side, disc: { ...dc, part: 'top' as const } } : d })()
       : d.kind === 'polygon' && d.figure ? { ...d, points: figurePoints(drag.from, [x, y], p.size.h / p.size.w, d.figure) }
       : d.kind === 'polygon' ? { ...d, points: p.tool === 'floorRect' ? onFloor(drag.from, [x, y]) : trianglePoints(drag.from, [x, y]) }
       : d
@@ -437,7 +448,7 @@ export function AnnotationLayer(p: Props) {
       if (big && d.kind === 'polygon' && d.disc && p.floor) {
         // The disc: its side and top in one group, the top selected.
         const { part: _p, ...dc } = d.disc
-        const shapes = discShapes(p.floor, dc, { color: d.color, fill: d.fill ?? discFill(), fillOpacity: d.fillOpacity ?? 1, width: d.width, ...(d.dash ? { dash: d.dash } : {}) }, { side: uid(), top: d.id, group: uid() }, p.dolls ? p.size : undefined)
+        const shapes = discShapes(p.floor, dc, { color: d.color, fill: d.fill ?? discFill(), fillOpacity: d.fillOpacity ?? 1, width: d.width, ...(d.dash ? { dash: d.dash } : {}) }, { side: uid(), top: d.id, group: uid() }, discPic)
         p.onChange([...annsRef.current, ...shapes])
         p.onSelect(d.id)
         p.onMade?.()

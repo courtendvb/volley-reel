@@ -1,11 +1,15 @@
 // The library (v3): every match the app knows, in one folder — library.json, matches/<id>.json,
 // cache/ for prepared copies. Videos and DVWs stay where they are and are referenced by path, so a
 // scout fix in the DVW shows up on the next read. Projects pick matches from here by id.
+import { distinctMatches } from '../shared/projectSelection'
+import { readCodeFiles } from './codeTables'
+import { newestFirst } from '../shared/matchOrder'
+import { seasonFor, seasonName, seasonsFromProjects, seasonYear, type SeasonProject } from '../shared/matchSeason'
 import { cleanSeasonRoles, cleanSeasonRoster, rolesDiff, rosterDiff, seasonRoles, seasonRoster, type SeasonRoles, type SeasonRoster } from '../shared/seasonEdits'
 import { cleanCodeTables, type CodeTable } from '../shared/codeTable'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
@@ -23,6 +27,7 @@ import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
+import { saveFile } from './saveFile'
 import { needsPrepare, prepare, probe } from './media'
 import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
@@ -120,6 +125,56 @@ export class Library {
   private async writeSeason(name: string, data: unknown): Promise<void> {
     await mkdir(this.seasonDir(), { recursive: true })
     await writeJSON(join(this.seasonDir(), name), data)
+  }
+
+  // What is kept for a season, copied for a new one made from it (its code table is copied by the window).
+  async copySeason(from: string, to: string): Promise<void> {
+    const src = join(this.dir, 'seasons', safeId(from)), dest = join(this.dir, 'seasons', safeId(to))
+    if (existsSync(src) && !existsSync(dest)) await cp(src, dest, { recursive: true })
+  }
+
+  // The season of some matches ('' none). auto: given by the app, not picked by hand.
+  async setMatchSeason(ids: string[], season: string, auto = false): Promise<void> {
+    if (season && !this.seasonList.some(x => x.id === season)) throw new Error(t('シーズンが見つかりません'))
+    for (const id of ids) {
+      const m = this.matches.get(id)
+      if (!m || (m.season === season && !!m.seasonAuto === auto)) continue
+      const { seasonAuto: _was, ...rest } = m
+      const next: Match = { ...rest, season, ...(auto ? { seasonAuto: true } : {}) }
+      this.matches.set(id, next)
+      await writeJSON(join(this.dir, 'matches', `${safeId(id)}.json`), next) // the result does not hang on it: the scout file is not read
+    }
+  }
+
+  // Matches with none picked by hand get the season of the projects that list them (matchSeason.ts).
+  async takeSeasons(projects: SeasonProject[]): Promise<void> {
+    for (const [id, season] of Object.entries(seasonsFromProjects(this.list(), projects, this.seasonList))) await this.setMatchSeason([id], season, true)
+  }
+
+  // Matches never given a season get the one of their year; the first match of a year with none makes it,
+  // named after the year and with the codes of its scout file. One whose season was deleted is left alone.
+  async placeInSeasons(): Promise<void> {
+    for (const m of newestFirst(this.list())) {
+      const year = seasonYear(m.date)
+      if (m.season !== undefined || year === null) continue
+      let season = seasonFor(m, this.list(), this.seasonList)
+      if (!season) {
+        season = randomUUID()
+        const { attacks, calls } = readCodeFiles([m.dvwPath])
+        await this.setSeasons([...this.seasonList, { id: season, name: seasonName(year), attacks, calls }])
+      }
+      await this.setMatchSeason([m.id], season, true)
+    }
+  }
+
+  // The scouts of a season's matches, a match and its rallies-only cut once. One that can't be read is left out.
+  async seasonScouts(season: string): Promise<ParsedDVW[]> {
+    const own = season ? this.list().filter(m => m.season === season) : [], out: ParsedDVW[] = []
+    for (const m of distinctMatches(own, this.missing(own))) {
+      const d = await this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)
+      if (d) out.push(d)
+    }
+    return out
   }
 
   // Positions set by hand (roles.json), by player key: the player's, so every project sees the same.
@@ -702,7 +757,7 @@ export class Library {
   // needs it) or a .vsm (only from a .vsm). Returns how many corrections could not be placed.
   async exportScout(id: string, outPath: string, format: 'dvw' | 'vsm'): Promise<number> {
     const r = await this.correctedScout(id, format)
-    await writeFile(outPath, Buffer.from(r.text, r.encoding))
+    await saveFile(outPath, Buffer.from(r.text, r.encoding))
     return r.skipped
   }
 
@@ -729,12 +784,12 @@ export class Library {
   }
 
   // A match made from another one's video (a rally cut, rallyCutJob.ts): its name, and the other's court grid,
-  // picture correction and key time corrections, which hold for the same camera.
+  // picture correction and key time corrections, which hold for the same camera, and its season.
   // segs: the kept stretches, to bring the serves' hit and touch marks over too.
   async adoptFrom(id: string, from: Match, name: string, segs?: Segment[]): Promise<Match> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}) }
+    const next: Match = { ...m, name, ...(from.court ? { court: from.court } : {}), ...(from.look ? { look: from.look } : {}), ...(from.skillShift ? { skillShift: from.skillShift } : {}), ...(from.season !== undefined ? { season: from.season, ...(from.seasonAuto ? { seasonAuto: true as const } : {}) } : {}) }
     await this.saveMatch(next)
     if (segs) await this.takeServeMarks(id, from, segs).catch(() => {})
     return this.matches.get(id) ?? next

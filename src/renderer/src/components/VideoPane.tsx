@@ -12,6 +12,8 @@ import { UiIcon } from './UiIcon'
 // オート・ズーム on the preview: the shot (where and when, in video time) and how far in.
 export interface PaneZoom { shot: ZoomShot; keys: number[]; scale: number }
 
+export interface EditModeSwitch { on: boolean; onToggle: () => void; tools?: ReactNode }
+
 // What ▶ plays: the match video where it stands, the open scene, or the whole video, each from its start.
 export type PlayRange = 'match' | 'scene' | 'video'
 export interface PaneRange { value: PlayRange; onChange: (r: PlayRange) => void; onStart: (r: Exclude<PlayRange, 'match'>) => void; can: { scene: boolean; video: boolean } }
@@ -19,12 +21,13 @@ export interface PaneRange { value: PlayRange; onChange: (r: PlayRange) => void;
 // The video sits in a box with its exact aspect ratio, so an overlay (annotations) laid over the
 // box lines up with the picture — normalized 0..1 coordinates map straight onto it.
 // editMode: the edit mode's pencil, left of the maximize button: the stage alone, the side columns put away.
+// Its tools sit beside the pencil (what the put-away columns had that the stage still needs).
 // range: the switch beside ▶ for what it plays (the side columns have no play buttons of their own).
 // onLook: the ☀ button for the match's picture correction (match.look), drawn on the video here.
 // zoom: the picture and the layers on it (overlay) close in on a player around their touch; the layers
 // of `screen` (the scoreboard, captions) stay where they are on the screen, over it.
 export function VideoPane({ match, overlay, screen, zoom, editMode, onLook, range }: { match: Match; overlay?: (size: { w: number; h: number }) => ReactNode;
-  screen?: (size: { w: number; h: number }) => ReactNode; zoom?: PaneZoom | null; editMode?: { on: boolean; onToggle: () => void }; onLook?: (look: VideoLook | null) => void; range?: PaneRange }) {
+  screen?: (size: { w: number; h: number }) => ReactNode; zoom?: PaneZoom | null; editMode?: EditModeSwitch; onLook?: (look: VideoLook | null) => void; range?: PaneRange }) {
   const ref = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -89,7 +92,7 @@ export function VideoPane({ match, overlay, screen, zoom, editMode, onLook, rang
 
 // Play / step buttons, the seek bar and the time. The only part that changes every frame, so it
 // subscribes on its own: the video box and the layers over it don't re-render as the video plays.
-function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { on: boolean; onToggle: () => void }; look?: { value: VideoLook | undefined; onChange: (look: VideoLook | null) => void } }) {
+function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: EditModeSwitch; look?: { value: VideoLook | undefined; onChange: (look: VideoLook | null) => void } }) {
   const [s, setS] = useState<PlaybackState>(playback.current)
   useEffect(() => playback.subscribe(setS), [])
   const max = useMaximized()
@@ -125,6 +128,7 @@ function Transport({ range, editMode, look }: { range?: PaneRange; editMode?: { 
           )}
           <div className="transport-end">
             {look && <LookButton look={look.value} onLook={look.onChange} />}
+            {editMode?.tools}
             {editMode && <button className={`focus-edit-btn${editMode.on ? ' on' : ''}`} aria-pressed={editMode.on} onClick={editMode.onToggle}
               title={editMode.on ? t('編集モードを終えて、左右の欄を戻す') : t('編集モード: 左右の欄をしまって、動画（スライド）と編集の欄だけを大きく出す')}><UiIcon name="pencil" /></button>}
             <button className="maximize" aria-pressed={max} onClick={() => void toggleMaximized()} title={max ? t('元の大きさに戻す (M / Esc)') : t('動画を最大化 (M)')}><UiIcon name={max ? 'restore' : 'expand'} /></button>

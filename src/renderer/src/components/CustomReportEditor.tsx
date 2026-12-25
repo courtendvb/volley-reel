@@ -4,10 +4,11 @@
 // sheet) has its settings under the map, and only it.
 import { GRADES, GRADE_POINTS } from '../../../shared/receptionTable'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from '../../../shared/reportCharts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, ZOOM, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { ZoomField } from './ZoomField'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
 import { MAX_CHARTS, resizeSplit, SPLIT_BY, splitValues, startSplit, unsplit } from '../../../shared/serveSplit'
@@ -16,7 +17,7 @@ import type { SheetPlayer } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, TOP_SLOTS, type ChartSlot } from '../../../shared/sheetSlots'
 import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
-import { copyReportParts, copyReportTemplate, moveReportPage, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
+import { copyReportParts, copyReportTemplate, moveReportPage, moveReportPart, partDropAt, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 import { ReportPartPicker } from './ReportPartPicker'
 import { ReportPresetPicker } from './ReportPresetPicker'
 import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, type PartScope } from '../../../shared/reportPartScope'
@@ -61,6 +62,7 @@ export interface SavedReports {
 export type EditMode = 'build' | 'write' // putting the parts together, or writing over the sheet
 
 const SAVED = 'saved:'
+const DT_PART = 'application/x-vr-report-part' // a part dragged on the page map
 const titled = (type: BlockType) => type === 'heading' || type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'qr' || type === 'video'
 // How a part looks on the page map: its family, as on the sheet.
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
@@ -89,6 +91,9 @@ export function CustomReportEditor({ templates, template, content, players: allP
   const [showPresets, setShowPresets] = useState(false)
   const [partPage, setPartPage] = useState<number | null>(null)
   useEffect(() => { setPartPage(null) }, [template.pages, mode])
+  // The part being dragged on the page map, and the slot it would go to (none where it would stay put).
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ page: number; slot: number; mark: string | null; after: boolean } | null>(null) // mark: the part the line shows beside
   const inspectorRef = useRef<HTMLElement>(null)
   const menu = useRef<HTMLDetailsElement>(null)
   // The settings of the part just picked come into view.
@@ -162,6 +167,17 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const [b] = blocks.splice(i, 1)
     put({ ...template, pages: template.pages.map((p, k) => (k === page ? blocks : k === next ? (d > 0 ? [b, ...p] : [...p, b]) : p)) })
   }
+  const dropAt = (e: DragEvent<HTMLElement>, page: number) => {
+    const blocks = template.pages[page]
+    const boxes = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-part]')].map((el, i) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      return { left, right, top, bottom, full: blocks[i]?.width === 4 }
+    })
+    const near = partDropAt(boxes, e.clientX, e.clientY)
+    return near ? { page, slot: near.at + (near.after ? 1 : 0), mark: blocks[near.at]?.id ?? null, after: near.after } : { page, slot: 0, mark: null, after: false }
+  }
+  const endDrag = () => { setDragging(null); setDrop(null) }
+  const dropMark = (b: Block) => (drop?.mark === b.id ? ` drop-${drop.after ? 'after' : 'before'}${b.width === 4 ? ' whole' : ''}` : '')
   const slots = (now: ChartSlot): [ChartSlot, string][] => {
     const scope = focus ? partData[focus] : undefined
     const scopeCodes = scope ? scope.stats ? attackCodes(scope.stats.book) : [] : codes
@@ -374,10 +390,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
             {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
           </div>}
-          {b.type === 'board' && <label className="top">{t('図の拡大率')}
-            <input className="grow" type="range" min={ZOOM.min} max={ZOOM.max} step={5} defaultValue={b.zoom ?? 100} key={`${template.id}:${b.id}:zoom`} onChange={e => putBlock({ zoom: e.target.valueAsNumber === 100 ? undefined : e.target.valueAsNumber })} />
-            <span>{b.zoom ?? 100}%</span>
-          </label>}
+          {b.type === 'board' && <ZoomField key={`${template.id}:${b.id}:zoom`} value={b.zoom ?? 100} onChange={n => putBlock({ zoom: n === 100 ? undefined : n })} />}
           {b.type === 'board' && b.pan && <button className="link" onClick={() => putBlock({ pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}
           {b.type === 'board' && <label className="check"><input type="checkbox" checked={!b.plain} onChange={e => putBlock({ plain: e.target.checked ? undefined : true })} /> {t('コートを下地にする')}</label>}
           {b.type === 'board' && !b.plain && <div className="row">
@@ -596,7 +609,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             <div className="field">{t('ラインナップの色')}
               <span className="row">
                 {([['player', t('選手'), teamColor ?? '#1E293B'], ['setter', t('セッター'), '#DC2626'], ['libero', t('リベロ'), '#2563EB']] as const).map(([k, name, usual]) =>
-                  <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → 倉庫 → チームのロゴ）です') : undefined}>{name}
+                  <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → チームのロゴ・色）です') : undefined}>{name}
                     <input type="color" aria-label={name} value={(template.lineup?.[k] ?? usual).toLowerCase()} onChange={e => put({ ...template, lineup: { ...template.lineup, [k]: e.target.value.toUpperCase() } })} />
                   </label>)}
                 {template.lineup && <button onClick={() => { const { lineup: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
@@ -637,10 +650,26 @@ export function CustomReportEditor({ templates, template, content, players: allP
                   <button disabled={template.pages.length < 2} onClick={() => void deletePage(page)} title={t('ページを削除')} aria-label={t('ページを削除')}>{t('削除')}</button>
                 </div>
               </div>
-              <div className="page-map-grid">
+              <div className={`page-map-grid${drop?.page === page && !drop.mark ? ' drop-into' : ''}`}
+                onDragOver={e => {
+                  if (!dragging || !e.dataTransfer.types.includes(DT_PART)) return
+                  e.preventDefault(); e.dataTransfer.dropEffect = 'move'
+                  const next = dropAt(e, page), moves = moveReportPart(template, dragging, page, next.slot) !== template
+                  setDrop(now => (!moves ? null : now && now.page === page && now.slot === next.slot && now.mark === next.mark ? now : next))
+                }}
+                onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null) }}
+                onDrop={e => {
+                  if (!dragging || !e.dataTransfer.types.includes(DT_PART)) return
+                  e.preventDefault()
+                  const next = moveReportPart(template, dragging, page, dropAt(e, page).slot)
+                  endDrag()
+                  if (next !== template) put(next)
+                }}>
                 {blocks.map(b => (
-                  <button key={b.id} className={`tile ${tileKind(b.type)}${b.id === focus ? ' on' : ''}`} aria-pressed={b.id === focus}
-                    style={{ gridColumn: `span ${b.width}` }} title={typeNames()[b.type]}
+                  <button key={b.id} data-part={b.id} draggable
+                    onDragStart={e => { e.dataTransfer.setData(DT_PART, b.id); e.dataTransfer.effectAllowed = 'move'; setDragging(b.id) }} onDragEnd={endDrag}
+                    className={`tile ${tileKind(b.type)}${b.id === focus ? ' on' : ''}${b.id === dragging ? ' dragging' : ''}${dropMark(b)}`} aria-pressed={b.id === focus}
+                    style={{ gridColumn: `span ${b.width}` }} title={t('{0}（ドラッグで移動）', typeNames()[b.type])} aria-label={(titled(b.type) && b.title) || typeNames()[b.type]}
                     onClick={() => onFocus(b.id === focus ? null : b.id)}>
                     {b.type === 'divider' ? '' : (titled(b.type) && b.title) || typeNames()[b.type]}
                   </button>
@@ -653,7 +682,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             </div>
           ))}
           {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')}</button>}
-          {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます')}</p>}
+          {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます。上の部品はドラッグで移動できます')}</p>}
         </>}
       </>}
     </div>

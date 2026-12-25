@@ -42,6 +42,9 @@ const api: Api = {
   codeTables: () => ipcRenderer.invoke('codes:list'),
   saveCodeTables: tables => ipcRenderer.invoke('codes:save', tables),
   useSeason: id => ipcRenderer.invoke('codes:use', id),
+  copySeason: (from, to) => ipcRenderer.invoke('codes:copy', from, to),
+  setMatchSeason: (ids, season) => ipcRenderer.invoke('match:setSeason', ids, season),
+  defenceAverage: season => ipcRenderer.invoke('season:defence', season),
   pickCodeFiles: () => ipcRenderer.invoke('codes:pickFiles'),
   listReels: () => ipcRenderer.invoke('reel:list'),
   listVideos: () => ipcRenderer.invoke('video:list'),
@@ -53,6 +56,7 @@ const api: Api = {
   chooseExportFolder: names => ipcRenderer.invoke('export:chooseFolder', names),
   startExport: job => ipcRenderer.invoke('export:start', job),
   cancelExport: () => ipcRenderer.invoke('export:cancel'),
+  exportPreparing: on => ipcRenderer.send('export:preparing', on),
   onUpdateEvent: cb => {
     const h = (_e: unknown, ev: UpdateEvent) => cb(ev)
     ipcRenderer.on('update:event', h)

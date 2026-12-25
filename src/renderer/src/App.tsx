@@ -75,7 +75,7 @@ import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
-import { VideoPane, type PlayRange } from './components/VideoPane'
+import { VideoPane, type PaneRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
@@ -350,10 +350,8 @@ export function App() {
     else setLocalGridStyle(own)
   }, [updateVideo, saveSettings])
   const [courtFitting, setCourtFitting] = useState(false)
+  const [playingNow, setPlayingNow] = useState<PaneRange['now']>(null) // the through-play running, for the transport
   // The right column's tab, kept on this computer.
-  // What the ▶ under the video plays (the match video, the open scene, the whole video), kept between runs.
-  const [playRange, setPlayRangeState] = useState<PlayRange>(() => { try { const r = localStorage.getItem('vr.playRange'); return r === 'scene' || r === 'video' ? r : 'match' } catch { return 'match' } })
-  const setPlayRange = (r: PlayRange) => { setPlayRangeState(r); try { localStorage.setItem('vr.playRange', r) } catch { /* not kept */ } }
   const [rightTab, setRightTab] = useState<RightTab>(() => { try { const r = localStorage.getItem('vr.rightTab'); return RIGHT_TABS.find(x => x === r) ?? 'scene' } catch { return 'scene' } })
   useEffect(() => { try { localStorage.setItem('vr.rightTab', rightTab) } catch { /* not kept */ } }, [rightTab])
   // The right column folded to a thin strip, for a bigger video; kept on this computer.
@@ -1080,6 +1078,8 @@ export function App() {
       // On a title card, the clip after it is the one the panels follow.
       const at = i === null ? null : clipAt[i] ?? clipAt[i + 1] ?? null
       setPlayingClipId(at?.clip.id ?? null)
+      // Counted in clips: a card counts as the clip after it.
+      setPlayingNow(i === null ? null : { what: target, clip: Math.min(clipNo, clipAt.slice(0, i).filter(Boolean).length + 1), clips: clipNo })
       if (at) { setReelId(at.sceneId); setActiveClipId(at.clip.id); setActiveGroup(at.group); setSelected({ matchId: at.clip.matchId, playId: at.clip.playId }); setMatchId(at.clip.matchId) }
     }, Math.max(0, startItem))
     }
@@ -1718,7 +1718,7 @@ export function App() {
           </aside>
           <section className="stage">
             {match && (
-              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
+              <VideoPane key={match.id} match={match} range={{ now: playingNow, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
                 <PaletteButton disabled={!cardEditCard && !(active && activeInfo?.range)} selection={paletteSelection} onUse={putPaletteItem}
                   clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} />
               ) }} zoom={paneZoom}

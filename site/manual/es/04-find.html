@@ -62,6 +62,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <li>Al pulsar una fila se reproduce desde un poco antes (el rango se repite).</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> cambia de jugada, <kbd>Space</kbd> reproduce y pausa, <kbd>←</kbd> <kbd>→</kbd> retrocede y avanza, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> mueve un fotograma.</li>
   <li><b>1–6</b>, a la derecha, agregan la jugada a la escena (<a href="05-scene.html">capítulo 5</a>).</li>
+  <li>Un punto junto al número de set indica que la jugada está en alguna escena del proyecto. Deja el ratón sobre la fila para ver en qué escenas y videos.</li>
 </ul>
 
 <h2 id="filter">Filtros</h2>
@@ -76,7 +77,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <tr><td>Jugador</td><td>Uno o varios.</td></tr>
     <tr><td>Fundamento</td><td>Serve, Reception, Attack, Block, Dig, Set. Los que quieras.</td></tr>
     <tr><td>Evaluación</td><td># + ! - / =. Con un fundamento elegido se muestra su significado.</td></tr>
-    <tr><td>Situación del partido</td><td>Set, rotación, rotación rival, jugadores en cancha (en cualquier sitio, delanteros o zagueros), fase (desde recepción o transición) y evaluación de la recepción.</td></tr>
+    <tr><td>Situación del partido</td><td>Set, marcador, rotación, rotación rival, jugadores en cancha, fase (desde recepción o transición) y evaluación de la recepción. <b>Marcador</b> (0–9, 10–19, 20–) usa los puntos del equipo que va ganando antes del rally. <b>En cancha</b> deja las jugadas en que el jugador elegido está en la cancha (en cualquier sitio, delantero o zaguero). Varios jugadores en una fila significa que basta con uno de ellos; cada fila que agregues con <span class="ui">+ Añadir condición</span> también debe cumplirse (por ejemplo, A delantero y B zaguero).</td></tr>
     <tr><td>Jugadas alrededor</td><td>Fundamento, evaluación y equipo de la jugada justo antes o después en el rally. Se salta tu propia colocación (por ejemplo, ataques tras recepción). Para buscar las colocaciones, elige Set en Fundamento.</td></tr>
     <tr><td>Detalles</td><td>Tempo, combinación (de ataque y llamadas del colocador), tipo de golpe y zonas.</td></tr>
     <tr><td>Búsqueda detallada</td><td>Escribir números y códigos como texto corto (<a href="#query">se explica abajo</a>).</td></tr>
@@ -172,6 +173,23 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <li><span class="ui">Exportar como VSM…</span> sirve para partidos importados de un .vsm de VolleyStation.</li>
 </ul>
 <p>El archivo original nunca se sobrescribe.</p>
+
+<h2 id="check">Revisar los datos</h2>
+<p><b>Revisar los datos</b>, al final de la pestaña <span class="ui">Corregir datos</span>, busca en el scouting del partido jugadas que quizá se registraron mal. No mira el video: muestra lo que no encaja con las reglas del voleibol o con las jugadas de antes y después.</p>
+<ul class="dots">
+  <li>Saque de un jugador fuera del orden de saque</li>
+  <li>Cuarto toque del mismo equipo, o dos toques seguidos del mismo jugador</li>
+  <li>Un zaguero que bloquea o ataca desde delante</li>
+  <li>Un rally cuya última jugada no coincide con el equipo que anotó, o no lo termina</li>
+  <li>Un tiempo anterior al de la jugada previa</li>
+</ul>
+<ol class="m-steps">
+  <li>Elige una jugada, abre la pestaña <span class="ui">Corregir datos</span> y pulsa <span class="ui">Abrir la lista</span>.</li>
+  <li>Pulsa una fila para ver la jugada en el video.</li>
+  <li>Si está mal, pulsa <span class="ui">Corregir…</span> para corregir el código. Si es el tiempo, mueve la línea roja de «Esta jugada», arriba.</li>
+  <li>Si está bien, <span class="ui">Correcta</span> la quita de la lista. Puedes recuperarla después.</li>
+</ol>
+<p>La lista se vuelve a calcular tras cada corrección. También pueden salir jugadas correctas, como un rally que terminó por decisión del árbitro. En partidos con todas las jugadas registradas en el lado local solo se revisan los tiempos.</p>
     <nav class="m-pager" aria-label="Capítulo anterior y siguiente"><a class="prev" href="03-project.html"><small>Anterior</small>Crear un proyecto</a><a class="next" href="05-scene.html"><small>Siguiente</small>Escenas y videos</a></nav>
   </main>
 </div>

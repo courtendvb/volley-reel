@@ -62,6 +62,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <li>Press a row to play from just before it (the range repeats).</li>
   <li><kbd>↑</kbd> <kbd>↓</kbd> moves between plays, <kbd>Space</kbd> plays and pauses, <kbd>←</kbd> <kbd>→</kbd> steps back and forward, <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> moves one frame.</li>
   <li><b>1–6</b> at the right end puts the play into the scene (<a href="05-scene.html">chapter 5</a>).</li>
+  <li>A dot beside the set number means the play is in a scene of the project. Rest the mouse on the row to see which scenes and videos.</li>
 </ul>
 
 <h2 id="filter">Filters</h2>
@@ -76,7 +77,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <tr><td>Player</td><td>One player or several.</td></tr>
     <tr><td>Skill</td><td>Serve, Reception, Attack, Block, Dig, Set. Choose as many as you like.</td></tr>
     <tr><td>Evaluation</td><td># + ! - / =. With a skill chosen, its meaning for that skill is shown.</td></tr>
-    <tr><td>Match situation</td><td>Set, rotation, opponent's rotation, players on court (anywhere, front row, back row), phase (off reception or transition) and the reception's evaluation.</td></tr>
+    <tr><td>Match situation</td><td>Set, score, rotation, opponent's rotation, players on court, phase (off reception or transition) and the reception's evaluation. <b>Score</b> (0–9, 10–19, 20–) goes by the points of the team in the lead before the rally. <b>On court</b> keeps the plays while the chosen player is on court (anywhere, front row or back row). Several players in one row means any one of them; each row added with <span class="ui">+ Add condition</span> must also hold (for example, A in the front row and B in the back row).</td></tr>
     <tr><td>Plays around</td><td>The skill, evaluation and team of the play just before or after in the rally. Your own set is skipped over (for example, attacks off reception). To find the sets themselves, choose Set under Skill.</td></tr>
     <tr><td>Details</td><td>Tempo, combination (attack combinations and setter calls), hit type and zones.</td></tr>
     <tr><td>Detailed query</td><td>Type numbers and codes as short text (<a href="#query">described below</a>).</td></tr>
@@ -172,6 +173,23 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <li><span class="ui">Write out as VSM…</span> is for matches imported from a VolleyStation .vsm.</li>
 </ul>
 <p>The original scout file is never overwritten.</p>
+
+<h2 id="check">Checking the entries</h2>
+<p><b>Check the entries</b>, at the bottom of the <span class="ui">Fix data</span> tab, looks through the match's scout for plays that may have been entered wrongly. It does not look at the video: it lists what does not fit the rules of volleyball or the plays before and after.</p>
+<ul class="dots">
+  <li>A serve by a player out of the serving order</li>
+  <li>A fourth touch by the same team, or two touches in a row by the same player</li>
+  <li>A back-row player who blocks, or attacks from the front</li>
+  <li>A rally whose last play does not match the team that scored, or does not end it</li>
+  <li>A time earlier than the play before</li>
+</ul>
+<ol class="m-steps">
+  <li>Select a play, open the <span class="ui">Fix data</span> tab and press <span class="ui">Open the list</span>.</li>
+  <li>Press a row to see the play on the video.</li>
+  <li>If it is wrong, press <span class="ui">Fix…</span> to correct the code. For a time, move the red line under "This play" above.</li>
+  <li>If it is right, <span class="ui">Fine</span> takes it off the list. You can bring it back later.</li>
+</ol>
+<p>The list is worked out again after every correction. Correct plays can be listed too, such as a rally ended by the referee's decision. For a match where every play was entered on the home side, only the times are checked.</p>
     <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="03-project.html"><small>Previous</small>Making a project</a><a class="next" href="05-scene.html"><small>Next</small>Scenes and videos</a></nav>
   </main>
 </div>

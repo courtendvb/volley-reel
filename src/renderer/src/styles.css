@@ -1951,3 +1951,15 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 /* The view tab's 変更の範囲: its label on one line, apart from the layers it governs. */
 .court-scope { margin-bottom: var(--space-3); }
 .court-scope .field-label { width: auto; white-space: nowrap; }
+
+/* データ修正 › 入力の確認: the suspicious plays of the match, a row each. */
+.scout-check { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--fs-label); }
+.scout-check-head, .scout-check-kind { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.scout-check p { margin: var(--space-1) 0 0; }
+.scout-check ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.scout-check li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--border); }
+.scout-check li.on { background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.scout-check li > button { flex: none; }
+.scout-check li > .scout-check-play { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); padding: var(--space-1) var(--space-2); border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; }
+.scout-check-play .score { font-variant-numeric: tabular-nums; }
+.scout-check-play code { overflow-wrap: anywhere; }

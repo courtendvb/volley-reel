@@ -128,6 +128,7 @@ import { AskHost } from './components/AskDialog'
 import { ExportConfirmHost } from './components/ExportConfirm'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
+import { ScoutCheckPanel } from './components/ScoutCheckPanel'
 import { OffsetBar } from './components/OffsetBar'
 import { cleanLook, type VideoLook } from '../../shared/videoLook'
 import { CodeEditDialog } from './components/CodeEditDialog'
@@ -824,6 +825,8 @@ export function App() {
     else setNotice(mark === 'flights' ? t('サーブ軌道はサーブを選ぶと載せられます') : mark === 'cones' ? t('コーンはアタックを選ぶと載せられます') : t('サーブかアタックを選ぶと載せられます'))
   }
   // A shot on the court: the row it has in the list of its match.
+  // A play's code opened from データ修正, whether the list's search shows the play or not.
+  const editPlay = (id: string, p: Play) => { const r = refsByMatch[id]?.[p.id]; if (r) setCodeEditing({ ref: r, mode: 'edit' }) }
   const goToShot = (p: Play) => {
     setShotPick(null)
     for (const id of Object.keys(dvws)) if (dvws[id].plays[p.id] === p) { const r = refsByMatch[id]?.[p.id]; if (r) jump(r); return }
@@ -1862,11 +1865,16 @@ export function App() {
                       : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
                     <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
                       title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
-                    <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
+                    <button className="small" onClick={() => editPlay(match.id, selectedPlay)}>{t('コート図で直す…')}</button>
                   </div>
                 )}
                 <p className="stage-sec-head">{t('この試合のすべてのプレー')}</p>
                 <OffsetBar key={match.id} play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
+                {dvws[match.id] && <>
+                  <p className="stage-sec-head">{t('入力の確認')}</p>
+                  <ScoutCheckPanel key={`check:${match.id}`} match={match} dvw={dvws[match.id]} selectedId={selectedPlay.id}
+                    onPick={play => jump({ matchId: match.id, play })} onEdit={play => { jump({ matchId: match.id, play }); editPlay(match.id, play) }} />
+                </>}
               </div>
             )}
             {focusEdit && courtFixPanel()}

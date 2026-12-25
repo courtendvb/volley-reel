@@ -123,21 +123,40 @@ describe('Work folders left by an export that never finished', () => {
   })
 })
 
-it.runIf(process.platform === 'win32')('stops before encoding when another program has the output open', async () => {
-  const { exporter, events, run, compare, dir, outPath } = await fixture()
-  const encode = vi.fn()
-  Object.assign(exporter, { ffmpeg: encode })
+async function holdOutput(outPath: string) {
   // Held as a player that shares reading and writing holds it: only replacing the file fails.
   const ps = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${outPath}','Open','Read','ReadWrite'); 'ok'; Start-Sleep 30; $f.Close()`])
   const closed = new Promise<void>(r => ps.once('close', () => r()))
   await new Promise(r => ps.stdout.once('data', r))
+  return () => { ps.kill(); return closed }
+}
+
+it.runIf(process.platform === 'win32')('stops before encoding when another program has the output open', async () => {
+  const { exporter, events, run, compare, dir, outPath } = await fixture()
+  const encode = vi.fn()
+  Object.assign(exporter, { ffmpeg: encode })
+  const release = await holdOutput(outPath)
   try {
     for (const start of [() => run(), compare]) {
       await start()
       expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining('old.mp4') }))
     }
-  } finally { ps.kill(); await closed }
+  } finally { await release() }
   expect(encode).not.toHaveBeenCalled()
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+}, 20000)
+
+it.runIf(process.platform === 'win32')('cancels while waiting to replace a locked output without publishing under another name', async () => {
+  const { exporter, events, compare, dir, outPath } = await fixture()
+  let release: (() => Promise<void>) | undefined
+  Object.assign(exporter, { ffmpeg: async (args: string[]) => {
+    await writeFile(args[args.length - 1], 'new')
+    release = await holdOutput(outPath)
+    setTimeout(() => exporter.cancel(), 300)
+  } })
+  try { await compare() } finally { await release?.() }
+  expect(events).toHaveBeenLastCalledWith({ type: 'cancelled' })
   expect(await readFile(outPath, 'utf8')).toBe('original')
   expect(await readdir(dir)).toEqual(['old.mp4'])
 }, 20000)

@@ -95,9 +95,11 @@ export class Library {
   seasons(): CodeTable[] { return this.seasonList }
 
   async setSeasons(list: unknown): Promise<void> {
-    this.seasonList = cleanCodeTables(list)
+    const next = cleanCodeTables(list)
+    // A later import must not assign matches to a season that never made it to disk.
+    if (!process.env.VR_SMOKE) await writeJSON(join(this.dir, 'seasons.json'), next)
+    this.seasonList = next
     if (this.season && !this.seasonList.some(x => x.id === this.season)) await this.useSeason('')
-    if (!process.env.VR_SMOKE) await writeJSON(join(this.dir, 'seasons.json'), this.seasonList)
   }
 
   // The season of the open project ('' none). Its logos, team colours, positions and roster fixes are

@@ -5,6 +5,7 @@ import { distinctMatches } from '../../../shared/projectSelection'
 // the season or the project's team changes.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildRefs } from '../../../shared/filter'
+import { seasonYear } from '../../../shared/matchSeason'
 import { leagueOf, type League } from '../../../shared/insights'
 import { presetLookups } from '../../../shared/presets'
 import type { LibraryInfo, Match, ParsedDVW, ProjectSettings } from '../../../shared/types'
@@ -13,18 +14,12 @@ const api = window.api
 
 export type LeagueStatus = 'off' | 'loading' | 'ready' | 'none'
 
-// A volleyball season runs from summer to summer: a date's season is the year it began (July on).
-const seasonOf = (date: string | null): number | null => {
-  const m = date && /^(\d{4})-(\d{2})/.exec(date)
-  return m ? (+m[2] >= 7 ? +m[1] : +m[1] - 1) : null
-}
-
 // want: the dialog wants the league now. projectMatches: the matches searched (the season is theirs).
 export function useLeague(want: boolean, library: LibraryInfo | null, projectMatches: Match[], settings: ProjectSettings | null): { league: League | null; status: LeagueStatus } {
-  const season = useMemo(() => Math.max(-1, ...projectMatches.map(m => seasonOf(m.date) ?? -1)), [projectMatches])
+  const season = useMemo(() => Math.max(-1, ...projectMatches.map(m => seasonYear(m.date) ?? -1)), [projectMatches])
   const own = settings?.ourTeamCodes ?? []
   // The season's matches in the library with a team other than the project's.
-  const matches = useMemo(() => (library?.matches ?? []).filter(m => seasonOf(m.date) === season && m.teams.some(tm => !own.includes(tm.code))), [library, season, own.join('|')])
+  const matches = useMemo(() => (library?.matches ?? []).filter(m => seasonYear(m.date) === season && m.teams.some(tm => !own.includes(tm.code))), [library, season, own.join('|')])
   const key = `${season}|${own.join(',')}|${matches.map(m => m.id).sort().join(',')}`
   const [state, setState] = useState<{ key: string; league: League | null; status: LeagueStatus }>({ key: '', league: null, status: 'off' })
   const parsed = useRef(new Map<string, ParsedDVW>())

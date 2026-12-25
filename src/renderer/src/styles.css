@@ -918,6 +918,9 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-table:not(.picker) > .match-row:not(.lost) { grid-template-columns: subgrid; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }
+.match-row .match-season { width: 168px; height: var(--control-sm); padding-block: 0; text-overflow: ellipsis; }
+.season-all { height: var(--control-sm); padding-block: 0; font-size: var(--fs-label); }
+.match-row .match-season.unset { color: var(--faint); }
 /* A row's "…" menu (RowMenu.tsx): the less used actions, a short list of icon and words; delete last, in red. */
 .row-menu > button.on { background: var(--primary-light); border-color: var(--primary); }
 .row-menu-pop { z-index: 40; min-width: 220px; display: flex; flex-direction: column; padding: var(--space-2);

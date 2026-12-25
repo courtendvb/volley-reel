@@ -42,6 +42,8 @@ import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
 import { readCodeFiles } from './codeTables'
+import { seasonOfMatch } from '../shared/matchSeason'
+import { defenceAverage } from '../internal/defenceReport'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
@@ -261,9 +263,21 @@ app.on('window-all-closed', () => app.quit())
 
 function registerIpc(): void {
   // The library shows the open project's season: its logos, colours, positions and rosters.
-  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); return p.info() }
+  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); await matchSeasons(p.dir); return p.info() }
+  // Matches with no season take their projects' (Library.takeSeasons). also: the open project, wherever it is.
+  const matchSeasons = async (also?: string) => {
+    const l = library
+    if (!l?.seasons().length || l.list().every(m => m.season === '' || seasonOfMatch(m, l.seasons()))) return
+    const dirs = await projectDirs(l), all = also && !dirs.some(d => d.toLowerCase() === also.toLowerCase()) ? [...dirs, also] : dirs
+    const files = await Promise.all(all.map(projectFile))
+    await l.takeSeasons(files.flatMap(f => (f?.codeTable ? [{ matchIds: f.matchIds ?? [], season: f.codeTable }] : []))).catch(e => console.warn('Could not set match seasons', e))
+  }
+  let seasonsTaken: Library | null = null // the library whose matches were looked at since it was opened
   ipcMain.handle('project:get', () => (project ? inSeason(project) : null))
-  ipcMain.handle('library:get', () => library?.info() ?? null)
+  ipcMain.handle('library:get', async () => {
+    if (library && seasonsTaken !== library) { seasonsTaken = library; await matchSeasons() }
+    return library?.info() ?? null
+  })
 
   ipcMain.handle('library:choose', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('倉庫にするフォルダを選択（空のフォルダか、既存の倉庫）'), properties: ['openDirectory', 'createDirectory'] })
@@ -400,7 +414,7 @@ function registerIpc(): void {
   ipcMain.handle('project:setMatches', async (_e, ids: string[]) => {
     const p = proj()
     await p.setMatches(ids)
-    return p.info()
+    return inSeason(p)
   })
 
   ipcMain.handle('match:import', async e => {
@@ -543,6 +557,9 @@ function registerIpc(): void {
   ipcMain.handle('codes:list', () => library?.seasons() ?? [])
   ipcMain.handle('codes:save', (_e, tables: unknown) => lib().setSeasons(tables))
   ipcMain.handle('codes:use', (_e, id: string) => library?.useSeason(id)) // picked in the settings, not yet saved
+  ipcMain.handle('codes:copy', (_e, from: string, to: string) => lib().copySeason(from, to))
+  ipcMain.handle('match:setSeason', async (_e, ids: string[], season: string) => { await lib().setMatchSeason(ids, season); return lib().info() })
+  ipcMain.handle('season:defence', async (_e, season: string) => defenceAverage(await lib().seasonScouts(season)))
   ipcMain.handle('codes:pickFiles', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
     return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
@@ -932,7 +949,7 @@ async function projectDirs(l: Library): Promise<string[]> {
   return [...inRoot, ...recentProjects().map(r => r.path)].filter(d => { const k = d.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true) })
 }
 // A project's project.json as saved, or null when there is none (or it can't be read).
-async function projectFile(dir: string): Promise<{ name?: string; ourTeamCodes?: string[]; matchIds?: string[] } | null> {
+async function projectFile(dir: string): Promise<{ name?: string; ourTeamCodes?: string[]; matchIds?: string[]; codeTable?: string } | null> {
   try { return JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) } catch { return null }
 }
 

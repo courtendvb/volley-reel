@@ -82,7 +82,8 @@ export function defenceReport(list: ReportMatch[]): DefenceReport {
 // of its own row (rotation 4 against every team's rotation 4). No match ids: its attacks are not shown in the list.
 // A match with every play coded as the home team can't tell the sides apart, and is left out,
 // and so is one with no attack in it: matches is how many were used, dates their first and last day ('' when one has no date).
-export function defenceAverage(matches: ParsedDVW[]): DefenceReport & { matches: number; dates: string } {
+export type DefenceAverage = DefenceReport & { matches: number; dates: string }
+export function defenceAverage(matches: ParsedDVW[]): DefenceAverage {
   const used = matches.filter(d => !d.allHome && rallyFacts(d).some(f => f.plays.some(p => p.skill === 'A')))
   return { matches: used.length, dates: dateSpan(used.map(d => d.date)), ...defenceReport(used.flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' })))) }
 }

@@ -13,7 +13,7 @@ export const rate = (n: number, of: number) => (of ? pc(n / of) : '–')
 export const dateOf = (d: string) => d.split('-').reverse().join('/')
 
 export const TYPE_COLOR: Record<ServeType, string> = { jump: '#DC2626', float: '#EAB308' }
-// The colours chosen in 設定 → 資料を作る (a missing or malformed one: the usual).
+// The colours chosen in 設定 → 資料の色 (a missing or malformed one: the usual).
 export type TypeColors = Record<ServeType, string>
 export const cleanTypeColors = (v: unknown): TypeColors => {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<ServeType, unknown>>

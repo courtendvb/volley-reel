@@ -50,8 +50,8 @@ export interface OverlaySettings {
   // monitor: across the bottom of the picture instead (winMonitor), the plate's place kept for going back to it.
   winProb: { enabled: boolean; anchor: Anchor; scale: number; monitor: boolean }
   // The monitor's own settings: the whole set's line, a red marker following the video (scale 1: a quarter of the
-  // picture's height); pops: each touch's change (+12pts) above the player who made it, where the court is fitted.
-  winMonitor: { scale: number; pops: boolean }
+  // picture's height); playPops (off unless ticked): each touch's change (+12pts) above the player who made it, where the court is fitted.
+  winMonitor: { scale: number; playPops: boolean }
   // The team's reception areas (reception.ts) on the floor of the receiving half, where the court is fitted.
   reception: { enabled: boolean }
   // Which clip of its marker group this is, as "2 / 5" (with the marker's number), so the viewer knows how many are left.
@@ -139,7 +139,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
   winProb: { enabled: false, anchor: 'tr', scale: 1, monitor: false },
-  winMonitor: { scale: 1, pops: true },
+  winMonitor: { scale: 1, playPops: false },
   reception: { enabled: false },
   clipCount: { enabled: false, anchor: 'tc', scale: 1 },
   markerName: { enabled: false, anchor: 'bc', scale: 1 },
@@ -173,7 +173,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
     // A monitor turned on by its old switch stays on, also over a plate that was on beside it.
     winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}), ...(s.winMonitor?.enabled ? { enabled: true, monitor: true } : {}) },
-    winMonitor: { scale: s.winMonitor?.scale ?? DEFAULT_OVERLAY.winMonitor.scale, pops: s.winMonitor?.pops ?? DEFAULT_OVERLAY.winMonitor.pops },
+    winMonitor: { scale: s.winMonitor?.scale ?? DEFAULT_OVERLAY.winMonitor.scale, playPops: s.winMonitor?.playPops ?? DEFAULT_OVERLAY.winMonitor.playPops },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },

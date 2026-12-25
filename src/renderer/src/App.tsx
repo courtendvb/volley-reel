@@ -320,7 +320,7 @@ export function App() {
   useEffect(() => { try { localStorage.setItem('vr.courtGrid', JSON.stringify(localGridStyle)) } catch { /* not kept */ } }, [localGridStyle])
   const [renamingProject, setRenamingProject] = useState(false)
   // The grid's 濃さ alone is the project's (ProjectSettings.gridOpacity), the same in every video; until it
-  // is set there, each video's own (or this computer's) stands.
+  // is set there, the usual one: a video's own or this computer's may just be an earlier default kept.
   const videoCourt = video?.court
   const projectGridOpacity = project?.settings.gridOpacity
   const localGridStyleRef = useRef(localGridStyle)
@@ -329,7 +329,8 @@ export function App() {
   // (ProjectSettings.tabLook, shared by the projects): it is laid over the video's own.
   const tabLook = project?.settings.tabLook
   const ownGridStyle = useMemo(() => withTabLook(videoCourt ? cleanGridStyle(videoCourt) : localGridStyle, tabLook), [videoCourt, localGridStyle, tabLook])
-  const gridStyle = useMemo(() => (projectGridOpacity === undefined ? ownGridStyle : { ...ownGridStyle, opacity: projectGridOpacity }), [ownGridStyle, projectGridOpacity])
+  const hasProject = !!project?.settings
+  const gridStyle = useMemo(() => (hasProject ? { ...ownGridStyle, opacity: projectGridOpacity ?? DEFAULT_GRID_STYLE.opacity } : ownGridStyle), [ownGridStyle, hasProject, projectGridOpacity])
   const setGridStyle = useCallback((next: GridStyle) => {
     const v = latest.current.video, st = latest.current.settings, cur = gridStyleRef.current
     const stored = v?.court ? cleanGridStyle(v.court) : localGridStyleRef.current

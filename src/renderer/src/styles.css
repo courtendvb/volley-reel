@@ -157,7 +157,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 .match-select { margin: var(--space-4) var(--space-4) var(--space-3); }
 .check-picker { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; flex: 1; text-align: left; }
 .match-select.check-picker { flex: none; }
-.check-picker > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-picker-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The target team's players and the opponents', told apart: a filled tag or heading, and a bar down each row. */
+.side-tag, .check-picker-group { color: #fff; font-size: var(--fs-label); font-weight: 600; border-radius: var(--radius-md); white-space: nowrap; }
+.side-tag { flex: none; padding: 0 var(--space-3); }
+.check-picker-group { position: sticky; top: 0; z-index: 1; flex: none; padding: var(--space-1) var(--space-3); }
+.side-tag.our, .check-picker-group.our { background: #4B61D1; }
+.side-tag.opp, .check-picker-group.opp { background: #B45309; }
+.check-picker-items .check.side { border-left: 4px solid; padding-left: var(--space-3); }
+.check-picker-items .check.side.our { border-color: #4B61D1; }
+.check-picker-items .check.side.opp { border-color: #B45309; }
 .check-picker-list { position: fixed; z-index: 60; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); overflow: hidden; }
 /* The rows scroll; the foot with 閉じる stays in view. */
 .check-picker-items { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-4); overflow-y: auto; min-height: 0; }

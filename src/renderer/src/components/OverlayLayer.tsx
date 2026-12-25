@@ -116,7 +116,7 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
       win: winNow && form === 'plate' ? { team: winNow.team, set: winNow.set, color: winNow.color, line: winLineOf(winNow, winShownAt(winNow, playback.current.time)) } : null,
       monitor: form === 'monitor' ? winState?.frame ?? null : null,
     }, settings, lookTheme(settings))
-    if (winState && form === 'monitor' && settings.winMonitor.pops) drawWinPops(ctx, size.w, size.h, winState.pops, settings.winMonitor.scale)
+    if (winState && form === 'monitor' && settings.winMonitor.playPops) drawWinPops(ctx, size.w, size.h, winState.pops, settings.winMonitor.scale)
   }, [size.w, size.h, settings, scoreboard, caption, override, inClip, inSpeed, speed, st.card, logoTick, flights, progress, heatOpacity, st.win, st.pulse, st.winN, win, count?.n, count?.total, count?.marker, count?.name])
 
   return <canvas ref={canvas} className="overlay-layer" data-testid="overlay-canvas" style={{ width: size.w, height: size.h }} />

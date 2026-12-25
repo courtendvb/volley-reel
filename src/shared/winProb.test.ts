@@ -249,8 +249,8 @@ describe('the win probability monitor', () => {
     expect(p!.x).toBeGreaterThan(0.3)
     expect(p!.x).toBeLessThan(0.7)
   })
-  it('is a form of the win probability, off by default, with the pops on', () => {
-    expect(DEFAULT_OVERLAY.winMonitor).toEqual({ scale: 1, pops: true })
+  it('is a form of the win probability, off by default, with the pops off', () => {
+    expect(DEFAULT_OVERLAY.winMonitor).toEqual({ scale: 1, playPops: false })
     expect(DEFAULT_OVERLAY.winProb).toEqual({ enabled: false, anchor: 'tr', scale: 1, monitor: false })
     const form = (p: Parameters<typeof overlaySettings>[0]) => winForm(overlaySettings(p))
     expect(form({})).toBeNull()
@@ -259,10 +259,10 @@ describe('the win probability monitor', () => {
     expect(form({ winProb: { enabled: false, monitor: true } })).toBeNull()
   })
   it('keeps a monitor saved with its old switch, also beside a plate, and lets it be turned off after', () => {
-    const both = overlaySettings({ winProb: { enabled: true, anchor: 'bl', scale: 1.2 }, winMonitor: { enabled: true, scale: 0.8, pops: false } })
+    const both = overlaySettings({ winProb: { enabled: true, anchor: 'bl', scale: 1.2 }, winMonitor: { enabled: true, scale: 0.8, playPops: true } })
     expect(winForm(both)).toBe('monitor')
     expect(both.winProb).toEqual({ enabled: true, anchor: 'bl', scale: 1.2, monitor: true })
-    expect(both.winMonitor).toEqual({ scale: 0.8, pops: false })
+    expect(both.winMonitor).toEqual({ scale: 0.8, playPops: true })
     expect(winForm(overlaySettings({ winMonitor: { enabled: true } }))).toBe('monitor')
     expect(winForm(overlaySettings({ winProb: { enabled: true }, winMonitor: { enabled: false } }))).toBe('plate')
     expect(winForm(overlaySettings({ ...both, winProb: { ...both.winProb, enabled: false } }))).toBeNull()

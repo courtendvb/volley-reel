@@ -26,7 +26,7 @@ const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果
 
 export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
-  season?: CodeTable // the project's: ディフェンス is read against its matches in the library
+  season?: CodeTable // the project's, or the one most of its matches are in: ディフェンス is read against its matches in the library
   roles?: Record<string, PlayerRole> // the project's positions set by hand (アタック詳細 groups the players by them)
   onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes

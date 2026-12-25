@@ -1,5 +1,6 @@
 import { distinctMatches } from '../../shared/projectSelection'
-import { loadSeasons, setCurrentSeason, useSeasons } from './seasons'
+import { mainSeason } from '../../shared/matchSeason'
+import { loadSeasons, refreshSeasons, setCurrentSeason, useSeasons } from './seasons'
 import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
@@ -299,6 +300,7 @@ export function App() {
   }
   const cmp = useCompare(setError)
   useEffect(() => { if (library) loadSeasons() }, [library?.path])
+  useEffect(() => { if (library) refreshSeasons() }, [library])
   // The library shows the open project's season (main/index.ts): its logos, colours and rosters are read
   // again when the project or its season changes.
   const seen = useRef<{ path?: string; season?: string }>({})
@@ -596,7 +598,8 @@ export function App() {
     setProject(p => p && { ...p, matches: p.matches.map(m => { if (m.id !== id) return m; const { look: _old, ...rest } = m; return clean ? { ...rest, look: clean } : rest }) })
     matchWrites.schedule('look:' + id, 400, () => api.setMatchLook(id, clean))
   }
-  const season = useSeasons().find(x => x.id === project?.settings.codeTable)
+  const seasons = useSeasons()
+  const season = seasons.find(x => x.id === project?.settings.codeTable)
   setSeason(season) // the season's colours, over the project's
   setCurrentSeason(project?.settings.codeTable ?? '') // and its type rules (keys.ts)
   const chartColors = { lines: overChart(project?.settings.lineColors, 'lines'), points: overChart(project?.settings.pointColors, 'points'), pointScale: season?.colors?.pointScale ?? project?.settings.pointScale }
@@ -2102,7 +2105,7 @@ export function App() {
         </div>
       )}
       {analysisOpen && project && (
-        <AnalysisDialog season={season} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
+        <AnalysisDialog season={season ?? mainSeason(analysisMatches, seasons)} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)

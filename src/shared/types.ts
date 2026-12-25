@@ -154,6 +154,7 @@ export interface Match {
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
   rallyCut?: RallyCutMark // the video is a rallies-only cut of another (its .segments.json beside it); missing: a full video
   season?: string // the season it is in, by id (matchSeason.ts); '' set to none by hand; missing: not decided yet
+  seasonAuto?: true // the season was given by the app: it follows the match's projects until one is picked by hand
   result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 

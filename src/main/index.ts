@@ -42,7 +42,6 @@ import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
 import { readCodeFiles } from './codeTables'
-import { seasonOfMatch } from '../shared/matchSeason'
 import { defenceAverage } from '../internal/defenceReport'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
@@ -264,18 +263,20 @@ app.on('window-all-closed', () => app.quit())
 function registerIpc(): void {
   // The library shows the open project's season: its logos, colours, positions and rosters.
   const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); await matchSeasons(p.dir); return p.info() }
-  // Matches with no season take their projects' (Library.takeSeasons). also: the open project, wherever it is.
+  // Matches take their projects' season (Library.takeSeasons). also: the open project, wherever it is.
   const matchSeasons = async (also?: string) => {
     const l = library
-    if (!l?.seasons().length || l.list().every(m => m.season === '' || seasonOfMatch(m, l.seasons()))) return
+    if (!l?.seasons().length) return
     const dirs = await projectDirs(l), all = also && !dirs.some(d => d.toLowerCase() === also.toLowerCase()) ? [...dirs, also] : dirs
     const files = await Promise.all(all.map(projectFile))
     await l.takeSeasons(files.flatMap(f => (f?.codeTable ? [{ matchIds: f.matchIds ?? [], season: f.codeTable }] : []))).catch(e => console.warn('Could not set match seasons', e))
   }
+  // Matches never given one are then put in the season of their year, made if there is none: nothing is asked.
+  const placeSeasons = async (l: Library) => { await matchSeasons(); await l.placeInSeasons().catch(e => console.warn('Could not make seasons', e)) }
   let seasonsTaken: Library | null = null // the library whose matches were looked at since it was opened
   ipcMain.handle('project:get', () => (project ? inSeason(project) : null))
   ipcMain.handle('library:get', async () => {
-    if (library && seasonsTaken !== library) { seasonsTaken = library; await matchSeasons() }
+    if (library && seasonsTaken !== library) { seasonsTaken = library; await placeSeasons(library) }
     return library?.info() ?? null
   })
 
@@ -285,6 +286,8 @@ function registerIpc(): void {
     library = await Library.open(r.filePaths[0])
     project = null
     saveSettings({ libraryPath: library.dir })
+    seasonsTaken = library
+    await placeSeasons(library)
     return library.info()
   })
 
@@ -303,7 +306,7 @@ function registerIpc(): void {
   ipcMain.handle('library:importPairs', async (e, pairs: { dvwPath: string; video: string }[]) => {
     const l = lib()
     mayImport(pairs.length)
-    return asUserWork(() => importPairs(l, pairs, p => e.sender.send('import:progress', p)))
+    return asUserWork(async () => { const r = await importPairs(l, pairs, p => e.sender.send('import:progress', p)); await placeSeasons(l); return r })
   })
 
   // Video comparison: files with no DVW, and the saved sessions (shared/videoCompare.ts).
@@ -426,7 +429,7 @@ function registerIpc(): void {
     const d = await dialog.showOpenDialog(win!, { title: t('スカウトファイル（.dvw / .vsm）を選択'), properties: ['openFile'],
       filters: [dvwFilter] })
     if (d.canceled || !d.filePaths[0]) return null
-    return asUserWork(() => l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p)))
+    return asUserWork(async () => { const m = await l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p)); await placeSeasons(l); return l.getMatch(m.id) ?? m })
   })
 
   // When each match's scout file was last written (null: not there), so a file overwritten while the

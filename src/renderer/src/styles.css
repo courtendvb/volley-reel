@@ -417,7 +417,7 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .modal-backdrop.ask-backdrop { z-index: 30; }
 .modal.ask-dialog { width: min(480px, 92vw); gap: var(--space-3); }
 .ask-dialog .ask-body { margin: 0; line-height: 1.6; white-space: pre-wrap; }
-.ask-dialog .modal-actions { margin-top: var(--space-3); }
+.ask-dialog .modal-actions { margin-top: var(--space-3); flex-wrap: wrap; }
 /* The preset dialog (PresetDialog.tsx): its options, the scenes it will make, the positions. */
 .preset-dialog { width: min(640px, 92vw); }
 .preset-dialog .filter-row .field-label { width: 80px; }
@@ -918,9 +918,11 @@ kbd { display: inline-block; padding: 1px var(--space-3); border: 1px solid var(
 .match-table:not(.picker) > .match-row:not(.lost) { grid-template-columns: subgrid; }
 .match-row .match-open { grid-column: -2; grid-row: 1; display: flex; gap: var(--space-2); justify-content: flex-end; }
 .match-row .match-open button { white-space: nowrap; }
-.match-row .match-season { width: 168px; height: var(--control-sm); padding-block: 0; text-overflow: ellipsis; }
+.season-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.season-tabs > button { padding: var(--space-3) var(--space-5); border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; background: none; font-size: var(--fs-label); }
+.season-tabs > button.on { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.season-tabs > button .muted { margin-left: var(--space-2); font-weight: 400; font-variant-numeric: tabular-nums; }
 .season-all { height: var(--control-sm); padding-block: 0; font-size: var(--fs-label); }
-.match-row .match-season.unset { color: var(--faint); }
 /* A row's "…" menu (RowMenu.tsx): the less used actions, a short list of icon and words; delete last, in red. */
 .row-menu > button.on { background: var(--primary-light); border-color: var(--primary); }
 .row-menu-pop { z-index: 40; min-width: 220px; display: flex; flex-direction: column; padding: var(--space-2);

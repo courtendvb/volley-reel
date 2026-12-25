@@ -1,3 +1,4 @@
+import { useReportMenu } from './ReportControls'
 // The custom report's parts (shared/customReport.ts), put together: the form (which parts, how wide,
 // in what order) and what is written into it for the team on screen. Text is kept when its box is left.
 // The parts show as a small map of each page, laid out as on the sheet; the one picked there (or on the
@@ -95,16 +96,9 @@ export function CustomReportEditor({ templates, template, content, players: allP
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ page: number; slot: number; mark: string | null; after: boolean } | null>(null) // mark: the part the line shows beside
   const inspectorRef = useRef<HTMLElement>(null)
-  const menu = useRef<HTMLDetailsElement>(null)
+  const menu = useReportMenu()
   // The settings of the part just picked come into view.
   useEffect(() => { if (focus) inspectorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [focus])
-  // The menu closes on a click outside it, on Esc, and after one of its buttons.
-  useEffect(() => {
-    const away = (e: MouseEvent) => { const d = menu.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
-    const esc = (e: KeyboardEvent) => { const d = menu.current; if (e.key === 'Escape' && d?.open) { e.stopPropagation(); d.open = false } }
-    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc, true) }
-  }, [])
   const put = (next: ReportTemplate) => onEdit({ template: next, content })
   const putPage = (i: number, blocks: Block[]) => put({ ...template, pages: template.pages.map((p, k) => (k === i ? blocks : p)) })
   const write = (key: string, value: string) => {
@@ -575,67 +569,71 @@ export function CustomReportEditor({ templates, template, content, players: allP
       e.preventDefault(); e.stopPropagation()
       if (key === 'y' || e.shiftKey) { if (history.canRedo) history.redo() } else if (history.canUndo) history.undo()
     }}>
-      <div className="row">
-        <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
-          const v = e.target.value
-          onFocus(null)
-          if (v.startsWith(SAVED)) saved.onOpen(v.slice(SAVED.length))
-          else { if (isSaved) saved.onClose(); onPick(v) }
-        }}>
-          <optgroup label={t('ひな形')}>
-            {choices.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </optgroup>
-          {saved.list.length > 0 && <optgroup label={t('保存したレポート')}>
-            {saved.list.map(x => <option key={x.id} value={SAVED + x.id}>{x.name}</option>)}
-          </optgroup>}
-        </select>
-        <details ref={menu} className="doc-menu">
-          <summary aria-label={t('ひな形の操作')} title={t('名前・複製・保存・削除')}>…</summary>
-          <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
-            <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
-              <input key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
-            </label>
-            <label className="field">{t('レポート全体の書体')}
-              <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
-                {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
-              </select>
-            </label>
-            <div className="field">{t('表の見出しの色')}
-              <span className="row">
-                <input type="color" aria-label={t('表の見出しの色')} value={(template.head ?? HEAD_COLOR).toLowerCase()} onChange={e => put({ ...template, head: e.target.value.toUpperCase() })} />
-                {template.head && <button onClick={() => { const { head: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
-              </span>
+      <div className="report-editor-head">
+        <div className="row">
+          <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
+            const v = e.target.value
+            onFocus(null)
+            if (v.startsWith(SAVED)) saved.onOpen(v.slice(SAVED.length))
+            else { if (isSaved) saved.onClose(); onPick(v) }
+          }}>
+            <optgroup label={t('ひな形')}>
+              {choices.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </optgroup>
+            {saved.list.length > 0 && <optgroup label={t('保存したレポート')}>
+              {saved.list.map(x => <option key={x.id} value={SAVED + x.id}>{x.name}</option>)}
+            </optgroup>}
+          </select>
+          {!isSaved && !showPresets && <button className="new-template" title={t('新しいひな形')} aria-label={t('新しいひな形')} onClick={() => { setShowPresets(true); setPartPage(null) }}>＋</button>}
+          <details ref={menu} className="doc-menu">
+            <summary title={isSaved ? undefined : t('名前・複製・保存・削除')}>{isSaved ? t('レポートの操作') : t('ひな形の操作')}</summary>
+            <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
+              <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
+                <input key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
+              </label>
+              <label className="field">{t('レポート全体の書体')}
+                <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
+                  {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
+                </select>
+              </label>
+              <div className="field">{t('表の見出しの色')}
+                <span className="row">
+                  <input type="color" aria-label={t('表の見出しの色')} value={(template.head ?? HEAD_COLOR).toLowerCase()} onChange={e => put({ ...template, head: e.target.value.toUpperCase() })} />
+                  {template.head && <button onClick={() => { const { head: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
+                </span>
+              </div>
+              <div className="field">{t('ラインナップの色')}
+                <span className="row">
+                  {([['player', t('選手'), teamColor ?? '#1E293B'], ['setter', t('セッター'), '#DC2626'], ['libero', t('リベロ'), '#2563EB']] as const).map(([k, name, usual]) =>
+                    <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → チームのロゴ・色）です') : undefined}>{name}
+                      <input type="color" aria-label={name} value={(template.lineup?.[k] ?? usual).toLowerCase()} onChange={e => put({ ...template, lineup: { ...template.lineup, [k]: e.target.value.toUpperCase() } })} />
+                    </label>)}
+                  {template.lineup && <button onClick={() => { const { lineup: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
+                </span>
+              </div>
+              {!isSaved && <>
+                <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
+                <button onClick={duplicateTemplate} title={t('書体・色・部品と現在の相手への書き込みも複製します')}>{t('ひな形を複製')}</button>
+                <button className="danger" disabled={templates.length < 2} onClick={() => void remove()}>{t('ひな形を削除')}</button>
+              </>}
+              {isSaved && <button className="danger" onClick={() => saved.onDelete(saved.open!)}>{t('このレポートを削除')}</button>}
             </div>
-            <div className="field">{t('ラインナップの色')}
-              <span className="row">
-                {([['player', t('選手'), teamColor ?? '#1E293B'], ['setter', t('セッター'), '#DC2626'], ['libero', t('リベロ'), '#2563EB']] as const).map(([k, name, usual]) =>
-                  <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → チームのロゴ・色）です') : undefined}>{name}
-                    <input type="color" aria-label={name} value={(template.lineup?.[k] ?? usual).toLowerCase()} onChange={e => put({ ...template, lineup: { ...template.lineup, [k]: e.target.value.toUpperCase() } })} />
-                  </label>)}
-                {template.lineup && <button onClick={() => { const { lineup: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}
-              </span>
-            </div>
-            {!isSaved && <>
-              <button disabled={!saved.canSave} onClick={saved.onSave} title={t('今の形と書いた内容を、この相手のレポートとして残します。ひな形を直しても変わりません')}>{t('レポートとして保存')}</button>
-              <button onClick={duplicateTemplate} title={t('書体・色・部品と現在の相手への書き込みも複製します')}>{t('ひな形を複製')}</button>
-              <button className="danger" disabled={templates.length < 2} onClick={() => void remove()}>{t('ひな形を削除')}</button>
-            </>}
-            {isSaved && <button className="danger" onClick={() => saved.onDelete(saved.open!)}>{t('このレポートを削除')}</button>}
+          </details>
+        </div>
+        {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
+        {(!showPresets || isSaved) && <div className="row">
+          <div className="segmented mode" role="radiogroup" aria-label={t('編集')}>
+            {(['build', 'write'] as const).map(m => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => onMode(m)}>{m === 'build' ? t('組み立て') : t('書き込み')}</button>)}
           </div>
-        </details>
+          <div className="row report-history" aria-label={t('レポートの編集履歴')} role="group">
+            <button disabled={!history.canUndo} onClick={history.undo} title={t('レポートの編集を元に戻す (Ctrl+Z)')} aria-label={t('編集を元に戻す')}>↶</button>
+            <button disabled={!history.canRedo} onClick={history.redo} title={t('レポートの編集をやり直す (Ctrl+Shift+Z)')} aria-label={t('編集をやり直す')}>↷</button>
+          </div>
+        </div>}
       </div>
-      {isSaved && <p className="small saved-open">{t('保存したレポートを編集中（自動で保存）')}</p>}
-      {!isSaved && !showPresets && <button onClick={() => { setShowPresets(true); setPartPage(null) }}>{t('新しいひな形')}</button>}
       {showPresets && !isSaved ? <ReportPresetPicker names={typeNames()} onCreate={next => {
         add(next); setShowPresets(false); onMode('build'); onFocus(null)
       }} onClose={() => setShowPresets(false)} /> : <>
-      <div className="row report-history" aria-label={t('レポートの編集履歴')} role="group">
-        <button disabled={!history.canUndo} onClick={history.undo} title={t('レポートの編集を元に戻す (Ctrl+Z)')}>↶ {t('編集を元に戻す')}</button>
-        <button disabled={!history.canRedo} onClick={history.redo} title={t('レポートの編集をやり直す (Ctrl+Shift+Z)')}>↷ {t('編集をやり直す')}</button>
-      </div>
-      <div className="segmented mode" role="radiogroup" aria-label={t('編集')}>
-        {(['build', 'write'] as const).map(m => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => onMode(m)}>{m === 'build' ? t('組み立て') : t('書き込み')}</button>)}
-      </div>
       {mode === 'write'
         ? <p className="hint">{t('紙面の図や表をクリックすると、拡大して書き込めます')}</p>
         : <>

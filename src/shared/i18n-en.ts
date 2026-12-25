@@ -999,6 +999,7 @@ export const EN: Record<string, string> = {
   "紙面の図や表をクリックすると、拡大して書き込めます": "Click a figure or table on the sheet to enlarge it and write on it",
   "このレポートを削除": "Delete this report",
   "ひな形の操作": "Form options",
+  "レポートの操作": "Report options",
   "ひな形を削除": "Delete form",
   "ひな形を複製": "Duplicate form",
   "ひな形・保存したレポート": "Form or saved report",

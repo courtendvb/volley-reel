@@ -997,6 +997,7 @@ export const PT: Record<string, string> = {
   "紙面の図や表をクリックすると、拡大して書き込めます": "Clique numa figura ou tabela da folha para ampliá-la e escrever nela",
   "このレポートを削除": "Excluir este relatório",
   "ひな形の操作": "Opções do modelo",
+  "レポートの操作": "Opções do relatório",
   "ひな形を削除": "Excluir modelo",
   "ひな形を複製": "Duplicar modelo",
   "ひな形・保存したレポート": "Modelo ou relatório salvo",

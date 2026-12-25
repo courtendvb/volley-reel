@@ -1,3 +1,4 @@
+import { ReportHelp, ReportView, useReportMenu } from './ReportControls'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { serveScout } from '../../../shared/serveScout'
 import { attackBook, attackCodes, attackRows, attackScout, CONE_COLOR, kindLabel, type AttackSplit } from '../../../shared/attackScout'
@@ -302,14 +303,9 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   }, [matches, dvws, ourCodes])
   const [team, setTeam] = useState(() => teams[0]?.code ?? '')
   const [ticked, setScope] = useState<string[] | null>(null) // the matches ticked in the list (null: all of the team's)
-  const pickBox = useRef<HTMLDetailsElement>(null)
-  useEffect(() => { // the list closes on a click anywhere else, and on Esc (before Esc closes the window)
-    const away = (e: MouseEvent) => { const d = pickBox.current; if (d?.open && !d.contains(e.target as Node)) d.open = false }
-    const esc = (e: KeyboardEvent) => { const d = pickBox.current; if (e.key === 'Escape' && d?.open) { e.stopPropagation(); d.open = false } }
-    document.addEventListener('mousedown', away)
-    window.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc, true) }
-  }, [])
+  const pickBox = useReportMenu()
+  const playerBox = useReportMenu()
+  const settingsBox = useReportMenu()
   const [zoom, setZoom] = useState(first.zoom)
   const [withPhotos, setWithPhotos] = useState(true)
   const [look, setLook] = useState<CourtLook>(() => ({ ...COURT_LOOK, typeColors: serveColors() })) // what the courts show (the serve colours from 設定)
@@ -420,6 +416,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (open) putOpen({ calls: next }); else { setPickedCalls(next); setSaved(null) }
   }
   const rr = useMemo(() => (kind === 'rotation' ? rotationScout(chosen, team, rotation.tables, { roles, calls, shareRec: rotation.shareRec, eff: rotation.preset === 'distribution' }) : null), [kind, chosen, team, roles, rotation.tables, calls, rotation.shareRec, rotation.preset])
+  const editingRotation = rr && (rotation.look.formation || rotation.look.runs) && editRuns
   // The player sheet: who is on it (not kept), and what each position's page has (kept in the project).
   const book = useMemo(() => (kind === 'player' || kind === 'custom' ? attackBook(chosen, team, roles, codeNames) : null), [kind, chosen, team, roles, codeNames, season])
   const sets = useMemo(() => (book ? setCounts(chosen, team, roles) : []), [book, chosen, team, roles])
@@ -624,8 +621,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   return (
     <div className="modal-backdrop" onClick={closeDialog}>
       <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('資料を作る')} onClick={e => e.stopPropagation()}>
-        <div className="report-bar" style={{ flexWrap: 'wrap', rowGap: 6, whiteSpace: 'nowrap' }}>
-          <h2 style={{ whiteSpace: 'nowrap' }}>{t('資料を作る')}</h2>
+        <div className="report-bar report-toolbar">
+          <h2>{t('資料を作る')}</h2>
           <select value={kind} aria-label={t('資料')} onChange={e => { const next = e.target.value as Kind; setKind(next); keepView({ kind: next }); setSaved(null) }}>
             <option value="serve">{t('サーブ')}</option>
             <option value="attack">{t('アタック')}</option>
@@ -634,51 +631,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             <option value="player">{t('選手別')}</option>
             <option value="custom">{t('カスタム')}</option>
           </select>
-          {kind === 'rotation' && <>
-            <select value={rotation.look.tilt ? '3d' : '2d'} aria-label={t('図の見え方')} title={t('コート図を、真上から（平面）か、斜め上から（立体）で描きます')} onChange={e => setRotationLook({ look: { ...rotation.look, tilt: e.target.value === '3d' } })}>
-              <option value="2d">{t('図: 平面')}</option>
-              <option value="3d">{t('図: 立体')}</option>
-            </select>
-            <select value={rotation.look.floor} aria-label={t('コートの色')} title={t('コート図の床の色。「配分の濃淡」は、対象チーム側を配分の多い所ほど濃く塗ります')} onChange={e => setRotationLook({ look: { ...rotation.look, floor: e.target.value as FloorKind } })}>
-              {FLOORS.map(x => <option key={x} value={x}>{floorNames()[x]}</option>)}
-            </select>
-            <label title={t('自チームの資料として使うとき、対象チームを図の下側にします（コートの表も向きを合わせます）')}><input type="checkbox" checked={rotation.look.bottom} onChange={e => setRotationLook({ look: { ...rotation.look, bottom: e.target.checked } })} />{t('上下を入れ替え')}</label>
-            <span title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
-            {(['formation', 'runs', 'share'] as const).map(k => (
-              <label key={k}><input type="checkbox" checked={rotation.look[k]} onChange={e => setRotationLook({ look: { ...rotation.look, [k]: e.target.checked } })} />{k === 'formation' ? t('隊形') : k === 'runs' ? t('助走') : t('配分')}</label>
-            ))}
-            {(rotation.look.share || rotation.look.floor === 'share') && <select value={rotation.shareRec} aria-label={t('配分で数えるレセプション')} title={t('配分で数えるレセプション')} onChange={e => setRotationLook({ shareRec: e.target.value as ShareRec })}>
-              {SHARE_RECS.map(x => <option key={x} value={x}>{shareName(x)}</option>)}
-            </select>}
-            <select value={rotation.look.opp} aria-label={t('図の相手側')} title={t('図の、相手側に出すもの')} onChange={e => setRotationLook({ look: { ...rotation.look, opp: e.target.value as OppKind } })}>
-              {OPP_KINDS.map(x => <option key={x} value={x}>{oppNames()[x]}</option>)}
-            </select>
-            <select value={rotation.preset} aria-label={t('表のセット')} title={t('右の枠に入れる表のまとまり。枠ごとの差し替えは下の「表の枠」で')} onChange={e => setRotationLook({ preset: e.target.value as PresetId, tables: PRESETS[e.target.value as PresetId] })}>
-              {(Object.keys(PRESETS) as PresetId[]).map(x => <option key={x} value={x}>{presetNames()[x]}</option>)}
-            </select>
-            {calls.map((call, i) => (
-              <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
-                {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
-              </select>
-            ))}
-            {(rotation.look.formation || rotation.look.runs) && <button aria-pressed={editRuns} onClick={() => setEditRuns(v => !v)} title={t('図の選手の位置と助走の矢印を、ドラッグして直します')}>{editRuns ? t('紙面に戻る') : t('配置・矢印を直す')}</button>}
-          </>}
-          {(kind === 'player' || kind === 'custom') && calls.map((call, i) => (
-            <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('セットのコール別の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
-              {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
-            </select>
-          ))}
-          {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { const next = e.target.value as AttackSplit; setSplit(next); keepView({ split: next }); setSaved(null) }}>
-            <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
-            <option value="pass">{t('OH・OP: パス別')}</option>
-            <option value="code">{t('OH・OP: アタックコード別')}</option>
-          </select>}
-          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tableMissing || season ? effectiveTableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { if (open) putOpen({ codeTableId: e.target.value }); else { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) } }}>
-            {tableMissing && <option value={effectiveTableId} disabled>{t('シーズン表が見つかりません')}</option>}
-            <option value="">{t('シーズン: なし')}</option>
-            {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
-          </select>}
-          <select value={team} aria-label={t('チーム')} onChange={e => { setOpenId(null); setTeam(e.target.value); setScope(null); setSaved(null) }}>
+          <select className="report-team" value={team} aria-label={t('チーム')} title={teams.find(x => x.code === team)?.name} onChange={e => { setOpenId(null); setTeam(e.target.value); setScope(null); setSaved(null) }}>
             {teams.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
           </select>
           <details ref={pickBox} className="match-pick">
@@ -692,44 +645,159 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               }} /> {m.name}</label>)}
             </div>
           </details>
-          {kind !== 'rotation' && <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>}
-          {(kind === 'serve' || kind === 'attack' || kind === 'player' || kind === 'custom') && <>
-          <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
-          {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={attackView} aria-label={t('図の表示')} title={t('図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合')} onChange={e => { const next = e.target.value as SheetView['attackView']; setAttackView(next); if (!open) keepView({ attackView: next }); setSaved(null) }}>
-            <option value="coords">{t('表示: 座標')}</option>
-            <option value="fan">{t('表示: コーン配分')}</option>
-          </select>}
-          {!fan && <>
-          <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
-          <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
-          <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
-          {look.dots && <label className="check" title={t('落下点の大きさ。小さくすると、点が多い図でも重なりが減ります')}>{t('点の大きさ')} <input type="range" min={DOT_SIZE.min} max={DOT_SIZE.max} step={DOT_SIZE.step} value={look.dotSize ?? 1} onChange={e => setPart({ dotSize: e.target.valueAsNumber })} /> {`${Math.round((look.dotSize ?? 1) * 100)}%`}</label>}
-          <select value={look.cone} aria-label={t('コーン')} title={t('多くのボールが入る範囲を示すコーンの形')} onChange={e => setPart({ cone: e.target.value as ConeShape })}>
-            <option value="polygon">{t('コーン: 多角形')}</option>
-            <option value="triangle">{t('コーン: 三角形')}</option>
-            <option value="none">{t('コーン: なし')}</option>
-          </select>
-          </>}
-          <select value={courtShapeId(look.shape)} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
-            {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{x.id === 'flat' ? t('コート角度: 平面図（2D）') : t('コート角度: {0}', x.label)}</option>)}
-          </select>
-          </>}
-          <span className="report-actions">
-          <span className="report-zoom">
-            <button onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label={t('縮小')} title={t('縮小')}>−</button>
-            <span>{Math.round(zoom * 100)}%</span>
-            <button onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label={t('拡大')} title={t('拡大（画面の表示だけ。PDF は A4 のまま）')}>＋</button>
-          </span>
-          <button onClick={toggleFull} aria-pressed={full} title={full ? t('全画面をやめる（Esc）') : t('レポートを画面いっぱいに表示します（Esc で戻る）')}>{full ? t('全画面をやめる') : t('全画面')}</button>
-          {saved && <span className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
-          {error && <span className="small" style={{ color: 'var(--danger-text)' }}>{error}</span>}
-          {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading || sourceBlocked} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
-          {partBlocked && <span className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('部品の対象試合を確認してください')}</span>}
-          <button className="primary" disabled={!html || !!busy || loading || !pdfReady} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
-          <button disabled={persistStatus === 'saving'} onClick={closeDialog}>{t('閉じる')}</button>
-          </span>
+          {kind === 'player' && <details ref={playerBox} className="match-pick">
+            <summary>{t('載せる選手（{0} 人）', sheet.length)}</summary>
+            <div className="match-pick-list">
+              {everyone.map(p => (
+                <label key={p.key} className="preset-role check">
+                  <input type="checkbox" checked={onSheet.includes(p.key)} onChange={e => {
+                    setOnSheet(e.target.checked ? [...onSheet, p.key] : onSheet.filter(k => k !== p.key)); setSaved(null)
+                    if (e.target.checked) setPosition(positionOf(p)) // the layout below follows the player just ticked
+                  }} />
+                  <span>{p.jersey} {p.name} <span className="muted small">{p.role ?? t('未設定')}</span></span>
+                </label>
+              ))}
+            </div>
+          </details>}
+          <details key={kind} ref={settingsBox} className="report-settings">
+            <summary>{t('設定')}</summary>
+            <div className="report-settings-panel">
+              <div className="report-settings-fields">
+              {kind === 'rotation' && <>
+                <select value={rotation.look.tilt ? '3d' : '2d'} aria-label={t('図の見え方')} title={t('コート図を、真上から（平面）か、斜め上から（立体）で描きます')} onChange={e => setRotationLook({ look: { ...rotation.look, tilt: e.target.value === '3d' } })}>
+                  <option value="2d">{t('図: 平面')}</option>
+                  <option value="3d">{t('図: 立体')}</option>
+                </select>
+                <select value={rotation.look.floor} aria-label={t('コートの色')} title={t('コート図の床の色。「配分の濃淡」は、対象チーム側を配分の多い所ほど濃く塗ります')} onChange={e => setRotationLook({ look: { ...rotation.look, floor: e.target.value as FloorKind } })}>
+                  {FLOORS.map(x => <option key={x} value={x}>{floorNames()[x]}</option>)}
+                </select>
+                <label className="check" title={t('自チームの資料として使うとき、対象チームを図の下側にします（コートの表も向きを合わせます）')}><input type="checkbox" checked={rotation.look.bottom} onChange={e => setRotationLook({ look: { ...rotation.look, bottom: e.target.checked } })} />{t('上下を入れ替え')}</label>
+                <span className="report-group-label" title={t('図の、対象チーム側に出すもの')}>{t('対象チーム側:')}</span>
+                {(['formation', 'runs', 'share'] as const).map(k => (
+                  <label className="check" key={k}><input type="checkbox" checked={rotation.look[k]} onChange={e => setRotationLook({ look: { ...rotation.look, [k]: e.target.checked } })} />{k === 'formation' ? t('隊形') : k === 'runs' ? t('助走') : t('配分')}</label>
+                ))}
+                {(rotation.look.share || rotation.look.floor === 'share') && <select value={rotation.shareRec} aria-label={t('配分で数えるレセプション')} title={t('配分で数えるレセプション')} onChange={e => setRotationLook({ shareRec: e.target.value as ShareRec })}>
+                  {SHARE_RECS.map(x => <option key={x} value={x}>{shareName(x)}</option>)}
+                </select>}
+                <select value={rotation.look.opp} aria-label={t('図の相手側')} title={t('図の、相手側に出すもの')} onChange={e => setRotationLook({ look: { ...rotation.look, opp: e.target.value as OppKind } })}>
+                  {OPP_KINDS.map(x => <option key={x} value={x}>{oppNames()[x]}</option>)}
+                </select>
+                <select value={rotation.preset} aria-label={t('表のセット')} title={t('右の枠に入れる表のまとまり。枠ごとの差し替えは下の「表の枠」で')} onChange={e => setRotationLook({ preset: e.target.value as PresetId, tables: PRESETS[e.target.value as PresetId] })}>
+                  {(Object.keys(PRESETS) as PresetId[]).map(x => <option key={x} value={x}>{presetNames()[x]}</option>)}
+                </select>
+                {calls.map((call, i) => (
+                  <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('CALL の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
+                    {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
+                  </select>
+                ))}
+                {rr && (rotation.look.formation || rotation.look.runs) && !editRuns && <button onClick={() => {
+                  setEditRuns(true)
+                  if (settingsBox.current) settingsBox.current.open = false
+                }} title={t('図の選手の位置と助走の矢印を、ドラッグして直します')}>{t('配置・矢印を直す')}</button>}
+              </>}
+              {(kind === 'player' || kind === 'custom') && calls.map((call, i) => (
+                <select key={i} value={call} aria-label={t('コール {0}', String(i + 1))} title={t('セットのコール別の表で数えるセッターコール')} onChange={e => { pickCall(i, e.target.value) }}>
+                  {[...callChoices, ...(callChoices.some(x => x.call === call) ? [] : [{ call, n: 0 }])].map(x => <option key={x.call} value={x.call}>{t('コール {0}', String(i + 1))}: {x.call} ({x.n})</option>)}
+                </select>
+              ))}
+              {kind === 'attack' && <select value={split} aria-label={t('OH・OP の図')} title={t('OH と OP の図の分け方')} onChange={e => { const next = e.target.value as AttackSplit; setSplit(next); keepView({ split: next }); setSaved(null) }}>
+                <option value="block">{t('OH・OP: 相手ブロッカー別')}</option>
+                <option value="pass">{t('OH・OP: パス別')}</option>
+                <option value="code">{t('OH・OP: アタックコード別')}</option>
+              </select>}
+              {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={tableMissing || season ? effectiveTableId : ''} aria-label={t('シーズン')} title={t('アタックコードの表示名を決めるシーズンです（コードごとの図の見出しに使い、同じ表示名のコードは 1 つの攻撃として数えます）。設定の「シーズン」で作ります')} onChange={e => { if (open) putOpen({ codeTableId: e.target.value }); else { setTableId(e.target.value); setSaved(null); onCodeTable(e.target.value) } }}>
+                {tableMissing && <option value={effectiveTableId} disabled>{t('シーズン表が見つかりません')}</option>}
+                <option value="">{t('シーズン: なし')}</option>
+                {tables.map(x => <option key={x.id} value={x.id}>{t('シーズン: {0}', x.name)}</option>)}
+              </select>}
+              {kind !== 'rotation' && <label className="check" title={t('パックの写真を入れます。外すと写真なしの配置になります')}><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> {t('写真')}</label>}
+              {(kind === 'serve' || kind === 'attack' || kind === 'player' || kind === 'custom') && <>
+              <label className="check" title={t('コートをゾーンに分ける線を出します')}><input type="checkbox" checked={look.grid} onChange={e => setPart({ grid: e.target.checked })} /> {t('コートの線')}</label>
+              {(kind === 'attack' || kind === 'player' || kind === 'custom') && <select value={attackView} aria-label={t('図の表示')} title={t('図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合')} onChange={e => { const next = e.target.value as SheetView['attackView']; setAttackView(next); if (!open) keepView({ attackView: next }); setSaved(null) }}>
+                <option value="coords">{t('表示: 座標')}</option>
+                <option value="fan">{t('表示: コーン配分')}</option>
+              </select>}
+              {!fan && <>
+              <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
+              <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
+              <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
+              {look.dots && <label className="check" title={t('落下点の大きさ。小さくすると、点が多い図でも重なりが減ります')}>{t('点の大きさ')} <input type="range" min={DOT_SIZE.min} max={DOT_SIZE.max} step={DOT_SIZE.step} value={look.dotSize ?? 1} onChange={e => setPart({ dotSize: e.target.valueAsNumber })} /> {`${Math.round((look.dotSize ?? 1) * 100)}%`}</label>}
+              <select value={look.cone} aria-label={t('コーン')} title={t('多くのボールが入る範囲を示すコーンの形')} onChange={e => setPart({ cone: e.target.value as ConeShape })}>
+                <option value="polygon">{t('コーン: 多角形')}</option>
+                <option value="triangle">{t('コーン: 三角形')}</option>
+                <option value="none">{t('コーン: なし')}</option>
+              </select>
+              </>}
+              <select value={courtShapeId(look.shape)} aria-label={t('コートの形')} title={t('コートの遠近（見え方）')} onChange={e => setPart({ shape: COURT_SHAPES.find(x => x.id === e.target.value)?.shape })}>
+                {COURT_SHAPES.map(x => <option key={x.id} value={x.id}>{x.id === 'flat' ? t('コート角度: 平面図（2D）') : t('コート角度: {0}', x.label)}</option>)}
+              </select>
+              </>}
+              </div>
+              {kind === 'rotation' && <details className="preset-roles">
+                <summary title={t('右の枠を 1 つずつ差し替えます（6 ローテーション共通）')}>{t('表の枠')}</summary>
+                <div className="preset-role-list">
+                  {rotation.tables.map((id, i) => (
+                    <label key={i} className="preset-role">
+                      <span>{i < rotation.tables.length / 2 ? t('左 {0} 段目', String(i + 1)) : t('右 {0} 段目', String(i + 1 - rotation.tables.length / 2))}</span>
+                      <select value={id} onChange={e => setRotationLook({ tables: rotation.tables.map((x, k) => (k === i ? e.target.value as TableId : x)) })}>
+                        {TABLE_IDS.map(x => <option key={x} value={x}>{tableName(x)}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </details>}
+              {kind === 'player' && <details className="preset-roles">
+                <summary title={t('ポジションごとに、紙面のどこに何を載せるかを選びます（プロジェクトに保存）')}>{t('表の枠')}</summary>
+                <div className="slot-bar">
+                  <select value={position} aria-label={t('枠を決めるポジション')} onChange={e => setPosition(e.target.value as Position)}>
+                    {POSITIONS.map(x => <option key={x} value={x}>{roleName(x === 'other' ? null : x)}</option>)}
+                  </select>
+                  <button disabled={!layouts[position]} onClick={usualLayout}>{t('初期配置に戻す')}</button>
+                </div>
+                <div className="slot-grid">
+                  {layout.charts.map((slot, i) => (
+                    <select key={i} value={slot} aria-label={t('図の枠 {0}', String(i + 1))} onChange={e => putLayout({ charts: layout.charts.map((x, k) => (k === i ? e.target.value : x)) })}>
+                      {slotOptions(slot).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  ))}
+                  {layout.tables.map((id, i) => (
+                    <select key={`t${i}`} className="wide" value={id} aria-label={t('表の段 {0}', String(i + 1))} onChange={e => putLayout({ tables: layout.tables.map((x, k) => (k === i ? e.target.value as TableSlot : x)) })}>
+                      {TABLE_SLOTS.map(x => <option key={x} value={x}>{tableNames()[x]}</option>)}
+                    </select>
+                  ))}
+                </div>
+              </details>}
+              {kind === 'attack' && split === 'code' && !!codePicks.length && <details className="preset-roles" open>
+                <summary title={t('選手ごとに、図にするアタックコードを紙面に並ぶ順で決めます（プロジェクトに保存）')}>{t('図にするアタックコード')}</summary>
+                <div className="code-picks">
+                  {codePicks.map(a => <AttackCodePicker key={a.key} name={`${a.jersey} ${a.name}`} pick={a.codePick!} changed={!!codeCharts[team]?.[a.key]} onChange={list => pickCodes(a.key, list)} />)}
+                </div>
+              </details>}
+              <details className="preset-roles">
+                <summary title={t('DVW の選手表にポジションがないときは、ここで選びます')}>{t('ポジション（{0} 人）', roster.length)}{roster.some(p => !(roles[p.key] ?? p.role)) && <span className="muted small"> {t('— 未設定の選手がいます')}</span>}</summary>
+                <p className="hint">{open ? t('ここで変更したポジションは、この保存済みレポートだけに反映されます。') : t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（プリセットのポジションと同じものです）。')}</p>
+                <div className="preset-role-list">
+                  {roster.map(p => (
+                    <label key={p.key} className="preset-role">
+                      <span>{p.jersey} {[p.lastName, p.firstName].filter(Boolean).join(' ')}</span>
+                      <select value={roles[p.key] ?? ''} onChange={e => setRole(p.key, e.target.value as PlayerRole | '')}>
+                        <option value="">{p.role ? roleName(p.role) : t('未設定')}</option>
+                        {ROLES.filter(x => x !== p.role || roles[p.key] === x).map(x => <option key={x} value={x}>{roleName(x)}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </div>
+          </details>
+          <div className="report-actions">
+            {kind !== 'player' && kind !== 'custom' && <button disabled={!html || !!busy || loading || sourceBlocked} onClick={() => void save('xlsx')} title={t('コートの図と写真を画像で入れ、数字はセルのまま編集できる Excel ファイルにします（2 枚目のシートは表）')}>{busy === 'xlsx' ? t('書き出しています…') : t('Excel に書き出す…')}</button>}
+            <button className="primary" disabled={!html || !!busy || loading || !pdfReady} onClick={() => void save('pdf')}>{busy === 'pdf' ? t('書き出しています…') : t('PDF に書き出す…')}</button>
+            <button disabled={persistStatus === 'saving'} onClick={closeDialog}>{t('閉じる')}</button>
+          </div>
         </div>
-        {persistStatus === 'saving' && <p className="small muted" role="status">{t('レポートを保存しています…')}</p>}
+        {error && <div className="report-source-warning" role="alert">{error}</div>}
+        {partBlocked && <span className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('部品の対象試合を確認してください')}</span>}
         {persistStatus === 'failed' && <div className="report-source-warning" role="alert">
           <span>{t('レポートを保存できませんでした。再試行してください。')}</span>
           <button onClick={() => persist(report)}>{t('再試行')}</button>
@@ -743,77 +811,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
           <button disabled={tableMissing || loading || !currentDrawn || currentDrawn.failed || persistStatus !== 'saved'} onClick={() => putOpen({ sourceRevisions, codeTableId: effectiveTableId })}>{t('現在の集計を確認済みにする')}</button>
         </div>}
         {tableMissing && <div className="report-source-warning" role="alert">{t('保存時のシーズン表が見つかりません。シーズン表を選び直してください。')}</div>}
-        {kind === 'custom' && html && !loading && !currentDrawn && <p className="small muted" role="status">{t('PDF出力用の紙面を確認しています…')}</p>}
         {kind === 'custom' && currentDrawn?.failed && <p className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('紙面の作成に失敗しました。画像や設定を確認してください。')}</p>}
-        {kind === 'rotation' && <details className="preset-roles">
-          <summary title={t('右の枠を 1 つずつ差し替えます（6 ローテーション共通）')}>{t('表の枠')}</summary>
-          <div className="preset-role-list">
-            {rotation.tables.map((id, i) => (
-              <label key={i} className="preset-role">
-                <span>{i < rotation.tables.length / 2 ? t('左 {0} 段目', String(i + 1)) : t('右 {0} 段目', String(i + 1 - rotation.tables.length / 2))}</span>
-                <select value={id} onChange={e => setRotationLook({ tables: rotation.tables.map((x, k) => (k === i ? e.target.value as TableId : x)) })}>
-                  {TABLE_IDS.map(x => <option key={x} value={x}>{tableName(x)}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
-        </details>}
-        {kind === 'player' && <details className="preset-roles" open>
-          <summary>{t('載せる選手（{0} 人）', sheet.length)}</summary>
-          <div className="preset-role-list">
-            {everyone.map(p => (
-              <label key={p.key} className="preset-role check">
-                <input type="checkbox" checked={onSheet.includes(p.key)} onChange={e => {
-                  setOnSheet(e.target.checked ? [...onSheet, p.key] : onSheet.filter(k => k !== p.key)); setSaved(null)
-                  if (e.target.checked) setPosition(positionOf(p)) // the layout below follows the player just ticked
-                }} />
-                <span>{p.jersey} {p.name} <span className="muted small">{p.role ?? t('未設定')}</span></span>
-              </label>
-            ))}
-          </div>
-        </details>}
-        {kind === 'player' && <details className="preset-roles">
-          <summary title={t('ポジションごとに、紙面のどこに何を載せるかを選びます（プロジェクトに保存）')}>{t('表の枠')}</summary>
-          <div className="slot-bar">
-            <select value={position} aria-label={t('枠を決めるポジション')} onChange={e => setPosition(e.target.value as Position)}>
-              {POSITIONS.map(x => <option key={x} value={x}>{roleName(x === 'other' ? null : x)}</option>)}
-            </select>
-            <button disabled={!layouts[position]} onClick={usualLayout}>{t('初期配置に戻す')}</button>
-          </div>
-          <div className="slot-grid">
-            {layout.charts.map((slot, i) => (
-              <select key={i} value={slot} aria-label={t('図の枠 {0}', String(i + 1))} onChange={e => putLayout({ charts: layout.charts.map((x, k) => (k === i ? e.target.value : x)) })}>
-                {slotOptions(slot).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            ))}
-            {layout.tables.map((id, i) => (
-              <select key={`t${i}`} className="wide" value={id} aria-label={t('表の段 {0}', String(i + 1))} onChange={e => putLayout({ tables: layout.tables.map((x, k) => (k === i ? e.target.value as TableSlot : x)) })}>
-                {TABLE_SLOTS.map(x => <option key={x} value={x}>{tableNames()[x]}</option>)}
-              </select>
-            ))}
-          </div>
-        </details>}
-        {kind === 'attack' && split === 'code' && !!codePicks.length && <details className="preset-roles" open>
-          <summary title={t('選手ごとに、図にするアタックコードを紙面に並ぶ順で決めます（プロジェクトに保存）')}>{t('図にするアタックコード')}</summary>
-          <div className="code-picks">
-            {codePicks.map(a => <AttackCodePicker key={a.key} name={`${a.jersey} ${a.name}`} pick={a.codePick!} changed={!!codeCharts[team]?.[a.key]} onChange={list => pickCodes(a.key, list)} />)}
-          </div>
-        </details>}
-        <details className="preset-roles">
-          <summary title={t('DVW の選手表にポジションがないときは、ここで選びます')}>{t('ポジション（{0} 人）', roster.length)}{roster.some(p => !(roles[p.key] ?? p.role)) && <span className="muted small"> {t('— 未設定の選手がいます')}</span>}</summary>
-          <p className="hint">{open ? t('ここで変更したポジションは、この保存済みレポートだけに反映されます。') : t('ここで選んだポジションは選手ごとに倉庫に保存し、すべてのプロジェクトで DVW の選手表より優先されます（プリセットのポジションと同じものです）。')}</p>
-          <div className="preset-role-list">
-            {roster.map(p => (
-              <label key={p.key} className="preset-role">
-                <span>{p.jersey} {[p.lastName, p.firstName].filter(Boolean).join(' ')}</span>
-                <select value={roles[p.key] ?? ''} onChange={e => setRole(p.key, e.target.value as PlayerRole | '')}>
-                  <option value="">{p.role ? roleName(p.role) : t('未設定')}</option>
-                  {ROLES.filter(x => x !== p.role || roles[p.key] === x).map(x => <option key={x} value={x}>{roleName(x)}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
-        </details>
         {kind === 'custom' ? <div className="report-custom">
           <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes} partData={partData}
             history={{ canUndo: !!editHistory.current.value.past.length, canRedo: !!editHistory.current.value.future.length, undo: () => historyStep(false), redo: () => historyStep(true), epoch: editEpoch }}
@@ -833,15 +831,26 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
             onContent={next => editPaper({ template, content: next })} />
           {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} content={written ?? {}} onContent={next => editPaper({ template, content: next })} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
-          : kind === 'rotation' && (rotation.look.formation || rotation.look.runs) && editRuns && rr ? <RotationRunEditor scout={rr} runs={runs} bottom={rotation.look.bottom} onRuns={setRuns} />
+          : editingRotation ? <RotationRunEditor scout={rr} runs={runs} bottom={rotation.look.bottom} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
           : html ? <iframe className="report-page" title={t('資料を作る')} srcDoc={html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="" />
-          : <p className="muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
+          : <p className="report-page report-loading muted">{kind === 'player' && everyone.length ? t('載せる選手にチェックを入れてください') : t('DVW を読み込んだ試合がありません')}</p>}
+        <div className="report-footer">
+          <ReportHelp>
+            <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
+              ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
+              : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
+          </ReportHelp>
+          <span className="report-status small muted" role="status">
+            {persistStatus === 'saving' ? t('レポートを保存しています…') :
+              kind === 'custom' && html && !loading && !currentDrawn ? t('PDF出力用の紙面を確認しています…') :
+              saved && t('書き出しました: {0}', saved.split(/[\/]/).pop() ?? '')}
+          </span>
+          {editingRotation && <button onClick={() => setEditRuns(false)}>{t('紙面に戻る')}</button>}
+          <ReportView zoom={zoom} levels={ZOOMS} step={step} full={full} toggleFull={toggleFull} />
+        </div>
         {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={drawing.plain ? null : courtViewOf(drawing)} tall={drawing.tall ? drawing.tall / 100 : undefined} roles={roles} codeNames={codeNames} dvws={matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : []))} onClose={(list, view) => closeBoard(drawing, list, view)} />}
         {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={null} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list, over.on)) }} />}
-        <p className="hint">{kind === 'custom' ? t('部品を並べてレポートを作ります。形（ひな形）はすべてのプロジェクトで使え、文章と画像は相手チームごとにプロジェクトに保存します') : kind === 'player' ? t('選んだ選手を 1 人 1 ページにまとめます。載せる内容はポジションごとに「表の枠」で決めます（サーブ、アタックの図、レセプションのあとのセット配分）。余った所はメモ欄です') : kind === 'rotation' ? t('選んだチームがサーブを受けたラリーを、ローテーション（P はセッターの位置）ごとにまとめます。SO はそのうち取った割合、FBSO は最初のアタックの決定で取った割合です。隊形は標準的な 5-1、助走の線は推定です') : kind === 'setter' ? t('選んだチームのセッターについて、レセプションのあとのトスが、どこへ上がったか（パイプ・Zone2/1・クイック・Zone4）を DVW から集計します。レセプションの評価（#・+・!）ごと、ミドルのコール（A・B）ごと、トスを上げた位置（OPTION AREA）ごとに並べます。いちばん多い所は赤枠です') : kind === 'attack'
-          ? t('選んだチームのアタックを DVW から集計し、選手ごとに 1 段で、打った位置とコースの図と決定・ミス・被ブロック・効果率を並べます。OH は Zone4（ハイボール以外を、相手のライト側のブロックが OP のときと S のときに分けて）、Zone4 ハイボール、パイプ。OP は Zone2・Zone1（それぞれハイボール以外・ハイボール）、MB は打数の多い 2 つの攻撃（2 人で 1 段）')
-          : t('選んだチームのサーブを DVW から集計し、選手ごとにコースの図、BP%・S=（ミス）・Ace、サーブの種類と狙いを並べます。下の空いた線はメモ用です')}</p>
       </div>
     </div>
   )

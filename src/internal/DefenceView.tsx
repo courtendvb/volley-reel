@@ -29,7 +29,7 @@ export function Defence({ list, all, team }: { list: ReportMatch[]; all: ParsedD
     <div className="defence">
       <div className="defence-legend">{DEFENCE_ENDS.map(e => <span key={e}><i className={e} />{t(ENDS[e])}</span>)}<b>{t('全チーム平均: {0} 試合', average.matches)}</b></div>
       <table className="analysis-table defence-table">
-        <caption>{t('相手のアタックの行き先')}</caption>
+        <caption>{t('相手のアタックの結果')}</caption>
         <Head />
         <tbody>
           <Row name={team} line={r.total} average={average.total} />

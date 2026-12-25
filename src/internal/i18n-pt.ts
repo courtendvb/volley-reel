@@ -11,7 +11,7 @@ export const INTERNAL_PT: Record<string, string> = {
   "攻撃の種類別": "Por tipo de ataque",
   "相手のレセプション別": "Por recepção do adversário",
   "相手のアタックがありません": "Nenhum ataque do adversário",
-  "相手のアタックの行き先": "Como terminaram os ataques do adversário",
+  "相手のアタックの結果": "Resultado dos ataques do adversário",
   "全チーム平均: {0} 試合": "Média de todos os times: {0} {0:partida|partidas}",
   "全チーム平均": "Média de todos os times",
   "次に自分たちが攻撃": "Atacamos em seguida",

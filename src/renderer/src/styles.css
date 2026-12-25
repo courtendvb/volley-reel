@@ -1377,7 +1377,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .analysis-table tr.sub th { padding-left: var(--space-6); color: var(--sub); font-weight: 400; }
 .attack-detail-picker .sep { width: 1px; align-self: stretch; background: var(--border); }
 .analysis-pair { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
-.defence { display: flex; flex-direction: column; gap: var(--space-6); align-items: flex-start; max-width: 860px; }
+.defence { display: flex; flex-direction: column; gap: var(--space-6); align-items: flex-start; max-width: 1040px; }
 .defence-legend { width: 100%; display: flex; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-label); color: var(--sub); }
 .defence-legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .defence-legend b { margin-left: auto; font-weight: 600; color: var(--text); }
@@ -1386,7 +1386,8 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .defence-table { width: 100%; }
 .defence-table th:first-child { width: 170px; }
 .defence-table th:nth-child(2) { text-align: left; }
-.defence-table th:last-child { width: 60px; }
+.defence-table thead th:nth-child(n + 3) { width: 92px; }
+.defence-table thead th:last-child { width: 60px; }
 .defence-bar { display: flex; gap: 2px; height: 24px; }
 .defence-bar > * { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; display: grid; place-items: center; font-size: var(--fs-label); font-weight: 600; overflow: hidden; }
 .defence-bar.average { height: 15px; margin-top: 2px; }
@@ -1401,7 +1402,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .defence .average .kept { background: #B5E7D7; }
 .defence .average .error { background: #DADADA; }
 .defence .average .kill { background: #F8D2C3; }
-.defence-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); width: 100%; }
+.defence-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-4); width: 100%; }
 .defence-step { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--space-4); height: auto; padding: var(--space-4) var(--space-5); text-align: left; font-variant-numeric: tabular-nums; }
 .defence-step span { grid-column: 1 / -1; font-size: var(--fs-label); color: var(--sub); }
 .defence-step b { font-size: 20px; }

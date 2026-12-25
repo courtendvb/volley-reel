@@ -19,8 +19,22 @@ describe('the defence report', () => {
     expect(r.total.pins.kill).toEqual({ m: [again.id] })
   })
   it('counts a kept-up attack as countered only when the team attacks next', () => {
-    expect(r.counter).toEqual({ n: 1, pin: { m: [counter.id] } }) // the recycled one went back to the opponents
-    expect(r.scored).toEqual({ n: 1, pin: { m: [counter.id] } })
+    expect(r.total.counter).toEqual({ n: 1, pin: { m: [counter.id] } }) // the recycled one went back to the opponents
+    expect(r.total.scored).toEqual({ n: 1, pin: { m: [counter.id] } })
+  })
+  it('tells a point at once from a rally won in the end', () => {
+    // Rally 1: kept up, the counter kept up by them, kept up again, then their error. Rally 2: the same, lost.
+    const t = { phase: 't' as const, recEffect: undefined }
+    const rally = (n: number, last: string) => [attack('a', '-', n), attack('*', '-', n, t), attack('a', '-', n, t), attack('a', last, n, t)]
+    const plays = [...rally(1, '='), ...rally(2, '#')]
+    const long = match(plays, 2)
+    long.rallies[1].wonBy = 'a'
+    const x = defenceReport([{ id: 'm', d: long, side: '*', label: 'x' }])
+    expect(x.total.n.kept).toBe(4)
+    expect([x.total.counter.n, x.total.scored.n]).toEqual([2, 0])
+    expect(x.total.won).toEqual({ n: 2, pin: { m: [plays[0].id, plays[2].id] } })
+    expect([x.first.att, x.first.won.n, x.later.att, x.later.won.n]).toEqual([2, 1, 4, 1]) // first: after the reception only
+    expect(x.rows.rotation.map(y => y.won.n)).toEqual([2, 0])
   })
   it('splits by the team\'s own rotation, the attack type and the opponents\' reception', () => {
     const rows = (k: keyof typeof r.rows) => r.rows[k].map(x => [x.key, x.att])
@@ -32,7 +46,7 @@ describe('the defence report', () => {
   it('averages both teams over every match, row by row', () => {
     const a = defenceAverage([d])
     expect(a.total).toMatchObject({ att: 6, n: { block: 1, kept: 2, error: 1, kill: 2 } })
-    expect([a.counter.n, a.scored.n]).toEqual([1, 1])
+    expect([a.total.counter.n, a.total.scored.n]).toEqual([1, 1])
     expect(a.rows.rotation.map(x => [x.key, x.att])).toEqual([['1', 1], ['2', 4], ['6', 1]]) // the away team defended in its rotation 6
     expect(a.total.pins.kill).toEqual({}) // nothing to click
     expect(a.matches).toBe(1)

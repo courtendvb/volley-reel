@@ -2,14 +2,18 @@
 // the scrolling sidebar doesn't cut it off. It closes with its 閉じる button, Esc, or a click anywhere
 // outside it, and stays inside the window: below the button, or above it when there is more room there.
 // It follows the button when the column moves (ticking a player can add the saved-filter row above it).
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../../shared/i18n'
 import { Chevron } from './UiIcon'
+
+// side: the target team's or an opponent's, shown apart by a heading and a colour.
+export interface PickerOption { key: string; label: string; side?: 'our' | 'opp' }
 
 interface Props {
   label: string // for screen readers
   all: string // the first row, and the button when nothing is ticked
-  options: { key: string; label: string }[]
+  options: PickerOption[]
+  groups?: Record<NonNullable<PickerOption['side']>, string> // the name of each side, when the options have one
   selected: string[]
   onChange: (keys: string[]) => void
   className?: string
@@ -26,7 +30,7 @@ export function pickerPlace(r: { left: number; top: number; bottom: number; widt
   return { left: r.left, width: Math.max(r.width, 260), maxHeight: room, ...(up ? { bottom: h - r.top + GAP } : { top: r.bottom + GAP }) }
 }
 
-export function CheckPicker({ label, all, options, selected, onChange, className }: Props) {
+export function CheckPicker({ label, all, options, groups, selected, onChange, className }: Props) {
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<CSSProperties | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -50,23 +54,32 @@ export function CheckPicker({ label, all, options, selected, onChange, className
     window.addEventListener('scroll', onScroll, true)
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); window.removeEventListener('scroll', onScroll, true) }
   }, [at])
-  const shown = selected.length === 1 ? options.find(o => o.key === selected[0])?.label ?? all
+  const one = selected.length === 1 ? options.find(o => o.key === selected[0]) : undefined
+  // Several picked from both sides: how many of each, so the button says it without opening.
+  const picked = (['our', 'opp'] as const).map(side => ({ side, n: options.filter(o => o.side === side && selected.includes(o.key)).length })).filter(x => x.n)
+  const shown = selected.length === 1 ? one?.label ?? all
     : selected.length ? t('{0} 件を選択中', selected.length) : all
+  const tag = (side: NonNullable<PickerOption['side']>, text: string) => <span key={side} className={`side-tag ${side}`}>{text}</span>
   return (
     <>
       <button ref={button} type="button" className={`check-picker${className ? ` ${className}` : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={!!at}
         title={selected.length > 1 ? options.filter(o => selected.includes(o.key)).map(o => o.label).join('\n') : undefined}
-        onClick={() => (at ? close() : open())}><span>{shown}</span><Chevron /></button>
+        onClick={() => (at ? close() : open())}>
+        {groups && picked.map(x => tag(x.side, selected.length === 1 ? groups[x.side] : `${groups[x.side]} ${x.n}`))}
+        <span className="check-picker-text">{shown}</span><Chevron /></button>
       {at && (
         <>
           <div className="menu-backdrop" onClick={close} />
           <div ref={listRef} className="check-picker-list" role="listbox" aria-multiselectable aria-label={label} style={at}>
             <div className="check-picker-items">
               <label className="check"><input type="checkbox" checked={!selected.length} onChange={() => onChange([])} /> {all}</label>
-              {options.map(o => (
-                <label key={o.key} className="check">
-                  <input type="checkbox" checked={selected.includes(o.key)}
-                    onChange={e => onChange(e.target.checked ? [...selected, o.key] : selected.filter(k => k !== o.key))} /> {o.label}</label>
+              {options.map((o, i) => (
+                <Fragment key={o.key}>
+                  {groups && o.side && o.side !== options[i - 1]?.side && <div className={`check-picker-group ${o.side}`} role="presentation">{groups[o.side]}</div>}
+                  <label className={`check${groups && o.side ? ` side ${o.side}` : ''}`}>
+                    <input type="checkbox" checked={selected.includes(o.key)}
+                      onChange={e => onChange(e.target.checked ? [...selected, o.key] : selected.filter(k => k !== o.key))} /> {o.label}</label>
+                </Fragment>
               ))}
             </div>
             <div className="check-picker-foot">

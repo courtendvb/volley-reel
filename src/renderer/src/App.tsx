@@ -75,7 +75,7 @@ import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
-import { VideoPane, type PlayRange } from './components/VideoPane'
+import { VideoPane, type PaneRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
@@ -128,6 +128,7 @@ import { AskHost } from './components/AskDialog'
 import { ExportConfirmHost } from './components/ExportConfirm'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
+import { ScoutCheckPanel } from './components/ScoutCheckPanel'
 import { OffsetBar } from './components/OffsetBar'
 import { cleanLook, type VideoLook } from '../../shared/videoLook'
 import { CodeEditDialog } from './components/CodeEditDialog'
@@ -319,7 +320,7 @@ export function App() {
   useEffect(() => { try { localStorage.setItem('vr.courtGrid', JSON.stringify(localGridStyle)) } catch { /* not kept */ } }, [localGridStyle])
   const [renamingProject, setRenamingProject] = useState(false)
   // The grid's 濃さ alone is the project's (ProjectSettings.gridOpacity), the same in every video; until it
-  // is set there, each video's own (or this computer's) stands.
+  // is set there, the usual one: a video's own or this computer's may just be an earlier default kept.
   const videoCourt = video?.court
   const projectGridOpacity = project?.settings.gridOpacity
   const localGridStyleRef = useRef(localGridStyle)
@@ -328,7 +329,8 @@ export function App() {
   // (ProjectSettings.tabLook, shared by the projects): it is laid over the video's own.
   const tabLook = project?.settings.tabLook
   const ownGridStyle = useMemo(() => withTabLook(videoCourt ? cleanGridStyle(videoCourt) : localGridStyle, tabLook), [videoCourt, localGridStyle, tabLook])
-  const gridStyle = useMemo(() => (projectGridOpacity === undefined ? ownGridStyle : { ...ownGridStyle, opacity: projectGridOpacity }), [ownGridStyle, projectGridOpacity])
+  const hasProject = !!project?.settings
+  const gridStyle = useMemo(() => (hasProject ? { ...ownGridStyle, opacity: projectGridOpacity ?? DEFAULT_GRID_STYLE.opacity } : ownGridStyle), [ownGridStyle, hasProject, projectGridOpacity])
   const setGridStyle = useCallback((next: GridStyle) => {
     const v = latest.current.video, st = latest.current.settings, cur = gridStyleRef.current
     const stored = v?.court ? cleanGridStyle(v.court) : localGridStyleRef.current
@@ -350,10 +352,8 @@ export function App() {
     else setLocalGridStyle(own)
   }, [updateVideo, saveSettings])
   const [courtFitting, setCourtFitting] = useState(false)
+  const [playingNow, setPlayingNow] = useState<PaneRange['now']>(null) // the through-play running, for the transport
   // The right column's tab, kept on this computer.
-  // What the ▶ under the video plays (the match video, the open scene, the whole video), kept between runs.
-  const [playRange, setPlayRangeState] = useState<PlayRange>(() => { try { const r = localStorage.getItem('vr.playRange'); return r === 'scene' || r === 'video' ? r : 'match' } catch { return 'match' } })
-  const setPlayRange = (r: PlayRange) => { setPlayRangeState(r); try { localStorage.setItem('vr.playRange', r) } catch { /* not kept */ } }
   const [rightTab, setRightTab] = useState<RightTab>(() => { try { const r = localStorage.getItem('vr.rightTab'); return RIGHT_TABS.find(x => x === r) ?? 'scene' } catch { return 'scene' } })
   useEffect(() => { try { localStorage.setItem('vr.rightTab', rightTab) } catch { /* not kept */ } }, [rightTab])
   // The right column folded to a thin strip, for a bigger video; kept on this computer.
@@ -826,6 +826,8 @@ export function App() {
     else setNotice(mark === 'flights' ? t('サーブ軌道はサーブを選ぶと載せられます') : mark === 'cones' ? t('コーンはアタックを選ぶと載せられます') : t('サーブかアタックを選ぶと載せられます'))
   }
   // A shot on the court: the row it has in the list of its match.
+  // A play's code opened from データ修正, whether the list's search shows the play or not.
+  const editPlay = (id: string, p: Play) => { const r = refsByMatch[id]?.[p.id]; if (r) setCodeEditing({ ref: r, mode: 'edit' }) }
   const goToShot = (p: Play) => {
     setShotPick(null)
     for (const id of Object.keys(dvws)) if (dvws[id].plays[p.id] === p) { const r = refsByMatch[id]?.[p.id]; if (r) jump(r); return }
@@ -1080,6 +1082,8 @@ export function App() {
       // On a title card, the clip after it is the one the panels follow.
       const at = i === null ? null : clipAt[i] ?? clipAt[i + 1] ?? null
       setPlayingClipId(at?.clip.id ?? null)
+      // Counted in clips: a card counts as the clip after it.
+      setPlayingNow(i === null ? null : { what: target, clip: Math.min(clipNo, clipAt.slice(0, i).filter(Boolean).length + 1), clips: clipNo })
       if (at) { setReelId(at.sceneId); setActiveClipId(at.clip.id); setActiveGroup(at.group); setSelected({ matchId: at.clip.matchId, playId: at.clip.playId }); setMatchId(at.clip.matchId) }
     }, Math.max(0, startItem))
     }
@@ -1718,7 +1722,7 @@ export function App() {
           </aside>
           <section className="stage">
             {match && (
-              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
+              <VideoPane key={match.id} match={match} range={{ now: playingNow, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
                 <PaletteButton disabled={!cardEditCard && !(active && activeInfo?.range)} selection={paletteSelection} onUse={putPaletteItem}
                   clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} />
               ) }} zoom={paneZoom}
@@ -1862,11 +1866,16 @@ export function App() {
                       : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
                     <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
                       title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
-                    <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
+                    <button className="small" onClick={() => editPlay(match.id, selectedPlay)}>{t('コート図で直す…')}</button>
                   </div>
                 )}
                 <p className="stage-sec-head">{t('この試合のすべてのプレー')}</p>
                 <OffsetBar key={match.id} play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
+                {dvws[match.id] && <>
+                  <p className="stage-sec-head">{t('入力の確認')}</p>
+                  <ScoutCheckPanel key={`check:${match.id}`} match={match} dvw={dvws[match.id]} selectedId={selectedPlay.id}
+                    onPick={play => jump({ matchId: match.id, play })} onEdit={play => { jump({ matchId: match.id, play }); editPlay(match.id, play) }} />
+                </>}
               </div>
             )}
             {focusEdit && courtFixPanel()}

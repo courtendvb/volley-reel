@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballName, hitName, skillName, tempoName } from '../../../shared/labels'
 import { EMPTY_COURT, EMPTY_FILTER, namesPlayers, sameFilter, type CourtCond, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
 import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
-import { CheckPicker } from './CheckPicker'
+import { CheckPicker, type PickerOption } from './CheckPicker'
 import { QueryRows } from './QueryRows'
 import type { QueryPlayer } from '../../../shared/query'
 import { ZoneCourts } from './ZoneCourts'
@@ -139,7 +139,9 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={() => t('{0}のローテーション', targetCode || t('対象チーム'))} />
         <Chips label={t('相手ローテ')} values={[1, 2, 3, 4, 5, 6]} selected={f.oppRots ?? []} onChange={oppRots => set({ oppRots })}
           title={() => t('相手チームのローテーション')} />
-        <CourtRows rows={f.court ?? []} onChange={court => set({ court })} options={people.map(personOption)} />
+        <CourtRows rows={f.court ?? []} onChange={court => set({ court })}
+          options={people.map(p => ({ ...personOption(p), side: p.teamRole ?? undefined }))}
+          groups={{ our: targetCode || t('対象チーム'), opp: t('相手') }} />
         <div className="filter-row" title={t('レセプション: サイドアウトの攻撃まで。トランジション: それ以外（ディグ・フリーボールからなど）。サーブはどちらでもない')}>
           <label className="field-label">{t('局面')}</label>
           <Segmented value={f.phase} onChange={phase => set({ phase, recEffects: [] })} options={[['all', t('すべて')], ['reception', t('レセプション')], ['transition', t('トランジション')]]} />
@@ -203,7 +205,9 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
 
 // Who is on court: a row is any one of its players, as with every other condition here, and a row
 // more is another that must hold too. The next row is offered once the last one is in use.
-function CourtRows({ rows, onChange, options }: { rows: CourtCond[]; onChange: (rows: CourtCond[]) => void; options: { key: string; label: string }[] }) {
+function CourtRows({ rows, onChange, options, groups }: {
+  rows: CourtCond[]; onChange: (rows: CourtCond[]) => void; options: PickerOption[]; groups: Record<NonNullable<PickerOption['side']>, string>
+}) {
   const shown = rows.length ? rows : [EMPTY_COURT]
   const put = (i: number, patch: Partial<CourtCond>) => onChange(shown.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   return (
@@ -212,7 +216,7 @@ function CourtRows({ rows, onChange, options }: { rows: CourtCond[]; onChange: (
         <div key={i} className="filter-row" title={t('選んだ選手のうち誰か 1 人でもコートにいるとき（前衛・後衛も選べる）のプレーに絞る。リベロは選べません')}>
           <span className="field-label">{i ? t('かつ') : t('コート上')}</span>
           <div className="court-cond">
-            <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={r.players} onChange={players => put(i, { players })} options={options} />
+            <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={r.players} onChange={players => put(i, { players })} options={options} groups={groups} />
             <Segmented value={r.row} onChange={row => put(i, { row })} options={[['court', t('どこでも')], ['front', t('前衛')], ['back', t('後衛')]]} />
           </div>
           {shown.length > 1 && <button className="link" aria-label={t('この条件を外す')} title={t('この条件を外す')} onClick={() => onChange(shown.filter((_, k) => k !== i))}>×</button>}

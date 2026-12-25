@@ -27,7 +27,7 @@ export function Defence({ list, all, team }: { list: ReportMatch[]; all: ParsedD
   const step = (n: number, avg: number) => ({ n, value: percent(n, r.total.att), average: percent(avg, average.total.att) })
   return (
     <div className="defence">
-      <div className="defence-legend">{DEFENCE_ENDS.map(e => <span key={e}><i className={e} />{t(ENDS[e])}</span>)}</div>
+      <div className="defence-legend">{DEFENCE_ENDS.map(e => <span key={e}><i className={e} />{t(ENDS[e])}</span>)}<b>{t('全チーム平均: {0} 試合', average.matches)}</b></div>
       <table className="analysis-table defence-table">
         <caption>{t('相手のアタックの行き先')}</caption>
         <Head />

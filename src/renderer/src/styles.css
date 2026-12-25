@@ -1378,8 +1378,9 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .attack-detail-picker .sep { width: 1px; align-self: stretch; background: var(--border); }
 .analysis-pair { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
 .defence { display: flex; flex-direction: column; gap: var(--space-6); align-items: flex-start; max-width: 860px; }
-.defence-legend { display: flex; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-label); color: var(--sub); }
+.defence-legend { width: 100%; display: flex; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-label); color: var(--sub); }
 .defence-legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.defence-legend b { margin-left: auto; font-weight: 600; color: var(--text); }
 .defence-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .defence-table { width: 100%; }
 .defence-table th:first-child { width: 170px; }

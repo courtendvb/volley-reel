@@ -70,7 +70,9 @@ export function defenceReport(list: ReportMatch[]): DefenceReport {
 
 // The all-team average: the same report of both teams in every match given, so each number of the team's has the one
 // of its own row (rotation 4 against every team's rotation 4). No match ids: its attacks are not shown in the list.
-// A match with every play coded as the home team can't tell the sides apart, and is left out.
-export function defenceAverage(matches: ParsedDVW[]): DefenceReport {
-  return defenceReport(matches.filter(d => !d.allHome).flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' }))))
+// A match with every play coded as the home team can't tell the sides apart, and is left out,
+// and so is one with no attack in it: matches is how many were used.
+export function defenceAverage(matches: ParsedDVW[]): DefenceReport & { matches: number } {
+  const used = matches.filter(d => !d.allHome && rallyFacts(d).some(f => f.plays.some(p => p.skill === 'A')))
+  return { matches: used.length, ...defenceReport(used.flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' })))) }
 }

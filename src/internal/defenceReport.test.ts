@@ -35,6 +35,8 @@ describe('the defence report', () => {
     expect([a.counter.n, a.scored.n]).toEqual([1, 1])
     expect(a.rows.rotation.map(x => [x.key, x.att])).toEqual([['1', 1], ['2', 4], ['6', 1]]) // the away team defended in its rotation 6
     expect(a.total.pins.kill).toEqual({}) // nothing to click
-    expect(defenceAverage([{ ...d, allHome: true }]).total.att).toBe(0)
+    expect(a.matches).toBe(1)
+    expect(defenceAverage([{ ...d, allHome: true }])).toMatchObject({ matches: 0, total: { att: 0 } })
+    expect(defenceAverage([d, { ...d, allHome: true }, match([], 1), { ...d }]).matches).toBe(2) // only those with attacks it can use
   })
 })

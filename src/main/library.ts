@@ -141,8 +141,8 @@ export class Library {
       if (!m || (m.season === season && !!m.seasonAuto === auto)) continue
       const { seasonAuto: _was, ...rest } = m
       const next: Match = { ...rest, season, ...(auto ? { seasonAuto: true } : {}) }
-      this.matches.set(id, next)
       await writeJSON(join(this.dir, 'matches', `${safeId(id)}.json`), next) // the result does not hang on it: the scout file is not read
+      this.matches.set(id, next)
     }
   }
 

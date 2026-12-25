@@ -151,8 +151,8 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
 }
 
 // What gets saved: any part may be missing, and missing parts fall back to the defaults.
-// winMonitor.enabled: from when the monitor had a switch of its own.
-export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look' | 'palette'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook; palette?: 'video'; winMonitor?: { enabled?: boolean } }
+// winMonitor.enabled and pops: from when the monitor had a switch of its own.
+export type OverlayPatch = { [K in Exclude<keyof OverlaySettings, 'look' | 'palette'>]?: Partial<OverlaySettings[K]> } & { look?: TelopLook; palette?: 'video'; winMonitor?: { enabled?: boolean; pops?: boolean } }
 
 // How the win probability shows, if at all: one of the two, never both.
 export function winForm(o: OverlaySettings): 'plate' | 'monitor' | null {
@@ -173,7 +173,10 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
     // A monitor turned on by its old switch stays on, also over a plate that was on beside it.
     winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}), ...(s.winMonitor?.enabled ? { enabled: true, monitor: true } : {}) },
-    winMonitor: { scale: s.winMonitor?.scale ?? DEFAULT_OVERLAY.winMonitor.scale, playPops: s.winMonitor?.playPops ?? DEFAULT_OVERLAY.winMonitor.playPops },
+    winMonitor: {
+      scale: s.winMonitor?.scale ?? DEFAULT_OVERLAY.winMonitor.scale,
+      playPops: s.winMonitor?.playPops ?? s.winMonitor?.pops ?? DEFAULT_OVERLAY.winMonitor.playPops,
+    },
     reception: { ...DEFAULT_OVERLAY.reception, ...(s.reception ?? {}) },
     clipCount: { ...DEFAULT_OVERLAY.clipCount, ...(s.clipCount ?? {}) },
     markerName: { ...DEFAULT_OVERLAY.markerName, ...(s.markerName ?? {}) },

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,6 +55,27 @@ describe('a season in the library', () => {
     expect(await seasons()).toEqual({ a: '', b: 'cup', old: undefined })
     await expect(lib.setMatchSeason(['a'], 'gone')).rejects.toThrow()
     expect(await lib.seasonScouts('cup')).toEqual([]) // its scout file is not there: left out
+  })
+
+  it('keeps the old season on a failed save and writes the same choice on retry', async () => {
+    const file = join(dir, 'matches', 'a.json')
+    const lib = await Library.open(dir)
+    await lib.setSeasons(['league', 'cup'].map(id => ({ id, name: id, attacks: [], calls: [] })))
+    await writeFile(file, JSON.stringify({
+      id: 'a', name: 'a', date: '2026-10-01', season: 'league', seasonAuto: true,
+      dvwPath: join(dir, 'a.dvw'), sourceVideoPath: join(dir, 'a.mp4'),
+      teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] },
+    }))
+    const open = await Library.open(dir)
+    await mkdir(`${file}.tmp`) // block the temporary file without relying on platform-specific locks
+    await expect(open.setMatchSeason(['a'], 'cup')).rejects.toThrow()
+    expect(open.getMatch('a')).toMatchObject({ season: 'league', seasonAuto: true })
+
+    await rm(`${file}.tmp`, { recursive: true })
+    await open.setMatchSeason(['a'], 'cup')
+    const saved = (await Library.open(dir)).getMatch('a')
+    expect(saved?.season).toBe('cup')
+    expect(saved?.seasonAuto).toBeUndefined()
   })
 
   it('copies what is kept for a season', async () => {

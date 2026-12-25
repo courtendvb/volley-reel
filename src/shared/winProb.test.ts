@@ -151,6 +151,13 @@ describe('the win probability on the video', () => {
     expect(overlaySettings({}).winProb).toEqual(DEFAULT_OVERLAY.winProb)
     expect(overlaySettings({ winProb: { enabled: true } }).winProb).toEqual({ ...DEFAULT_OVERLAY.winProb, enabled: true })
   })
+  it('keeps the old monitor and its pop setting, preferring an explicit new setting', () => {
+    const legacy = { enabled: true, scale: 1.2, pops: true }
+    const restored = overlaySettings({ winMonitor: legacy })
+    expect(restored.winProb).toMatchObject({ enabled: true, monitor: true })
+    expect(restored.winMonitor).toEqual({ scale: 1.2, playPops: true })
+    expect(overlaySettings({ winMonitor: { ...legacy, playPops: false } }).winMonitor.playPops).toBe(false)
+  })
   it('has nothing for a match coded all as home', () => {
     expect(winBook([{ id: 'h', d: { ...d, allHome: true }, side: '*', label: '' }])('h')).toBeNull()
   })

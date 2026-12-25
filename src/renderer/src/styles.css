@@ -1381,6 +1381,7 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .defence-legend { width: 100%; display: flex; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-label); color: var(--sub); }
 .defence-legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .defence-legend b { margin-left: auto; font-weight: 600; color: var(--text); }
+.defence-legend small { margin-left: var(--space-3); font-size: inherit; font-weight: 400; color: var(--sub); }
 .defence-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .defence-table { width: 100%; }
 .defence-table th:first-child { width: 170px; }

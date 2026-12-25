@@ -36,6 +36,10 @@ describe('the defence report', () => {
     expect(a.rows.rotation.map(x => [x.key, x.att])).toEqual([['1', 1], ['2', 4], ['6', 1]]) // the away team defended in its rotation 6
     expect(a.total.pins.kill).toEqual({}) // nothing to click
     expect(a.matches).toBe(1)
+    const span = defenceAverage([{ ...d, date: '2026-11-08' }, { ...d, date: '2026-10-25' }, { ...match([], 1), date: '2025-01-01' }]).dates
+    expect(span).toContain('2026-10-25')
+    expect(span).toContain('2026-11-08')
+    expect(span).not.toContain('2025') // a match not used does not stretch the period
     expect(defenceAverage([{ ...d, allHome: true }])).toMatchObject({ matches: 0, total: { att: 0 } })
     expect(defenceAverage([d, { ...d, allHome: true }, match([], 1), { ...d }]).matches).toBe(2) // only those with attacks it can use
   })

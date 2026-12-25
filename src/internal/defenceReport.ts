@@ -4,6 +4,7 @@
 // made of those kept up; and the same split by the team's rotation, the attack type or the opponents' reception.
 import { GRADES, other, rallyFacts, type RallyFact } from '../shared/analysis'
 import type { Pin } from '../shared/analysisPick'
+import { dateSpan } from '../shared/projectSelection'
 import type { ReportMatch } from '../shared/report'
 import type { ParsedDVW, Play, Side } from '../shared/types'
 
@@ -71,8 +72,8 @@ export function defenceReport(list: ReportMatch[]): DefenceReport {
 // The all-team average: the same report of both teams in every match given, so each number of the team's has the one
 // of its own row (rotation 4 against every team's rotation 4). No match ids: its attacks are not shown in the list.
 // A match with every play coded as the home team can't tell the sides apart, and is left out,
-// and so is one with no attack in it: matches is how many were used.
-export function defenceAverage(matches: ParsedDVW[]): DefenceReport & { matches: number } {
+// and so is one with no attack in it: matches is how many were used, dates their first and last day ('' when one has no date).
+export function defenceAverage(matches: ParsedDVW[]): DefenceReport & { matches: number; dates: string } {
   const used = matches.filter(d => !d.allHome && rallyFacts(d).some(f => f.plays.some(p => p.skill === 'A')))
-  return { matches: used.length, ...defenceReport(used.flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' })))) }
+  return { matches: used.length, dates: dateSpan(used.map(d => d.date)), ...defenceReport(used.flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' })))) }
 }

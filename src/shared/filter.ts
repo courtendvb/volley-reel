@@ -2,6 +2,7 @@
 import { displayName } from './dvw'
 import { cleanQuery, queryTest, type QueryRow } from './query'
 import { playDirection, type CourtFit, type PlayDir } from './court'
+import { bandOf, type ScoreBand } from './setChart'
 import type { ParsedDVW, Play, ProjectSettings, Side, Team } from './types'
 
 type TeamRole = 'our' | 'opp'
@@ -23,6 +24,11 @@ export interface PlayRef {
   dir: PlayDir | null // which way the ball goes on screen (court.ts playDirection); null: no fitted court, or not known
 }
 
+// Any one of these players (of either team) on court: anywhere, in the front row or in the back row.
+// No players yet: no condition.
+export interface CourtCond { players: string[]; row: 'court' | 'front' | 'back' }
+export const EMPTY_COURT: CourtCond = { players: [], row: 'court' }
+
 export interface PlayFilter {
   team: 'all' | TeamRole // the project's target team or its opponents, whichever side they played
   dir: 'all' | PlayDir // up the screen or down it; plays whose way isn't known are left out
@@ -30,10 +36,10 @@ export interface PlayFilter {
   skills: string[] // empty = any
   effects: string[]
   sets: number[]
+  scores: ScoreBand[] // how far the set had come: the leading team's points before the rally, so both teams' plays of a rally go together
   rots: number[] // our team's rotation
   oppRots: number[] // the opponent's rotation
-  courtPlayers: string[] // players of either team who are all on court at the play,
-  courtRow: 'court' | 'front' | 'back' // anywhere on court, all in the front row, or all in the back row
+  court: CourtCond[] // who is on court at the play: every one of these must hold
   startZones: number[] // empty = any
   endZones: number[]
   tempos: string[] // detailed search
@@ -51,7 +57,7 @@ export interface PlayFilter {
 }
 
 export const EMPTY_FILTER: PlayFilter = {
-  team: 'all', dir: 'all', persons: [], skills: [], effects: [], sets: [], rots: [], oppRots: [], courtPlayers: [], courtRow: 'court', startZones: [], endZones: [], tempos: [], combos: [], hits: [],
+  team: 'all', dir: 'all', persons: [], skills: [], effects: [], sets: [], scores: [], rots: [], oppRots: [], court: [], startZones: [], endZones: [], tempos: [], combos: [], hits: [],
   phase: 'all', recEffects: [], prevSkills: [], prevEffects: [], prevTeam: 'any',
   nextSkills: [], nextEffects: [], nextTeam: 'any', query: [],
 }
@@ -66,9 +72,19 @@ export interface SavedFilter {
 // A filter read back from project.json: each condition takes the shape it has in EMPTY_FILTER, and
 // anything missing or of the wrong kind falls back to "any" (also for conditions added later).
 const CHOICES: Partial<Record<keyof PlayFilter, readonly string[]>> = {
-  team: ['all', 'our', 'opp'], dir: ['all', 'up', 'down'], phase: ['all', 'reception', 'transition'], courtRow: ['court', 'front', 'back'], prevTeam: ['any', 'same', 'opp'], nextTeam: ['any', 'same', 'opp'],
+  team: ['all', 'our', 'opp'], dir: ['all', 'up', 'down'], phase: ['all', 'reception', 'transition'], prevTeam: ['any', 'same', 'opp'], nextTeam: ['any', 'same', 'opp'],
 }
 const NUMBERS = new Set<keyof PlayFilter>(['sets', 'rots', 'oppRots', 'startZones', 'endZones'])
+
+// Before there were rows, the players picked had to be in that row all together: one row each now.
+// Older still (frontPlayers), only the front row could be asked for.
+function cleanCourt(o: Record<string, unknown>): CourtCond[] {
+  const row = (v: unknown): CourtCond['row'] => (v === 'front' || v === 'back' ? v : 'court')
+  const keys = (v: unknown) => (Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string' && e !== '') : [])
+  if (Array.isArray(o.court)) return o.court.map(c => ({ players: keys(c?.players), row: row(c?.row) })).filter(c => c.players.length)
+  if ('courtPlayers' in o) return keys(o.courtPlayers).map(k => ({ players: [k], row: row(o.courtRow) }))
+  return keys(o.frontPlayers).map(k => ({ players: [k], row: 'front' }))
+}
 
 export function cleanFilter(x: unknown): PlayFilter {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
@@ -77,6 +93,7 @@ export function cleanFilter(x: unknown): PlayFilter {
   for (const [key, empty] of Object.entries(EMPTY_FILTER)) {
     const k = key as keyof PlayFilter, v = o[k]
     out[k] = k === 'query' ? cleanQuery(v)
+      : k === 'court' ? cleanCourt(o)
       : CHOICES[k] ? (CHOICES[k]!.includes(v as string) ? v : empty)
       : Array.isArray(empty) ? (Array.isArray(v) ? v.filter(e => ok(k, e)) : [])
       : typeof empty === 'boolean' ? v === true
@@ -85,9 +102,6 @@ export function cleanFilter(x: unknown): PlayFilter {
   if (typeof o.person === 'string' && o.person) out.persons = [o.person] // saved when one player could be picked
   if (Number.isInteger(o.startZone)) out.startZones = [o.startZone] // saved when one zone could be picked
   if (Number.isInteger(o.endZone)) out.endZones = [o.endZone]
-  if (Array.isArray(o.frontPlayers) && o.frontPlayers.length && !('courtPlayers' in o)) { // saved when only the front row could be picked
-    out.courtPlayers = o.frontPlayers.filter(e => typeof e === 'string' && e !== ''); out.courtRow = 'front'
-  }
   return out as unknown as PlayFilter
 }
 
@@ -99,14 +113,15 @@ export function cleanSavedFilters(x: unknown): SavedFilter[] {
 
 // A saved condition naming players (選手 or コート上の選手) only means something for their team, so it
 // stays in its project; the others are shared by every project (kept in the library).
-export const namesPlayers = (f: PlayFilter): boolean => f.persons.length > 0 || f.courtPlayers.length > 0
+export const namesPlayers = (f: PlayFilter): boolean => f.persons.length > 0 || f.court.some(c => c.players.length > 0)
 export function splitSavedFilters(list: SavedFilter[]): { shared: SavedFilter[]; own: SavedFilter[] } {
   return { shared: list.filter(s => !namesPlayers(s.filter)), own: list.filter(s => namesPlayers(s.filter)) }
 }
 
-// Same conditions, whatever order the chips were picked in.
+// Same conditions, whatever order the chips were picked in (or the court rows added).
 export function sameFilter(a: PlayFilter, b: PlayFilter): boolean {
-  const key = (f: PlayFilter) => JSON.stringify(Object.entries(cleanFilter(f)).map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v]))
+  const flat = (f: PlayFilter) => { const c = cleanFilter(f); return { ...c, court: c.court.map(r => JSON.stringify([r.row, [...r.players].sort()])) } }
+  const key = (f: PlayFilter) => JSON.stringify(Object.entries(flat(f)).map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v]))
   return key(a) === key(b)
 }
 
@@ -192,6 +207,8 @@ export function detailOptions(refs: PlayRef[]): { tempos: string[]; hits: string
 // look at the plays around).
 export function applyFilter(refs: PlayRef[], f: PlayFilter, all: PlayRef[] = refs): PlayRef[] {
   const asked = queryTest(all, f.query ?? [])
+  const court = (f.court ?? []).filter(c => c.players.length)
+  const holds = (p: Play, c: CourtCond) => c.players.some(k => (c.row !== 'back' && p.front?.includes(k)) || (c.row !== 'front' && p.back?.includes(k)))
   return refs.filter(r => {
     if (!asked(r)) return false
     const p = r.play
@@ -201,9 +218,10 @@ export function applyFilter(refs: PlayRef[], f: PlayFilter, all: PlayRef[] = ref
     if (f.skills.length && !f.skills.includes(p.skill)) return false
     if (f.effects.length && !f.effects.includes(p.effect)) return false
     if (f.sets.length && !f.sets.includes(p.setNum)) return false
+    if (f.scores?.length && !f.scores.includes(bandOf(Math.max(p.score.home, p.score.away)))) return false
     if (f.rots.length && (r.ourRot === null || !f.rots.includes(r.ourRot))) return false
     if (f.oppRots?.length && (r.oppRot === null || !f.oppRots.includes(r.oppRot))) return false
-    if (f.courtPlayers?.length && !f.courtPlayers.every(k => (f.courtRow !== 'back' && p.front?.includes(k)) || (f.courtRow !== 'front' && p.back?.includes(k)))) return false
+    if (!court.every(c => holds(p, c))) return false
     if (f.startZones?.length && (p.startZone === null || !f.startZones.includes(p.startZone))) return false
     if (f.tempos?.length && (!r.tempo || !f.tempos.includes(r.tempo))) return false
     if (f.combos?.length && (!r.combo || !f.combos.includes(r.combo))) return false

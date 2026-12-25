@@ -40,4 +40,49 @@ describe('a season in the library', () => {
     await again.useSeason('s1')
     expect(again.rosterEdits()).toEqual({ names: { p: { lastName: 'New', firstName: '' } } })
   })
+
+  it('keeps the season of each match, taken from its projects or picked by hand', async () => {
+    const match = (id: string, date: string) => ({ id, name: id, date, dvwPath: join(dir, `${id}.dvw`), sourceVideoPath: join(dir, `${id}.mp4`), teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] } })
+    await Library.open(dir) // makes the folders
+    for (const m of [match('a', '2026-10-01'), match('b', '2026-11-01'), match('old', '2024-11-01')]) await writeFile(join(dir, 'matches', `${m.id}.json`), JSON.stringify(m))
+    const lib = await Library.open(dir)
+    await lib.setSeasons([{ id: 'league', name: 'L', attacks: [], calls: [] }, { id: 'cup', name: 'C', attacks: [], calls: [] }])
+    await lib.takeSeasons([{ matchIds: ['a', 'b', 'old'], season: 'league' }])
+    await lib.setMatchSeason(['b'], 'cup')
+    await lib.setMatchSeason(['a'], '')
+    await lib.takeSeasons([{ matchIds: ['a', 'b', 'old'], season: 'league' }]) // what was picked by hand stays
+    const seasons = async () => Object.fromEntries((await Library.open(dir)).list().map(m => [m.id, m.season]))
+    expect(await seasons()).toEqual({ a: '', b: 'cup', old: undefined })
+    await expect(lib.setMatchSeason(['a'], 'gone')).rejects.toThrow()
+    expect(await lib.seasonScouts('cup')).toEqual([]) // its scout file is not there: left out
+  })
+
+  it('copies what is kept for a season', async () => {
+    const lib = await Library.open(dir), season = (id: string) => ({ id, name: id, attacks: [], calls: [] })
+    await lib.setSeasons([season('s1'), season('s2')])
+    await lib.useSeason('s1')
+    await lib.setRoles({ 'HTH-01': 'MB' })
+    await lib.copySeason('s1', 's2')
+    await lib.useSeason('s2')
+    expect(lib.roles()).toEqual({ 'HTH-01': 'MB' })
+    await lib.setRoles({ 'HTH-01': 'OH' })
+    await lib.useSeason('s1')
+    expect(lib.roles()).toEqual({ 'HTH-01': 'MB' })
+  })
+
+  it('makes a season of each year from its matches, without asking', async () => {
+    const match = (id: string, date: string | null, more = {}) => ({ id, name: id, date, dvwPath: join(dir, `${id}.dvw`), sourceVideoPath: join(dir, `${id}.mp4`), teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] }, ...more })
+    await Library.open(dir) // makes the folders
+    for (const m of [match('a', '2026-10-01'), match('b', '2026-11-01'), match('old', '2025-11-01'), match('undated', null), match('none', '2026-10-01', { season: '' }), match('lost', '2026-10-01', { season: 'deleted' })]) await writeFile(join(dir, 'matches', `${m.id}.json`), JSON.stringify(m))
+    await writeFile(join(dir, 'b.dvw'), '[3ATTACKCOMBINATION]\nX5;4;L;T;Left high;;255;;;;\n[3SETTERCALL]\n')
+    const lib = await Library.open(dir)
+    await lib.placeInSeasons()
+    await lib.placeInSeasons() // nothing more to do
+    const [now, before] = lib.seasons(), of = Object.fromEntries((await Library.open(dir)).list().map(m => [m.id, m.season]))
+    expect(lib.seasons().map(s => s.name)).toEqual(['2026/27', '2025/26'])
+    expect(now.attacks.map(a => [a.code, a.name])).toEqual([['X5', 'Left high']]) // the newest match's codes
+    expect(of).toEqual({ a: now.id, b: now.id, old: before.id, undated: undefined, none: '', lost: 'deleted' })
+    await lib.setMatchSeason(['a'], now.id) // the same one, now by hand
+    expect(lib.getMatch('a')?.seasonAuto).toBeUndefined()
+  })
 })

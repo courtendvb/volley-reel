@@ -9,7 +9,7 @@ import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
 import { serveColors } from '../keys'
-import { court, COURT_LOOK, COURT_SHAPES, courtShapeId, DOT_SIZE, serveScoutHtml, serveSheetShape, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
+import { court, COURT_LOOK, COURT_SHAPES, courtShapeId, DOT_SIZE, keptShape, serveScoutHtml, serveSheetShape, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
@@ -502,7 +502,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const x = report.saved.find(y => y.id === id)
     if (!x) return
     setTeam(x.team); setOpenId(id); setScope(null); setSaved(null)
-    setLook({ ...COURT_LOOK, ...x.view.look }); setAttackView(x.view.attackView); setWithPhotos(x.view.photos)
+    const kept = { ...COURT_LOOK, ...x.view.look } as CourtLook
+    setLook({ ...kept, ...(kept.shape ? { shape: keptShape(kept.shape) } : {}) }); setAttackView(x.view.attackView); setWithPhotos(x.view.photos)
   }
   const deleteReport = async (id: string) => {
     const x = report.saved.find(y => y.id === id)

@@ -1,6 +1,7 @@
 // Project folder (v3): project.json (name, our team codes, which library matches it
 // uses) and reels/. Matches live in the library and are referenced by id. A pre-v3 project (with
 // its own matches/) is migrated on open: its matches move into the library under the same ids.
+import { mainSeason } from '../shared/matchSeason'
 import { readTeamRuns } from '../shared/rotationRuns'
 import { readCodeCharts } from '../shared/attackCodeCharts'
 import { readLayouts } from '../shared/sheetSlots'
@@ -73,6 +74,7 @@ export class Project {
     const p = new Project(dir, library)
     await makeFolders(dir)
     p.file = { version: 2, name: init.name.trim() || basename(dir), ourTeamCodes: cleanCodes(init.ourTeamCodes).slice(0, 1), playerAliases: {}, projectOnly: [], matchIds: [...new Set(init.matchIds)], scenesVersion: 1 }
+    p.file.codeTable = mainSeason(p.file.matchIds.flatMap(id => library.getMatch(id) ?? []), library.seasons())?.id // its matches' season
     await p.save()
     return p
   }

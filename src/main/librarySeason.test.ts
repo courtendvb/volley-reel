@@ -41,8 +41,12 @@ describe('a season in the library', () => {
     expect(again.rosterEdits()).toEqual({ names: { p: { lastName: 'New', firstName: '' } } })
   })
 
+  const match = (id: string, date: string | null, more = {}) => ({
+    id, name: id, date, dvwPath: join(dir, `${id}.dvw`), sourceVideoPath: join(dir, `${id}.mp4`),
+    teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] }, ...more,
+  })
+
   it('keeps the season of each match, taken from its projects or picked by hand', async () => {
-    const match = (id: string, date: string) => ({ id, name: id, date, dvwPath: join(dir, `${id}.dvw`), sourceVideoPath: join(dir, `${id}.mp4`), teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] } })
     await Library.open(dir) // makes the folders
     for (const m of [match('a', '2026-10-01'), match('b', '2026-11-01'), match('old', '2024-11-01')]) await writeFile(join(dir, 'matches', `${m.id}.json`), JSON.stringify(m))
     const lib = await Library.open(dir)
@@ -61,11 +65,7 @@ describe('a season in the library', () => {
     const file = join(dir, 'matches', 'a.json')
     const lib = await Library.open(dir)
     await lib.setSeasons(['league', 'cup'].map(id => ({ id, name: id, attacks: [], calls: [] })))
-    await writeFile(file, JSON.stringify({
-      id: 'a', name: 'a', date: '2026-10-01', season: 'league', seasonAuto: true,
-      dvwPath: join(dir, 'a.dvw'), sourceVideoPath: join(dir, 'a.mp4'),
-      teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] },
-    }))
+    await writeFile(file, JSON.stringify(match('a', '2026-10-01', { season: 'league', seasonAuto: true })))
     const open = await Library.open(dir)
     await mkdir(`${file}.tmp`) // block the temporary file without relying on platform-specific locks
     await expect(open.setMatchSeason(['a'], 'cup')).rejects.toThrow()
@@ -91,8 +91,23 @@ describe('a season in the library', () => {
     expect(lib.roles()).toEqual({ 'HTH-01': 'MB' })
   })
 
+  it('persists an automatically created season before assigning a match on retry', async () => {
+    await Library.open(dir)
+    await writeFile(join(dir, 'matches', 'a.json'), JSON.stringify(match('a', '2026-07-01')))
+    const lib = await Library.open(dir)
+    const blocked = join(dir, 'seasons.json.tmp')
+    await mkdir(blocked)
+    await expect(lib.placeInSeasons()).rejects.toThrow()
+    expect(lib.seasons()).toEqual([])
+    expect(lib.getMatch('a')?.season).toBeUndefined()
+    await rm(blocked, { recursive: true })
+    await lib.placeInSeasons()
+    const reopened = await Library.open(dir)
+    expect(reopened.seasons()).toHaveLength(1)
+    expect(reopened.getMatch('a')?.season).toBe(reopened.seasons()[0].id)
+  })
+
   it('makes a season of each year from its matches, without asking', async () => {
-    const match = (id: string, date: string | null, more = {}) => ({ id, name: id, date, dvwPath: join(dir, `${id}.dvw`), sourceVideoPath: join(dir, `${id}.mp4`), teams: [{ code: 'A', name: '' }, { code: 'B', name: '' }], result: { won: [3, 0], sets: [] }, ...more })
     await Library.open(dir) // makes the folders
     for (const m of [match('a', '2026-10-01'), match('b', '2026-11-01'), match('old', '2025-11-01'), match('undated', null), match('none', '2026-10-01', { season: '' }), match('lost', '2026-10-01', { season: 'deleted' })]) await writeFile(join(dir, 'matches', `${m.id}.json`), JSON.stringify(m))
     await writeFile(join(dir, 'b.dvw'), '[3ATTACKCOMBINATION]\nX5;4;L;T;Left high;;255;;;;\n[3SETTERCALL]\n')

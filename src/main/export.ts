@@ -49,11 +49,12 @@ export class Exporter {
   private async publish(temp: string, target: string, chapters?: { staged: string; target: string }): Promise<{ outPath: string; sizeBytes: number; inUse?: string; chaptersPath?: string }> {
     const { size } = await stat(temp)
     if (!size) throw new Error(t('動画ファイルが空です。'))
-    if (this.cancelled) throw new ExportCancelled()
+    const checkCancelled = () => { if (this.cancelled) throw new ExportCancelled() }
+    checkCancelled()
     const [outPath, chaptersPath] = await publishOrKeep([{ staged: temp, target }, ...(chapters ? [chapters] : [])], n => {
       const other = target.replace(/(\.mp4)?$/i, (ext = '') => ` (${n})${ext}`)
       return chapters ? [other, chaptersFile(other)] : [other]
-    })
+    }, checkCancelled)
     return { outPath, sizeBytes: size, ...(outPath !== target ? { inUse: target } : {}), ...(chaptersPath ? { chaptersPath } : {}) }
   }
 

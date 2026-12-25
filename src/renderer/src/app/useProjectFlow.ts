@@ -249,6 +249,7 @@ export function useProjectFlow(h: Host) {
     setRecent(await api.deleteProject(r.path))
     setNotice(t('プロジェクト「{0}」をゴミ箱に移しました', r.name))
   })
+  const setMatchSeason = (ids: string[], season: string) => guard(async () => { setLibrary(await api.setMatchSeason(ids, season)) })
   const importOne = () => guard(async () => { const m = await api.importMatch(); if (m) setLibrary(await api.getLibrary()) })
   const pickerDone = (r: { name: string; codes: string[]; matchIds: string[]; chooseFolder?: boolean }) => guard(async () => {
     // Editing the match list reloads the project, including its scenes.
@@ -293,7 +294,7 @@ export function useProjectFlow(h: Host) {
   const renameRecent = (r: RecentProject, name: string) => guard(async () => { setRecent(await api.renameProjectAt(r.path, name)) })
 
   return {
-    renameRecent, renameProject, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
+    setMatchSeason, renameRecent, renameProject, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
     openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
   }
 }

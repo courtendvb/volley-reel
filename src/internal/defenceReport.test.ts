@@ -18,9 +18,9 @@ describe('the defence report', () => {
     expect(r.total.n).toEqual({ block: 1, kept: 2, error: 1, kill: 1 })
     expect(r.total.pins.kill).toEqual({ m: [again.id] })
   })
-  it('counts a kept-up attack as countered only when the team attacks next', () => {
-    expect(r.total.counter).toEqual({ n: 1, pin: { m: [counter.id] } }) // the recycled one went back to the opponents
-    expect(r.total.scored).toEqual({ n: 1, pin: { m: [counter.id] } })
+  it('counts a point at once only when the team attacks next and scores', () => {
+    expect(r.total.after.once).toEqual({ n: 1, pin: { m: [dug.id] } })
+    expect(r.total.after.later).toEqual({ n: 1, pin: { m: [recycled.id] } }) // went back to the opponents, the rally won later
   })
   it('tells a point at once from a rally won in the end', () => {
     // Rally 1: kept up, the counter kept up by them, kept up again, then their error. Rally 2: the same, lost.
@@ -31,10 +31,9 @@ describe('the defence report', () => {
     long.rallies[1].wonBy = 'a'
     const x = defenceReport([{ id: 'm', d: long, side: '*', label: 'x' }])
     expect(x.total.n.kept).toBe(4)
-    expect([x.total.counter.n, x.total.scored.n]).toEqual([2, 0])
-    expect(x.total.won).toEqual({ n: 2, pin: { m: [plays[0].id, plays[2].id] } })
-    expect([x.first.att, x.first.won.n, x.later.att, x.later.won.n]).toEqual([2, 1, 4, 1]) // first: after the reception only
-    expect(x.rows.rotation.map(y => y.won.n)).toEqual([2, 0])
+    expect(x.total.after).toEqual({ once: { n: 0, pin: {} }, later: { n: 2, pin: { m: [plays[0].id, plays[2].id] } }, lost: { n: 2, pin: { m: [plays[4].id, plays[6].id] } } })
+    expect([x.reception.att, x.reception.after.later.n, x.transition.att, x.transition.after.later.n]).toEqual([2, 1, 4, 1])
+    expect(x.rows.rotation.map(y => [y.after.later.n, y.after.lost.n])).toEqual([[2, 0], [0, 2]])
   })
   it('splits by the team\'s own rotation, the attack type and the opponents\' reception', () => {
     const rows = (k: keyof typeof r.rows) => r.rows[k].map(x => [x.key, x.att])
@@ -46,7 +45,7 @@ describe('the defence report', () => {
   it('averages both teams over every match, row by row', () => {
     const a = defenceAverage([d])
     expect(a.total).toMatchObject({ att: 6, n: { block: 1, kept: 2, error: 1, kill: 2 } })
-    expect([a.total.counter.n, a.total.scored.n]).toEqual([1, 1])
+    expect(a.total.after.once.n).toBe(1)
     expect(a.rows.rotation.map(x => [x.key, x.att])).toEqual([['1', 1], ['2', 4], ['6', 1]]) // the away team defended in its rotation 6
     expect(a.total.pins.kill).toEqual({}) // nothing to click
     expect(a.matches).toBe(1)

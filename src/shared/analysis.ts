@@ -3,10 +3,10 @@
 import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
-// pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block' | 'blockPos' | 'recSpots' | 'chrono' | 'setShift' | 'winProb'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'winProb', 'block', 'blockPos', 'recSpots', 'chrono', 'setShift']
-export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'blockPos', 'recSpots', 'chrono']
+// pointError (得点率・ミス率), defence (ディフェンス) and block (ブロック): the team's own reports (internal/pointError.ts, defenceReport.ts, blockReport.ts), for the accounts allowed them.
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'defence' | 'block' | 'blockPos' | 'recSpots' | 'chrono' | 'setShift' | 'winProb'
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'winProb', 'defence', 'block', 'blockPos', 'recSpots', 'chrono', 'setShift']
+export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'defence', 'block', 'blockPos', 'recSpots', 'chrono']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
 export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of) * 100).toFixed(places)}${places ? '' : '%'}` : '')

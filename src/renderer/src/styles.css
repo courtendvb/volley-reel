@@ -345,6 +345,11 @@ button.link.quiet:hover:not(:disabled) { color: var(--text); }
 .filters .field-label { width: 60px; } /* fits 相手ローテ, the longest filter label */
 body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .filters .field-label.short { width: auto; }
+.filter-when { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); } /* set and score on one line; the score drops below when the words are long */
+.filter-when .filter-row + .filter-row .field-label { width: auto; }
+.court-cond { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); } /* long words push the row's choice under the players, rather than squeeze them away */
+.court-cond .check-picker { min-width: 80px; }
+.court-cond .segmented button { white-space: nowrap; }
 .filter-row.two { gap: var(--space-3); }
 /* Team and direction stay on one line: with a long team code (or language) the directions keep only
    their arrows. The words wrap under the arrow, out of the button's one line of height. */

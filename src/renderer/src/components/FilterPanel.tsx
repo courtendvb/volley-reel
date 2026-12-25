@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { HIT_CODES, SKILL_CODES, TEMPO_CODES, effectName, effectNames, freeballName, hitName, skillName, tempoName } from '../../../shared/labels'
-import { EMPTY_FILTER, namesPlayers, sameFilter, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
+import { EMPTY_COURT, EMPTY_FILTER, namesPlayers, sameFilter, type CourtCond, type Person, type PlayFilter, type SavedFilter, type detailOptions } from '../../../shared/filter'
 import type { ClipMode, KeySec, RangeDefaults } from '../../../shared/reel'
-import { CheckPicker } from './CheckPicker'
+import { CheckPicker, type PickerOption } from './CheckPicker'
 import { QueryRows } from './QueryRows'
 import type { QueryPlayer } from '../../../shared/query'
 import { ZoneCourts } from './ZoneCourts'
 import { SecInput } from './ReelPanel'
+import { SCORE_BANDS } from '../../../shared/setChart'
 import { t } from '../../../shared/i18n'
 import { Chevron } from './UiIcon'
 
@@ -44,8 +45,8 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
   const detailCount = f.tempos.length + f.combos.length + f.hits.length + f.startZones.length + f.endZones.length
   const [detailOpen, setDetailOpen] = useState(detailCount > 0)
   useEffect(() => { if (detailCount > 0) setDetailOpen(true) }, [detailCount > 0]) // show detailed conditions that are in use
-  // Set, rotations, who is on court and phase: folded like the detailed search, opened when one is in use.
-  const situCount = f.sets.length + f.rots.length + (f.oppRots?.length ?? 0) + (f.courtPlayers?.length ?? 0) + (f.phase !== 'all' ? 1 : 0) + (f.recEffects?.length ?? 0)
+  // Set, score, rotations, who is on court and phase: folded like the detailed search, opened when one is in use.
+  const situCount = f.sets.length + (f.scores?.length ?? 0) + f.rots.length + (f.oppRots?.length ?? 0) + (f.court ?? []).reduce((n, c) => n + c.players.length, 0) + (f.phase !== 'all' ? 1 : 0) + (f.recEffects?.length ?? 0)
   const [situOpen, setSituOpen] = useState(situCount > 0)
   useEffect(() => { if (situCount > 0) setSituOpen(true) }, [situCount > 0])
   // The plays around (just before, just after): the detailed query has taken their place, so they show only
@@ -123,23 +124,24 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
         render={k => effectHint ? `${k} ${effectHint[k]}` : k} />
       <div className="filter-row">
         <button className="link" aria-expanded={situOpen} onClick={() => setSituOpen(o => !o)}>
-          <Chevron open={situOpen} />{t('試合の状況（セット・ローテ・コート上の選手・局面）')}{situCount ? t('（{0}）', situCount) : ''}</button>
+          <Chevron open={situOpen} />{t('試合の状況（セット・得点域・ローテ・コート上・局面）')}{situCount ? t('（{0}）', situCount) : ''}</button>
       </div>
       {situOpen && (
         <div className="filter-detail">
-        <Chips label={t('セット')} values={[1, 2, 3, 4, 5]} selected={f.sets} onChange={sets => set({ sets })} />
+        {/* When in the match: the set and the score share a line, both being a few short chips. */}
+        <div className="filter-when">
+          <Chips label={t('セット')} values={[1, 2, 3, 4, 5]} selected={f.sets} onChange={sets => set({ sets })} />
+          <Chips label={t('得点域')} values={SCORE_BANDS.map(b => b.band)} selected={f.scores ?? []} onChange={scores => set({ scores })}
+            render={b => SCORE_BANDS.find(x => x.band === b)!.label} title={() => t('ラリー前の、リードしている側の得点（同点ならその点）')} />
+        </div>
         {/* Rotations by team, whoever made the play: ours, and the opponent's right under it. */}
         <Chips label={t('ローテ')} values={[1, 2, 3, 4, 5, 6]} selected={f.rots} onChange={rots => set({ rots })}
           title={() => t('{0}のローテーション', targetCode || t('対象チーム'))} />
         <Chips label={t('相手ローテ')} values={[1, 2, 3, 4, 5, 6]} selected={f.oppRots ?? []} onChange={oppRots => set({ oppRots })}
           title={() => t('相手チームのローテーション')} />
-        <div className="filter-row" title={t('選んだ選手がコートにいるとき（前衛・後衛も選べる）のプレーに絞る。リベロは選べません')}>
-          <span className="field-label">{t('コート上')}</span>
-          <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={f.courtPlayers ?? []} onChange={courtPlayers => set({ courtPlayers })}
-            options={people.map(p => ({ ...personOption(p), side: p.teamRole ?? undefined }))}
-            groups={{ our: targetCode || t('対象チーム'), opp: t('相手') }} />
-          <Segmented value={f.courtRow ?? 'court'} onChange={courtRow => set({ courtRow })} options={[['court', t('どこでも')], ['front', t('前衛')], ['back', t('後衛')]]} />
-        </div>
+        <CourtRows rows={f.court ?? []} onChange={court => set({ court })}
+          options={people.map(p => ({ ...personOption(p), side: p.teamRole ?? undefined }))}
+          groups={{ our: targetCode || t('対象チーム'), opp: t('相手') }} />
         <div className="filter-row" title={t('レセプション: サイドアウトの攻撃まで。トランジション: それ以外（ディグ・フリーボールからなど）。サーブはどちらでもない')}>
           <label className="field-label">{t('局面')}</label>
           <Segmented value={f.phase} onChange={phase => set({ phase, recEffects: [] })} options={[['all', t('すべて')], ['reception', t('レセプション')], ['transition', t('トランジション')]]} />
@@ -198,6 +200,35 @@ export function FilterPanel({ filter: f, onChange, people, details, targetCode, 
           title={!analysisResult && shown === total ? t('条件で絞り込んでから追加してください') : undefined}>{t('結果をマーカーに追加')}…</button>
       </div>
     </div>
+  )
+}
+
+// Who is on court: a row is any one of its players, as with every other condition here, and a row
+// more is another that must hold too. The next row is offered once the last one is in use.
+function CourtRows({ rows, onChange, options, groups }: {
+  rows: CourtCond[]; onChange: (rows: CourtCond[]) => void; options: PickerOption[]; groups: Record<NonNullable<PickerOption['side']>, string>
+}) {
+  const shown = rows.length ? rows : [EMPTY_COURT]
+  const put = (i: number, patch: Partial<CourtCond>) => onChange(shown.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  return (
+    <>
+      {shown.map((r, i) => (
+        <div key={i} className="filter-row" title={t('選んだ選手のうち誰か 1 人でもコートにいるとき（前衛・後衛も選べる）のプレーに絞る。リベロは選べません')}>
+          <span className="field-label">{i ? t('かつ') : t('コート上')}</span>
+          <div className="court-cond">
+            <CheckPicker label={t('コートにいる選手')} all={t('指定なし')} selected={r.players} onChange={players => put(i, { players })} options={options} groups={groups} />
+            <Segmented value={r.row} onChange={row => put(i, { row })} options={[['court', t('どこでも')], ['front', t('前衛')], ['back', t('後衛')]]} />
+          </div>
+          {shown.length > 1 && <button className="link" aria-label={t('この条件を外す')} title={t('この条件を外す')} onClick={() => onChange(shown.filter((_, k) => k !== i))}>×</button>}
+        </div>
+      ))}
+      {shown[shown.length - 1].players.length > 0 && (
+        <div className="filter-row">
+          <span className="field-label" />
+          <button className="link" title={t('コート上の選手の条件をもう 1 つ足す（すべて満たすプレーに絞る）')} onClick={() => onChange([...shown, EMPTY_COURT])}>{t('＋ 条件を追加')}</button>
+        </div>
+      )}
+    </>
   )
 }
 

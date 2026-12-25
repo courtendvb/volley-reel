@@ -2328,6 +2328,10 @@ export function installSmoke(h: SmokeHost): void {
       await sleep(300)
       await api.smokeShot!(`analysis-${i + 1}.png`)
       out[tab.textContent ?? String(i)] = tables.map(tb => ({ title: tb.caption?.textContent, head: [...tb.tHead!.rows[tb.tHead!.rows.length - 1].cells].map(c => c.textContent), rows: [...tb.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent).join(' | ')) }))
+      // ディフェンス: each of its splits.
+      for (const [j, b] of [...document.querySelectorAll<HTMLButtonElement>('.defence .segmented button')].entries()) {
+        b.click(); await waitFor(() => b.getAttribute('aria-checked') === 'true' || null, 10000, 'defence split'); await sleep(300); await api.smokeShot!(`analysis-${i + 1}-split-${j + 1}.png`)
+      }
       // アタック詳細: also with R ticked (split by reception evaluation and transition).
       const r = [...document.querySelectorAll<HTMLLabelElement>('.attack-detail-picker label')].find(l => l.textContent === 'R')?.querySelector('input')
       if (r) {

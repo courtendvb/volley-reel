@@ -91,7 +91,7 @@ export const setTypeRules = (r: TypeRules) => {
 }
 
 
-// The colours of the jump and float serves on the serve sheet (設定 → 資料を作る). Kept on this computer.
+// The colours of the jump and float serves on the serve sheet (設定 → 資料の色). Kept on this computer.
 export const serveColors = (): TypeColors => {
   try { return cleanTypeColors(JSON.parse(localStorage.getItem('vr.serveColors') ?? 'null')) } catch { return cleanTypeColors(null) }
 }

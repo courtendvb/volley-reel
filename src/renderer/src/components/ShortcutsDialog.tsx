@@ -71,8 +71,8 @@ const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
   },
 ]
 
-// How far an arrow key moves the video: changed where the key is listed, and kept at once.
-function Seconds({ label, read, write, step }: { label: string; read: () => number; write: (sec: number) => void; step: number }) {
+// How far an arrow key moves the video: changed where the key is listed or in 設定 → 再生, and kept at once.
+export function Seconds({ label, read, write, step }: { label: string; read: () => number; write: (sec: number) => void; step: number }) {
   const [sec, setSec] = useState(() => String(read()))
   return <>
     <input type="number" aria-label={label} min={0.1} max={60} step={step} value={sec} style={{ width: 64 }}

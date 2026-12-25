@@ -605,7 +605,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
               <div className="field">{t('ラインナップの色')}
                 <span className="row">
                   {([['player', t('選手'), teamColor ?? '#1E293B'], ['setter', t('セッター'), '#DC2626'], ['libero', t('リベロ'), '#2563EB']] as const).map(([k, name, usual]) =>
-                    <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → 倉庫 → チームのロゴ）です') : undefined}>{name}
+                    <label key={k} className="check" title={k === 'player' ? t('最初はチームカラー（設定 → チームのロゴ・色）です') : undefined}>{name}
                       <input type="color" aria-label={name} value={(template.lineup?.[k] ?? usual).toLowerCase()} onChange={e => put({ ...template, lineup: { ...template.lineup, [k]: e.target.value.toUpperCase() } })} />
                     </label>)}
                   {template.lineup && <button onClick={() => { const { lineup: _, ...rest } = template; put(rest) }}>{t('元の色に戻す')}</button>}

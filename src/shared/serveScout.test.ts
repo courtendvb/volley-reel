@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cardNotes, eff, serveLine, serveScout, serveTypeOf, sheetPages, type Server, type ServeLine } from './serveScout'
-import { attackShape, chartFloor, serveSheetShape, cones, court, COURT_LOOK, COURT_SHAPES, card, courtShapeId, courses, serveScoutHtml } from './serveScoutHtml'
+import { attackShape, chartFloor, serveSheetShape, cones, court, COURT_LOOK, COURT_SHAPES, card, courtShapeId, courses, keptShape, serveScoutHtml } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) serves: jersey, type (Q jump, M and H float), effect, where it landed.
@@ -57,7 +57,7 @@ describe('serve scouting sheet', () => {
     const flatLook = { ...COURT_LOOK, shape: COURT_SHAPES.find(x => x.id === 'flat')!.shape }
     const cards = (html: string) => html.match(/<div class="card/g)!.length
     expect(serveScoutHtml(r, {}, undefined, flatLook).match(/<section class="row flat">/g)).toHaveLength(3)
-    expect(serveScoutHtml(r)).not.toContain('<section class="row flat">')
+    expect(serveScoutHtml(r)).toContain('<section class="row deep">')
     expect(cards(serveScoutHtml(r, {}, undefined, flatLook))).toBe(cards(serveScoutHtml(r)))
     // Its own plan: 1.6–1.7 times as long as wide, hits from wide and deep inside it.
     const f = chartFloor(serveSheetShape(flatLook.shape)), [l, b] = f.on(0, 0), [rt, t] = f.on(1, 1)
@@ -65,12 +65,27 @@ describe('serve scouting sheet', () => {
     const deepest = 0.5 + 1.155 / 2 // of the serves in real scouts
     expect(f.on(-0.1, deepest)[0]).toBeGreaterThan(0); expect(f.on(1.1, deepest)[1]).toBeGreaterThan(0)
     expect(f.on(0.5, deepest)[1]).toBeLessThan(2) // and no empty room over them
-    expect(serveSheetShape()).toBe(COURT_SHAPES[0].shape)
   })
-  it('keeps what the sheet can tell on the one line for notes the flat sheet has', () => {
+  it('draws the courts in perspective deeper on the serve sheet, as wide as ever', () => {
+    for (const { shape } of COURT_SHAPES.filter(x => x.id !== 'flat')) {
+      const deep = serveSheetShape(shape), a = chartFloor(shape), b = chartFloor(deep)
+      expect(deep.height / shape.height).toBeCloseTo(1.37, 1)
+      expect(b.on(0, 0)[0]).toBeCloseTo(a.on(0, 0)[0]); expect(b.on(0, 1)[0]).toBeCloseTo(a.on(0, 1)[0])
+    }
+    expect(serveScoutHtml(r)).toContain(`viewBox="0 0 100 ${serveSheetShape().height}"`)
+  })
+  it('leaves the zone shares off the serve sheet, for notes; the player sheet keeps them', () => {
+    const flat = COURT_SHAPES.find(x => x.id === 'flat')!.shape, s = r.servers[0]
+    const notes = (html: string) => html.match(/class="note/g)!.length / html.match(/class="card"/g)!.length
+    for (const html of [serveScoutHtml(r), serveScoutHtml(r, {}, undefined, { ...COURT_LOOK, shape: flat })]) expect(html).not.toContain('class="courses"')
+    expect(notes(serveScoutHtml(r))).toBe(3)
+    expect(notes(serveScoutHtml(r, {}, undefined, { ...COURT_LOOK, shape: flat }))).toBe(3)
+    expect(card(s, undefined, COURT_LOOK, false, true)).toContain('class="courses"')
+  })
+  it('keeps what the sheet can tell on the first line when there are fewer for notes', () => {
     const s = { ...r.servers[0], counts: { ...r.servers[0].counts, n: 10 }, courses: { 1: 6, 4: 4 } }
-    const html = card(s, undefined, COURT_LOOK, false, false, 1)
-    expect(html.match(/class="note/g)).toHaveLength(1)
+    const html = card(s, undefined, COURT_LOOK, false, false, 3)
+    expect(html.match(/class="note/g)).toHaveLength(3)
     expect(html).toContain('Zone1 Main · <b>※ Many Short</b>')
     expect(card(s).match(/class="note/g)).toHaveLength(4)
   })
@@ -171,6 +186,8 @@ describe('serve scouting as Excel', () => {
     const s1 = strFromU8(files['xl/worksheets/sheet1.xml']), s2 = strFromU8(files['xl/worksheets/sheet2.xml'])
     expect(s1).toContain('Ilshan Davoodipour')
     expect(s1).toContain('<drawing r:id="rId1"/>')
+    expect(s1).not.toContain('Zone6') // the zone shares: in the table only
+    expect(s2).toContain('Zone6')
     expect(s2).toContain('Mobin Nasri')
     expect(strFromU8(files['xl/workbook.xml'])).toContain('name="Serve scouting"')
     // Every cell's style is one the style sheet has.
@@ -250,5 +267,8 @@ describe('the flat court', () => {
   it('is still known in a saved report, where the shape is a copy', () => {
     for (const x of COURT_SHAPES) expect(courtShapeId(JSON.parse(JSON.stringify(x.shape)))).toBe(x.id)
     expect(courtShapeId()).toBe('std')
+    for (const x of COURT_SHAPES) expect(keptShape(x.shape)).toBe(x.shape)
+    expect(courtShapeId(keptShape({ persp: 2.5, height: 65 }))).toBe('6') // those no longer offered
+    expect(courtShapeId(keptShape({ persp: 1.3, height: 78 }))).toBe('5')
   })
 })

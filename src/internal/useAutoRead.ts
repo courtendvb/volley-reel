@@ -34,7 +34,7 @@ export function useTracking(): Tracking | null {
   return now
 }
 
-const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec])
+const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec, ...(m.court?.set3Change ? [m.court.set3Change] : [])])
 const keyOf = (kind: Kind, matchId: string) => `${kind}|${matchId}`
 // Matches still at their court steps (App's guide keeps the list).
 const unconfirmed = (): string[] => { try { const v = JSON.parse(localStorage.getItem('vr.courtPending') ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }

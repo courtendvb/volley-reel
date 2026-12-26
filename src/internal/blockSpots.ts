@@ -85,7 +85,7 @@ export function blockTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number,
 export const defenderX = (row: Pick<BlockRow, 'near'>, p: Pick<BlockPlayer, 'across'>) => (row.near ? p.across : NET - p.across)
 
 // What the stored results hang on: moving the court or the video's offset makes them another match's.
-export const blockStamp = (court: CourtFit, offsetSec: number) => JSON.stringify([court.corners, court.nearSet1, court.changeRule ?? null, court.set5Start ?? null, court.noSet5Change ?? null, offsetSec])
+export const blockStamp = (court: CourtFit, offsetSec: number) => JSON.stringify([court.corners, court.nearSet1, court.changeRule ?? null, court.set5Start ?? null, court.noSet5Change ?? null, offsetSec, ...(court.set3Change ? [court.set3Change] : [])])
 
 // ---- the frames read round an attack ------------------------------------------------------------
 

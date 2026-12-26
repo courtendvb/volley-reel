@@ -16,13 +16,13 @@ import { receptionTargets, trackFrom, ROW_VERSION, type ReceptionEvent, type Rec
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
 // What the rows were read with: another court or offset makes them another picture's.
-const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec])
+const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec, ...(m.court?.set3Change ? [m.court.set3Change] : [])])
 
 // The full match a rallies-only cut was made from, its scout, and the stretches the cut kept.
 export interface CutSource { match: Match; dvw: Pick<ParsedDVW, 'plays'>; segs: Segment[] }
 
 // The same camera: what was read of one holds for the other.
-const viewOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule])
+const viewOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, ...(m.court?.set3Change ? [m.court.set3Change] : [])])
 
 const readJSONOr = <T>(file: string): Promise<T | null> => readFile(file, 'utf8').then(x => JSON.parse(x) as T, () => null).catch(() => null)
 

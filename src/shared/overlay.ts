@@ -282,7 +282,7 @@ export function captionStats(dvw: ParsedDVW, play: Play, over?: ParsedDVW[]): Ca
 
 // Our team always on the left (design §3.7); scrimmages and all-home files keep home on the left.
 // The score is the one before the rally. fit: the match's court grid, for which team is by the camera.
-export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], fit?: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start'> | null): ScoreboardData {
+export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], fit?: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start' | 'set3Change'> | null): ScoreboardData {
   const side = dvw.allHome ? '*' : ourSide(dvw.teams, ourCodes) ?? '*'
   const homeLeft = side === '*'
   const [home, away] = dvw.teams

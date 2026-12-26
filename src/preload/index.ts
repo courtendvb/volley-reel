@@ -140,6 +140,7 @@ const api: Api = {
   slideFileTimes: paths => ipcRenderer.invoke('slide:times', paths),
   grabFrame: (matchId, sec) => ipcRenderer.invoke('slide:frame', matchId, sec),
   detectCourt: matchId => ipcRenderer.invoke('court:detect', matchId),
+  courtSides: matchId => ipcRenderer.invoke('court:sides', matchId),
   smokePickSlides: paths => ipcRenderer.invoke('smoke:pickSlides', paths),
   smokeTouch: path => ipcRenderer.invoke('smoke:touch', path),
   getPalette: () => ipcRenderer.invoke('palette:get'),

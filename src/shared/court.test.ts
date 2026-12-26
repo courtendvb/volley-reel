@@ -75,6 +75,9 @@ describe('sides', () => {
     expect(nearSide({ ...fit, set5Start: 'same-as-set4' }, { setNum: 5, score: { home: 0, away: 0 } })).toBe('a')
   })
 
+  it('never changes under never', () => {
+    for (const setNum of [1, 2, 3, 4, 5]) for (const home of [0, 8]) expect(nearSide({ ...fit, changeRule: 'never' }, { setNum, score: { home, away: 0 } })).toBe(fit.nearSet1)
+  })
   it('changes once, after set 2, under after-set2', () => {
     const f: CourtFit = { ...fit, changeRule: 'after-set2' }
     const at = (setNum: number, home = 0) => nearSide(f, { setNum, score: { home, away: 0 } })

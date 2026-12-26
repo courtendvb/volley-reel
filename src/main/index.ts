@@ -38,6 +38,8 @@ import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
+import { ffmpegBin } from './ffmpegPath'
+import { ballModel, canReadServes, readSides } from './serveSides'
 import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
@@ -85,6 +87,8 @@ const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
 // The model and runtime that find people in the video ship in resources/detector; a development build reads them from a folder.
 const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detector') : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots')
+// The ball model beside them; a development build takes the copy npm run detector downloads.
+const serveBallModel = () => (app.isPackaged ? ballModel(detectorDir()) : join(app.getAppPath(), 'vendor', 'dl', 'ball.onnx'))
 // ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
@@ -892,6 +896,14 @@ function registerIpc(): void {
     if (!m?.videoPath || !existsSync(m.videoPath)) throw new Error(t('動画が見つかりません'))
     const frames = await Promise.all([0.2, 0.35, 0.5, 0.65, 0.8].map(at => rawFrame(m.videoPath, m.durationSec * at, DETECT_W, DETECT_H)))
     return detectCourt(frames)?.corners ?? null
+  })
+
+  // The team near the camera and the change rule, from the serves in the video; null: not settled, or no model here.
+  ipcMain.handle('court:sides', async (_e, matchId: string) => {
+    const m = library?.getMatch(matchId), dir = detectorDir(), model = serveBallModel()
+    if (!m?.videoPath || !existsSync(m.videoPath) || !canReadServes(dir, model)) return null
+    const dvw = await lib().parse(matchId)
+    return dvw.allHome ? null : readSides(ffmpegBin(), dir, m, dvw, model)
   })
 
   ipcMain.handle('video:list', () => project?.listVideos() ?? [])

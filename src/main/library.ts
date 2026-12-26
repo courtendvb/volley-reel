@@ -25,7 +25,7 @@ import { rosterOf, type RosterPlayer } from '../shared/packMaker'
 import { LOCAL_PACK, PACK_ID, PACK_PHOTO, isFor, localEntry, localName, readManifest, type PackInfo, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { VIDEO_EXTENSIONS, alreadyHeld, matchDate, pairFiles, repairedDate, type DvwInfo } from '../shared/pairing'
 import type { Annotation } from '../shared/annotation'
-import type { CourtFit } from '../shared/court'
+import { CHANGE_RULES, type CourtFit } from '../shared/court'
 import type { ImportProgress, LibraryInfo, Match, MissingFiles, MissingPart, Palette, ParsedDVW, PlayerRole, ScanResult } from '../shared/types'
 import { saveFile } from './saveFile'
 import { needsPrepare, prepare, probe } from './media'
@@ -687,7 +687,7 @@ export class Library {
   async setCourt(id: string, court: CourtFit | null): Promise<void> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    if (court && !(court.corners?.length === 4 && court.corners.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)) && (court.nearSet1 === '*' || court.nearSet1 === 'a') && (court.changeRule === undefined || court.changeRule === 'every-set' || court.changeRule === 'after-set2') && (court.noSet5Change === undefined || typeof court.noSet5Change === 'boolean') && (court.set5Start === undefined || court.set5Start === 'same-as-set4' || court.set5Start === 'same-as-set1')))
+    if (court && !(court.corners?.length === 4 && court.corners.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y)) && (court.nearSet1 === '*' || court.nearSet1 === 'a') && (court.changeRule === undefined || CHANGE_RULES.includes(court.changeRule)) && (court.noSet5Change === undefined || typeof court.noSet5Change === 'boolean') && (court.set5Start === undefined || court.set5Start === 'same-as-set4' || court.set5Start === 'same-as-set1')))
       throw new Error(t('コートの四隅が不正です'))
     const { court: _old, ...rest } = m
     const next: Match = court ? { ...rest, court } : rest

@@ -3445,4 +3445,8 @@ export const EN: Record<string, string> = {
   "選手の名前を直したり、足したり外したりします。元のスカウトファイルは書き換えません。": "Fix player names, add players or take them out. The scout files themselves aren't changed.",
   "音声": "Sound",
   "最初はチームカラー（設定 → チームのロゴ・色）です": "Starts as the team color (Settings → Team logos and colors)",
+  "動画のサーブから判定しました。第1セットの手前は {0} です。違うときは「コートの準備」の「サーブで確かめる」で直せます": "Read from the serves in the video: {0} is on the near side in set 1. If that is wrong, correct it with “Check by a serve” under “Court setup”",
+  "各セットの最初のサーブから、手前のチームを判定しています…": "Working out the near team from the first serves of each set…",
+  "自分で答える": "Answer it myself",
+  "入れ替えない（全セット同じコート。練習試合など）": "No change (the same side in every set, as in practice matches)",
 }

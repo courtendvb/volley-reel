@@ -9,6 +9,7 @@ import type { TeamLogo } from './logo'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
+import type { CourtSides } from './serveSide'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
 import type { DefenceAverage } from '../internal/defenceReport'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
@@ -389,6 +390,7 @@ export interface Api {
   slideFileTimes(paths: string[]): Promise<Record<string, number | null>>
   grabFrame(matchId: string, sec: number): Promise<string>
   detectCourt(matchId: string): Promise<CourtCorners | null> // the court found in the video
+  courtSides(matchId: string): Promise<CourtSides | null> // the near team and the change rule, read from the serves; null when they don't settle it
   smokePickSlides?: (paths: string[]) => Promise<SlideFile[]> // copies them into the project first
   smokeTouch?: (path: string) => Promise<void> // a file in the project: marked as just changed
   // Team logos (library, by team code) for title cards. Each returns the codes that have one.

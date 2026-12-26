@@ -15,9 +15,10 @@ export interface CourtFit {
 }
 
 // every-set: the sides change every set (set 5: at 8 points). after-set2: only once, after set 2.
-export type ChangeRule = 'every-set' | 'after-set2'
+// never: the same sides in every set, as in some practice matches.
+export type ChangeRule = 'every-set' | 'after-set2' | 'never'
 export type CourtRule = Pick<CourtFit, 'changeRule' | 'noSet5Change' | 'set5Start'>
-export const CHANGE_RULES: readonly ChangeRule[] = ['every-set', 'after-set2']
+export const CHANGE_RULES: readonly ChangeRule[] = ['every-set', 'after-set2', 'never']
 
 export const DEFAULT_CORNERS: CourtFit['corners'] = [
   { x: 0.36, y: 0.28 }, { x: 0.64, y: 0.28 }, { x: 0.14, y: 0.9 }, { x: 0.86, y: 0.9 },
@@ -364,6 +365,7 @@ export function nearestShots(points: Pt[], to: Pt, count: number): number[] {
 // The team on the near side for a rally: swapped every set up to set 4; set 5 starts on the same
 // sides as set 4 and swaps once a team has 8 (the score is the one before the rally).
 export function nearSide(fit: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start'>, play: Pick<Play, 'setNum' | 'score'>): Side {
+  if (fit.changeRule === 'never') return fit.nearSet1
   if (fit.changeRule === 'after-set2') {
     // Sets 1–2 on one side, sets 3–5 on the other; no change at 8 in set 5.
     return play.setNum >= 3 ? other(fit.nearSet1) : fit.nearSet1

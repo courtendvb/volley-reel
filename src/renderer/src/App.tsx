@@ -394,12 +394,12 @@ export function App() {
   }
   // A match on screen without a court grid, the first time this computer shows it: the court is looked for
   // in the video and, when found, left in fitting mode with a bar asking to check it; when not, the bar
-  // offers to fit it by hand. Once the corners are done, which team is near is asked by the first serve
-  // of set 1 played on the video. Each match keeps its own step, so moving to another match and back
+  // offers to fit it by hand. Which team is near is read from the first serves of each set meanwhile; where
+  // they don't settle it, it is asked by the first serve of set 1 played on the video, once the corners are done. Each match keeps its own step, so moving to another match and back
   // goes on where it was; a match counts as asked (vr.courtAsked) only once its steps are done or put
   // off with あとで, so "later" stays later. Started but not done: vr.courtPending, kept over a restart.
   // fit: being fitted by hand.
-  type CourtGuide = { status: 'finding' | 'found' | 'fit' | 'missing' | 'near'; serve?: Play }
+  type CourtGuide = { status: 'finding' | 'found' | 'fit' | 'missing' | 'reading' | 'near'; serve?: Play }
   const [courtGuides, setCourtGuides] = useState<Record<string, CourtGuide>>({})
   const courtGuidesRef = useRef(courtGuides)
   courtGuidesRef.current = courtGuides
@@ -440,6 +440,7 @@ export function App() {
     }
     pend(id, true)
     setGuide(id, { status: 'finding' })
+    api.courtSides(id).catch(() => {}) // begun now, wanted after the corners (settleNear)
     api.detectCourt(id).then(corners => {
       if (!corners) { setGuide(id, { status: 'missing' }); return }
       setCourt(id, { corners, nearSet1: '*' })
@@ -463,10 +464,26 @@ export function App() {
     if (fit) setCourt(id, { ...fit, nearSet1: nearFromServe(serve.side, servedNear) })
     finishGuide(id)
   }
+  // After the corners: the near team and the change rule as the serves in the video show them, else the question.
+  const settleNear = async (id: string) => {
+    setGuide(id, { status: 'reading' })
+    const sides = await api.courtSides(id).catch(() => null)
+    if (courtGuidesRef.current[id]?.status !== 'reading') return // answered by hand meanwhile
+    const fit = latest.current.matches[id]?.court, d = latest.current.dvwsRef?.[id]
+    if (!sides || !fit || !d) {
+      // Asking plays the serve, so not while another match is on screen: back to the corners step until this one is.
+      if (shownMatch.current === id) askNear(id, true); else setGuide(id, { status: 'found' })
+      return
+    }
+    setCourt(id, { ...fit, ...sides })
+    finishGuide(id)
+    const team = d.teams[sides.nearSet1 === '*' ? 0 : 1]
+    setNotice(t('動画のサーブから判定しました。第1セットの手前は {0} です。違うときは「コートの準備」の「サーブで確かめる」で直せます', team.name || team.code))
+  }
   // 完了 on the corners (the bar's or the court tab's): a match at its corners step goes on to the near team.
   const endFitting = (id: string) => {
     setCourtFitting(false)
-    if (isFitStep(courtGuidesRef.current[id])) askNear(id, true)
+    if (isFitStep(courtGuidesRef.current[id])) void settleNear(id)
   }
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
@@ -1606,6 +1623,12 @@ export function App() {
             <>
               <span>{t('コートのグリッドを自動で合わせました。動画のコートの線に合っているか確かめてください。ずれていれば四隅の丸をドラッグして直して「完了」。続けて手前のチームを確かめます')}</span>
               <button className="primary" onClick={() => endFitting(match.id)}>{t('完了')}</button>
+            </>
+          )}
+          {courtGuide.status === 'reading' && (
+            <>
+              <span>{t('各セットの最初のサーブから、手前のチームを判定しています…')}</span>
+              <button onClick={() => askNear(match.id, true)}>{t('自分で答える')}</button>
             </>
           )}
           {courtGuide.status === 'near' && courtGuide.serve && (() => {

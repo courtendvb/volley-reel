@@ -3446,4 +3446,8 @@ export const PT: Record<string, string> = {
   "選手の名前を直したり、足したり外したりします。元のスカウトファイルは書き換えません。": "Corrija nomes, adicione ou remova jogadores. Os arquivos de scout não são alterados.",
   "音声": "Som",
   "最初はチームカラー（設定 → チームのロゴ・色）です": "Começa com a cor da equipe (Configurações → Logos e cores das equipes)",
+  "動画のサーブから判定しました。第1セットの手前は {0} です。違うときは「コートの準備」の「サーブで確かめる」で直せます": "Pelos saques do vídeo, {0} está no lado próximo no set 1. Se estiver errado, corrija com “Verificar por um saque” em “Configuração da quadra”",
+  "各セットの最初のサーブから、手前のチームを判定しています…": "Descobrindo a equipe próxima pelos primeiros saques de cada set…",
+  "自分で答える": "Responder eu mesmo",
+  "入れ替えない（全セット同じコート。練習試合など）": "Sem troca (o mesmo lado em todos os sets, como em jogos-treino)",
 }

@@ -1,7 +1,7 @@
 import { t } from '../../../shared/i18n'
 import type { ChangeRule, CourtFit } from '../../../shared/court'
 
-// When the teams change courts: every set or only after set 2; with every set, whether set 5 also
+// When the teams change courts: every set, only after set 2, or never; with every set, whether set 5 also
 // changes at 8 points (some leagues don't). Each choice is saved at once.
 export function CourtRuleDialog({ fit, onFit, onClose }: { fit: CourtFit; onFit: (fit: CourtFit) => void; onClose: () => void }) {
   const rule: ChangeRule = fit.changeRule ?? 'every-set'
@@ -22,6 +22,7 @@ export function CourtRuleDialog({ fit, onFit, onClose }: { fit: CourtFit; onFit:
             <option value="same-as-set1">{t('第1セットと同じ')}</option>
           </select></label>
         <label className="check"><input type="radio" name="change-rule" checked={rule === 'after-set2'} onChange={() => pick('after-set2')} /> {t('2セット目終了時のみ入れ替える（第1・2セットと第3〜5セットが同じコート）')}</label>
+        <label className="check"><input type="radio" name="change-rule" checked={rule === 'never'} onChange={() => pick('never')} /> {t('入れ替えない（全セット同じコート。練習試合など）')}</label>
         <div className="modal-actions">
           <span className="spacer" />
           <button className="primary" onClick={onClose}>{t('閉じる')}</button>

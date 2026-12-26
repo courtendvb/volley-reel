@@ -1,11 +1,14 @@
-# Writes site/manual/{ja,en,es}/*.html: the same header, chapter list and previous / next links on every
-# page. The Japanese chapters are below; the English and Spanish ones are in body_en.py and body_es.py.
+# Writes site/manual/{ja,en,es,pt,it}/*.html: the same header, chapter list and previous / next links on every
+# page. The Japanese chapters are below; the other languages are in body_en.py, body_es.py,
+# body_pt.py and body_it.py.
 import html
 import os
 import sys
 sys.dont_write_bytecode = True
 import body_en
 import body_es
+import body_pt
+import body_it
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ja') + os.sep
 CH = [
     ('index.html', 'マニュアル', '目次'),
@@ -23,7 +26,7 @@ CH = [
 ]
 SOON = []
 # The languages of the manual, for the switch in every page's header.
-LANGS = [('ja', '日本語'), ('en', 'English'), ('es', 'Español')]
+LANGS = [('ja', '日本語'), ('en', 'English'), ('es', 'Español'), ('pt', 'Português'), ('it', 'Italiano')]
 
 def switch(lang, f):
     return ''.join(f'\n      <a href="../{code}/{f}" hreflang="{code}" lang="{code}">{name}</a>' for code, name in LANGS if code != lang)
@@ -150,7 +153,7 @@ BODY['01-start.html'] = '''
 </ol>
 <p>Mac 版も、新しい版が出るとアプリの上に知らせが出て、<span class="ui">再起動して更新</span>で入れ替わります。アプリは「アプリケーション」フォルダから開いてください。ディスクイメージやダウンロードした場所から開いているときは入れ替えられず、知らせだけが出ます。そのときは製品サイトから入れ直します。Mac 版は、Windows 版より出る回数が少なくなります。</p>
 <h3 id="language">アプリの言語</h3>
-<p><span class="ui">設定</span>の<span class="ui">言語と画面</span>で、日本語・English・Español・Português (Brasil)・Italiano を選べます。ポルトガル語とイタリア語のマニュアルはまだないので、アプリからは英語版が開きます。</p>
+<p><span class="ui">設定</span>の<span class="ui">言語と画面</span>で、日本語・English・Español・Português (Brasil)・Italiano を選べます。アプリから開くマニュアルも、選んだ言語のものになります。</p>
 
 <h2 id="login">ログインと 14 日のお試し</h2>
 <p>ログインしなくても、1 試合を取り込んで編集まで試せます。2 試合目からの取り込みと、すべての書き出しにはログインが要ります。</p>
@@ -859,8 +862,8 @@ def other_page(lang, m, i, body):
 def figure(src, cap, narrow):
     return f'<figure class="{"m-shot narrow" if narrow else "m-shot"}"><img src="{src}" alt="{html.escape(cap)}" loading="lazy"><figcaption>{cap}</figcaption></figure>'
 
-# English screenshots serve both: the app's screens in English.
-for lang, m in (('en', body_en), ('es', body_es)):
+# English screenshots serve all of them: the app's screens in English.
+for lang, m in (('en', body_en), ('es', body_es), ('pt', body_pt), ('it', body_it)):
     bodies = m.build(lambda name, cap, narrow=False: figure(f'../img/en/{name}.jpg', cap, narrow),
                      lambda path, cap, narrow=False: figure(f'../../img/{path}', cap, narrow))
     cards = '\n  '.join(f'<li><a href="{f}"><b><i>{n}</i>{title}</b><span>{desc}</span></a></li>' for n, (f, title, desc) in enumerate(m.CH) if n)

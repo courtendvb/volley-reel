@@ -49,7 +49,7 @@ def build(shot, site_shot):
 </ol>
 <p>The Mac app also tells you at the top of the window when a new version is out, and <span class="ui">Restart to update</span> puts it in. Open the app from the Applications folder: when it runs from the disk image or from where it was downloaded, it can only tell you, and you install the new version from the product site. New versions come out less often for Mac than for Windows.</p>
 <h3 id="language">The app's language</h3>
-<p><span class="ui">Settings</span> → <span class="ui">Language and display</span> offers 日本語, English, Español, Português (Brasil) and Italiano. There is no manual in Portuguese or Italian yet, so the app opens this English one.</p>
+<p><span class="ui">Settings</span> → <span class="ui">Language and display</span> offers 日本語, English, Español, Português (Brasil) and Italiano.</p>
 
 <h2 id="login">Signing in and the 14-day trial</h2>
 <p>Without signing in you can import one match and edit with it. Importing a second match and every kind of export need you to sign in.</p>

@@ -1,15 +1,15 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import type { Grade } from '../shared/analysis'
-import { pinPick, type Pin } from '../shared/analysisPick'
-import { effectName, tempoName } from '../shared/labels'
-import { JumpContext } from '../renderer/src/components/AnalysisJump'
-import type { ReportMatch } from '../shared/report'
-import type { CodeTable } from '../shared/codeTable'
-import type { Match, ParsedDVW } from '../shared/types'
-import { t } from '../shared/i18n'
-import { DEFENCE_AFTERS, DEFENCE_ENDS, DEFENCE_SPLITS, defenceAverage, defenceReport, type DefenceAverage, type DefenceAfter, type DefenceEnd, type DefenceLine, type DefenceSplit } from './defenceReport'
+import type { Grade } from '../../../shared/analysis'
+import { pinPick, type Pin } from '../../../shared/analysisPick'
+import { effectName, tempoName } from '../../../shared/labels'
+import { JumpContext } from './AnalysisJump'
+import type { ReportMatch } from '../../../shared/report'
+import type { CodeTable } from '../../../shared/codeTable'
+import type { Match, ParsedDVW } from '../../../shared/types'
+import { t } from '../../../shared/i18n'
+import { DEFENCE_AFTERS, DEFENCE_ENDS, DEFENCE_SPLITS, defenceAverage, defenceReport, type DefenceAverage, type DefenceAfter, type DefenceEnd, type DefenceLine, type DefenceSplit } from '../../../shared/defenceReport'
 
-// The 分析 window's ディフェンス tab (the team's own, for the accounts allowed it): where the opponents' attacks
+// The 分析 window's ディフェンス tab: where the opponents' attacks
 // ended, as one bar for the team and one per rotation, attack type or reception, each with the all-team average of
 // the same row (both teams in every match of the project's season in the library) under it. The kept-up part is shaded by how the rally went on. A part of the team's bars shows its attacks in the play list when clicked.
 const ENDS: Record<DefenceEnd, string> = { block: 'ブロックで得点', kept: '決めさせず継続', error: '相手のミス', kill: '決められた' }

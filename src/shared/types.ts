@@ -10,7 +10,7 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
-import type { DefenceAverage } from '../internal/defenceReport'
+import type { DefenceAverage } from './defenceReport'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
@@ -302,7 +302,7 @@ export interface Api {
   useSeason(id: string): Promise<void>
   copySeason(from: string, to: string): Promise<void> // what the library keeps for a season (logos, colours, positions, rosters), for a copy of it
   setMatchSeason(ids: string[], season: string): Promise<LibraryInfo> // '' none
-  defenceAverage(season: string): Promise<DefenceAverage> // over the library's matches of the season (チーム専用; internal/defenceReport.ts)
+  defenceAverage(season: string): Promise<DefenceAverage> // over the library's matches of the season (shared/defenceReport.ts)
   pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>

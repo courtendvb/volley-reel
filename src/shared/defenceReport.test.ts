@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ParsedDVW, Play } from '../shared/types'
+import type { ParsedDVW, Play } from './types'
 import { defenceAverage, defenceReport } from './defenceReport'
 
 let id = 0

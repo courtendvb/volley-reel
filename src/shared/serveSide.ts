@@ -74,13 +74,25 @@ export const CLIP_BEFORE = 1.5 // seconds before the scout's time
 export const CLIP_FRAMES = 198
 
 type Serve = Pick<Play, 'skill' | 'setNum' | 'score' | 'side' | 'time'>
-const partOf = (p: Pick<Play, 'setNum' | 'score'>) => `${p.setNum}${p.setNum === 5 && Math.max(p.score.home, p.score.away) >= 8 ? '+' : ''}`
+const lead = (p: Pick<Play, 'score'>) => Math.max(p.score.home, p.score.away)
+// The stretches of a match the sides stay put in: the sets, with set 5 split at 8 points and set 3 at 13.
+const partOf = (p: Pick<Play, 'setNum' | 'score'>) => `${p.setNum}${(p.setNum === 5 && lead(p) >= 8) || (p.setNum === 3 && lead(p) >= 13) ? '+' : ''}`
+// A best of three gone to set 3 (one set each, no set 4), where high school matches change sides at 13. Whoever
+// leads in a set's last rally won it.
+function decidedInSet3(plays: readonly Pick<Play, 'setNum' | 'score'>[]): boolean {
+  const last = new Map<number, Pick<Play, 'score'>>()
+  for (const p of plays) last.set(p.setNum, p)
+  const home = (n: number) => { const s = last.get(n)?.score; return s && s.home !== s.away ? s.home > s.away : null }
+  return Math.max(...last.keys()) === 3 && home(1) !== null && home(2) !== null && home(1) !== home(2)
+}
 // In rounds: the first serve of every set, then the second of every set, and so on.
 export function servesToRead<T extends Serve>(plays: readonly T[]): T[][] {
-  const count = new Map<string, number>(), rounds: T[][] = Array.from({ length: SERVES_READ }, () => [])
+  const count = new Map<string, number>(), rounds: T[][] = Array.from({ length: SERVES_READ }, () => []), split3 = decidedInSet3(plays)
   for (const p of plays) {
     if (p.skill !== 'S') continue
-    const part = partOf(p), n = count.get(part) ?? 0
+    const part = partOf(p)
+    if (part === '3+' && !split3) continue
+    const n = count.get(part) ?? 0
     count.set(part, n + 1)
     rounds[n]?.push(p)
   }
@@ -96,6 +108,7 @@ const SURE_RULE = 12 // and a change rule other than the one in use: four serves
 
 const RULES: CourtRule[] = CHANGE_RULES.flatMap((changeRule): CourtRule[] => changeRule !== 'every-set' ? [{ changeRule }]
   : [{}, { noSet5Change: true }, { set5Start: 'same-as-set1' }, { set5Start: 'same-as-set1', noSet5Change: true }])
+const RULES_SET3: CourtRule[] = [{ set3Change: 'same-as-set1' }, { set3Change: 'same-as-set2' }] // only where set 3 was read from 13 on too
 
 const agrees = (s: CourtSides, r: ServeRead) => Math.max(-MOST, Math.min(MOST, r.lean)) * (nearSide(s, r.play) === r.play.side ? 1 : -1)
 
@@ -113,9 +126,10 @@ export function settled(reads: readonly ServeRead[]): boolean {
 // team. The rule in use stays unless another fits clearly better.
 export function sidesFromServes(reads: readonly ServeRead[], rule: CourtRule = {}): CourtSides | null {
   const fits = (s: CourtSides) => reads.reduce((sum, r) => sum + agrees(s, r), 0)
+  const rules = reads.some(r => partOf(r.play) === '3+') ? [...RULES, ...RULES_SET3] : RULES
   const best = (nearSet1: Side) => {
     let pick: CourtSides = { nearSet1, ...rule }, top = fits(pick)
-    for (const r of RULES) {
+    for (const r of rules) {
       const s = { nearSet1, ...r }, v = fits(s) - SURE_RULE
       if (v > top) { pick = s; top = v }
     }

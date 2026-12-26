@@ -75,6 +75,13 @@ describe('sides', () => {
     expect(nearSide({ ...fit, set5Start: 'same-as-set4' }, { setNum: 5, score: { home: 0, away: 0 } })).toBe('a')
   })
 
+  it('changes at 13 in set 3 too under set3Change', () => {
+    const at = (set3Change: CourtFit['set3Change'], setNum: number, home: number) => nearSide({ ...fit, set3Change }, { setNum, score: { home, away: 3 } })
+    expect([at('same-as-set1', 3, 12), at('same-as-set1', 3, 13)]).toEqual(['*', 'a'])
+    expect([at('same-as-set2', 3, 12), at('same-as-set2', 3, 13)]).toEqual(['a', '*'])
+    expect([at(undefined, 3, 12), at(undefined, 3, 13)]).toEqual(['*', '*'])
+    expect([at('same-as-set1', 1, 13), at('same-as-set1', 2, 13)]).toEqual(['*', 'a'])
+  })
   it('never changes under never', () => {
     for (const setNum of [1, 2, 3, 4, 5]) for (const home of [0, 8]) expect(nearSide({ ...fit, changeRule: 'never' }, { setNum, score: { home, away: 0 } })).toBe(fit.nearSet1)
   })

@@ -384,7 +384,7 @@ export function App() {
       const corners = await api.detectCourt(id)
       if (!corners) { setNotice(t('コートを見つけられませんでした。四隅を手で合わせてください')); return }
       const old = matches[id]?.court
-      setCourt(id, { corners, nearSet1: old?.nearSet1 ?? '*', ...(old?.changeRule ? { changeRule: old.changeRule } : {}), ...(old?.noSet5Change ? { noSet5Change: true } : {}), ...(old?.set5Start ? { set5Start: old.set5Start } : {}) })
+      setCourt(id, { corners, nearSet1: old?.nearSet1 ?? '*', ...(old?.changeRule ? { changeRule: old.changeRule } : {}), ...(old?.noSet5Change ? { noSet5Change: true } : {}), ...(old?.set5Start ? { set5Start: old.set5Start } : {}), ...(old?.set3Change ? { set3Change: old.set3Change } : {}) })
       if (courtGuidesRef.current[id]) setGuide(id, { status: 'found' })
       setCourtFitting(true)
       setNotice(t('コートの候補を置きました。線に合っているか確かめて、ずれていれば四隅を直してください'))

@@ -3466,4 +3466,7 @@ export const EN: Record<string, string> = {
   "1 回で得点": "Scored at once",
   "割合（%）": "Share (%)",
   "割合はすべて相手のアタックの打数に対するものです。「決めさせず継続」は、ブロックに当たって相手側に戻った球など、ディグ以外で続いたものも含みます。ローテは {0} のローテーション。全チーム平均は、プロジェクトのシーズンに入っている倉庫の全試合（シーズンを使わないプロジェクトでは、その全試合）の、両チームの同じ行の割合です。レセプションアタックは、相手のレセプションからの最初の攻撃、トランジションアタックはそれ以外の攻撃です。緑の濃さは、継続したあとの結果です。「1 回で得点」は自分たちの次の攻撃で決めたもの、「その後に得点」はさらに続いたものや相手のミスでラリーを取ったもの、「最後は失点」はラリーを落としたものです。打数が少ない行は割合が大きく動きます": "Every share is of the opponents' attack attempts. \"Kept in play\" includes balls that stayed alive without a dig, such as those off the block back to the opponents. The rotation is {0}'s. The all-team average is the same row for both teams in every match of the project's season in the library (with no season, every match of the project). A reception attack is the opponents' first one after their reception; every other one is a transition attack. The shades of green show how the rally went on after the ball was kept in play: \"Scored at once\" with our next attack, \"Scored later\" after longer play or on their error, \"Rally lost\" when they took it. Shares in rows with few attempts move a lot",
+  "相手セット配分": "Opponents' set distribution",
+  "相手がレセプションから最初に打った攻撃を、レセプションの評価ごとに攻撃の種類で分けた割合です。打数はアタックだけで数えます（打てずに返した球は入りません）": "The opponents' first attack after their reception, by attack type for each reception grade. Only attacks are counted (balls sent back without a hit are not)",
+  "レセプションからの攻撃がありません": "No attacks after a reception",
 }

@@ -3466,4 +3466,7 @@ export const ES: Record<string, string> = {
   "1 回で得点": "Punto a la primera",
   "割合（%）": "Porcentaje (%)",
   "割合はすべて相手のアタックの打数に対するものです。「決めさせず継続」は、ブロックに当たって相手側に戻った球など、ディグ以外で続いたものも含みます。ローテは {0} のローテーション。全チーム平均は、プロジェクトのシーズンに入っている倉庫の全試合（シーズンを使わないプロジェクトでは、その全試合）の、両チームの同じ行の割合です。レセプションアタックは、相手のレセプションからの最初の攻撃、トランジションアタックはそれ以外の攻撃です。緑の濃さは、継続したあとの結果です。「1 回で得点」は自分たちの次の攻撃で決めたもの、「その後に得点」はさらに続いたものや相手のミスでラリーを取ったもの、「最後は失点」はラリーを落としたものです。打数が少ない行は割合が大きく動きます": "Todos los porcentajes son sobre los ataques del rival. «Sigue en juego» incluye los balones que siguieron sin defensa, como los que tocan el bloqueo y vuelven al rival. La rotación es la de {0}. El promedio de todos los equipos es la misma fila para ambos equipos en todos los partidos de la biblioteca de la temporada del proyecto (sin temporada, todos los del proyecto). El ataque de recepción es el primero del rival tras su recepción; los demás son de transición. Los tonos de verde muestran cómo siguió el rally después de mantener el balón en juego: «Punto a la primera», con nuestro siguiente ataque; «Punto después», tras más juego o por error del rival; «Rally perdido», si lo ganó el rival. Con pocos ataques, el porcentaje de la fila varía mucho",
+  "相手セット配分": "Distribución de colocación rival",
+  "相手がレセプションから最初に打った攻撃を、レセプションの評価ごとに攻撃の種類で分けた割合です。打数はアタックだけで数えます（打てずに返した球は入りません）": "Primer ataque del rival tras su recepción, por tipo de ataque según la calidad de la recepción. Solo se cuentan los ataques (no los balones devueltos sin atacar)",
+  "レセプションからの攻撃がありません": "No hay ataques tras recepción",
 }

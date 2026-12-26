@@ -42,6 +42,11 @@ describe('the defence report', () => {
     expect(rows('reception')).toEqual([['#', 3], ['-', 1], ['trans', 1]])
     expect(defenceReport([{ id: 'm', d, side: 'a', label: 'x' }]).rows.rotation.map(x => x.key)).toEqual(['6'])
   })
+  it('counts what the opponents set after each reception grade, not the transition attacks', () => {
+    expect(r.sets.map(x => [x.key, x.att, x.types.H?.n])).toEqual([['', 4, 4], ['#', 3, 3], ['-', 1, 1]])
+    expect(r.sets[1].types.H.pin).toEqual({ m: [dug.id, recycled.id, r.total.pins.block.m[0]] })
+    expect(r.sets[1].types.Q).toBeUndefined()
+  })
   it('averages both teams over every match, row by row', () => {
     const a = defenceAverage([d])
     expect(a.total).toMatchObject({ att: 6, n: { block: 1, kept: 2, error: 1, kill: 2 } })

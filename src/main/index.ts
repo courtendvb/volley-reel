@@ -721,8 +721,8 @@ function registerIpc(): void {
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
     const [, name = 'index.html', hash = ''] = (page ?? '').match(/^([0-9a-z-]+\.html)(#[0-9a-z-]+)?$/) ?? []
-    const lang = getLang(), written = lang === 'pt' || lang === 'it' ? 'en' : lang // no manual in Portuguese or Italian yet
-    return shell.openExternal(pathToFileURL(join(site, 'manual', written, name)).href + hash)
+    const lang = getLang()
+    return shell.openExternal(pathToFileURL(join(site, 'manual', lang, name)).href + hash)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 

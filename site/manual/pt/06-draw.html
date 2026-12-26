@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Desenhar no vídeo — SyncScout Video Editor Manual</title>
+<meta name="description" content="Objetos e texto, tempo, câmera lenta e pausas, cartões de título, slides">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Site do produto</a>
+      <a href="../../index.html#download">Baixar</a>
+      <a href="../ja/06-draw.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/06-draw.html" hreflang="en" lang="en">English</a>
+      <a href="../es/06-draw.html" hreflang="es" lang="es">Español</a>
+      <a href="../it/06-draw.html" hreflang="it" lang="it">Italiano</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Sumário</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeiros passos</a></li>
+        <li><a href="02-import.html">2. Importar partidas</a></li>
+        <li><a href="03-project.html">3. Criar um projeto</a></li>
+        <li><a href="04-find.html">4. Encontrar jogadas</a></li>
+        <li><a href="05-scene.html">5. Cenas e vídeos</a></li>
+        <li><a href="06-draw.html" aria-current="page">6. Desenhar no vídeo</a></li>
+        <li><a href="07-court.html">7. Sobreposições na quadra</a></li>
+        <li><a href="08-data.html">8. Slides de dados e relatórios</a></li>
+        <li><a href="09-compare.html">9. Vídeos de comparação</a></li>
+        <li><a href="10-export.html">10. Exportação em detalhes</a></li>
+        <li><a href="11-help.html">11. Solução de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>6. Desenhar no vídeo</h1>
+<p class="m-lead">Desenhe manchetes, setas, círculos, texto e imagens num clipe, defina quando aparecem e use câmera lenta ou pausas para marcar o ponto.</p>
+<figure class="m-shot"><img src="../../img/finish-annotate.jpg" alt="Um ataque com manchete, um círculo no bloqueio duplo, uma seta para a quadra livre e uma nota." loading="lazy"><figcaption>Um ataque com manchete, um círculo no bloqueio duplo, uma seta para a quadra livre e uma nota.</figcaption></figure>
+<h2 id="tools">Ferramentas de desenho</h2>
+<p>Selecione um clipe de uma cena, abra a aba <span class="ui">Objetos</span>, escolha uma ferramenta e arraste sobre o vídeo.</p>
+<figure class="m-shot narrow"><img src="../img/en/objects.jpg" alt="A aba Objetos: ferramentas em cima, o estilo do próximo objeto embaixo." loading="lazy"><figcaption>A aba Objetos: ferramentas em cima, o estilo do próximo objeto embaixo.</figcaption></figure>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Ferramenta</th><th>Tecla</th><th>Como usar</th></tr></thead>
+  <tbody>
+    <tr><td>Selecionar</td><td><kbd>V</kbd></td><td>Selecione e mova objetos; redimensione pelas alças. <kbd>Shift</kbd> + clique seleciona vários.</td></tr>
+    <tr><td>Texto</td><td><kbd>T</kbd></td><td>Clique e digite. <kbd>Alt</kbd> + <kbd>Enter</kbd> começa uma linha nova.</td></tr>
+    <tr><td>Seta, seta curva</td><td><kbd>A</kbd></td><td>Arraste do início ao fim. Segure <kbd>Shift</kbd> para ficar reta na vertical ou horizontal. Curve a seta curva pelo ponto azul.</td></tr>
+    <tr><td>Círculo, retângulo, triângulo</td><td><kbd>C</kbd> <kbd>R</kbd> <kbd>G</kbd></td><td>Arraste para desenhar. Um triângulo mostra os caminhos abertos a partir de um ponto de ataque.</td></tr>
+    <tr><td>Linha quebrada, polígono</td><td><kbd>L</kbd> <kbd>P</kbd></td><td>Clique para marcar os pontos; clique duplo ou <kbd>Enter</kbd> para terminar. <kbd>Shift</kbd> mantém a linha reta; <kbd>Backspace</kbd> tira o último ponto.</td></tr>
+    <tr><td>Mão livre</td><td></td><td>Desenha a linha que você arrasta.</td></tr>
+    <tr><td>Círculos numerados</td><td></td><td>Cada clique coloca o número seguinte.</td></tr>
+    <tr><td>Retângulo e cilindro na quadra</td><td></td><td>Colocados no chão na perspectiva da quadra. Precisa da quadra ajustada.</td></tr>
+    <tr><td>Imagem / PDF</td><td></td><td>Põe no vídeo uma imagem, ou a primeira página de um PDF.</td></tr>
+    <tr><td>Pintar zonas</td><td></td><td>Escolha zonas (9 ou 81 casas) numa quadra pequena e pinte-as no vídeo.</td></tr>
+  </tbody>
+</table></div>
+<p>Defina o estilo (cor, espessura e tipo de linha, pontas de seta, preenchimento, cor e tamanho do texto, negrito, contorno, caixa) antes de desenhar, ou selecione um objeto e altere. <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> copia objetos e <kbd>Ctrl</kbd> + <kbd>Z</kbd> desfaz.</p>
+
+<h2 id="arrange">Alinhar objetos</h2>
+<p>Com objetos selecionados, aparece <b>Organizar</b> na área de estilo, também em cartões de título e slides. Objetos agrupados movem juntos.</p>
+<ul class="dots">
+  <li><b>Alinhar</b>: selecione vários e escolha esquerda, centro, direita, topo, meio ou base. Um objeto sozinho se alinha à imagem.</li>
+  <li><b>Distribuir</b>: com três ou mais, espaça por igual na horizontal ou vertical; os dois das pontas ficam.</li>
+  <li><b>Centralizar na imagem</b>: leva a seleção ao meio, mantendo a disposição.</li>
+  <li><b>Guias inteligentes</b>: objetos arrastados se prendem às bordas e centros dos outros e da imagem, com uma linha rosa. Segure <kbd>Alt</kbd> para mover livremente.</li>
+</ul>
+
+<h2 id="headline">Manchete</h2>
+<p>O texto digitado na caixa <b>Manchete</b> aparece grande no centro superior do vídeo, para a única coisa que o clipe deve dizer.</p>
+
+<h2 id="time">Tempo e movimento</h2>
+<ul class="dots">
+  <li>A barra <b>Tempo de exibição</b> mostra quando o objeto selecionado aparece e some; arraste as pontas.</li>
+  <li><b>Fade de entrada</b> define quanto demora a aparecer; <b>Animação de desenho</b> desenha linhas e círculos aos poucos.</li>
+  <li><b>Destaque</b> (pulsar, piscar, onda) continua chamando o olhar enquanto aparece.</li>
+  <li><b>Aparece em</b> escolhe só este clipe, ou todos os clipes do marcador, da cena ou do vídeo.</li>
+</ul>
+
+<h2 id="slow">Câmera lenta e pausas</h2>
+<p>Na aba <span class="ui">Clipes</span>, clique em <span class="ui">+ Lenta</span> ou <span class="ui">+ Pausa</span> no momento desejado. A câmera lenta toca um segundo na metade da velocidade; a pausa congela a imagem por dois segundos. Mude o trecho, a velocidade e a duração embaixo. Mostre objetos durante a pausa para ter tempo de explicar.</p>
+
+<h2 id="cards">Cartões de título</h2>
+<figure class="m-shot"><img src="../../img/finish-card.jpg" alt="Um cartão de título no começo de um marcador." loading="lazy"><figcaption>Um cartão de título no começo de um marcador.</figcaption></figure>
+<p>Cartões com um nome podem abrir o vídeo, cada cena e cada marcador; as chaves <span class="ui">Cartão</span> ligam e desligam. Abra um cartão com ⚙ para editar o texto, o lugar e o tamanho do título, e os objetos (logos das equipes entram como objetos). O mesmo layout pode ser copiado para os outros tipos de cartão.</p>
+
+<h2 id="slides">Adicionar slides</h2>
+<p>Coloque slides de explicação entre clipes clicando com o botão direito num clipe da cena ou no título de um marcador.</p>
+<ul class="dots">
+  <li><span class="ui">+ Tela como slide</span> (aba Clipes): um slide com o quadro atual de fundo, para desenhar em cima.</li>
+  <li><span class="ui">Slide em branco</span>: um slide liso na cor do cartão de título.</li>
+  <li><span class="ui">Carregar PDF / imagens…</span>: um slide por página, por exemplo de um PowerPoint salvo em PDF. Um PDF revisado pode ser carregado de novo.</li>
+</ul>
+
+<h2 id="palette">Paleta</h2>
+<p>Selecione uma combinação de objetos que você usa muito e clique em <span class="ui">Salvar seleção</span> para guardá-la na paleta, no canto inferior direito, disponível também em outros projetos.</p>
+<p>✎ à direita da barra de reprodução é o <b>modo de edição</b>: recolhe as colunas laterais e mostra o vídeo e a edição maiores. Ali, a paleta abre no botão ao lado de ✎. Clique em ✎ de novo para voltar.</p>
+    <nav class="m-pager" aria-label="Capítulo anterior e próximo"><a class="prev" href="05-scene.html"><small>Anterior</small>Cenas e vídeos</a><a class="next" href="07-court.html"><small>Próximo</small>Sobreposições na quadra</a></nav>
+  </main>
+</div>
+</body>
+</html>

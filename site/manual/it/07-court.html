@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="it">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grafiche sul campo — SyncScout Video Editor Manuale</title>
+<meta name="description" content="Zone, traiettorie, heatmap, coni, distribuzione delle alzate, grafiche automatiche">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manuale</small></a></span>
+    <nav class="nav" aria-label="Sito">
+      <a href="../../index.html">Sito del prodotto</a>
+      <a href="../../index.html#download">Scarica</a>
+      <a href="../ja/07-court.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/07-court.html" hreflang="en" lang="en">English</a>
+      <a href="../es/07-court.html" hreflang="es" lang="es">Español</a>
+      <a href="../pt/07-court.html" hreflang="pt" lang="pt">Português</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capitoli">
+    <h2>Indice</h2>
+    <ol>
+        <li><a href="index.html">Manuale</a></li>
+        <li><a href="01-start.html">1. Per iniziare</a></li>
+        <li><a href="02-import.html">2. Importare le partite</a></li>
+        <li><a href="03-project.html">3. Creare un progetto</a></li>
+        <li><a href="04-find.html">4. Trovare le azioni</a></li>
+        <li><a href="05-scene.html">5. Scene e video</a></li>
+        <li><a href="06-draw.html">6. Disegnare sul video</a></li>
+        <li><a href="07-court.html" aria-current="page">7. Grafiche sul campo</a></li>
+        <li><a href="08-data.html">8. Slide dati e report</a></li>
+        <li><a href="09-compare.html">9. Video di confronto</a></li>
+        <li><a href="10-export.html">10. L'esportazione in dettaglio</a></li>
+        <li><a href="11-help.html">11. Risoluzione dei problemi</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>7. Grafiche sul campo</h1>
+<p class="m-lead">Per le partite con la griglia adattata, le posizioni del file di scout si possono disegnare sul campo. Le opzioni sono nella scheda <span class="ui">Mostra</span> sotto il video. Ha due metà: <span class="ui">Campo ed effetti</span>, per ciò che si disegna sul campo, e <span class="ui">Punteggio e didascalie</span>, per il tabellone e il resto.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="La scheda Mostra: questa azione, dopo la caduta e le tendenze del giocatore. L&#x27;impostazione del campo è ripiegata sotto." loading="lazy"><figcaption>La scheda Mostra: questa azione, dopo la caduta e le tendenze del giocatore. L'impostazione del campo è ripiegata sotto.</figcaption></figure>
+<h2 id="prepare">Impostazione campo</h2>
+<p>Ripiegata in fondo a <span class="ui">Campo ed effetti</span>. Una volta adattata per la partita, serve raramente.</p>
+<p>Adatta gli angoli della griglia e <b>Squadra vicina (1º set)</b> (<a href="03-project.html#court">capitolo 3</a>). Se la griglia si vede, la sua intensità e la sua estensione (tutto il campo, metà alta o metà bassa) sono in cima alla scheda <span class="ui">Mostra</span>. ⚙ ne cambia colore e spessore.</p>
+
+<h2 id="one">Questa azione</h2>
+<p>Ciò che si disegna per l'azione selezionata nell'elenco o nella scena.</p>
+<ul class="dots">
+  <li><b>Zona</b>: la zona di partenza in verde e quella di arrivo in rosso, unite da una freccia. Si possono mostrare le sottozone o i punti cliccati dallo scout.</li>
+  <li><b>Effetto nel punto di caduta</b>: un effetto, come un anello che si allarga, dove cade la battuta o l'attacco. Regola il momento sulla palla nel video.</li>
+  <li><b>Valutazione</b>: con una ricezione o difesa selezionata, il simbolo della valutazione (# + ! − / =) compare a colori sopra il punto del tocco, per circa 3 secondi dal tocco.</li>
+  <li><b>Dopo la caduta</b>: <b>Badge dell'esito</b> mostra un'icona del risultato (stella per ace o punto, croce per errore, scudo per murato). <b>Colora in base all'esito</b> colora la traiettoria.</li>
+</ul>
+<figure class="m-shot"><img src="../../img/court-zone.jpg" alt="La zona di partenza (verde) e quella di arrivo (rossa) di un attacco, unite da una freccia." loading="lazy"><figcaption>La zona di partenza (verde) e quella di arrivo (rossa) di un attacco, unite da una freccia.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="La traiettoria di un attacco, dall&#x27;altezza del colpo a dove è caduto." loading="lazy"><figcaption>La traiettoria di un attacco, dall'altezza del colpo a dove è caduto.</figcaption></figure>
+<h2 id="all">Tendenze di questo giocatore</h2>
+<p>Con una battuta, un attacco, un'alzata, una ricezione o una difesa selezionata, le azioni di quel giocatore di tutte le partite vengono disegnate insieme. Battuta, attacco, alzata, e ricezione e difesa conservano ognuna le proprie opzioni. <b>Azioni</b> sceglie tutte le partite, oppure solo questa partita, scena, marcatore o scambio.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Grafica</th><th>Cosa mostra</th></tr></thead>
+  <tbody>
+    <tr><td>Heatmap</td><td>Dove ha tirato il giocatore, con l'intensità del colore. Clicca sul campo per elencare le cinque più vicine.</td></tr>
+    <tr><td>Traiettorie di battuta</td><td>Tutte le battute del giocatore volano insieme a quella selezionata.</td></tr>
+    <tr><td>Punti di caduta</td><td>I punti di caduta come puntini. Premi un punto per andare a quell'azione.</td></tr>
+    <tr><td>Coni</td><td>Cinque direzioni a ventaglio dal punto d'attacco, con la quota di ciascuna.</td></tr>
+    <tr><td>Grafico</td><td>Il grafico delle direzioni del giocatore, colorato per esito, in un angolo.</td></tr>
+    <tr><td>Valutazione al tocco</td><td>Con una ricezione o difesa selezionata, le ricezioni (difese) del giocatore di tutte le partite come simboli di valutazione nel punto del tocco.</td></tr>
+    <tr><td>Valutazione per zona</td><td>La quota di # e + di ogni zona e il conteggio di ogni simbolo, sul pavimento: più verde con quota alta, più rosso con quota bassa. Diviso per <b>Dove è stata giocata</b> (la zona del tocco: aree forti e deboli) o <b>Da dove è arrivata</b> (la zona da cui è partita la battuta, mostrata dall'altra parte). Le difese si basano sempre su dove sono state giocate.</td></tr>
+    <tr><td>Filtri</td><td>Per le due grafiche sopra. Ricezioni per tipo di <b>battuta</b> (in salto, float in salto, float); difese per <b>tocco del muro</b> (escluse come al solito; oppure incluse, o solo quelle toccate) e per <b>colpo d'attacco</b> (attacchi forti, o pallonetti e colpi leggeri). Il tocco del muro è il muro della propria squadra inserito subito prima della difesa.</td></tr>
+    <tr><td>Distribuzione delle alzate</td><td>Con un'alzata o l'attacco seguente selezionato, dove quel palleggiatore ha alzato in quella rotazione, sul campo o come grafico.</td></tr>
+  </tbody>
+</table></div>
+<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="Le traiettorie di battuta di un giocatore con una heatmap delle cadute." loading="lazy"><figcaption>Le traiettorie di battuta di un giocatore con una heatmap delle cadute.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Cinque coni dal punto d&#x27;attacco di un attaccante, con le loro quote." loading="lazy"><figcaption>Cinque coni dal punto d'attacco di un attaccante, con le loro quote.</figcaption></figure>
+<h2 id="auto">Grafiche automatiche</h2>
+<p>In <span class="ui">Punteggio e didascalie</span> scegli cosa compare sulle clip. <b>Intero video</b> vale per tutte le clip del video, <b>Questa clip</b> solo per quella selezionata.</p>
+<ul class="dots">
+  <li><b>Tabellone</b>: punti e set prima dello scambio. La nostra squadra è a sinistra.</li>
+  <li><b>Didascalia</b>: numero, nome, fondamentale e valutazione del giocatore. Il nome si può riscrivere per tutti i video, per questo video o per questa clip.</li>
+  <li><b>Grafiche di analisi</b>: se "Questa azione" e "Tendenze di questo giocatore" compaiono su quella clip.</li>
+  <li><b>Velocità di battuta</b>: segna il colpo di battuta e il tocco del ricevitore nella scheda <span class="ui">Correggi dati</span> per mostrare la velocità media.</li>
+  <li><b>Rotazione</b>: i sei giocatori di ogni squadra su un piccolo campo, la squadra vicina in basso.</li>
+  <li><b>Prob. vitt.</b>: la probabilità che la squadra analizzata vinca il set, come numero e linea che si muovono a ogni tocco. Imposta la posizione su <span class="ui">In basso, a tutta larghezza (monitor)</span> nelle impostazioni del video per mostrare invece la linea di tutto il set in fondo all'immagine, con una linea verticale sul momento attuale. Con il monitor, spunta <span class="ui">Mostra la variazione vicino all'azione</span> per vedere ogni variazione sopra il giocatore che ha toccato la palla (nelle partite con la griglia del campo). Il <a href="08-data.html#winprob">capitolo 8</a> spiega i numeri.</li>
+</ul>
+<p>La scheda decide se compaiono. Posizione, dimensione, grafica e colori si cambiano in <span class="ui">Impostazioni del video</span> (<a href="10-export.html">capitolo 10</a>).</p>
+<p>Le impostazioni della scheda Mostra vengono salvate con ogni video.</p>
+    <nav class="m-pager" aria-label="Capitolo precedente e successivo"><a class="prev" href="06-draw.html"><small>Precedente</small>Disegnare sul video</a><a class="next" href="08-data.html"><small>Successivo</small>Slide dati e report</a></nav>
+  </main>
+</div>
+</body>
+</html>

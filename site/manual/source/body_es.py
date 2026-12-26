@@ -49,7 +49,7 @@ def build(shot, site_shot):
 </ol>
 <p>La app para Mac también avisa arriba cuando hay una versión nueva, y <span class="ui">Reiniciar para actualizar</span> la instala. Abre la app desde la carpeta Aplicaciones: si se ejecuta desde la imagen de disco o desde donde se descargó, solo puede avisar, y la versión nueva se instala desde el sitio. Para Mac salen versiones nuevas con menos frecuencia que para Windows.</p>
 <h3 id="language">El idioma de la app</h3>
-<p>En <span class="ui">Configuración</span> → <span class="ui">Idioma y pantalla</span> puedes elegir 日本語, English, Español, Português (Brasil) e Italiano. Todavía no hay manual en portugués ni en italiano; en esos idiomas la app abre el manual en inglés.</p>
+<p>En <span class="ui">Configuración</span> → <span class="ui">Idioma y pantalla</span> puedes elegir 日本語, English, Español, Português (Brasil) e Italiano.</p>
 
 <h2 id="login">Inicio de sesión y prueba de 14 días</h2>
 <p>Sin iniciar sesión puedes importar un partido y editar con él. Para importar un segundo partido y para cualquier exportación hay que iniciar sesión.</p>

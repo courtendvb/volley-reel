@@ -1,13 +1,14 @@
-// ディフェンス, a report of the 分析 window (the team's own, for the accounts allowed it: shared/analysis.ts ANALYSIS_REPORTS).
+// ディフェンス, a report of the 分析 window.
 // Pure: DefenceView.tsx draws it.
 // Where the opponents' attacks ended: a point for the block, kept up, their own error or a kill; how the rally
 // went on for those kept up; and the same for the first attack after their reception and the later ones, and split by
-// the team's rotation, the attack type or the opponents' reception.
-import { GRADES, other, rallyFacts, type RallyFact } from '../shared/analysis'
-import type { Pin } from '../shared/analysisPick'
-import { dateSpan } from '../shared/projectSelection'
-import type { ReportMatch } from '../shared/report'
-import type { ParsedDVW, Play, Side } from '../shared/types'
+// the team's rotation, the attack type or the opponents' reception. And what the opponents set after each reception
+// grade: the attack types of their first attack.
+import { GRADES, other, rallyFacts, type RallyFact } from './analysis'
+import type { Pin } from './analysisPick'
+import { dateSpan } from './projectSelection'
+import type { ReportMatch } from './report'
+import type { ParsedDVW, Play, Side } from './types'
 
 export type DefenceEnd = 'block' | 'kept' | 'error' | 'kill'
 export const DEFENCE_ENDS: DefenceEnd[] = ['block', 'kept', 'error', 'kill'] // good to bad, as the bar runs
@@ -23,11 +24,17 @@ export interface DefenceLine {
   key: string; att: number; n: Record<DefenceEnd, number>; pins: Record<DefenceEnd, Pin>
   after: Record<DefenceAfter, Tally> // n.kept in its three parts (pin: the opponents' attacks)
 }
+// The attack types as their bar runs, quick first.
+export const SET_TYPES = ['Q', 'T', 'M', 'U', 'F', 'H', 'O']
+// The opponents' first attacks after a reception of one grade ('': of any), by attack type.
+export interface SetLine { key: string; att: number; types: Record<string, Tally> }
+
 export interface DefenceReport {
   total: DefenceLine
   reception: DefenceLine // the first attack after the opponents' reception
   transition: DefenceLine // every other one
   rows: Record<DefenceSplit, DefenceLine[]>
+  sets: SetLine[] // '' first, then the grades that have an attack
 }
 
 const endOf = (p: Play): DefenceEnd => (p.effect === '#' ? 'kill' : p.effect === '=' ? 'error' : p.effect === '/' ? 'block' : 'kept')
@@ -46,6 +53,7 @@ const RECEPTIONS: string[] = [...GRADES, TRANSITION]
 export function defenceReport(list: ReportMatch[]): DefenceReport {
   const total = line(''), reception = line('reception'), transition = line('transition')
   const maps: Record<DefenceSplit, Map<string, DefenceLine>> = { rotation: new Map(), type: new Map(), reception: new Map() }
+  const sets = new Map<string, SetLine>()
   for (const m of list) {
     for (const f of rallyFacts(m.d)) {
       const attacks = f.plays.filter(p => p.skill === 'A')
@@ -59,6 +67,15 @@ export function defenceReport(list: ReportMatch[]): DefenceReport {
           maps[split].set(key, row)
           into.push(row)
         }
+        const type = keyOf.type(p, f, m.side)
+        if (p.phase === 'r' && p.recEffect && type !== null) {
+          for (const key of ['', p.recEffect]) {
+            const set = sets.get(key) ?? { key, att: 0, types: {} }
+            sets.set(key, set)
+            const tally = (set.types[type] ??= { n: 0, pin: {} })
+            set.att++; tally.n++; pinTo(tally.pin, m.id, p)
+          }
+        }
         const next = attacks[i + 1]
         const after: DefenceAfter = f.wonBy !== m.side ? 'lost' : next?.side === m.side && next.effect === '#' ? 'once' : 'later'
         for (const x of into) {
@@ -70,6 +87,7 @@ export function defenceReport(list: ReportMatch[]): DefenceReport {
   }
   return {
     total, reception, transition,
+    sets: ['', ...GRADES].flatMap(k => sets.get(k) ?? []),
     rows: {
       rotation: [...maps.rotation.values()].sort((a, b) => Number(a.key) - Number(b.key)),
       type: [...maps.type.values()].sort((a, b) => b.att - a.att),

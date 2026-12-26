@@ -9,7 +9,7 @@ import { ROLES, roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
-import { Defence } from '../../../internal/DefenceView'
+import { Defence } from './DefenceView'
 import { BlockSpots } from '../../../internal/BlockSpotsView'
 import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
 import { ChronoDist } from '../../../internal/ChronoDistView'
@@ -70,7 +70,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
           {!team ? <p className="muted">{t('設定で対象チームを決めると分析できます')}</p>
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW / VSM がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
-            : internal && report === 'defence' ? <Defence list={ours} matches={matches} all={all} season={season} team={team} />
+            : report === 'defence' ? <Defence list={ours} matches={matches} all={all} season={season} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
             : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />

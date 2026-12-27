@@ -142,7 +142,7 @@ describe('the line of a set, contact by contact', () => {
     const roofed = dd.plays.find(p => p.code.startsWith('a09AQ/'))!, all = dd.plays.filter(p => p.skill === 'A' && p.side === 'a')
     expect(all).toHaveLength(25) // 20 touched by the block (half of them lost), 5 not
     const usual = (10 + 10 * ((15 + 10 * mod.serverWins) / 35)) / 30 // the attacks the block touched, leaning on all attacks
-    expect(mod.blocked(roofed, '*')).toBeCloseTo((usual + mod.at(roofed, '*')) / 2, 10)
+    expect(mod.blocked(roofed, '*')).toBeCloseTo((usual + 1) / 2, 10) // the block has won the rally
     expect(moves('*05BQ/', 'a09AQ#')).toHaveLength(5)
     for (const x of moves('*05BQ/', 'a09AQ#')) expect(x).toBeCloseTo(0, 10)
     // The touches on a kill don't lower the ones the rally goes on after.
@@ -165,7 +165,7 @@ describe('the line of a set, contact by contact', () => {
     // 7 serves in, 3 won: 6 count for the reception's half, the ace for its 0.3. All of one type, leaning on all types.
     const usualOf = (prior: number) => (1.3 + 10 * prior) / 13.3, usual = usualOf(usualOf(mod.serverWins))
     expect(mod.served(play('*05SQ-'), play('a09RQ#'), '*')).toBeCloseTo((usual + mod.at(play('a09RQ#'), '*')) / 2, 10)
-    expect(mod.served(play('*05SQ#'), play('a09RQ='), '*')).toBeCloseTo(0.3 * usual + 0.7 * mod.at(play('*05SQ#'), '*'), 10)
+    expect(mod.served(play('*05SQ#'), play('a09RQ='), '*')).toBeCloseTo(0.3 * usual + 0.7, 10) // an ace wins the rally
     expect(pts[at('*05SQ#')].rally).toBeGreaterThan(pts[at('*05SQ-')].rally) // the serve keeps its own half
   })
   it('measures a serve against the serves of its own type', () => {
@@ -174,6 +174,17 @@ describe('the line of a set, contact by contact', () => {
     const dd = parseDVW(dvwOf(Array(5).fill([...jump, ...float]).flat())), mod = contactModel([{ d: dd, side: '*' as const, label: 'm' }])
     const served = (code: string) => { const i = dd.plays.findIndex(p => p.code.startsWith(code)); return mod.served(dd.plays[i], dd.plays[i + 1], '*') }
     expect(served('*05SQ-')).toBeGreaterThan(served('*05SM-')) // the same reception, but jump serves win more once in
+  })
+  it('knows a won point from a single rally: nothing is left for the last to touch the ball', () => {
+    const kill = { codes: ['*05SQ-', 'a09RQ#', 'a09AQ#', '*01DQ='], won: 'a' as const }
+    const ace = { codes: ['*05SQ#', 'a09RQ='], won: '*' as const }
+    const dd = parseDVW(dvwOf([kill, ace])), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const play = (code: string) => dd.plays.find(p => p.code.startsWith(code))!
+    expect(mod.at(play('a09AQ#'), '*')).toBe(0)
+    expect(mod.at(play('*05SQ#'), '*')).toBe(1)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const i = pts.findIndex(p => p.play?.code.startsWith('*01DQ='))
+    expect(Math.abs(pts[i].rally - pts[i - 1].rally)).toBeLessThan(0.02)
   })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)

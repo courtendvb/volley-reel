@@ -81,6 +81,9 @@ export interface ContactModel {
 // receiver less than a reception straight back over (R/).
 const ACE_SHARE = 0.7
 const serveShare = (r: Play) => (r.effect === '=' ? ACE_SHARE : 0.5)
+// An ace, a kill and a kill block win the rally: nothing to count or to lean on, or in a project of a few
+// matches part of the point would go to whoever touched the ball last.
+const wins = (p: Play) => p.effect === '#' && (p.skill === 'S' || p.skill === 'A' || p.skill === 'B')
 const SHRINK = 10 // a state with few contacts leans on its coarser state as if it had this many more
 
 // The other team's dig of the attack at i, and its block touches on the way. null: no digger got to it.
@@ -132,7 +135,7 @@ export function contactModel(list: ReportMatch[]): ContactModel {
   const serverWins = n ? won / n : 0.4
   const lean = (c: [number, number] | undefined, prior: number) => (c ? (c[1] + SHRINK * prior) / (c[0] + SHRINK) : prior)
   const bySkill = (p: Play, server: Side) => lean(coarse.get(skillKey(p, server)), serverWins)
-  const at = (p: Play, server: Side) => lean(full.get(contactKey(p, server)), bySkill(p, server))
+  const at = (p: Play, server: Side) => wins(p) ? (p.side === server ? 1 : 0) : lean(full.get(contactKey(p, server)), bySkill(p, server))
   return {
     serverWins,
     at,
@@ -140,7 +143,7 @@ export function contactModel(list: ReportMatch[]): ContactModel {
       const role = roleOf(a, server), any = lean(reach.get(role), bySkill(a, server))
       return touched ? lean(reach.get(`${role}T`), any) : any
     },
-    blocked: (a, server) => (lean(reach.get(`${roleOf(a, server)}B`), bySkill(a, server)) + at(a, server)) / 2,
+    blocked: (a, server) => (lean(reach.get(`${roleOf(a, server)}B`), bySkill(a, server)) + (a.side === server ? 0 : 1)) / 2,
     // A failed reception ends the rally: its own chance is the ace's.
     served: (s, r, server) => {
       const usual = lean(reach.get(`in${serveType(s)}`), lean(reach.get('in'), serverWins)), part = serveShare(r)

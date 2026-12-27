@@ -172,7 +172,7 @@ export interface ReceiverLine { key: string; name: string; n: number; won: numbe
 export interface AttackerLine { key: string; name: string; all: AttackCount; grades: Record<Grade, AttackCount>; trans: AttackCount } // trans: all their transition attacks
 export interface RecAttackReport { team: Record<Grade, RecGradeLine>; opponents: Record<Grade, RecGradeLine>; receivers: ReceiverLine[]; attackers: AttackerLine[] }
 
-const playerName = (d: ParsedDVW, p: Play) => { const x = d.players[`${p.side}${p.jersey}`]; return x ? `${p.jersey} ${[x.lastName, x.firstName].filter(Boolean).join(' ')}` : `#${p.jersey}` }
+export const playerName = (d: ParsedDVW, p: Play) => { const x = d.players[`${p.side}${p.jersey}`]; return x ? `${p.jersey} ${[x.lastName, x.firstName].filter(Boolean).join(' ')}` : `#${p.jersey}` }
 
 export function recAttackReport(list: ReportMatch[]): RecAttackReport {
   const grades = () => byGrade((): RecGradeLine => ({ n: 0, won: 0, attack: attackZero() }))

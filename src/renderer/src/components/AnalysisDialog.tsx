@@ -81,7 +81,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
-            : report === 'winProb' ? <WinProb list={ours} team={team} />
+            : report === 'winProb' ? <WinProb list={ours} team={team} roles={roles} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
           {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}

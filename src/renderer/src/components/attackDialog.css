@@ -79,7 +79,7 @@
 .rc-player { display: grid; align-items: center; gap: var(--space-4); min-height: 40px; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
 .rc-player.serve { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 220px) 150px; }
 .rc-player.reserve { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 220px) 150px; }
-.rc-player.attack { grid-template-columns: minmax(0, 190px) 132px minmax(0, 1fr); }
+.rc-player.attack { grid-template-columns: 28px minmax(0, 190px) 132px minmax(0, 1fr); }
 .rc-grip { justify-self: start; padding: 0 var(--space-2); border: 0; background: none; color: var(--faint); cursor: grab; }
 .rc-player[data-drop=before] { box-shadow: 0 -2px 0 var(--primary); }
 .rc-player[data-drop=after] { box-shadow: 0 2px 0 var(--primary); }

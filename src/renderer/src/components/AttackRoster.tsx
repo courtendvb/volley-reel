@@ -8,6 +8,8 @@ import type { Match, PlayerRole } from '../../../shared/types'
 import { MAX_CLIPS } from '../../../shared/serveSelection'
 import { backTo, matchesOf } from '../../../shared/matchOrder'
 import { MatchScope } from './MatchScope'
+import { inOrder, movedTo } from '../../../shared/reorder'
+import { useReorder } from './useReorder'
 import { CountInput } from './CountInput'
 import './attackDialog.css'
 
@@ -64,18 +66,23 @@ function Roster(p: Props & { team: string }) {
   const all = useMemo(() => p.rows.filter(r => r.teamCode === p.team && r.play.skill === 'A'), [p.rows, p.team])
   const played = useMemo(() => matchesOf(all, p.matches), [all, p.matches])
 
-  const roster = useMemo(() => {
+  const [order, setOrder] = useState<string[]>([]) // the players as dragged; the rest follow, most attacks first
+  const players = useMemo(() => {
     const ids = backTo(played, since)
-    const players = new Map<string, PlayRef[]>()
+    const age = (r: PlayRef) => played.findIndex(m => m.id === r.matchId)
+    const by = new Map<string, PlayRef[]>()
     for (const r of all) if (!ids || ids.has(r.matchId)) {
-      const list = players.get(r.personKey)
-      if (list) list.push(r); else players.set(r.personKey, [r])
+      const list = by.get(r.personKey)
+      if (list) list.push(r); else by.set(r.personKey, [r])
     }
-    return [...players].map(([id, rows]) => {
+    return [...by].map(([id, rows]) => {
       const role = roles[id] ?? p.role(rows[0])
-      return { id, name: rows[0].name, total: rows.length, role, parts: buckets(rows, role, cfg) }
+      const last = rows.reduce((a, b) => (age(b) < age(a) ? b : a)) // the number worn in the newest match
+      return { id, name: `#${last.play.jersey}　${last.name}`, total: rows.length, role, parts: buckets(rows, role, cfg) }
     }).sort((a, b) => b.total - a.total)
   }, [all, played, since, p.role, roles, cfg])
+  const roster = inOrder(players, order)
+  const reorder = useReorder(roster.length, 'y', (from, gap) => setOrder(movedTo(roster, from, gap).map(x => x.id)))
   const active = roster.filter(x => x.parts.length && !excluded.includes(x.id))
 
   function make() {
@@ -92,7 +99,8 @@ function Roster(p: Props & { team: string }) {
     <div className="rc-row"><b className="field-label">{t('種類ごとの本数')}</b>{COUNTS.map(number)}</div>
     <div className="rc-roster">
       {!roster.length && <p className="hint">{t('該当するアタックがありません')}</p>}
-      {roster.map(x => <div className="rc-player attack" key={x.id}>
+      {roster.map((x, i) => <div className="rc-player attack" key={x.id} {...reorder(i)}>
+        <button className="rc-grip" title={t('ドラッグで並べ替え（Alt＋矢印キーでも）')} aria-label={t('{0} の順番', x.name)}>⠿</button>
         <label><input type="checkbox" disabled={!x.parts.length} checked={active.includes(x)} onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== x.id) : [...excluded, x.id])} /><b>{x.name}</b></label>
         <select aria-label={t('{0} のポジション', x.name)} value={x.role ?? ''} onChange={e => setRoles({ ...roles, [x.id]: e.target.value as PlayerRole })}><option disabled value="">—</option>{ROLES.map(c => <option key={c} value={c}>{roleName(c)}</option>)}</select>
         <span className="rc-parts">{x.parts.length ? x.parts.map((y, i) => <span key={y.name}><i style={{ background: MARKER_COLORS[MARKERS[i]] }} />{y.name}　{y.rows.length} → <b>≤{y.limit}</b></span>)

@@ -4,7 +4,7 @@ import type { PlayRef } from '../../../shared/filter'
 import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
 import type { Reel } from '../../../shared/reel'
 import { lineup, mostServes, RESERVE_SERVES, MAX_CLIPS, rotation, serveLimit, serveScenes, servers, type Server } from '../../../shared/serveSelection'
-import { movedTo } from '../../../shared/reorder'
+import { inOrder, movedTo } from '../../../shared/reorder'
 import { backTo, matchesOf } from '../../../shared/matchOrder'
 import { MatchScope } from './MatchScope'
 import { CountInput } from './CountInput'
@@ -54,8 +54,7 @@ function Roster(p: Props & { team: string }) {
   const [order, setOrder] = useState<string[]>([]) // the substitutes as dragged; the rest follow, most serves first
   const main = slots.map(id => players.find(x => x.id === id))
   const rest = players.filter(s => !slots.includes(s.id))
-  const place = (s: Server) => { const i = order.indexOf(s.id); return i < 0 ? order.length : i }
-  const reserves = [...rest].sort((a, b) => place(a) - place(b))
+  const reserves = inOrder(rest, order)
   const reorder = useReorder(reserves.length, 'y', (from, gap) => setOrder(movedTo(reserves, from, gap).map(s => s.id)))
   const initial = rest.filter(s => s.pool.length >= 3).slice(0, 6)
   const chosen = reserves.filter(s => checked[s.id] ?? initial.includes(s))

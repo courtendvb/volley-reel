@@ -6,6 +6,8 @@ import { t } from '../../../shared/i18n'
 import type { PlayRef } from '../../../shared/filter'
 import type { Match, PlayerRole } from '../../../shared/types'
 import { MAX_CLIPS } from '../../../shared/serveSelection'
+import { backTo, matchesOf } from '../../../shared/matchOrder'
+import { MatchScope } from './MatchScope'
 import { CountInput } from './CountInput'
 import './attackDialog.css'
 
@@ -58,9 +60,14 @@ function Roster(p: Props & { team: string }) {
 
   const number = (k: keyof Config) => <label className="check" key={k}>{names[k]} <CountInput max={MOST[k] ?? MAX_CLIPS} value={cfg[k]} onChange={n => setCfg({ ...cfg, [k]: n })} /></label>
 
+  const [since, setSince] = useState('') // the oldest match taken in ('': every one)
+  const all = useMemo(() => p.rows.filter(r => r.teamCode === p.team && r.play.skill === 'A'), [p.rows, p.team])
+  const played = useMemo(() => matchesOf(all, p.matches), [all, p.matches])
+
   const roster = useMemo(() => {
+    const ids = backTo(played, since)
     const players = new Map<string, PlayRef[]>()
-    for (const r of p.rows) if (r.teamCode === p.team && r.play.skill === 'A') {
+    for (const r of all) if (!ids || ids.has(r.matchId)) {
       const list = players.get(r.personKey)
       if (list) list.push(r); else players.set(r.personKey, [r])
     }
@@ -68,7 +75,7 @@ function Roster(p: Props & { team: string }) {
       const role = roles[id] ?? p.role(rows[0])
       return { id, name: rows[0].name, total: rows.length, role, parts: buckets(rows, role, cfg) }
     }).sort((a, b) => b.total - a.total)
-  }, [p.rows, p.team, p.role, roles, cfg])
+  }, [all, played, since, p.role, roles, cfg])
   const active = roster.filter(x => x.parts.length && !excluded.includes(x.id))
 
   function make() {
@@ -81,6 +88,7 @@ function Roster(p: Props & { team: string }) {
   }
 
   return <>
+    {played.length > 1 && <div className="rc-row"><MatchScope list={played} since={since} onChange={setSince} /></div>}
     <div className="rc-row"><b className="field-label">{t('種類ごとの本数')}</b>{COUNTS.map(number)}</div>
     <div className="rc-roster">
       {!roster.length && <p className="hint">{t('該当するアタックがありません')}</p>}

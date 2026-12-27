@@ -50,9 +50,10 @@ describe('moveClipsToCut', () => {
   it('moves what a pick of representative clips keeps, so taking it back stays on the cut', () => {
     const c = clip('a', FULL.dvw.plays[3]), gone = clip('b', FULL.dvw.plays[0], { skillSec: 212.2 })
     const { matchId, playId, fingerprint } = gone
-    const pick = { pool: [{ matchId, playId, fingerprint }], pins: [], anchors: {}, originals: [c, gone], archived: [], unmarked: [], limit: 1, own: '', far: true }
+    const pick = { pool: [{ matchId, playId, fingerprint }], pins: [], anchors: {}, originals: [c, gone], archived: [], unmarked: [], limit: 1, own: '', far: true, since: matchId }
     const m = moveClipsToCut([{ ...scene([c]), attackSelections: { 1: pick } }], FULL, CUT, SEGS).reels[0].attackSelections![1]!
     expect(m.pool).toEqual([{ matchId: 'cut', playId: 0, fingerprint: CUT.dvw.plays[0].fingerprint }])
+    expect(m.since).toBe('cut')
     expect(m.originals.map(x => x.matchId)).toEqual(['cut', 'cut'])
     expect(m.originals[1].skillSec).toBe(42.2)
   })

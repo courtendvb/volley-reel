@@ -18,6 +18,7 @@ export interface Selection {
   limit: number
   own: string
   far: boolean
+  since?: string // the oldest match picked from (its id); missing or empty: every match of the pool
 }
 export const source = (r: PlayRef): Source => ({ matchId: r.matchId, playId: r.play.id, fingerprint: r.play.fingerprint })
 export const key = (r: PlayRef) => JSON.stringify([r.matchId, r.play.id])
@@ -125,7 +126,7 @@ export function buckets(rows: PlayRef[], role: PlayerRole | undefined, cfg = def
 
 // Keep the full source outside playback groups. A clip shared with another marker stays live.
 // cut: how a clip made here is cut (one there already keeps its own).
-export function applySelection(reel: Reel, m: Marker, pool: Attack[], chosen: Attack[], prefs: Pick<Selection, 'limit' | 'own' | 'far'>, pins: Attack[], replace: boolean, cut: { mode?: ClipMode; keySec?: KeySec } = { mode: 'keyplay' }) {
+export function applySelection(reel: Reel, m: Marker, pool: Attack[], chosen: Attack[], prefs: Pick<Selection, 'limit' | 'own' | 'far' | 'since'>, pins: Attack[], replace: boolean, cut: { mode?: ClipMode; keySec?: KeySec } = { mode: 'keyplay' }) {
   const old = reel.attackSelections?.[m]
   const original = reel.groups[m].map(id => reel.clips[id])
   const archived = new Map((old?.archived ?? []).map(c => [c.id, c]))

@@ -5,7 +5,7 @@ import { playerLabel, ROTATION_ORDER } from './rotationSplit'
 import { serveLine } from './serveScout'
 import type { Match, ParsedDVW, PlayerRole } from './types'
 
-export const MAX_SERVES = 7
+export const MAX_CLIPS = 30 // the most one marker can be given, serves or attacks
 export const MAX_ACES = 2
 export const RESERVE_SERVES = 3
 
@@ -28,7 +28,7 @@ function frequencies(pool: Attack[]) {
 }
 export function serveLimit(pool: Attack[]) {
   const frequent = [...frequencies(pool).values()].filter(n => n >= Math.max(2, pool.length * .15))
-  return Math.min(MAX_SERVES, Math.max(5, 4 + frequent.length))
+  return Math.min(7, Math.max(5, 4 + frequent.length))
 }
 function column(u: number | undefined, z: number | null) {
   if (u !== undefined) return Math.max(0, Math.min(2, Math.floor(3 * u)))
@@ -38,10 +38,13 @@ function route({ r: { play: p } }: Attack) {
   return column(p.startClick?.u, p.startZone) * 4 + column(p.endClick ? 1 - p.endClick.u : undefined, p.endZone)
 }
 
+// The most serves a pick can hold: every one but the aces over their cap.
+export const mostServes = (pool: Attack[]) => pool.length - Math.max(0, aceCount(pool) - MAX_ACES)
+
 // Largest remainders preserve the observed start/end column pairs. Replacements
 // for surplus aces use the same route first, then any remaining legal route.
 export function pickServes(pool: Attack[], limit: number, pins: Attack[], far: boolean) {
-  const size = Math.min(MAX_SERVES, limit, pool.length, pool.length - aceCount(pool) + MAX_ACES)
+  const size = Math.min(limit, mostServes(pool))
   const chosen: Attack[] = []
   const groups = new Map<number, Attack[]>()
   const types = frequencies(pool), used = new Map<string, number>()
@@ -162,14 +165,15 @@ export function lineup(players: Server[]) {
   }
   return [...states.values()].sort((a, b) => b.score - a.score)[0].slots
 }
-export function serveScenes(main: (Server | undefined)[], reserves: Server[], far: boolean) {
+// count: how many serves of a player, when set by hand.
+export function serveScenes(main: (Server | undefined)[], reserves: Server[], far: boolean, count: Record<string, number> = {}) {
   const scenes: Reel[] = []
   function create(name: string, list: (Server | undefined)[], order: Marker[], reserve: boolean) {
     let reel = newReel(name)
     reel.groupOrder = order.slice()
     list.forEach((s, i) => {
       if (!s?.pool.length) return
-      const m = order[i], limit = reserve ? RESERVE_SERVES : serveLimit(s.pool)
+      const m = order[i], limit = count[s.id] ?? (reserve ? RESERVE_SERVES : serveLimit(s.pool))
       reel.markerNames[m] = (reserve ? '' : 'S' + m + '  ') + s.name
       reel = applySelection(reel, m, s.pool, pickServes(s.pool, limit, [], far), { limit, own: '', far }, [], false)
     })

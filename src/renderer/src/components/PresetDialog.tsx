@@ -13,7 +13,7 @@ import { t } from '../../../shared/i18n'
 export interface PresetChoice { preset: VideoPreset; scenes: SceneSpec[]; name: string; prefix: string }
 
 interface Props {
-  // 代表映像: the players are gone over in a dialog of their own, in place of this one.
+  // ピックアップ: the players are gone over in a dialog of their own, in place of this one.
   serveStep: (rows: PlayRef[], back: () => void) => React.ReactElement
   attackStep: (rows: PlayRef[], back: () => void) => React.ReactElement
   results: PlayRef[] // the search's plays now
@@ -61,7 +61,7 @@ export function PresetDialog({ serveStep, attackStep, results, scope, targetCode
   // The last choices come back when the dialog opens again (this computer only).
   const [start] = useState(() => { try { return cleanDialogState(JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null'), DEFAULT_MODE) } catch { return cleanDialogState(null, DEFAULT_MODE) } })
   const [kind, setKind] = useState<PresetKind>(start.kind)
-  const [representative, setRepresentative] = useState(false) // 代表映像 picked in place of a layout
+  const [representative, setRepresentative] = useState(false) // ピックアップ picked in place of a layout
   const [next, setNext] = useState(false)
   const selecting = (kind === 'attack' || kind === 'serve') && representative
   const [how, setHow] = useState<PresetHow>(start.how)
@@ -128,10 +128,10 @@ export function PresetDialog({ serveStep, attackStep, results, scope, targetCode
           ) : kind === 'attack' ? seg<string>(t('作り方'), selecting ? 'select' : how.attack, value => {
             setRepresentative(value === 'select')
             if (value !== 'select') setHow({ ...how, attack: value as PresetHow['attack'] })
-          }, [...HOW_OPTIONS().attack, ['select', t('代表映像')]]) : kind === 'serve' ? seg<string>(t('選手の並べ方'), selecting ? 'select' : how.serve, value => {
+          }, [...HOW_OPTIONS().attack, ['select', t('ピックアップ')]]) : kind === 'serve' ? seg<string>(t('選手の並べ方'), selecting ? 'select' : how.serve, value => {
             setRepresentative(value === 'select')
             if (value !== 'select') setHow({ ...how, serve: value as PresetHow['serve'] })
-          }, [...HOW_OPTIONS().serve, ['select', t('代表映像')]]) : seg(t('作り方'), how.block, v => setHow({ ...how, block: v }), HOW_OPTIONS().block)}
+          }, [...HOW_OPTIONS().serve, ['select', t('ピックアップ')]]) : seg(t('作り方'), how.block, v => setHow({ ...how, block: v }), HOW_OPTIONS().block)}
           {kind === 'sideout' && seg(t('作り方'), how.sideout, v => setHow({ ...how, sideout: v }), HOW_OPTIONS().sideout)}
           {kind === 'sideout' && how.sideout === 'rotation' && seg(t('マーカーの分け方'), how.sideoutMarks, v => setHow({ ...how, sideoutMarks: v }), HOW_OPTIONS().sideoutMarks)}
           {!selecting && kind === 'serve' && how.serve !== 'lineup' && seg(t('マーカーの分け方'), how.serveMarks, v => setHow({ ...how, serveMarks: v }), HOW_OPTIONS().serveMarks)}
@@ -141,7 +141,7 @@ export function PresetDialog({ serveStep, attackStep, results, scope, targetCode
           {!selecting && seg(t('切り出し'), modes[kind], m => setModes({ ...modes, [kind]: m }), [['keyplay', t('プレー前後')], ['toEnd', t('ラリー終わりまで')]])}
         </section>
         {selecting ? <>
-          <p className="hint">{kind === 'serve' ? t('スタメンと控えに分け、選手ごとにサーブを選びます') : t('選手ごとに代表映像を選び、動画を作ります')}</p>
+          <p className="hint">{kind === 'serve' ? t('スタメンと控えに分け、選手ごとにサーブを選びます') : t('選手ごとに映像をピックアップし、動画を作ります')}</p>
           {!refs.length && <p className="hint">{kind === 'serve' ? t('該当するサーブがありません') : t('該当するアタックがありません')}</p>}
           {unknownDir > 0 && <p className="hint">{t('コートのグリッドを合わせていない試合のプレー {0} 件は、向きが分からないため除いています', unknownDir)}</p>}
           <div className="modal-actions">

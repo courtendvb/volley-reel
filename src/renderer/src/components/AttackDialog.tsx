@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { aceCount, MAX_ACES, MAX_SERVES, pickServes, serves, serveLimit, serverKey } from '../../../shared/serveSelection'
+import { aceCount, MAX_ACES, MAX_CLIPS, mostServes, pickServes, serves, serveLimit, serverKey } from '../../../shared/serveSelection'
 import { playerLabel } from '../../../shared/rotationSplit'
 import { attacks, applySelection, key, resolve, restoreSelection, select, type Attack } from '../../../shared/attackSelection'
 import { MARKERS, type ClipMode, type KeySec, type Marker, type Reel } from '../../../shared/reel'
@@ -7,6 +7,9 @@ import { t } from '../../../shared/i18n'
 import type { PlayRef } from '../../../shared/filter'
 import type { Match } from '../../../shared/types'
 import { SelectionCourt, gap, letter, NEAR, type CourtLayer } from './SelectionCourt'
+import { movedTo } from '../../../shared/reorder'
+import { CountInput } from './CountInput'
+import { useReorder } from './useReorder'
 import './attackDialog.css'
 
 // Representative clips for one marker: picked from the search's results ('search', added to the marker)
@@ -25,9 +28,8 @@ interface Props {
   close: () => void
   commit: (fn: (r: Reel) => Reel) => void
 }
-interface Step { chosen: Attack[]; pins: Attack[]; slot: number; limit: number }
+interface Step { chosen: Attack[]; pins: Attack[]; slot: number }
 
-const MAX_ATTACKS = 30
 const LETTERED = 5 // alternatives lettered on the court once it is clicked
 const SHOWN = 60 // candidates listed at a time
 const BEFORE = 4, AFTER = 3 // seconds shown around the play
@@ -52,7 +54,6 @@ export function AttackDialog(p: Props) {
 
 function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
   const serving = p.serve, edit = p.mode !== 'search'
-  const maximum = serving ? MAX_SERVES : MAX_ATTACKS
   const [marker, setMarker] = useState<Marker>(p.mode === 'search' ? p.initialMarker : p.mode)
   const saved = edit ? p.reel?.attackSelections?.[marker] : undefined
 
@@ -62,17 +63,18 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
     const from = edit ? [...current, ...(saved?.pool ?? []).map(s => resolve(s, p.refs))].filter(r => !!r) : p.rows
     return { current, pool: (serving ? serves : attacks)(from, p.matches), blocked: current.some(r => r?.play.skill !== (serving ? 'S' : 'A')) }
   })
+  const maximum = Math.max(1, Math.min(MAX_CLIPS, serving ? mostServes(pool) : pool.length))
   const locate = (r?: PlayRef) => pool.find(q => r && key(q.r) === key(r))
 
   const [own, setOwn] = useState(saved?.own ?? (p.rows.some(r => r.teamRole === 'opp' && r.play.skill === 'A') ? p.target : ''))
   const [far, setFar] = useState(saved?.far ?? true)
-  const [limit, setLimit] = useState(saved?.limit ?? (serving ? serveLimit(pool) : 9))
-  const choose = (fixed: Attack[]) => serving ? pickServes(pool, limit, fixed, far) : select(pool, limit, fixed, p.matches, own, far)
+  const choose = (fixed: Attack[], limit: number) => serving ? pickServes(pool, limit, fixed, far) : select(pool, limit, fixed, p.matches, own, far)
   const [chosen, setChosen] = useState(() => {
     // The pick made before comes back as it is, unless the marker's serves no longer fit the rules.
-    const fits = !serving || (current.length <= MAX_SERVES && current.filter(r => r?.play.effect === '#').length <= MAX_ACES && current.every(r => r?.play.effect !== '='))
-    return saved && current.length && fits ? current.map(locate).filter(q => !!q) : choose([])
+    const fits = !serving || (current.length <= MAX_CLIPS && current.filter(r => r?.play.effect === '#').length <= MAX_ACES && current.every(r => r?.play.effect !== '='))
+    return saved && current.length && fits ? current.map(locate).filter(q => !!q) : choose([], Math.min(maximum, saved?.limit ?? (serving ? serveLimit(pool) : 9)))
   })
+  const limit = Math.max(1, chosen.length) // how many to use: what is there now
   const [pins, setPins] = useState(() => saved?.pins.map(s => locate(resolve(s, p.refs))).filter(q => !!q && chosen.includes(q)) as Attack[] | undefined ?? [])
   const [slot, setSlot] = useState(0)
   const [history, setHistory] = useState<Step[]>([])
@@ -109,14 +111,25 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
 
   const show = (i: number) => { setSlot(i); setPick(null); setChain(false) }
   function change(list: Attack[], index = 0, fixed = pins) {
-    setHistory([...history, { chosen, pins, slot, limit }])
+    setHistory([...history, { chosen, pins, slot }])
     setChosen(list); setPins(fixed); setAt(null); show(index)
   }
+  // More: the pick goes on from what is there. Fewer: the last ones not pinned go.
+  function resize(n: number) {
+    let list = chosen
+    if (n > list.length) list = [...list, ...choose(list, n).filter(q => !list.includes(q))]
+    for (let i = list.length - 1; i >= 0 && list.length > n; i--) if (!pins.includes(list[i])) list = list.filter((_, k) => k !== i)
+    change(list, Math.min(slot, list.length - 1))
+  }
+  const reorder = useReorder(chosen.length, 'x', (from, gap) => {
+    const list = movedTo(chosen, from, gap)
+    change(list, list.indexOf(chosen[from]))
+  })
   function undo() {
     const h = history.at(-1)
     if (!h) return
     setHistory(history.slice(0, -1))
-    setChosen(h.chosen); setPins(h.pins); setLimit(h.limit); setAt(null); show(h.slot)
+    setChosen(h.chosen); setPins(h.pins); setAt(null); show(h.slot)
   }
   function start() {
     const v = video.current
@@ -141,7 +154,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
     v.pause(); v.currentTime += d
   }
 
-  const heading = serving ? t('サーブの代表映像') : t('アタックの代表映像')
+  const heading = serving ? t('サーブのピックアップ') : t('アタックのピックアップ')
   const none = serving ? t('該当するサーブがありません') : t('該当するアタックがありません')
   const wrong = serving ? t('サーブだけのマーカーを選んでください') : t('アタックだけのマーカーを選んでください')
 
@@ -154,9 +167,8 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
           : <select aria-label={t('マーカー')} value={marker} onChange={e => setMarker(+e.target.value as Marker)}>{MARKERS.map(m => <option key={m} value={m}>{t('マーカー {0}', m)}</option>)}</select>}
         {!blocked && !!pool.length && <>
           <span className="spacer" />
-          <label className="check">{t('上限')} <input type="number" min={Math.max(1, pins.length)} max={maximum} value={limit}
-            onChange={e => setLimit(Math.max(1, pins.length, Math.min(maximum, Math.round(+e.target.value) || 1)))} /></label>
-          <button onClick={() => change(choose(pins))}>{t('再選定')}</button>
+          <label className="check">{t('入れる本数')} <CountInput min={Math.max(1, pins.length)} max={maximum} value={limit} onChange={resize} /></label>
+          <button onClick={() => change(choose(pins, limit))}>{t('再選定')}</button>
           <button disabled={!history.length} onClick={undo}>{t('1 つ戻す')}</button>
         </>}
       </div>
@@ -211,7 +223,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
               <span className="spacer" />
               {pick ? <>
                 <button className="primary" disabled={!selected || locked || (aceFull && !selected.kill)} onClick={() => change(chosen.map(q => q === selected ? pick : q), slot)}>{t('{0} 番と交換', slot + 1)}</button>
-                <button disabled={aceFull || chosen.length >= maximum} onClick={() => { change([...chosen, pick], chosen.length); setLimit(Math.max(limit, chosen.length + 1)) }}>{t('追加')}</button>
+                <button disabled={aceFull || chosen.length >= maximum} onClick={() => change([...chosen, pick], chosen.length)}>{t('追加')}</button>
               </> : <>
                 <button aria-pressed={locked} onClick={() => change(chosen, slot, locked ? pins.filter(q => q !== selected) : [...pins, selected])}>{locked ? t('固定解除') : t('この映像を固定')}</button>
                 <button disabled={locked || chosen.length === 1} onClick={() => change(chosen.filter(q => q !== selected), Math.min(slot, chosen.length - 2))}>{t('選定から外す')}</button>
@@ -222,7 +234,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
 
         <section className="rc-list">
           <h3>{t('選んだ映像 {0} / {1} 本', chosen.length, pool.length)}</h3>
-          <div className="rc-strip">{chosen.map((q, i) => <button key={key(q.r)} aria-pressed={!pick && slot === i} className={pick && slot === i ? 'rc-target' : undefined} onClick={() => show(i)}>
+          <div className="rc-strip">{chosen.map((q, i) => <button key={key(q.r)} {...reorder(i)} title={t('ドラッグで並べ替え（Alt＋矢印キーでも）')} aria-pressed={!pick && slot === i} className={pick && slot === i ? 'rc-target' : undefined} onClick={() => show(i)}>
             <b>{i + 1}{GAP}{label(q)}{pins.includes(q) ? ' ◆' : ''}</b><span>{q.r.name}{GAP}{moment(q)}</span></button>)}</div>
         </section>
         {!!candidates.length && <section className="rc-list">

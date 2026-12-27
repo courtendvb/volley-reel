@@ -17,16 +17,17 @@ import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
 import { SetShift } from './SetShift'
+import { WinFactors } from './WinFactorsView'
 import { WinProb } from './WinProb'
 import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分', setShift: 'セット配分の変化', winProb: '勝率の推移' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分', setShift: 'セット配分の変化', winProb: '勝率の推移', winFactors: '勝利の要因' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
-  season?: CodeTable // the project's, or the one most of its matches are in: ディフェンス is read against its matches in the library
+  season?: CodeTable // the project's, or the one most of its matches are in: ディフェンス and 勝利の要因 are read against its matches in the library
   roles?: Record<string, PlayerRole> // the project's positions set by hand (アタック詳細 groups the players by them)
   onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes
@@ -81,10 +82,11 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
+            : report === 'winFactors' ? <WinFactors list={ours} matches={matches} all={all} season={season} team={team} codes={ourCodes} />
             : report === 'winProb' ? <WinProb list={ours} team={team} roles={roles} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
+          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && report !== 'winFactors' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
         </div>
       </div>
     </div>

@@ -3,7 +3,10 @@ import { t } from '../../../shared/i18n'
 import type { PlayRef } from '../../../shared/filter'
 import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
 import type { Reel } from '../../../shared/reel'
-import { lineup, pickServes, RESERVE_SERVES, rotation, serveLimit, serveScenes, servers, type Server } from '../../../shared/serveSelection'
+import { lineup, mostServes, RESERVE_SERVES, MAX_CLIPS, rotation, serveLimit, serveScenes, servers, type Server } from '../../../shared/serveSelection'
+import { movedTo } from '../../../shared/reorder'
+import { CountInput } from './CountInput'
+import { useReorder } from './useReorder'
 import './attackDialog.css'
 
 interface Props {
@@ -21,8 +24,8 @@ export function ServeRoster(p: Props) {
   const teams = useMemo(() => [...new Set(p.rows.filter(r => r.play.skill === 'S').map(r => r.teamCode))], [p.rows])
   const [team, setTeam] = useState(teams[0] ?? '')
   return <div className="modal-backdrop">
-    <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('サーブの代表映像')}>
-      <div className="ac-row"><h2>{t('サーブの代表映像')}</h2>
+    <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('サーブのピックアップ')}>
+      <div className="rc-row"><h2>{t('サーブのピックアップ')}</h2>
         {teams.length > 1 ? <select aria-label={t('チーム')} value={team} onChange={e => setTeam(e.target.value)}>{teams.map(x => <option key={x}>{x}</option>)}</select> : <span className="muted">{team}</span>}
       </div>
       <Roster key={team} {...p} team={team} />
@@ -37,9 +40,14 @@ function Roster(p: Props & { team: string }) {
   const [slots, setSlots] = useState(() => lineup(players).map(s => s?.id))
   const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [far, setFar] = useState(true)
+  const [counts, setCounts] = useState<Record<string, number>>({}) // set by hand
+  const [order, setOrder] = useState<string[]>([]) // the substitutes as dragged; the rest follow, most serves first
   const main = slots.map(id => players.find(x => x.id === id))
-  const reserves = players.filter(s => !slots.includes(s.id))
-  const initial = reserves.filter(s => s.pool.length >= 3).slice(0, 6)
+  const rest = players.filter(s => !slots.includes(s.id))
+  const place = (s: Server) => { const i = order.indexOf(s.id); return i < 0 ? order.length : i }
+  const reserves = [...rest].sort((a, b) => place(a) - place(b))
+  const reorder = useReorder(reserves.length, 'y', (from, gap) => setOrder(movedTo(reserves, from, gap).map(s => s.id)))
+  const initial = rest.filter(s => s.pool.length >= 3).slice(0, 6)
   const chosen = reserves.filter(s => checked[s.id] ?? initial.includes(s))
   const count = main.filter(Boolean).length + chosen.length
   function swap(i: number, id: string) {
@@ -48,12 +56,15 @@ function Roster(p: Props & { team: string }) {
     next[i] = id || undefined
     setSlots(next)
   }
-  const picked = (s: Server, limit: number) => <span className="ac-count">{t('イン {0} 本', s.pool.length)} → <b>{pickServes(s.pool, limit, [], far).length}</b></span>
+  const picked = (s: Server, usual: number) => {
+    const most = Math.min(MAX_CLIPS, mostServes(s.pool))
+    return <span className="rc-count">{t('イン {0} 本', s.pool.length)} → {most ? <CountInput label={t('{0} の本数', s.name)} max={most} value={Math.min(most, counts[s.id] ?? usual)} onChange={n => setCounts({ ...counts, [s.id]: n })} /> : 0}</span>
+  }
   return <>
-    <div className="ac-roster">
+    <div className="rc-roster">
       <h3>{t('スタメン')}</h3>
       <p className="hint">{t('登録ラリー数とサーブ時のローテから推定します。リベロ交代は含みません。')}</p>
-      {main.map((s, i) => <div key={rotation[i]} className="ac-player serve">
+      {main.map((s, i) => <div key={rotation[i]} className="rc-player serve">
         <b>S{rotation[i]}</b>
         <select aria-label={'S' + rotation[i]} value={s?.id ?? ''} onChange={e => swap(i, e.target.value)}>
           <option value="">—</option>
@@ -63,17 +74,17 @@ function Roster(p: Props & { team: string }) {
         {s && picked(s, serveLimit(s.pool))}
       </div>)}
       {!!reserves.length && <h3>{t('控え・リリーフサーバー')} ({chosen.length})</h3>}
-      {reserves.map(s => <label className="ac-player serve" key={s.id}>
-        <input type="checkbox" disabled={!s.pool.length} checked={chosen.includes(s)} onChange={e => setChecked({ ...checked, [s.id]: e.target.checked })} />
-        <span>{who(s)}</span>
+      {reserves.map((s, i) => <div className="rc-player reserve" key={s.id} {...reorder(i)}>
+        <button className="rc-grip" title={t('ドラッグで並べ替え（Alt＋矢印キーでも）')} aria-label={t('{0} の順番', s.name)}>⠿</button>
+        <label><input type="checkbox" disabled={!s.pool.length} checked={chosen.includes(s)} onChange={e => setChecked({ ...checked, [s.id]: e.target.checked })} />{who(s)}</label>
         <span className="muted">{t('サーブ {0} 本', s.rows.length)}</span>
         {picked(s, RESERVE_SERVES)}
-      </label>)}
+      </div>)}
     </div>
-    <details><summary>{t('詳しい設定')}</summary><div className="ac-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
+    <details><summary>{t('詳しい設定')}</summary><div className="rc-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
     <div className="modal-actions">
       <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>
-      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far))}>{t('作る')} ({count})</button>
+      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far, counts))}>{t('作る')} ({count})</button>
     </div>
   </>
 }

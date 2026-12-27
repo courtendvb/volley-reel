@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aceCount, lineup, pickServes, rotation, serveLimit, serveScenes, servers, serves } from './serveSelection'
+import { aceCount, lineup, mostServes, pickServes, rotation, serveLimit, serveScenes, servers, serves } from './serveSelection'
 import { applySelection, restoreSelection } from './attackSelection'
 import type { PlayRef } from './filter'
 import { addClipsToMarker, newReel } from './reel'
@@ -43,6 +43,15 @@ describe('representative serves', () => {
     const scenes = serveScenes(main, list.filter(s => !main.includes(s)), true)
     expect(scenes.map(s => Object.keys(s.clips).length)).toEqual([6, 6, 1])
     expect(scenes[0].groupOrder).toEqual([1, 6, 5, 4, 3, 2])
+  })
+  it('takes a count set by hand, beyond seven and in the order given', () => {
+    const list = servers(Array.from({ length: 24 }, (_, i) => row(i, '+', .4, 'Q', i % 2 + 1)), {}, {}, () => undefined)
+    const [scene] = serveScenes([], [list[1], list[0]], true, { [list[1].id]: 10 })
+    const [first, second] = scene.groupOrder!
+    expect(scene.markerNames[first]).toBe(list[1].name)
+    expect(scene.groups[first]).toHaveLength(10)
+    expect(scene.groups[second]).toHaveLength(3)
+    expect(mostServes(list[0].pool)).toBe(12)
   })
   it('prioritizes recorded rallies over serve count for the same role', () => {
     const list = servers([...Array.from({ length: 7 }, (_, i) => row(i, '-', .4, 'Q', i + 1, i % 6 + 1)), row(8, '-', .4, 'Q', 7)], {}, {}, r => ['S', 'OH', 'MB', 'OP', 'OH', 'MB', 'S'][r.play.jersey - 1] as 'S' | 'OH' | 'MB' | 'OP')

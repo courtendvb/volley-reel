@@ -5,6 +5,8 @@ import { roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import type { PlayRef } from '../../../shared/filter'
 import type { Match, PlayerRole } from '../../../shared/types'
+import { MAX_CLIPS } from '../../../shared/serveSelection'
+import { CountInput } from './CountInput'
 import './attackDialog.css'
 
 // A team's attackers for a video of representative attacks: a scene each, a marker per kind of attack.
@@ -19,9 +21,10 @@ interface Props {
 }
 type Config = typeof defaults
 const KEYS = Object.keys(defaults) as (keyof Config)[]
+const COUNTS: (keyof Config)[] = ['normal', 'high', 'pipe', 'mb'] // how many clips of each kind; the rest is what makes a kind
 const ROLES: PlayerRole[] = ['OH', 'OP', 'MB', 'S', 'L']
 const MOST: Partial<Record<keyof Config, number>> = { combos: MARKERS.length, percent: 100 }
-const clean = (k: keyof Config, v: unknown) => Math.max(1, Math.min(MOST[k] ?? 30, Math.round(Number(v)) || 1))
+const clean = (k: keyof Config, v: unknown) => Math.max(1, Math.min(MOST[k] ?? MAX_CLIPS, Math.round(Number(v)) || 1))
 
 // The numbers last used for a team (this computer only).
 const storeKey = (team: string) => 'vr.attack.' + team
@@ -36,8 +39,8 @@ export function AttackRoster(p: Props) {
   const teams = useMemo(() => [...new Set(p.rows.filter(r => r.play.skill === 'A').map(r => r.teamCode))], [p.rows])
   const [team, setTeam] = useState(teams.includes(p.target) ? p.target : teams[0] ?? '')
   return <div className="modal-backdrop">
-    <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('アタックの代表映像')}>
-      <div className="ac-row"><h2>{t('アタックの代表映像')}</h2>
+    <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('アタックのピックアップ')}>
+      <div className="rc-row"><h2>{t('アタックのピックアップ')}</h2>
         {teams.length > 1 ? <select aria-label={t('チーム')} value={team} onChange={e => setTeam(e.target.value)}>{teams.map(c => <option key={c}>{c}</option>)}</select> : <span className="muted">{team}</span>}
       </div>
       <Roster key={team} {...p} team={team} />
@@ -51,7 +54,9 @@ function Roster(p: Props & { team: string }) {
   const [far, setFar] = useState(true)
   const [excluded, setExcluded] = useState<string[]>([])
   const [roles, setRoles] = useState<Record<string, PlayerRole>>({})
-  const names: Record<keyof Config, string> = { normal: 'In System', high: 'High Ball', pipe: 'Pipe', percent: 'Pipe ≥ %', combos: t('コンビ数'), mb: 'MB' }
+  const names: Record<keyof Config, string> = { normal: 'In System', high: 'High Ball', pipe: 'Pipe', percent: 'Pipe ≥ %', combos: t('コンビ数'), mb: t('MB のコンビごと') }
+
+  const number = (k: keyof Config) => <label className="check" key={k}>{names[k]} <CountInput max={MOST[k] ?? MAX_CLIPS} value={cfg[k]} onChange={n => setCfg({ ...cfg, [k]: n })} /></label>
 
   const roster = useMemo(() => {
     const players = new Map<string, PlayRef[]>()
@@ -76,19 +81,20 @@ function Roster(p: Props & { team: string }) {
   }
 
   return <>
-    <div className="ac-roster">
+    <div className="rc-row"><b className="field-label">{t('種類ごとの本数')}</b>{COUNTS.map(number)}</div>
+    <div className="rc-roster">
       {!roster.length && <p className="hint">{t('該当するアタックがありません')}</p>}
-      {roster.map(x => <div className="ac-player attack" key={x.id}>
+      {roster.map(x => <div className="rc-player attack" key={x.id}>
         <label><input type="checkbox" disabled={!x.parts.length} checked={active.includes(x)} onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== x.id) : [...excluded, x.id])} /><b>{x.name}</b></label>
         <select aria-label={t('{0} のポジション', x.name)} value={x.role ?? ''} onChange={e => setRoles({ ...roles, [x.id]: e.target.value as PlayerRole })}><option disabled value="">—</option>{ROLES.map(c => <option key={c} value={c}>{roleName(c)}</option>)}</select>
-        <span className="ac-parts">{x.parts.length ? x.parts.map((y, i) => <span key={y.name}><i style={{ background: MARKER_COLORS[MARKERS[i]] }} />{y.name}　{y.rows.length} → <b>≤{y.limit}</b></span>)
+        <span className="rc-parts">{x.parts.length ? x.parts.map((y, i) => <span key={y.name}><i style={{ background: MARKER_COLORS[MARKERS[i]] }} />{y.name}　{y.rows.length} → <b>≤{y.limit}</b></span>)
           : <span>{x.role ? t('対象のアタックがありません') : t('ポジションを選んでください')}</span>}</span>
       </div>)}
     </div>
-    <details><summary>{t('詳しい設定')}</summary><div className="ac-row">
+    <details><summary>{t('詳しい設定')}</summary><div className="rc-row">
       <label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
       <label className="check">{t('対戦を優先するチーム')} <select value={own} onChange={e => setOwn(e.target.value)}><option value="">—</option>{[...new Set(Object.values(p.matches).flatMap(m => m.teams.map(x => x.code)))].map(c => <option key={c}>{c}</option>)}</select></label>
-      {KEYS.map(k => <label className="check" key={k}>{names[k]} <input type="number" min={1} max={MOST[k] ?? 30} value={cfg[k]} onChange={e => setCfg({ ...cfg, [k]: clean(k, e.target.value) })} /></label>)}
+      {KEYS.filter(k => !COUNTS.includes(k)).map(number)}
     </div></details>
     <div className="modal-actions">
       <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>

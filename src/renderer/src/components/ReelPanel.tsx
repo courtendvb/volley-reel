@@ -471,7 +471,7 @@ export function ReelPanel(p: Props) {
               const skill = markerSkill(reel, m, c => p.info(c).ref?.play.skill)
               if (!skill) return null
               return <>
-                <button role="menuitem" onClick={() => { setMenu(null); p.onRepresentative(m, skill === 'S') }}>{skill === 'S' ? t('サーブの代表映像') : t('アタックの代表映像')}…</button>
+                <button role="menuitem" onClick={() => { setMenu(null); p.onRepresentative(m, skill === 'S') }}>{skill === 'S' ? t('サーブのピックアップ') : t('アタックのピックアップ')}…</button>
                 <hr className="menu-sep" />
               </>
             })()}

@@ -2123,8 +2123,8 @@ export function App() {
             <div className="modal-actions">
               {pin && <button type="button" disabled={!resultRefs.length} onClick={makeResultVideo}>{t('この結果から動画を作る')}</button>}
               <span className="spacer" />
-              {resultRefs.some(r => r.play.skill === 'S') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: true }); setResultMarker(null) }}>{t('サーブの代表映像')}</button>}
-              {resultRefs.some(r => r.play.skill === 'A') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: false }); setResultMarker(null) }}>{t('アタックの代表映像')}</button>}
+              {resultRefs.some(r => r.play.skill === 'S') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: true }); setResultMarker(null) }}>{t('サーブのピックアップ')}</button>}
+              {resultRefs.some(r => r.play.skill === 'A') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: false }); setResultMarker(null) }}>{t('アタックのピックアップ')}</button>}
               <button type="button" onClick={() => setResultMarker(null)}>{t('キャンセル')}</button>
               <button className="primary" disabled={!resultRefs.length}>{t('追加')}</button>
             </div>

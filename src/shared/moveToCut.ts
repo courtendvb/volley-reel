@@ -82,7 +82,7 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
   const source = (s: Source): Source => { const q = inCut(s); return q ? { matchId: to.id, playId: q.id, fingerprint: q.fingerprint } : s }
   const kept = (c: Clip): Clip => { const q = inCut(c); return q ? put(c, q) : c }
   const selection = (s: Selection): Selection => ({
-    ...s, pool: s.pool.map(source), pins: s.pins.map(source), originals: s.originals.map(kept), archived: s.archived.map(kept),
+    ...s, ...(s.since === from.id ? { since: to.id } : {}), pool: s.pool.map(source), pins: s.pins.map(source), originals: s.originals.map(kept), archived: s.archived.map(kept),
     unmarked: s.unmarked.map(u => ({ ...u, clip: kept(u.clip) })),
   })
   const out = reels.map(r => {

@@ -5,6 +5,8 @@ import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
 import type { Reel } from '../../../shared/reel'
 import { lineup, mostServes, RESERVE_SERVES, MAX_CLIPS, rotation, serveLimit, serveScenes, servers, type Server } from '../../../shared/serveSelection'
 import { movedTo } from '../../../shared/reorder'
+import { backTo, matchesOf } from '../../../shared/matchOrder'
+import { MatchScope } from './MatchScope'
 import { CountInput } from './CountInput'
 import { useReorder } from './useReorder'
 import './attackDialog.css'
@@ -36,8 +38,16 @@ export function ServeRoster(p: Props) {
 const who = (s: Server) => s.role ? `${s.name}　${s.role}` : s.name
 
 function Roster(p: Props & { team: string }) {
-  const players = useMemo(() => servers(p.rows.filter(r => r.teamCode === p.team), p.dvws, p.matches, p.role), [p.rows, p.team, p.dvws, p.matches, p.role])
-  const [slots, setSlots] = useState(() => lineup(players).map(s => s?.id))
+  const [since, setSince] = useState('') // the oldest match taken in ('': every one)
+  const all = useMemo(() => p.rows.filter(r => r.teamCode === p.team && r.play.skill === 'S'), [p.rows, p.team])
+  const played = useMemo(() => matchesOf(all, p.matches), [all, p.matches])
+  const players = useMemo(() => {
+    const ids = backTo(played, since)
+    return servers(ids ? all.filter(r => ids.has(r.matchId)) : all, p.dvws, p.matches, p.role)
+  }, [all, played, since, p.dvws, p.matches, p.role])
+  const usual = useMemo(() => lineup(players).map(s => s?.id), [players])
+  const [set, setSlots] = useState<(string | undefined)[] | null>(null) // the starters once changed by hand
+  const slots = set ?? usual
   const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [far, setFar] = useState(true)
   const [counts, setCounts] = useState<Record<string, number>>({}) // set by hand
@@ -61,6 +71,7 @@ function Roster(p: Props & { team: string }) {
     return <span className="rc-count">{t('イン {0} 本', s.pool.length)} → {most ? <CountInput label={t('{0} の本数', s.name)} max={most} value={Math.min(most, counts[s.id] ?? usual)} onChange={n => setCounts({ ...counts, [s.id]: n })} /> : 0}</span>
   }
   return <>
+    {played.length > 1 && <div className="rc-row"><MatchScope list={played} since={since} onChange={id => { setSince(id); setSlots(null) }} /></div>}
     <div className="rc-roster">
       <h3>{t('スタメン')}</h3>
       <p className="hint">{t('登録ラリー数とサーブ時のローテから推定します。リベロ交代は含みません。')}</p>

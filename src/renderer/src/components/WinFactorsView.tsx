@@ -60,11 +60,13 @@ export function WinFactors({ list, matches, all, season, team }: { list: ReportM
           <th colSpan={2} className="group group-start">{t('全チーム')}</th>
         </tr>
         <tr><th />
-          <th className="key group-start">{t('相手との差')}</th><th>{t('{0} だけ', team)}</th><th>{t('相手だけ')}</th>
+          <th className="key group-start" title={t('相手を大きく上回ったセットほど、取れているか')}>{t('相手との差')}</th>
+          <th title={t('{0} の数字が良いセットほど、取れているか（相手の数字は見ない）', team)}>{t('{0} の出来', team)}</th>
+          <th title={t('相手の数字が悪いセットほど、取れているか（{0} の数字は見ない）', team)}>{t('相手を抑えた度合い')}</th>
           <th className="group-start">{t('取った / 上回った')}</th><th>{t('取った割合')}</th>
           <th className="group-start">{t('取ったセット')}</th><th>{t('落としたセット')}</th>
           <th className="group-start">{t('取ったセット')}</th><th>{t('落としたセット')}</th>
-          <th className="group-start">{t('相手との差')}</th><th>{t('取った割合')}</th>
+          <th className="group-start" title={t('相手を大きく上回ったセットほど、取れているか')}>{t('相手との差')}</th><th>{t('取った割合')}</th>
         </tr>
       </thead>
     </>
@@ -79,9 +81,9 @@ export function WinFactors({ list, matches, all, season, team }: { list: ReportM
           {loading ? t('全チームの数字を計算しています…') : average ? t('全チーム: {0} 試合・{1} セット', average.matches, average.sets) : t('全チームの数字を計算できませんでした')}
           {average && `　${[season?.name, average.dates].filter(Boolean).join('　')}`}</p>
       </div>
-      <table className="analysis-table">{head(t('つながりの強い順'))}<tbody>{r.factors.map(row)}</tbody></table>
-      <table className="analysis-table">{head(t('参考: 得点をサーブ権で分けた数字'))}<tbody>{r.splits.map(row)}</tbody></table>
-      <p className="hint">{t('つながりは、セットごとの数字と勝敗の相関です。1 に近いほど、その数字が良いセットを取っていて、0 に近いほど関係が薄く、マイナスは逆です。「相手だけ」は、相手の数字を悪くしたセットほど取っていればプラスになります。原因を証明するものではなく、セットが少ないと順位は入れ替わります。サイドアウトとブレイクは得点そのものを分けた数字で、上回ればほぼ必ずセットを取るため、順位に入れていません。全チームは、プロジェクトのシーズンに入っている倉庫の全試合（シーズンを使わないプロジェクトでは、その全試合）の両チームです。途中までのセットは数えません')}</p>
+      <table className="analysis-table win-factor-table">{head(t('つながりの強い順'))}<tbody>{r.factors.map(row)}</tbody></table>
+      <table className="analysis-table win-factor-table">{head(t('参考: 得点をサーブ権で分けた数字'))}<tbody>{r.splits.map(row)}</tbody></table>
+      <p className="hint">{t('つながりは、セットごとの数字と勝敗の相関です。1 に近いほど、その数字が良いセットを取っていて、0 に近いほど関係が薄く、マイナスは逆です。「相手を抑えた度合い」は、相手の数字が悪いセットほど取っていればプラスになります。原因を証明するものではなく、セットが少ないと順位は入れ替わります。サイドアウトとブレイクは得点そのものを分けた数字で、上回ればほぼ必ずセットを取るため、順位に入れていません。全チームは、プロジェクトのシーズンに入っている倉庫の全試合（シーズンを使わないプロジェクトでは、その全試合）の両チームです。途中までのセットは数えません')}</p>
     </>
   )
 }

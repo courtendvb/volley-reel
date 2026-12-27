@@ -2052,3 +2052,5 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 
 /* 勝利の要因: the one-line answer over the table */
 .win-factor-lead { margin: 0 0 var(--space-1); font-size: var(--fs-title); font-weight: 600; }
+.win-factor-table th, .win-factor-table td { padding-left: var(--space-3); padding-right: var(--space-3); } /* eleven columns, in the window's width */
+.win-factor-table .group-start { padding-left: var(--space-6); }

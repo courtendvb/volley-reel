@@ -149,6 +149,32 @@ describe('the line of a set, contact by contact', () => {
     const inPlay = dd.plays.filter(p => p.code.startsWith('*05BQ/'))[1]
     expect(mod.at(inPlay, '*')).toBeGreaterThan(0.8)
   })
+  it('shares what came of a serve between the serve and the reception', () => {
+    const pass = { codes: ['*05SQ-', 'a09RQ#', 'a09AQ#'], won: 'a' as const }
+    const bad = { codes: ['*05SQ+', 'a09RQ-', 'a09AQ-', '*01DQ#', '*05AQ#'], won: '*' as const }
+    const ace = { codes: ['*05SQ#', 'a09RQ='], won: '*' as const }
+    const fault = { codes: ['*05SQ='], won: 'a' as const }
+    const dd = parseDVW(dvwOf([pass, pass, pass, bad, ace, fault, pass, bad])), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const at = (code: string) => pts.findIndex(p => p.play?.code.startsWith(code))
+    const move = (code: string) => pts[at(code)].rally - pts[at(code) - 1].rally // the serving team's
+    expect(move('a09RQ#')).toBeLessThan(0) // a gain for the receiver
+    expect(move('a09RQ-')).toBeGreaterThan(0)
+    expect(move('a09RQ=')).toBeGreaterThan(move('a09RQ-')) // aced costs the receiver the most
+    const play = (code: string) => dd.plays.find(p => p.code.startsWith(code))!
+    // 7 serves in, 3 won: 6 count for the reception's half, the ace for its 0.3. All of one type, leaning on all types.
+    const usualOf = (prior: number) => (1.3 + 10 * prior) / 13.3, usual = usualOf(usualOf(mod.serverWins))
+    expect(mod.served(play('*05SQ-'), play('a09RQ#'), '*')).toBeCloseTo((usual + mod.at(play('a09RQ#'), '*')) / 2, 10)
+    expect(mod.served(play('*05SQ#'), play('a09RQ='), '*')).toBeCloseTo(0.3 * usual + 0.7 * mod.at(play('*05SQ#'), '*'), 10)
+    expect(pts[at('*05SQ#')].rally).toBeGreaterThan(pts[at('*05SQ-')].rally) // the serve keeps its own half
+  })
+  it('measures a serve against the serves of its own type', () => {
+    const jump = [{ codes: ['*05SQ-', 'a09RQ#', '*01FH+', '*05AQ#'], won: '*' as const }, { codes: ['*05SQ='], won: 'a' as const }]
+    const float = [{ codes: ['*05SM-', 'a09RM#', 'a09AQ#'], won: 'a' as const }, { codes: ['*05SM-', 'a09RM#', 'a09AQ#'], won: 'a' as const }]
+    const dd = parseDVW(dvwOf(Array(5).fill([...jump, ...float]).flat())), mod = contactModel([{ d: dd, side: '*' as const, label: 'm' }])
+    const served = (code: string) => { const i = dd.plays.findIndex(p => p.code.startsWith(code)); return mod.served(dd.plays[i], dd.plays[i + 1], '*') }
+    expect(served('*05SQ-')).toBeGreaterThan(served('*05SM-')) // the same reception, but jump serves win more once in
+  })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)
     expect(s).toHaveLength(3)

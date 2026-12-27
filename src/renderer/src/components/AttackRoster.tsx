@@ -1,0 +1,98 @@
+import { useMemo, useState } from 'react'
+import { applySelection, attacks, buckets, defaults, select } from '../../../shared/attackSelection'
+import { MARKER_COLORS, MARKERS, newReel, type Reel } from '../../../shared/reel'
+import { roleName } from '../../../shared/roles'
+import { t } from '../../../shared/i18n'
+import type { PlayRef } from '../../../shared/filter'
+import type { Match, PlayerRole } from '../../../shared/types'
+import './attackDialog.css'
+
+// A team's attackers for a video of representative attacks: a scene each, a marker per kind of attack.
+
+interface Props {
+  rows: PlayRef[]
+  matches: Record<string, Match>
+  role: (r: PlayRef) => PlayerRole | undefined
+  target: string // the project's team
+  close: () => void
+  make: (name: string, scenes: Reel[]) => void
+}
+type Config = typeof defaults
+const KEYS = Object.keys(defaults) as (keyof Config)[]
+const ROLES: PlayerRole[] = ['OH', 'OP', 'MB', 'S', 'L']
+const MOST: Partial<Record<keyof Config, number>> = { combos: MARKERS.length, percent: 100 }
+const clean = (k: keyof Config, v: unknown) => Math.max(1, Math.min(MOST[k] ?? 30, Math.round(Number(v)) || 1))
+
+// The numbers last used for a team (this computer only).
+const storeKey = (team: string) => 'vr.attack.' + team
+function readConfig(team: string): Config {
+  try {
+    const data = JSON.parse(localStorage.getItem(storeKey(team)) ?? '{}')
+    return Object.fromEntries(KEYS.map(k => [k, clean(k, data[k] ?? defaults[k])])) as Config
+  } catch { return defaults }
+}
+
+export function AttackRoster(p: Props) {
+  const teams = useMemo(() => [...new Set(p.rows.filter(r => r.play.skill === 'A').map(r => r.teamCode))], [p.rows])
+  const [team, setTeam] = useState(teams.includes(p.target) ? p.target : teams[0] ?? '')
+  return <div className="modal-backdrop">
+    <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('アタックの代表映像')}>
+      <div className="ac-row"><h2>{t('アタックの代表映像')}</h2>
+        {teams.length > 1 ? <select aria-label={t('チーム')} value={team} onChange={e => setTeam(e.target.value)}>{teams.map(c => <option key={c}>{c}</option>)}</select> : <span className="muted">{team}</span>}
+      </div>
+      <Roster key={team} {...p} team={team} />
+    </div>
+  </div>
+}
+
+function Roster(p: Props & { team: string }) {
+  const [cfg, setCfg] = useState(() => readConfig(p.team))
+  const [own, setOwn] = useState(p.rows.some(r => r.teamRole === 'opp') ? p.target : '')
+  const [far, setFar] = useState(true)
+  const [excluded, setExcluded] = useState<string[]>([])
+  const [roles, setRoles] = useState<Record<string, PlayerRole>>({})
+  const names: Record<keyof Config, string> = { normal: 'In System', high: 'High Ball', pipe: 'Pipe', percent: 'Pipe ≥ %', combos: t('コンビ数'), mb: 'MB' }
+
+  const roster = useMemo(() => {
+    const players = new Map<string, PlayRef[]>()
+    for (const r of p.rows) if (r.teamCode === p.team && r.play.skill === 'A') {
+      const list = players.get(r.personKey)
+      if (list) list.push(r); else players.set(r.personKey, [r])
+    }
+    return [...players].map(([id, rows]) => {
+      const role = roles[id] ?? p.role(rows[0])
+      return { id, name: rows[0].name, total: rows.length, role, parts: buckets(rows, role, cfg) }
+    }).sort((a, b) => b.total - a.total)
+  }, [p.rows, p.team, p.role, roles, cfg])
+  const active = roster.filter(x => x.parts.length && !excluded.includes(x.id))
+
+  function make() {
+    const scenes = active.map(player => player.parts.reduce((scene, part, i) => {
+      const m = MARKERS[i], pool = attacks(part.rows, p.matches), { limit } = part
+      return applySelection({ ...scene, markerNames: { ...scene.markerNames, [m]: part.name } }, m, pool, select(pool, limit, [], p.matches, own, far), { limit, own, far }, [], false)
+    }, newReel(player.name)))
+    try { localStorage.setItem(storeKey(p.team), JSON.stringify(cfg)) } catch { /* not kept */ }
+    if (scenes.length) p.make(p.team + ' · Attack', scenes)
+  }
+
+  return <>
+    <div className="ac-roster">
+      {!roster.length && <p className="hint">{t('該当するアタックがありません')}</p>}
+      {roster.map(x => <div className="ac-player attack" key={x.id}>
+        <label><input type="checkbox" disabled={!x.parts.length} checked={active.includes(x)} onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== x.id) : [...excluded, x.id])} /><b>{x.name}</b></label>
+        <select aria-label={t('{0} のポジション', x.name)} value={x.role ?? ''} onChange={e => setRoles({ ...roles, [x.id]: e.target.value as PlayerRole })}><option disabled value="">—</option>{ROLES.map(c => <option key={c} value={c}>{roleName(c)}</option>)}</select>
+        <span className="ac-parts">{x.parts.length ? x.parts.map((y, i) => <span key={y.name}><i style={{ background: MARKER_COLORS[MARKERS[i]] }} />{y.name}　{y.rows.length} → <b>≤{y.limit}</b></span>)
+          : <span>{x.role ? t('対象のアタックがありません') : t('ポジションを選んでください')}</span>}</span>
+      </div>)}
+    </div>
+    <details><summary>{t('詳しい設定')}</summary><div className="ac-row">
+      <label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
+      <label className="check">{t('対戦を優先するチーム')} <select value={own} onChange={e => setOwn(e.target.value)}><option value="">—</option>{[...new Set(Object.values(p.matches).flatMap(m => m.teams.map(x => x.code)))].map(c => <option key={c}>{c}</option>)}</select></label>
+      {KEYS.map(k => <label className="check" key={k}>{names[k]} <input type="number" min={1} max={MOST[k] ?? 30} value={cfg[k]} onChange={e => setCfg({ ...cfg, [k]: clean(k, e.target.value) })} /></label>)}
+    </div></details>
+    <div className="modal-actions">
+      <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>
+      <button className="primary" disabled={!active.length} onClick={make}>{t('作る')} ({active.length})</button>
+    </div>
+  </>
+}

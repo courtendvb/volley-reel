@@ -43,6 +43,7 @@ import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
 import { readCodeFiles } from './codeTables'
 import { defenceAverage } from '../shared/defenceReport'
+import { winFactorsAverage } from '../shared/winFactors'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
@@ -563,6 +564,7 @@ function registerIpc(): void {
   ipcMain.handle('codes:copy', (_e, from: string, to: string) => lib().copySeason(from, to))
   ipcMain.handle('match:setSeason', async (_e, ids: string[], season: string) => { await lib().setMatchSeason(ids, season); return lib().info() })
   ipcMain.handle('season:defence', async (_e, season: string) => defenceAverage(await lib().seasonScouts(season)))
+  ipcMain.handle('season:winFactors', async (_e, season: string) => winFactorsAverage(await lib().seasonScouts(season)))
   ipcMain.handle('codes:pickFiles', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
     return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)

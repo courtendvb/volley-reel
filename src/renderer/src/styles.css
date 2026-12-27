@@ -2049,3 +2049,6 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .scout-check li > .scout-check-play { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); padding: var(--space-1) var(--space-2); border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; }
 .scout-check-play .score { font-variant-numeric: tabular-nums; }
 .scout-check-play code { overflow-wrap: anywhere; }
+
+/* 勝利の要因: the one-line answer over the table */
+.win-factor-lead { margin: 0 0 var(--space-1); font-size: var(--fs-title); font-weight: 600; }

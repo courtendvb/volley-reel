@@ -61,6 +61,17 @@ describe('a season in the library', () => {
     expect(await lib.seasonScouts('cup')).toEqual([]) // its scout file is not there: left out
   })
 
+  it('reads a scout file once when its match is in the library twice', async () => {
+    await Library.open(dir)
+    await writeFile(join(dir, 'a.dvw'), '[3TEAMS]\nA;A;0;\nB;B;0;\n[3SCOUT]\n')
+    const season = { season: 'league' }
+    for (const m of [match('a', '2026-10-01', season), match('again', '2026-10-01', { ...season, dvwPath: join(dir, 'a.dvw') })]) await writeFile(join(dir, 'matches', `${m.id}.json`), JSON.stringify(m))
+    const lib = await Library.open(dir)
+    await lib.setSeasons([{ id: 'league', name: 'L', attacks: [], calls: [] }])
+    expect(lib.list()).toHaveLength(2)
+    expect(await lib.seasonScouts('league')).toHaveLength(1)
+  })
+
   it('keeps the old season on a failed save and writes the same choice on retry', async () => {
     const file = join(dir, 'matches', 'a.json')
     const lib = await Library.open(dir)

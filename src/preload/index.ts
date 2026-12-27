@@ -45,6 +45,7 @@ const api: Api = {
   copySeason: (from, to) => ipcRenderer.invoke('codes:copy', from, to),
   setMatchSeason: (ids, season) => ipcRenderer.invoke('match:setSeason', ids, season),
   defenceAverage: season => ipcRenderer.invoke('season:defence', season),
+  winFactorsAverage: season => ipcRenderer.invoke('season:winFactors', season),
   pickCodeFiles: () => ipcRenderer.invoke('codes:pickFiles'),
   listReels: () => ipcRenderer.invoke('reel:list'),
   listVideos: () => ipcRenderer.invoke('video:list'),

@@ -87,7 +87,10 @@ export function useProjectFlow(h: Host) {
     if (gen !== loadGen.current) return null
     // Matches the scenes' clips use but the project no longer searches (taken off its list): loaded
     // too, so those clips keep their plays. Only a match gone from the library stays missing.
-    const used = [...new Set(listed.flatMap(r => Object.values(r.clips).map(c => c.matchId)))].filter(id => !parsed[id])
+    const used = [...new Set(listed.flatMap(r => [
+      ...Object.values(r.clips).map(c => c.matchId),
+      ...Object.values(r.attackSelections ?? {}).flatMap(s => s.pool.map(x => x.matchId))
+    ]))].filter(id => !parsed[id])
     const lib = used.length ? await api.getLibrary() : null
     const extra = (lib?.matches ?? []).filter(m => used.includes(m.id))
     for (const m of extra) {

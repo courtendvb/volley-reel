@@ -1,5 +1,6 @@
 // Reel = the blueprint of one highlight video (design §3.4). Pure functions returning new reels,
 // so the UI can treat a reel as immutable state and every change is unit-testable.
+import type { Selection } from './attackSelection'
 import type { CardStatsSet } from './cardStats'
 import { hasTiming, type ClipTiming } from './timing'
 import { cleanVolume, type ClipSound, type Narration } from './narration'
@@ -69,6 +70,7 @@ export interface Reel {
   markerCardStats?: Partial<Record<Marker, CardStatsSet>> // the same for each marker's card
   markerCourts?: Partial<Record<Marker, MarkerCourtStyle>> // a marker's own court look over the 表示 tab (courtStyle.ts)
   slides?: Slide[] // still pages between clips; see Slide
+  attackSelections?: Partial<Record<Marker, Selection>> // markers filled by a pick of representative clips (attackSelection.ts)
   overlay?: OverlayPatch // M6 only: moved to the video in v3 (kept so old files still read)
   updatedAt: string
 }

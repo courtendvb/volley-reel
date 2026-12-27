@@ -102,5 +102,5 @@ export function usePresetVideos(h: Host) {
       : t('動画「{0}」を作り直しました（{1} シーン）', v.name, scenes.length))
   }
 
-  return { presetOpen, setPresetOpen, presetLook, makePresetVideo, remakePresetVideo, insightOpen, setInsightOpen, makeInsightVideo }
+  return { addMadeVideo, presetOpen, setPresetOpen, presetLook, makePresetVideo, remakePresetVideo, insightOpen, setInsightOpen, makeInsightVideo }
 }

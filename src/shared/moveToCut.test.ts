@@ -47,6 +47,15 @@ describe('moveClipsToCut', () => {
     expect(r.problems).toEqual([])
     expect(r.changed).toHaveLength(1)
   })
+  it('moves what a pick of representative clips keeps, so taking it back stays on the cut', () => {
+    const c = clip('a', FULL.dvw.plays[3]), gone = clip('b', FULL.dvw.plays[0], { skillSec: 212.2 })
+    const { matchId, playId, fingerprint } = gone
+    const pick = { pool: [{ matchId, playId, fingerprint }], pins: [], anchors: {}, originals: [c, gone], archived: [], unmarked: [], limit: 1, own: '', far: true }
+    const m = moveClipsToCut([{ ...scene([c]), attackSelections: { 1: pick } }], FULL, CUT, SEGS).reels[0].attackSelections![1]!
+    expect(m.pool).toEqual([{ matchId: 'cut', playId: 0, fingerprint: CUT.dvw.plays[0].fingerprint }])
+    expect(m.originals.map(x => x.matchId)).toEqual(['cut', 'cut'])
+    expect(m.originals[1].skillSec).toBe(42.2)
+  })
   it('keeps a clip whose range is the rule (no IN / OUT of its own) on the rule', () => {
     const r = moveClipsToCut([scene([clip('a', FULL.dvw.plays[0])])], FULL, CUT, SEGS)
     expect(r.reels[0].clips.a).toMatchObject({ matchId: 'cut', playId: 0, inSec: null, outSec: null })

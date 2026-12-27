@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, join, resolve } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
 import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
 import { rallyCutMark, rallyCutReportPath, reportSegments, samePath, type RallyCutMark, type Segment } from '../shared/rallyCut'
@@ -172,7 +172,11 @@ export class Library {
   // The scouts of a season's matches, a match and its rallies-only cut once. One that can't be read is left out.
   async seasonScouts(season: string): Promise<ParsedDVW[]> {
     const own = season ? this.list().filter(m => m.season === season) : [], out: ParsedDVW[] = []
+    const read = new Set<string>() // a match taken into the library twice has one scout file: it counts once
     for (const m of distinctMatches(own, this.missing(own))) {
+      const file = resolve(m.dvwPath).toLowerCase()
+      if (read.has(file)) continue
+      read.add(file)
       const d = await this.scout(m.dvwPath, scoutEditsOf(m)).catch(() => null)
       if (d) out.push(d)
     }

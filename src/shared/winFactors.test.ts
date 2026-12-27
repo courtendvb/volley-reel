@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ParsedDVW, Play, Rally, Side } from './types'
-import { correlation, FACTOR_MIN_SETS, winFactors, winFactorsAverage } from './winFactors'
+import { correlation, FACTOR_MIN_SETS, factorRank, RANK_MIN_MATCHES, winFactors, winFactorsAverage, type TeamFactors } from './winFactors'
 
 // A match of 25–n sets. Each set's winner takes 25 rallies with a kill off a # reception; the loser's points are the
 // winner's serve errors. The losing side attacks once in each rally it loses, dug.
@@ -14,7 +14,7 @@ function match(sets: { won: Side; lost: number }[], more: Partial<ParsedDVW> = {
     for (let k = 0; k < 25; k++) { add(i + 1, l, 'S', '-', null); add(i + 1, won, 'R', '#', null); add(i + 1, won, 'A', '-', 'r'); add(i + 1, l, 'A', '-', 't'); add(i + 1, won, 'A', '#', 't'); point(won) }
     for (let k = 0; k < lost; k++) { add(i + 1, won, 'S', '=', null); point(l) }
   })
-  return { date: '2026-11-01', teams: [], players: {}, plays, rallies, allHome: false, codeNames: {}, setScores: sets.map(s => (s.won === '*' ? [25, s.lost] : [s.lost, 25])), ...more } as unknown as ParsedDVW
+  return { date: '2026-11-01', teams: [{ code: 'HTH', name: '' }, { code: 'OPP', name: '' }], players: {}, plays, rallies, allHome: false, codeNames: {}, setScores: sets.map(s => (s.won === '*' ? [25, s.lost] : [s.lost, 25])), ...more } as unknown as ParsedDVW
 }
 const two = match([{ won: '*', lost: 15 }, { won: 'a', lost: 20 }])
 const many = Array.from({ length: 6 }, () => ({ d: two, side: '*' as const, label: '' }))
@@ -58,6 +58,22 @@ describe('the winning factors', () => {
     const x = a.factors.find(f => f.id === 'attackEff')!
     expect(x.ahead).toEqual({ sets: 12, won: 12 })
     expect(x.ownR).toBeCloseTo(x.oppR!)
+  })
+  it('adds up each team over its matches', () => {
+    const { teams } = winFactorsAverage(many.map(m => m.d))
+    expect(teams.map(x => [x.code, x.matches, x.shares.kill])).toEqual([['HTH', 6, [150, 450]], ['OPP', 6, [150, 450]]])
+  })
+  it('places a team among those with enough matches', () => {
+    const team = (code: string, kills: number, matches = RANK_MIN_MATCHES) => ({ code, matches, shares: Object.fromEntries(['attackEff', 'kill', 'firstKill', 'transEff', 'errors', 'block', 'serveErr', 'ace', 'reception', 'sideOut', 'break'].map(id => [id, [kills, 100]])) }) as unknown as TeamFactors
+    const teams = [team('A', 60), team('HTH', 50), team('B', 50), team('C', 40), team('FEW', 90, RANK_MIN_MATCHES - 1)]
+    expect(factorRank(teams, ['hth'], 'kill')).toMatchObject({ place: 2, matches: 5, order: [{ code: 'A', place: 1 }, { place: 2 }, { place: 2 }, { code: 'C', place: 4 }] })
+    expect(factorRank(teams, ['HTH'], 'errors')?.place).toBe(2) // the fewest errors first: behind C, level with B
+    expect(factorRank(teams, ['A'], 'errors')?.place).toBe(4)
+    // Two codes of one team count as one, enough matches together.
+    expect(factorRank([team('A', 60), team('B', 50), team('H1', 70, 3), team('H2', 70, 2)], ['H1', 'H2'], 'kill')).toMatchObject({ place: 1, matches: 5 })
+    expect(factorRank(teams, ['FEW'], 'kill')).toBeNull()
+    expect(factorRank(teams, ['NONE'], 'kill')).toBeNull()
+    expect(factorRank(teams.slice(0, 2), ['HTH'], 'kill')).toBeNull()
   })
   it('works out r', () => {
     expect(correlation([1, 2, 3], [2, 4, 6])).toBeCloseTo(1)

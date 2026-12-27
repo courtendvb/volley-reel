@@ -82,7 +82,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
-            : report === 'winFactors' ? <WinFactors list={ours} matches={matches} all={all} season={season} team={team} />
+            : report === 'winFactors' ? <WinFactors list={ours} matches={matches} all={all} season={season} team={team} codes={ourCodes} />
             : report === 'winProb' ? <WinProb list={ours} team={team} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>

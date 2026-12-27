@@ -98,9 +98,45 @@ export function winFactors(list: ReportMatch[]): WinFactors {
 
 // Every team: both teams of each match, so each set counts once as won and once as lost.
 // matches, sets: how many were used; dates: their first and last day.
-export type WinFactorsAverage = Omit<WinFactors, 'won'> & { matches: number; dates: string }
+export type WinFactorsAverage = Omit<WinFactors, 'won'> & { matches: number; dates: string; teams: TeamFactors[] }
 export function winFactorsAverage(matches: ParsedDVW[]): WinFactorsAverage {
   const used = matches.filter(d => setCases([{ d, side: '*', label: '' }]).length)
   const { sets, factors, splits } = winFactors(used.flatMap(d => (['*', 'a'] as const).map((side): ReportMatch => ({ d, side, label: '' }))))
-  return { matches: used.length, dates: dateSpan(used.map(d => d.date)), sets: sets / 2, factors, splits }
+  return { matches: used.length, dates: dateSpan(used.map(d => d.date)), sets: sets / 2, factors, splits, teams: teamFactors(used) }
+}
+
+// ---- where a team stands ------------------------------------------------------------------------
+// Each team's numbers over all its finished sets, and its place among the teams in one of them.
+export interface TeamFactors { code: string; matches: number; shares: Shares }
+export const RANK_MIN_MATCHES = 5 // a team with fewer is not ranked: a match or two says little
+export const RANK_MIN_TEAMS = 3 // a place among fewer says nothing
+
+const addShares = (a: Shares, b: Shares) => Object.fromEntries([...FACTORS, ...SPLITS].map(id => [id, [a[id][0] + b[id][0], a[id][1] + b[id][1]]])) as Shares
+
+function teamFactors(matches: ParsedDVW[]): TeamFactors[] {
+  const teams = new Map<string, TeamFactors>()
+  for (const d of matches) for (const [i, side] of (['*', 'a'] as const).entries()) {
+    const code = d.teams[i]?.code.toUpperCase()
+    if (!code) continue
+    const shares = setCases([{ d, side, label: '' }]).map(c => c.own).reduce(addShares)
+    const had = teams.get(code)
+    teams.set(code, { code, matches: (had?.matches ?? 0) + 1, shares: had ? addShares(had.shares, shares) : shares })
+  }
+  return [...teams.values()]
+}
+
+export interface FactorRank { place: number; matches: number; order: { place: number; code: string; matches: number; value: number }[] } // matches: the team's; order: every ranked team, the best first
+// codes: the target team's, which count as one team (shown by the first). null: it can't be ranked.
+export function factorRank(teams: TeamFactors[], codes: string[], id: FactorId | SplitId): FactorRank | null {
+  const names = codes.map(c => c.toUpperCase()), mine = teams.filter(x => names.includes(x.code))
+  if (!mine.length) return null
+  const us: TeamFactors = { code: names[0], matches: mine.reduce((n, x) => n + x.matches, 0), shares: mine.map(x => x.shares).reduce(addShares) }
+  const sign = LOW.has(id) ? 1 : -1
+  const line = [us, ...teams.filter(x => !mine.includes(x))].flatMap(x => {
+    const v = value(x.shares[id])
+    return v === null || x.matches < RANK_MIN_MATCHES ? [] : [{ code: x.code, matches: x.matches, value: v }]
+  }).sort((a, b) => sign * (a.value - b.value))
+  const order = line.map(x => ({ ...x, place: 1 + line.filter(y => sign * (y.value - x.value) < 0).length })) // level teams share a place
+  const own = order.find(x => x.code === us.code)
+  return own && order.length >= RANK_MIN_TEAMS ? { place: own.place, matches: own.matches, order } : null
 }

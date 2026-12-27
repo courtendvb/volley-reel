@@ -2054,3 +2054,4 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .win-factor-lead { margin: 0 0 var(--space-1); font-size: var(--fs-title); font-weight: 600; }
 .win-factor-table th, .win-factor-table td { padding-left: var(--space-3); padding-right: var(--space-3); } /* eleven columns, in the window's width */
 .win-factor-table .group-start { padding-left: var(--space-6); }
+.win-factor-table tbody th { white-space: normal; } /* a long name takes two lines before the table outgrows the window */

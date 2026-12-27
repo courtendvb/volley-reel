@@ -6,7 +6,7 @@ import { MARKERS, type ClipMode, type KeySec, type Marker, type Reel } from '../
 import { t } from '../../../shared/i18n'
 import type { PlayRef } from '../../../shared/filter'
 import type { Match } from '../../../shared/types'
-import { SelectionCourt, gap, type CourtLayer } from './SelectionCourt'
+import { SelectionCourt, gap, letter, NEAR, type CourtLayer } from './SelectionCourt'
 import './attackDialog.css'
 
 // Representative clips for one marker: picked from the search's results ('search', added to the marker)
@@ -28,6 +28,7 @@ interface Props {
 interface Step { chosen: Attack[]; pins: Attack[]; slot: number; limit: number }
 
 const MAX_ATTACKS = 30
+const LETTERED = 5 // alternatives lettered on the court once it is clicked
 const SHOWN = 60 // candidates listed at a time
 const BEFORE = 4, AFTER = 3 // seconds shown around the play
 const GAP = '　'
@@ -77,6 +78,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
   const [history, setHistory] = useState<Step[]>([])
   const [at, setAt] = useState<number[] | null>(null) // where the court was clicked: candidates nearest first
   const [pick, setPick] = useState<Attack | null>(null) // the candidate being looked at, in place of the slot's clip
+  const [over, setOver] = useState<Attack | null>(null) // the listed alternative under the mouse
   const [layer, setLayer] = useState<CourtLayer>('both')
 
   const video = useRef<HTMLVideoElement>(null)
@@ -93,6 +95,17 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
     const left = pool.filter(q => !chosen.includes(q))
     return at ? left.sort((a, b) => gap(a, at) - gap(b, at)) : left
   }, [pool, chosen, at])
+
+  const near = at ? candidates.filter(q => q.x).slice(0, LETTERED) : []
+  const look = (q: Attack) => { setPick(q); setChain(false) }
+  // A click by a chosen clip's number looks for something to put in its place.
+  const byNumber = at && selected && gap(selected, at) <= NEAR
+  function point(xy: number[]) {
+    const [by] = chosen.map((q, i) => ({ i, d: gap(q, xy) })).filter(x => x.d <= NEAR).sort((a, b) => a.d - b.d)
+    if (by) setSlot(by.i)
+    setAt(xy); setChain(false)
+    setPick(candidates.reduce<Attack | null>((best, q) => (gap(q, xy) < (best ? gap(best, xy) : Infinity) ? q : best), null))
+  }
 
   const show = (i: number) => { setSlot(i); setPick(null); setChain(false) }
   function change(list: Attack[], index = 0, fixed = pins) {
@@ -134,7 +147,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
 
   return <div className="modal-backdrop">
     <div className="modal attack-choice" role="dialog" aria-modal="true" aria-label={heading}>
-      <div className="ac-row">
+      <div className="rc-row">
         <h2>{heading}</h2>
         {p.serverPicker}
         {edit ? <span className="muted">{t('マーカー {0}', marker)}</span>
@@ -149,30 +162,33 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
       </div>
 
       {blocked || !focus ? <p className="hint">{blocked ? wrong : none}</p> : <>
-        <details><summary>{t('詳しい設定')}</summary><div className="ac-row">
+        <details><summary>{t('詳しい設定')}</summary><div className="rc-row">
           <label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
           {!serving && <label className="check">{t('対戦を優先するチーム')} <select value={own} onChange={e => setOwn(e.target.value)}><option value="">—</option>{teamsOf(p.matches).map(c => <option key={c}>{c}</option>)}</select></label>}
           <span className="hint">{t('変更は再選定で反映します')}</span>
-          <label className="check ac-end">{t('コートの表示')} <select value={layer} onChange={e => setLayer(e.target.value as CourtLayer)}>
+          <label className="check rc-end">{t('コートの表示')} <select value={layer} onChange={e => setLayer(e.target.value as CourtLayer)}>
             {([['both', t('全体と選定')], ['all', t('全体のみ')], ['chosen', t('選定のみ')], ['recent', t('直近と比較')]] as const).map(([k, s]) => <option key={k} value={k}>{s}</option>)}
           </select></label>
         </div></details>
 
-        <div className="ac-main">
+        <div className="rc-main">
           <SelectionCourt pool={pool} chosen={chosen} focus={focus} serving={serving} layer={layer}
-            onSlot={show} onPoint={xy => {
-              setAt(xy); setChain(false)
-              setPick(candidates.reduce<Attack | null>((best, q) => (gap(q, xy) < (best ? gap(best, xy) : Infinity) ? q : best), null))
-            }} />
+            at={at} near={near} over={over} onPick={look} onPoint={point} onSlot={i => { setAt(null); show(i) }}
+            list={!!near.length && <>
+              <div className="rc-near-head"><b>{byNumber ? t('{0} 番に近い候補', slot + 1) : t('近い候補')}</b>
+                <button className="link quiet" aria-label={t('閉じる')} onClick={() => { setPick(null); setAt(null) }}>×</button></div>
+              {near.map((q, i) => <button key={key(q.r)} aria-pressed={pick === q} onClick={() => look(q)} onMouseEnter={() => setOver(q)} onMouseLeave={() => setOver(null)}>
+                <i>{letter(i)}</i><b>{label(q)}</b><span>{q.r.name}{GAP}{moment(q)}</span><small>{gap(q, at!).toFixed(1)} m</small></button>)}
+            </>} />
 
-          <div className="ac-side">
-            <div className="ac-now">
-              <b className={pick ? 'ac-badge candidate' : 'ac-badge'}>{pick ? t('候補') : slot + 1}</b>
+          <div className="rc-side">
+            <div className="rc-now">
+              <b className={pick ? 'rc-badge candidate' : 'rc-badge'}>{pick ? near.includes(pick) ? letter(near.indexOf(pick)) : t('候補') : slot + 1}</b>
               <b>{focus.r.name}</b>
               <span>{moment(focus)}{GAP}{label(focus)}</span>
               <span className="muted">{p.matches[focus.r.matchId]?.date}</span>
             </div>
-            <div className="ac-video">
+            <div className="rc-video">
               <video key={key(focus.r)} ref={video} src={`media://${focus.r.matchId}/video.mp4`} muted controls playsInline
                 onLoadedMetadata={e => { e.currentTarget.playbackRate = speed; start() }}
                 onLoadedData={() => setFailed(false)}
@@ -186,7 +202,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
                 }} />
               {failed && <p role="alert">{t('動画を再生できません')}</p>}
             </div>
-            <div className="ac-row">
+            <div className="rc-row">
               <button onClick={() => { setChain(false); start() }}>{t('もう一度見る')}</button>
               <button onClick={toggleChain}>{chain ? t('止める') : t('通し再生')}</button>
               <button onClick={() => step(-1)}>−1s</button>
@@ -204,16 +220,16 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
           </div>
         </div>
 
-        <section className="ac-list">
+        <section className="rc-list">
           <h3>{t('選んだ映像 {0} / {1} 本', chosen.length, pool.length)}</h3>
-          <div className="ac-strip">{chosen.map((q, i) => <button key={key(q.r)} aria-pressed={!pick && slot === i} className={pick && slot === i ? 'ac-target' : undefined} onClick={() => show(i)}>
+          <div className="rc-strip">{chosen.map((q, i) => <button key={key(q.r)} aria-pressed={!pick && slot === i} className={pick && slot === i ? 'rc-target' : undefined} onClick={() => show(i)}>
             <b>{i + 1}{GAP}{label(q)}{pins.includes(q) ? ' ◆' : ''}</b><span>{q.r.name}{GAP}{moment(q)}</span></button>)}</div>
         </section>
-        {!!candidates.length && <section className="ac-list">
+        {!!candidates.length && <section className="rc-list">
           <h3>{t('候補')}{at && <button className="link" onClick={() => { setPick(null); setAt(null) }}>{t('全候補')}</button>}</h3>
-          <div className="ac-strip" key={at?.join()}>
-            {candidates.slice(0, SHOWN).map(q => <button key={key(q.r)} aria-pressed={pick === q} onClick={() => { setPick(q); setChain(false) }}>
-              <b>{label(q)}{at && q.x ? `${GAP}${gap(q, at).toFixed(1)} m` : ''}</b><span>{q.r.name}{GAP}{moment(q)}</span><span>{p.matches[q.r.matchId]?.date}{GAP}Z{q.r.play.endZone ?? '—'}</span></button>)}
+          <div className="rc-strip" key={at?.join()}>
+            {candidates.slice(0, SHOWN).map(q => <button key={key(q.r)} aria-pressed={pick === q} onClick={() => look(q)}>
+              <b>{near.includes(q) ? letter(near.indexOf(q)) + GAP : ''}{label(q)}{at && q.x ? `${GAP}${gap(q, at).toFixed(1)} m` : ''}</b><span>{q.r.name}{GAP}{moment(q)}</span><span>{p.matches[q.r.matchId]?.date}{GAP}Z{q.r.play.endZone ?? '—'}</span></button>)}
             {candidates.length > SHOWN && <span className="muted">{t('ほか {0} 本', candidates.length - SHOWN)}</span>}
           </div>
         </section>}

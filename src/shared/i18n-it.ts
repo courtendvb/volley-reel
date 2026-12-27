@@ -47,6 +47,8 @@ export const IT: Record<string, string> = {
   "戻る": "Indietro",
   "再生速度": "Velocità di riproduzione",
   "直近": "recenti",
+  "{0} 番に近い候補": "Più vicine alla n. {0}",
+  "近い候補": "Alternative più vicine",
   "適用": "Applica",
   "コート・演出": "Campo ed effetti",
   "スコア・テロップ": "Punteggio e didascalie",

@@ -46,6 +46,8 @@ export const EN: Record<string, string> = {
   "戻る": "Back",
   "再生速度": "Playback speed",
   "直近": "latest",
+  "{0} 番に近い候補": "Nearest to #{0}",
+  "近い候補": "Nearest alternatives",
   "適用": "Apply",
   "コート・演出": "Court & effects",
   "スコア・テロップ": "Score & captions",

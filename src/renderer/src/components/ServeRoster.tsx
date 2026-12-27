@@ -22,7 +22,7 @@ export function ServeRoster(p: Props) {
   const [team, setTeam] = useState(teams[0] ?? '')
   return <div className="modal-backdrop">
     <div className="modal attack-choice roster" role="dialog" aria-modal="true" aria-label={t('サーブの代表映像')}>
-      <div className="ac-row"><h2>{t('サーブの代表映像')}</h2>
+      <div className="rc-row"><h2>{t('サーブの代表映像')}</h2>
         {teams.length > 1 ? <select aria-label={t('チーム')} value={team} onChange={e => setTeam(e.target.value)}>{teams.map(x => <option key={x}>{x}</option>)}</select> : <span className="muted">{team}</span>}
       </div>
       <Roster key={team} {...p} team={team} />
@@ -48,12 +48,12 @@ function Roster(p: Props & { team: string }) {
     next[i] = id || undefined
     setSlots(next)
   }
-  const picked = (s: Server, limit: number) => <span className="ac-count">{t('イン {0} 本', s.pool.length)} → <b>{pickServes(s.pool, limit, [], far).length}</b></span>
+  const picked = (s: Server, limit: number) => <span className="rc-count">{t('イン {0} 本', s.pool.length)} → <b>{pickServes(s.pool, limit, [], far).length}</b></span>
   return <>
-    <div className="ac-roster">
+    <div className="rc-roster">
       <h3>{t('スタメン')}</h3>
       <p className="hint">{t('登録ラリー数とサーブ時のローテから推定します。リベロ交代は含みません。')}</p>
-      {main.map((s, i) => <div key={rotation[i]} className="ac-player serve">
+      {main.map((s, i) => <div key={rotation[i]} className="rc-player serve">
         <b>S{rotation[i]}</b>
         <select aria-label={'S' + rotation[i]} value={s?.id ?? ''} onChange={e => swap(i, e.target.value)}>
           <option value="">—</option>
@@ -63,14 +63,14 @@ function Roster(p: Props & { team: string }) {
         {s && picked(s, serveLimit(s.pool))}
       </div>)}
       {!!reserves.length && <h3>{t('控え・リリーフサーバー')} ({chosen.length})</h3>}
-      {reserves.map(s => <label className="ac-player serve" key={s.id}>
+      {reserves.map(s => <label className="rc-player serve" key={s.id}>
         <input type="checkbox" disabled={!s.pool.length} checked={chosen.includes(s)} onChange={e => setChecked({ ...checked, [s.id]: e.target.checked })} />
         <span>{who(s)}</span>
         <span className="muted">{t('サーブ {0} 本', s.rows.length)}</span>
         {picked(s, RESERVE_SERVES)}
       </label>)}
     </div>
-    <details><summary>{t('詳しい設定')}</summary><div className="ac-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
+    <details><summary>{t('詳しい設定')}</summary><div className="rc-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
     <div className="modal-actions">
       <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>
       <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far))}>{t('作る')} ({count})</button>

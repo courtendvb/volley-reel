@@ -12,6 +12,12 @@
 // The set chance after a contact = p × (set chance if the team wins the rally) + (1 − p) × (if it loses),
 // so the line moves on every touch, and the most at the end of a close set. A set (toss) is the exception:
 // its evaluation alone would forget how good the pass was, so the chance holds until the attack.
+// An attack the other team digs is another: its evaluation already tells it was dug, which would leave the
+// dig nothing to gain. Until the dig it (and a block touch between) stands at the usual chance of the attacks
+// a digger got to, dug or not, so the dig moves the line by how good it was. Kills and failed digs keep
+// their own evaluation, so the changes of digs don't add up to a fair total for a player.
+// A blocked attack and its kill block share the point: the attack stands halfway from the usual chance of the
+// attacks the block touched to its own, and the block takes the other half (a choice, not a count). A block touch on a kill moves nothing: the rally is already lost.
 import { rallyFacts, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
@@ -63,12 +69,29 @@ const skillKey = (p: Play, server: Side) => `${roleOf(p, server)}${p.skill}`
 export interface ContactModel {
   serverWins: number // the share of rallies the serving team won
   at: (p: Play, server: Side) => number // the chance the serving team wins the rally right after this contact
+  reached: (attack: Play, server: Side, touched: boolean) => number // the same after an attack a digger gets to, before the dig is known; touched: after a block touch
+  blocked: (attack: Play, server: Side) => number // the same after a blocked attack, its half of the point counted and the kill block's not yet
 }
 const SHRINK = 10 // a state with few contacts leans on its coarser state as if it had this many more
+
+// The other team's dig of the attack at i, and its block touches on the way. null: no digger got to it.
+function digOf(cs: Play[], i: number): { dig: Play; touches: Play[] } | null {
+  if (cs[i].skill !== 'A') return null
+  const touches = touchesOf(cs, i), n = cs[i + 1 + touches.length]
+  return n?.skill === 'D' && n.side !== cs[i].side ? { dig: n, touches } : null
+}
+
+// The other team's block touches right after the attack at i.
+function touchesOf(cs: Play[], i: number): Play[] {
+  let j = i + 1
+  while (cs[j]?.skill === 'B' && cs[j].side !== cs[i].side) j++
+  return cs[i].skill === 'A' ? cs.slice(i + 1, j) : []
+}
 
 // Counted from the rallies of every match (both teams), the matches the project has.
 export function contactModel(list: ReportMatch[]): ContactModel {
   const full = new Map<string, [number, number]>(), coarse = new Map<string, [number, number]>()
+  const reach = new Map<string, [number, number]>() // attacks a digger got to: by the attacker's role, and those touched by the block (T); B: every attack the block touched
   let n = 0, won = 0
   const add = (m: Map<string, [number, number]>, k: string, w: boolean) => { const c = m.get(k) ?? [0, 0]; c[0]++; if (w) c[1]++; m.set(k, c) }
   for (const m of list) {
@@ -77,12 +100,33 @@ export function contactModel(list: ReportMatch[]): ContactModel {
       if (!f.server) continue
       const w = f.wonBy === f.server
       n++; if (w) won++
-      for (const p of contacts(f)) { add(full, contactKey(p, f.server), w); add(coarse, skillKey(p, f.server), w) }
+      const cs = contacts(f)
+      const late = new Set(cs.flatMap((p, i) => (p.effect === '#' ? touchesOf(cs, i) : []))) // touches on a kill say nothing of those in play
+      cs.forEach((p, i) => {
+        if (!late.has(p)) { add(full, contactKey(p, f.server!), w); add(coarse, skillKey(p, f.server!), w) }
+        if (touchesOf(cs, i).length) add(reach, `${roleOf(p, f.server!)}B`, w)
+        const d = digOf(cs, i)
+        if (!d) return
+        add(reach, roleOf(p, f.server!), w)
+        if (d.touches.length) add(reach, `${roleOf(p, f.server!)}T`, w)
+      })
     }
   }
   const serverWins = n ? won / n : 0.4
   const lean = (c: [number, number] | undefined, prior: number) => (c ? (c[1] + SHRINK * prior) / (c[0] + SHRINK) : prior)
-  return { serverWins, at: (p, server) => lean(full.get(contactKey(p, server)), lean(coarse.get(skillKey(p, server)), serverWins)) }
+  const bySkill = (p: Play, server: Side) => lean(coarse.get(skillKey(p, server)), serverWins)
+  return {
+    serverWins,
+    at: (p, server) => lean(full.get(contactKey(p, server)), bySkill(p, server)),
+    reached: (a, server, touched) => {
+      const role = roleOf(a, server), any = lean(reach.get(role), bySkill(a, server))
+      return touched ? lean(reach.get(`${role}T`), any) : any
+    },
+    blocked: (a, server) => {
+      const own = bySkill(a, server)
+      return (lean(reach.get(`${roleOf(a, server)}B`), own) + lean(full.get(contactKey(a, server)), own)) / 2
+    },
+  }
 }
 
 // The rally's ball contacts in order (the point line and other non-contacts left out).
@@ -144,10 +188,21 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
       const shift = f.server ? logit(clamp(weServe ? base : 1 - base)) - logit(clamp(model.serverWins)) : 0
       if (!points.length) push({ p: setP(score, weServe), rally: base, score }) // the set's start (later rallies start where the last ended)
       const cs = contacts(f)
+      // Attacks that were dug or blocked, and the block touches on the way: the chance before that is known.
+      const open = new Map<Play, number>()
+      if (f.server) for (const [i, a] of cs.entries()) {
+        const touches = touchesOf(cs, i)
+        if (a.effect === '#') { for (const b of touches) open.set(b, model.at(a, f.server)); continue }
+        if (a.effect === '/' && touches[0]?.effect === '#') { open.set(a, model.blocked(a, f.server)); continue }
+        const d = digOf(cs, i)
+        if (!d || d.dig.effect === '=') continue
+        open.set(a, model.reached(a, f.server, false))
+        for (const b of d.touches) open.set(b, model.reached(a, f.server, true))
+      }
       cs.forEach((p, i) => {
         if (i === cs.length - 1 || !f.server) return // the last contact ends the rally: its point is the end below
         if (p.skill === 'E') return // a set moves nothing until the attack (one that ends the rally is the end below)
-        const srv = unlogit(logit(clamp(model.at(p, f.server))) + shift)
+        const srv = unlogit(logit(clamp(open.get(p) ?? model.at(p, f.server))) + shift)
         const rally = weServe ? srv : 1 - srv
         push({ p: blend(score, rally), rally, score, play: p })
       })

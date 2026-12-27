@@ -107,6 +107,48 @@ describe('the line of a set, contact by contact', () => {
     const attack = pts.findIndex(p => p.play?.code.startsWith('*01AQ+'))
     expect(pts[attack - 1].play?.code.startsWith('*01RQ#')).toBe(true)
   })
+  it('leaves what a dig is worth to the dig, also after a block touch', () => {
+    const dug = (dig: string, block: string[] = []) => ({ codes: ['*05SQ+', 'a09RQ#', 'a09AQ-', ...block, `*01DQ${dig}`, '*05AQ='], won: 'a' as const })
+    const held = (block: string[] = []) => ({ codes: ['*05SQ+', 'a09RQ#', 'a09AQ-', ...block, '*01DQ#', '*05AQ#'], won: '*' as const })
+    const lost = (block: string[] = []) => ({ codes: ['*05SQ+', 'a09RQ#', 'a09AQ#', ...block, '*01DQ='], won: 'a' as const })
+    const touch = ['*05BQ+']
+    const rallies = [...Array(12).fill([held(), held(touch), lost(), lost(touch), dug('/')]).flat(), dug('#'), dug('#', touch)]
+    const dd = parseDVW(dvwOf(rallies)), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const deltas = (code: string) => pts.flatMap((p, i) => (p.play?.code.startsWith(code) && !p.end ? [p.rally - pts[i - 1].rally] : [])) // the rally's: the score runs past the set's end here
+    expect(deltas('*01DQ#').length).toBe(26)
+    expect(deltas('*01DQ#').every(x => x > 0)).toBe(true) // also in the rallies lost by the attack after it
+    expect(deltas('*01DQ/').every(x => x < 0)).toBe(true)
+    // The attack and the touch stand at the usual chance of the attacks a digger got to; the kill at its own.
+    const a = dd.plays.find(p => p.code.startsWith('a09AQ-'))!, kill = dd.plays.find(p => p.code.startsWith('a09AQ#'))!
+    const after = (p: typeof a) => pts.find(x => x.play === p)!.rally
+    const same = (p: typeof a) => pts.filter(x => x.play?.code === p.code).map(x => x.rally)
+    expect(new Set(same(a).map(x => x.toFixed(8))).size).toBe(1)
+    expect(mod.reached(a, '*', false)).toBeGreaterThan(mod.at(kill, '*'))
+    expect(mod.reached(a, '*', false)).toBeLessThan(mod.at(a, '*'))
+    expect(after(kill)).toBeLessThan(after(a))
+  })
+  it('shares a kill block between the attack and the block, and gives nothing to a block touch on a kill', () => {
+    const start = ['*05SQ+', 'a09RQ#']
+    const roof = { codes: [...start, 'a09AQ/', '*05BQ#'], won: '*' as const }
+    const out = { codes: [...start, 'a09AQ#', '*05BQ='], won: 'a' as const }
+    const net = { codes: [...start, 'a09AQ#', '*05BQ/', '*01DQ='], won: 'a' as const } // the ball is down already
+    const play = { codes: [...start, 'a09AQ+', '*05BQ/', 'a09DQ+', 'a09AQ='], won: '*' as const } // the rally goes on
+    const dd = parseDVW(dvwOf(Array(5).fill([roof, out, net, play]).flat())), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const moves = (code: string, from: string) => pts.flatMap((p, i) => (p.play?.code.startsWith(code) && pts[i - 1].play?.code.startsWith(from) ? [p.rally - pts[i - 1].rally] : []))
+    expect(moves('*05BQ#', 'a09AQ/')).toHaveLength(5)
+    expect(moves('*05BQ#', 'a09AQ/').every(x => x > 0.1)).toBe(true)
+    const roofed = dd.plays.find(p => p.code.startsWith('a09AQ/'))!, all = dd.plays.filter(p => p.skill === 'A' && p.side === 'a')
+    expect(all).toHaveLength(25) // 20 touched by the block (half of them lost), 5 not
+    const usual = (10 + 10 * ((15 + 10 * mod.serverWins) / 35)) / 30 // the attacks the block touched, leaning on all attacks
+    expect(mod.blocked(roofed, '*')).toBeCloseTo((usual + mod.at(roofed, '*')) / 2, 10)
+    expect(moves('*05BQ/', 'a09AQ#')).toHaveLength(5)
+    for (const x of moves('*05BQ/', 'a09AQ#')) expect(x).toBeCloseTo(0, 10)
+    // The touches on a kill don't lower the ones the rally goes on after.
+    const inPlay = dd.plays.filter(p => p.code.startsWith('*05BQ/'))[1]
+    expect(mod.at(inPlay, '*')).toBeGreaterThan(0.8)
+  })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)
     expect(s).toHaveLength(3)

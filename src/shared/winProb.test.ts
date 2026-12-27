@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { GLIDE_SEC, POP_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
+import { GLIDE_SEC, POP_LINE, POP_SEC, bigSwings, contactModel, contactSpot, popSpots, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import { DEFAULT_OVERLAY, overlaySettings, winForm } from './overlay'
 
@@ -142,12 +142,49 @@ describe('the line of a set, contact by contact', () => {
     const roofed = dd.plays.find(p => p.code.startsWith('a09AQ/'))!, all = dd.plays.filter(p => p.skill === 'A' && p.side === 'a')
     expect(all).toHaveLength(25) // 20 touched by the block (half of them lost), 5 not
     const usual = (10 + 10 * ((15 + 10 * mod.serverWins) / 35)) / 30 // the attacks the block touched, leaning on all attacks
-    expect(mod.blocked(roofed, '*')).toBeCloseTo((usual + mod.at(roofed, '*')) / 2, 10)
+    expect(mod.blocked(roofed, '*')).toBeCloseTo((usual + 1) / 2, 10) // the block has won the rally
     expect(moves('*05BQ/', 'a09AQ#')).toHaveLength(5)
     for (const x of moves('*05BQ/', 'a09AQ#')) expect(x).toBeCloseTo(0, 10)
     // The touches on a kill don't lower the ones the rally goes on after.
     const inPlay = dd.plays.filter(p => p.code.startsWith('*05BQ/'))[1]
     expect(mod.at(inPlay, '*')).toBeGreaterThan(0.8)
+  })
+  it('shares what came of a serve between the serve and the reception', () => {
+    const pass = { codes: ['*05SQ-', 'a09RQ#', 'a09AQ#'], won: 'a' as const }
+    const bad = { codes: ['*05SQ+', 'a09RQ-', 'a09AQ-', '*01DQ#', '*05AQ#'], won: '*' as const }
+    const ace = { codes: ['*05SQ#', 'a09RQ='], won: '*' as const }
+    const fault = { codes: ['*05SQ='], won: 'a' as const }
+    const dd = parseDVW(dvwOf([pass, pass, pass, bad, ace, fault, pass, bad])), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const at = (code: string) => pts.findIndex(p => p.play?.code.startsWith(code))
+    const move = (code: string) => pts[at(code)].rally - pts[at(code) - 1].rally // the serving team's
+    expect(move('a09RQ#')).toBeLessThan(0) // a gain for the receiver
+    expect(move('a09RQ-')).toBeGreaterThan(0)
+    expect(move('a09RQ=')).toBeGreaterThan(move('a09RQ-')) // aced costs the receiver the most
+    const play = (code: string) => dd.plays.find(p => p.code.startsWith(code))!
+    // 7 serves in, 3 won: 6 count for the reception's half, the ace for its 0.3. All of one type, leaning on all types.
+    const usualOf = (prior: number) => (1.3 + 10 * prior) / 13.3, usual = usualOf(usualOf(mod.serverWins))
+    expect(mod.served(play('*05SQ-'), play('a09RQ#'), '*')).toBeCloseTo((usual + mod.at(play('a09RQ#'), '*')) / 2, 10)
+    expect(mod.served(play('*05SQ#'), play('a09RQ='), '*')).toBeCloseTo(0.3 * usual + 0.7, 10) // an ace wins the rally
+    expect(pts[at('*05SQ#')].rally).toBeGreaterThan(pts[at('*05SQ-')].rally) // the serve keeps its own half
+  })
+  it('measures a serve against the serves of its own type', () => {
+    const jump = [{ codes: ['*05SQ-', 'a09RQ#', '*01FH+', '*05AQ#'], won: '*' as const }, { codes: ['*05SQ='], won: 'a' as const }]
+    const float = [{ codes: ['*05SM-', 'a09RM#', 'a09AQ#'], won: 'a' as const }, { codes: ['*05SM-', 'a09RM#', 'a09AQ#'], won: 'a' as const }]
+    const dd = parseDVW(dvwOf(Array(5).fill([...jump, ...float]).flat())), mod = contactModel([{ d: dd, side: '*' as const, label: 'm' }])
+    const served = (code: string) => { const i = dd.plays.findIndex(p => p.code.startsWith(code)); return mod.served(dd.plays[i], dd.plays[i + 1], '*') }
+    expect(served('*05SQ-')).toBeGreaterThan(served('*05SM-')) // the same reception, but jump serves win more once in
+  })
+  it('knows a won point from a single rally: nothing is left for the last to touch the ball', () => {
+    const kill = { codes: ['*05SQ-', 'a09RQ#', 'a09AQ#', '*01DQ='], won: 'a' as const }
+    const ace = { codes: ['*05SQ#', 'a09RQ='], won: '*' as const }
+    const dd = parseDVW(dvwOf([kill, ace])), l = [{ d: dd, side: '*' as const, label: 'm' }], mod = contactModel(l)
+    const play = (code: string) => dd.plays.find(p => p.code.startsWith(code))!
+    expect(mod.at(play('a09AQ#'), '*')).toBe(0)
+    expect(mod.at(play('*05SQ#'), '*')).toBe(1)
+    const pts = winLine(l[0], mod, teamOdds(l, mod.serverWins))[0].points
+    const i = pts.findIndex(p => p.play?.code.startsWith('*01DQ='))
+    expect(Math.abs(pts[i].rally - pts[i - 1].rally)).toBeLessThan(0.02)
   })
   it('lists the biggest swings first', () => {
     const s = bigSwings(lines, 3)
@@ -263,7 +300,7 @@ describe('the win probability monitor', () => {
     const fresh = winFrameAt(w, at + 0.05)
     const change = w.steps[2].p - w.steps[1].p
     expect(fresh.frame.delta).toBeCloseTo(change)
-    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: spot, delta: w.steps[2].opp ? -change : change, age: 0 })
+    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: popSpots(w)[2], delta: w.steps[2].opp ? -change : change, age: 0 })
     const after = winFrameAt(w, at + POP_SEC + 0.01) // the pops of the touches at that moment are gone
     expect(after.pops).toHaveLength(w.steps.filter(x => x.at > at && x.at <= at + POP_SEC + 0.01 && Math.round((x.p - w.steps[w.steps.indexOf(x) - 1].p) * 100)).length)
     expect(winFrameAt(w, -1e9).pops).toEqual([])
@@ -276,7 +313,7 @@ describe('the win probability monitor', () => {
       const k = i + 1, change = x.steps[k].p - x.steps[k - 1].p
       const own = play.side === '*' ? change : -change
       if (play.side !== '*') theirs++
-      if (Math.round(change * 100)) expect(winFrameAt(x, x.steps[k].at).pops).toContainEqual({ at: spot, delta: own, age: 0 })
+      if (Math.round(change * 100)) expect(winFrameAt(x, x.steps[k].at).pops).toContainEqual({ at: popSpots(x)[k], delta: own, age: 0 })
     })
     expect(theirs).toBeGreaterThan(0)
     // Their winning attack lowers the team's chance, and shows as a gain above their player.
@@ -284,6 +321,28 @@ describe('the win probability monitor', () => {
     expect(x.steps[last].p).toBeLessThan(x.steps[last - 1].p)
     expect(winFrameAt(x, x.steps[last].at).pops.at(-1)!.delta).toBeGreaterThan(0)
     expect(winFrameAt(x, x.steps[last].at).frame.delta).toBeLessThan(0) // the monitor stays the team's
+  })
+  it('keeps the pops of touches at the same place apart, and in place once shown', () => {
+    const line = POP_LINE / 720
+    const of = (steps: [number, number, number, number][]) => ({ team: 'HTH', set: 1, past: [], rest: [], steps: [{ at: -Infinity, p: 0.5 }, ...steps.map(([at, p, x, y]) => ({ at, p, spot: { x, y } }))] })
+    // A blocked attack and its block at the same moment, the blocker a little higher in the picture: above.
+    const block = popSpots(of([[10, 0.4, 0.5, 0.4], [10, 0.3, 0.52, 0.39]]))
+    expect(block[1]).toEqual({ x: 0.5, y: 0.4 })
+    expect(block[2]!.x).toBe(0.52)
+    expect(block[2]!.y).toBeCloseTo(0.4 - line)
+    // A second later: below the earlier one, which is rising; the frame shows it there also once that one is gone.
+    const later = of([[10, 0.4, 0.5, 0.4], [11, 0.3, 0.5, 0.39]])
+    expect(popSpots(later)[2]!.y).toBeCloseTo(0.4 + line)
+    expect(winFrameAt(later, 11.2).pops.map(p => p.at)).toEqual(popSpots(later).slice(1))
+    expect(winFrameAt(later, 11.9).pops.map(p => p.at)).toEqual([popSpots(later)[2]])
+    // Three at one place, larger pops: all apart.
+    const three = popSpots(of([[10, 0.4, 0.5, 0.4], [10.2, 0.3, 0.5, 0.4], [10.4, 0.2, 0.5, 0.4]]), 1.5).slice(1).map(p => p!.y)
+    expect(Math.min(three[1] - three[0], three[2] - three[1])).toBeGreaterThanOrEqual(line * 1.5 - 1e-9)
+    // Far apart, or the earlier one gone: where the player is.
+    expect(popSpots(of([[10, 0.4, 0.2, 0.4], [10, 0.3, 0.7, 0.4]]))[2]).toEqual({ x: 0.7, y: 0.4 })
+    expect(popSpots(of([[10, 0.4, 0.5, 0.4], [10 + POP_SEC, 0.3, 0.5, 0.4]]))[2]).toEqual({ x: 0.5, y: 0.4 })
+    // A change too small to show takes no room.
+    expect(popSpots(of([[10, 0.501, 0.5, 0.4], [10, 0.3, 0.5, 0.4]]))).toEqual([null, null, { x: 0.5, y: 0.4 }])
   })
   it('breaks the export where the drawing changes, and only at the touches for the plate', () => {
     const all = winBreaks(w, -1e9, 1e9), plate = winBreaks(w, -1e9, 1e9, false)

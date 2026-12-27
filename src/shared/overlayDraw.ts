@@ -5,7 +5,7 @@ import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
 import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { CardStats } from './cardStats'
-import type { WinFrame, WinPop } from './winProb'
+import { POP_RISE, type WinFrame, type WinPop } from './winProb'
 import type { SlideBg } from './reel'
 
 
@@ -394,7 +394,7 @@ export function drawWinPops(ctx: Ctx, W: number, H: number, pops: WinPop[], scal
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   for (const p of pops) {
     // Shown at once (bigger for its first step), then it rises and fades over the last third.
-    const rise = p.age * 26 * k, alpha = p.age > 0.65 ? Math.max(0, (1 - p.age) / 0.35) : 1
+    const rise = p.age * POP_RISE * k, alpha = p.age > 0.65 ? Math.max(0, (1 - p.age) / 0.35) : 1
     const grow = p.age === 0 ? 1.15 : 1
     const fs = 30 * k * grow, tone = p.delta > 0 ? MONITOR_GREEN : MONITOR_RED
     const label = ptsText(p.delta), x = p.at.x * W, yy = p.at.y * H - rise

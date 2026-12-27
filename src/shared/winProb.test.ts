@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { GLIDE_SEC, POP_SEC, bigSwings, contactModel, contactSpot, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
+import { GLIDE_SEC, POP_LINE, POP_SEC, bigSwings, contactModel, contactSpot, popSpots, setWinProb, teamOdds, winBook, winBreaks, winFrameAt, winLine, winLineOf, winOverlay, winRally, winShownAt, type RallyOdds } from './winProb'
 import { DEFAULT_CORNERS } from './courtGeometry'
 import { DEFAULT_OVERLAY, overlaySettings, winForm } from './overlay'
 
@@ -300,7 +300,7 @@ describe('the win probability monitor', () => {
     const fresh = winFrameAt(w, at + 0.05)
     const change = w.steps[2].p - w.steps[1].p
     expect(fresh.frame.delta).toBeCloseTo(change)
-    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: spot, delta: w.steps[2].opp ? -change : change, age: 0 })
+    if (Math.round(change * 100)) expect(fresh.pops).toContainEqual({ at: popSpots(w)[2], delta: w.steps[2].opp ? -change : change, age: 0 })
     const after = winFrameAt(w, at + POP_SEC + 0.01) // the pops of the touches at that moment are gone
     expect(after.pops).toHaveLength(w.steps.filter(x => x.at > at && x.at <= at + POP_SEC + 0.01 && Math.round((x.p - w.steps[w.steps.indexOf(x) - 1].p) * 100)).length)
     expect(winFrameAt(w, -1e9).pops).toEqual([])
@@ -313,7 +313,7 @@ describe('the win probability monitor', () => {
       const k = i + 1, change = x.steps[k].p - x.steps[k - 1].p
       const own = play.side === '*' ? change : -change
       if (play.side !== '*') theirs++
-      if (Math.round(change * 100)) expect(winFrameAt(x, x.steps[k].at).pops).toContainEqual({ at: spot, delta: own, age: 0 })
+      if (Math.round(change * 100)) expect(winFrameAt(x, x.steps[k].at).pops).toContainEqual({ at: popSpots(x)[k], delta: own, age: 0 })
     })
     expect(theirs).toBeGreaterThan(0)
     // Their winning attack lowers the team's chance, and shows as a gain above their player.
@@ -321,6 +321,28 @@ describe('the win probability monitor', () => {
     expect(x.steps[last].p).toBeLessThan(x.steps[last - 1].p)
     expect(winFrameAt(x, x.steps[last].at).pops.at(-1)!.delta).toBeGreaterThan(0)
     expect(winFrameAt(x, x.steps[last].at).frame.delta).toBeLessThan(0) // the monitor stays the team's
+  })
+  it('keeps the pops of touches at the same place apart, and in place once shown', () => {
+    const line = POP_LINE / 720
+    const of = (steps: [number, number, number, number][]) => ({ team: 'HTH', set: 1, past: [], rest: [], steps: [{ at: -Infinity, p: 0.5 }, ...steps.map(([at, p, x, y]) => ({ at, p, spot: { x, y } }))] })
+    // A blocked attack and its block at the same moment, the blocker a little higher in the picture: above.
+    const block = popSpots(of([[10, 0.4, 0.5, 0.4], [10, 0.3, 0.52, 0.39]]))
+    expect(block[1]).toEqual({ x: 0.5, y: 0.4 })
+    expect(block[2]!.x).toBe(0.52)
+    expect(block[2]!.y).toBeCloseTo(0.4 - line)
+    // A second later: below the earlier one, which is rising; the frame shows it there also once that one is gone.
+    const later = of([[10, 0.4, 0.5, 0.4], [11, 0.3, 0.5, 0.39]])
+    expect(popSpots(later)[2]!.y).toBeCloseTo(0.4 + line)
+    expect(winFrameAt(later, 11.2).pops.map(p => p.at)).toEqual(popSpots(later).slice(1))
+    expect(winFrameAt(later, 11.9).pops.map(p => p.at)).toEqual([popSpots(later)[2]])
+    // Three at one place, larger pops: all apart.
+    const three = popSpots(of([[10, 0.4, 0.5, 0.4], [10.2, 0.3, 0.5, 0.4], [10.4, 0.2, 0.5, 0.4]]), 1.5).slice(1).map(p => p!.y)
+    expect(Math.min(three[1] - three[0], three[2] - three[1])).toBeGreaterThanOrEqual(line * 1.5 - 1e-9)
+    // Far apart, or the earlier one gone: where the player is.
+    expect(popSpots(of([[10, 0.4, 0.2, 0.4], [10, 0.3, 0.7, 0.4]]))[2]).toEqual({ x: 0.7, y: 0.4 })
+    expect(popSpots(of([[10, 0.4, 0.5, 0.4], [10 + POP_SEC, 0.3, 0.5, 0.4]]))[2]).toEqual({ x: 0.5, y: 0.4 })
+    // A change too small to show takes no room.
+    expect(popSpots(of([[10, 0.501, 0.5, 0.4], [10, 0.3, 0.5, 0.4]]))).toEqual([null, null, { x: 0.5, y: 0.4 }])
   })
   it('breaks the export where the drawing changes, and only at the touches for the plate', () => {
     const all = winBreaks(w, -1e9, 1e9), plate = winBreaks(w, -1e9, 1e9, false)

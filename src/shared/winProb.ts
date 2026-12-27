@@ -337,18 +337,47 @@ export interface WinFrame { team: string; set: number; values: number[]; pos: nu
 export interface WinPop { at: Pt; delta: number; age: number } // age 0..1 through POP_SEC
 const stepOf = (x: number, n: number) => Math.min(1, Math.floor(Math.max(0, x) * n) / n)
 const changeOf = (w: WinOverlay, k: number) => w.steps[k].p - w.steps[k - 1].p
-export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: WinPop[] } {
+// A pop's room in the picture, in 720ths of its height at 100%: its text and how far it rises (drawWinPops).
+export const POP_LINE = 36, POP_WIDE = 95, POP_RISE = 26
+// Where each touch's change pops up. One that would cover an earlier one still showing (a blocked attack and
+// its kill block, at the same net) moves a line away from it: below, as the earlier one is rising, or above
+// if they come at the same moment and its player stands higher. Set from the whole rally, so none moves
+// when another goes. size: the pops' size (1: 100%); aspect: the picture's width over its height.
+export function popSpots(w: WinOverlay, size = 1, aspect = 16 / 9): (Pt | null)[] {
+  const line = (POP_LINE / 720) * size, wide = ((POP_WIDE / 720) * size) / aspect, rise = (POP_RISE / 720) * size
+  const out: (Pt | null)[] = []
+  w.steps.forEach((s, j) => {
+    if (!j || !s.spot || !Number.isFinite(s.at) || !Math.round(changeOf(w, j) * 100)) { out.push(null); return }
+    let y = s.spot.y, up: boolean | null = null
+    const x = s.spot.x
+    for (let tries = 0; tries < j; tries++) {
+      const i = out.findIndex((o, k) => {
+        const ago = s.at - w.steps[k].at
+        return !!o && ago < POP_SEC && Math.abs(o.x - x) < wide && y - o.y < line - 1e-9 && o.y - y < line + rise * (ago / POP_SEC) - 1e-9
+      })
+      if (i < 0) break
+      const o = out[i]!
+      up ??= w.steps[i].at === s.at && s.spot.y < w.steps[i].spot!.y && o.y - line > 0.03
+      y = up ? o.y - line - rise * ((s.at - w.steps[i].at) / POP_SEC) : o.y + line
+    }
+    out.push({ x, y })
+  })
+  return out
+}
+export function winFrameAt(w: WinOverlay, t: number, size = 1, aspect = 16 / 9): { frame: WinFrame; pops: WinPop[] } {
   const n = winShownAt(w, t), k = n - 1, at = w.steps[k].at
   const fresh = k >= 1 && Number.isFinite(at)
   // From the last touch before this moment (touches scouted at the same time move the marker together).
   const from = fresh ? w.steps.findIndex(s => s.at === at) - 1 : k
   const pos = w.past.length + from + (k - from) * (fresh ? stepOf((t - at) / GLIDE_SEC, GLIDE_STEPS) : 1)
   const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
+  const spots = popSpots(w, size, aspect)
   const pops = w.steps.flatMap((s, j): WinPop[] => {
-    if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
+    const at = spots[j]
+    if (!at || t < s.at || t - s.at >= POP_SEC) return []
     // By the player's own team: what lowers the drawn team's chance raises the other's by as much.
     const d = s.opp ? -changeOf(w, j) : changeOf(w, j)
-    return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
+    return [{ at, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }]
   })
   return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }
 }

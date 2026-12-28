@@ -7,7 +7,7 @@ const frame = frameOf(workerData.corners)
 const rallies: ReadRally[] = []
 parentPort!.on('message', (m: { rally: TempoRally; places: Float32Array; from: number } | 'measure') => {
   try {
-    if (m === 'measure') parentPort!.postMessage({ found: measure(rallies, frame) })
+    if (m === 'measure') parentPort!.postMessage({ found: measure(rallies, frame, workerData.corners) })
     else { rallies.push(readRally(m.rally, m.places, m.from, frame)); parentPort!.postMessage({ found: [] }) }
   } catch (e) { parentPort!.postMessage({ error: String((e as Error).message || e) }) }
 })

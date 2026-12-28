@@ -1,16 +1,17 @@
 // セットのタイミング (チーム専用): where on the floor each set was made, and with it the scout codes that lack the
 // zone or have another. The ball says how far along the net (setTempo.ts); how far off it, the setter's feet:
 // of the people round the set (setPlaceDetect.ts), the one under the ball in the setting team's shirt. On the far
-// side, where feet are often hidden, the head and the height of the ball too.
+// side, where feet are often hidden, the head, the height of the ball and its flight (setFlight.ts) too.
 import { codeParts, partsCode, cellOf, zoneOfClick } from '../shared/codeEdit.ts'
 import { floorAt, floorUnder, homography, type CourtFit, type Pt } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Play, Side } from '../shared/types'
+import type { Depth } from './setFlight.ts'
 import { NET, type Place, type SetSpot } from './setTempo.ts'
 
 export const PLACE_W = 1280, PLACE_H = 720 // boxes are in pixels of a picture this size
 export const PLACE_FROM = -0.3, PLACE_STEP = 0.1, PLACE_FRAMES = 6, AT = 3 // frames round the set; AT: the set's own
 export interface Body { x0: number; y0: number; x1: number; y1: number; color: number[] } // color: the shirt's
-export interface Around { side: Side; near: boolean; ball: Pt; frames: Body[][]; high?: boolean; libero?: boolean } // ball: 0..1 of the picture; high: a high ball, or no attack followed; libero: made by one
+export interface Around { side: Side; near: boolean; ball: Pt; frames: Body[][]; high?: boolean; libero?: boolean; flight?: Depth | null } // ball: 0..1 of the picture; flight: how far off the net by the ball's flight; high: a high ball, or no attack followed; libero: made by one
 
 const mid = (v: number[]) => { const s = [...v].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2 }
 const unlike = (p: number[], q: number[]) => p.reduce((sum, v, c) => sum + Math.abs(v - q[c]), 0)
@@ -97,13 +98,14 @@ const MET = { at: 2.31, spread: 0.17, low: 0.15 }, MET_HIGH = { at: 2.05, spread
 const FEET = 0.6, HEADS = 1.2 // metres: how far off the feet and the head are, mostly
 const HEAD_OFF = 0.65 // metres: the head puts them this much further off the net than the feet, arms up as they are
 const LIKELY = 0.8 // the share that has to lie within a metre of the best depth for the place to be clear
+const FLIGHT = { wrong: 0.1, by: 1.5, more: 0.5 } // the share of flights that tell nothing; the rest are off by their own spread this many times, and this many metres more
 const STEP = 0.1
 const bell = (d: number, spread: number) => Math.exp(-d * d / 2 / spread / spread) / spread
 
 // Where the set was made. null: no one under the ball.
 // Near side: the feet of the one under the ball. Far side: the net and the players at it hide the feet, and a
 // teammate in front is easily taken for the setter. So everyone who may be the one counts, by the feet (which can
-// only seem too far off, when hidden) and the head, along with the height the ball would have had. When these
+// only seem too far off, when hidden) and the head, along with the height the ball would have had, and how far off its flight puts it. When these
 // leave more than one place, it is not clear.
 export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Place | null {
   const who = candidates(court, s, shirts), best = who[0]
@@ -114,7 +116,8 @@ export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Plac
   const likely = Array.from({ length: HALF / STEP + 1 }, (_, i) => {
     const off = i * STEP, z = height?.(off)
     const ball = z === undefined ? 1 : (1 - met.low) * bell(z - met.at, met.spread) + (z > 0.8 && z < 2.4 ? met.low * 0.6 : 0) + 0.004
-    return ball * who.reduce((sum, p, k) => sum + by[k] * fits(p, off), 0.03)
+    const flown = s.flight ? FLIGHT.wrong + (1 - FLIGHT.wrong) * Math.exp(-((off - s.flight.off) ** 2) / 2 / ((s.flight.sd * FLIGHT.by) ** 2 + FLIGHT.more ** 2)) : 1
+    return flown * ball * who.reduce((sum, p, k) => sum + by[k] * fits(p, off), 0.03)
   })
   const top = likely.indexOf(Math.max(...likely)), off = top * STEP, sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
   const one = who.reduce((m, p, k) => (by[k] * fits(p, off) > by[m] * fits(who[m], off) ? k : m), 0)
@@ -185,9 +188,20 @@ export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: S
 }
 
 // Whether the video says something else than the code, if only another sub-zone; and whether that is written
-// unless it is unticked: when it is clear, and never over a zone in a code already corrected by hand.
+// unless it is unticked: when it is clear, and never over a zone in a code already corrected by hand, nor over one
+// the reading is hardly outside of: that near an edge the scout is as likely to be right.
 export const readsOther = (i: SetItem) => i.kind !== 'fixed' && !!i.has && i.has !== i.had
-export const takenAsRead = (i: SetItem) => readsOther(i) && i.clear && !(i.play.original && i.had)
+export const takenAsRead = (i: SetItem) => readsOther(i) && i.clear && (!i.had || (!i.play.original && !!i.row?.place && outsideCell(i.had, i.row.place) >= CLEAR))
+
+// Metres from a place to the nearest point of a zone, or of its sub-zone when it has one.
+function outsideCell(zone: string, p: Place): number {
+  const col = LEFT.includes(zone[0]) ? 0 : MIDDLE.includes(zone[0]) ? 1 : 2, row = '432'.includes(zone[0]) ? 0 : '789'.includes(zone[0]) ? 1 : 2, sub = zone[1]
+  const beyond = (v: number, from: number, second: boolean) => { // second: the sub-zone is the further half
+    const a = from + (sub && second ? 1.5 : 0), b = from + (sub && !second ? 1.5 : 3), x = Math.max(0, Math.min(HALF, v))
+    return Math.max(a - x, x - b, 0)
+  }
+  return Math.hypot(beyond(p.across, col * 3, 'AB'.includes(sub)), beyond(p.off, row * 3, 'AD'.includes(sub)))
+}
 
 // A floor point as the setting team sees its half (codeEdit.ts pointOf), from one of the whole court as the
 // camera sees it, and back. It may be off the court as far as a scout's click goes (cellOf: 1.4 m); its zone is then

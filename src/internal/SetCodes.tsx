@@ -11,7 +11,7 @@ import { withoutPlays, type SetDraft } from './useSetDraft.ts'
 // 「トラッキング」 › セット: a match's sets with the zone in the code and the one read, each beside its moment in the
 // video. The place can be moved on the picture or on the small court, or its zone typed, and who set it chosen; the button writes the
 // ticked ones as corrections (codeEdit.ts; the scout file is not touched). Ticked from the start: those
-// the video clearly puts elsewhere than the code, or whose code has no zone (takenAsRead). One put right by hand is ticked as it is.
+// the video clearly puts elsewhere than the code (by half a metre or more), or whose code has no zone (takenAsRead). One put right by hand is ticked as it is.
 
 const AROUND = 1.5 // seconds played before and after the set
 

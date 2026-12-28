@@ -92,6 +92,12 @@ describe('who made a set, put right', () => {
     expect(as('*21EH+KAF~3B', 6.9)).toBe(true)
     expect(as('*21EH+KAF~3C', 5.2)).toBe(true)
     expect(as('*21EH+KAF~3B', 5.2)).toBe(false)
+    expect(as('*21EH+KAF~3C', 4.8)).toBe(false) // 0.3 m over the edge: listed, but the scout may well be right
+    expect(as('*21EH+KAF~3B', 5.2, {}, { place: { across: 5.2, off: 1.8, clear: true } })).toBe(false)
+    expect(as('*21EH+KAF~3B', 5.2, {}, { place: { across: 5.2, off: 2.2, clear: true } })).toBe(true)
+    expect(as('*21EH+KAF~3', 6.3)).toBe(false) // no sub-zone in the code: the whole zone counts
+    expect(as('*21EH+KAF~3', 6.6)).toBe(true)
+    expect(as('*21EH+KAF', 4.6)).toBe(true) // nothing written yet: filled in all the same
     expect(as('*21EH+KAF~3C', 5.2, {}, { place: { across: 5.2, off: 1, clear: false } })).toBe(false)
     expect(as('*21EH+KAF~3C', 5.2, {}, { sure: false })).toBe(false)
     expect(as('*21EH+KAF~3C', 5.2, { original: '*21EH+KAF' })).toBe(false)

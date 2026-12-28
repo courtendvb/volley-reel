@@ -23,7 +23,7 @@ import makeWorker from './setTempoWorker?nodeWorker'
 
 interface Stored extends TempoData { stamp: string }
 interface People { [fp: string]: { time: number; x: number; frames: Body[][] } } // round each set: when, and where across the picture the ball was
-const VERSION = 5 // of the way the sets are worked out
+const VERSION = 6 // of the way the sets are worked out
 // What there is so far can be checked while the rest is read: worked out after the first rally, then every so often.
 const EVERY_MS = 20_000
 
@@ -98,7 +98,7 @@ export class SetTempoJob {
         unsaved++
       }
     } finally { if (unsaved) await writeJSON(file, people) }
-    const how = setKinds(dvw), around = (r: SetSpot) => ({ side: r.side, near: r.near, ball: r.setAt, frames: people[r.setFp].frames, ...how(r) }), shirts = teamShirts(m.court!, sure.map(around))
+    const how = setKinds(dvw), around = (r: SetSpot) => ({ side: r.side, near: r.near, ball: r.setAt, flight: r.flight, frames: people[r.setFp].frames, ...how(r) }), shirts = teamShirts(m.court!, sure.map(around))
     return sets.map(r => {
       const place = r.setSure ? placeOf(m.court!, around(r), shirts) : null
       return { ...r, place: place && !final && !shirts ? { ...place, clear: false } : place }

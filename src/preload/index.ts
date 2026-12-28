@@ -32,7 +32,7 @@ const api: Api = {
   projectDvws: path => ipcRenderer.invoke('project:dvws', path),
   setMatchCourt: (id, court) => ipcRenderer.invoke('match:setCourt', id, court),
   setCodeEdit: (id, line, from, patch) => ipcRenderer.invoke('match:setCodeEdit', id, line, from, patch),
-  setCodeEdits: (id, list) => ipcRenderer.invoke('match:setCodeEdits', id, list),
+  setCodeEdits: (id, list, marks) => ipcRenderer.invoke('match:setCodeEdits', id, list, marks),
   setInsert: (id, ins) => ipcRenderer.invoke('match:setInsert', id, ins),
   clearScoutEdits: id => ipcRenderer.invoke('match:clearScoutEdits', id),
   exportScout: (id, format) => ipcRenderer.invoke('match:exportScout', id, format),
@@ -129,6 +129,9 @@ const api: Api = {
     ipcRenderer.on('settempo:event', h)
     return () => ipcRenderer.off('settempo:event', h)
   },
+  receptionTiming: (id, fp) => ipcRenderer.invoke('reception:timing', id, fp),
+  receptionServe: (id, fp) => ipcRenderer.invoke('reception:serve', id, fp),
+  receptionServes: id => ipcRenderer.invoke('reception:serves', id),
   receptionAvailable: () => ipcRenderer.invoke('reception:available'),
   receptionState: id => ipcRenderer.invoke('reception:state', id),
   receptionStart: id => ipcRenderer.invoke('reception:start', id),

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
-import { blockTargets } from './blockSpots.ts'
-import { receptionTargets, ROW_VERSION } from './receptionSpots.ts'
+import { BLOCK_ROW_VERSION, blockTargets } from './blockSpots.ts'
+import { pendingReceptions, receptionTargets } from './receptionSpots.ts'
 import { useReceptionView } from './useReceptionSpots.ts'
 
 // Reads serves (レセプション位置) and attacks (ブロック位置) by itself, so nobody has to ask for it from the
@@ -34,7 +34,9 @@ export function useTracking(): Tracking | null {
   return now
 }
 
-const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec, ...(m.court?.set3Change ? [m.court.set3Change] : [])])
+const stampOf = (m: Match) => JSON.stringify([
+  m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.court?.set3Change, m.offsetSec, m.serveMarks,
+])
 const keyOf = (kind: Kind, matchId: string) => `${kind}|${matchId}`
 // Matches still at their court steps (App's guide keeps the list).
 const unconfirmed = (): string[] => { try { const v = JSON.parse(localStorage.getItem('vr.courtPending') ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
@@ -80,18 +82,15 @@ export function useAutoRead(on: boolean, open: { match: Match; dvw: ParsedDVW } 
         const states = { serves: await api.serves.state(any), blocks: await api.blocks.state(any) }
 
         // The open match's first kind with something left to read.
+        const serves = open && stamp ? receptionTargets(open.dvw, open.match.court!, open.match.offsetSec, undefined, open.match.serveMarks, states.serves.rows) : []
         const left = (kind: Kind) => {
           if (!open || !stamp || started.get(keyOf(kind, open.match.id)) === stamp) return false
-          const { court, offsetSec, serveMarks } = open.match
-          if (kind === 'serves') {
-            const done = new Set(states.serves.rows.filter(r => r.v === ROW_VERSION).map(r => r.fp))
-            return receptionTargets(open.dvw, court!, offsetSec, undefined, serveMarks).some(k => !done.has(k.fp))
-          }
-          const done = new Set(states.blocks.rows.map(r => r.fp))
+          const { court, offsetSec } = open.match
+          if (kind === 'serves') return pendingReceptions(serves, states.serves.rows).length > 0
+          const done = new Set(states.blocks.rows.filter(r => r.v === BLOCK_ROW_VERSION).map(r => r.fp))
           return blockTargets(open.dvw, court!, offsetSec, roles).some(k => !done.has(k.fp))
         }
         const wanted = KINDS.find(left)
-        const serves = open && stamp ? receptionTargets(open.dvw, open.match.court!, open.match.offsetSec, undefined, open.match.serveMarks) : []
         let ahead: string[] = []
         if (open && follows && !stopped) {
           const have = new Set(await window.api.receptionTracked(open.match.id))
@@ -109,8 +108,8 @@ export function useAutoRead(on: boolean, open: { match: Match; dvw: ParsedDVW } 
           if (stale || behind) await api[busy].cancel()
           return
         }
-        if (wanted) return start(wanted, open!.match.id, stamp!, false)
         if (stopped) return
+        if (wanted) return start(wanted, open!.match.id, stamp!, false)
         if (open && ahead.length) {
           // One at a time, so a serve being watched waits for no more than one.
           const total = serves.length, had = total - ahead.length

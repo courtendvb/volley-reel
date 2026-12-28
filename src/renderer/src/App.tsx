@@ -146,7 +146,7 @@ import { codeParts, codeWithClickZones } from '../../shared/codeEdit'
 
 const zonePair = (c: string) => { const z = codeParts(c); return `${z.startZone || '—'} → ${z.endZone || '—'}${z.endSub}` }
 import { ClickFixLayer } from './components/ClickFixLayer'
-import { playTimes, serveMarkOf, withServeMark } from '../../shared/serveMark'
+import { playTimes, serveMarkOf, withServeMark, type MarkPatch } from '../../shared/serveMark'
 import { Chevron, UiIcon } from './components/UiIcon'
 
 const api = window.api
@@ -583,10 +583,11 @@ export function App() {
     } else void scoutChange(r.matchId, () => api.setCodeEdit(r.matchId, p.line!, p.original ?? p.code, { to, ...cells }))
   }
   // Several codes of a match at once (「トラッキング」), taken back together from the notice. false: not written.
-  const fixCodes = async (matchId: string, fixes: CodeFix[]): Promise<boolean> => {
+  // marks: serve marks written with them, by the serve's fingerprint; count: what the notice says was written.
+  const fixCodes = async (matchId: string, fixes: CodeFix[], marks: Record<string, MarkPatch> = {}, count = fixes.length): Promise<boolean> => {
     let written = false
-    const edit = (list: { play: Play; to: string; start?: string | null; end?: string | null }[], done?: () => void) => scoutChange(matchId, async () => {
-      const info = await api.setCodeEdits(matchId, list.map(({ play: p, ...patch }) => ({ line: p.line!, from: p.original ?? p.code, ...patch })))
+    const edit = (marks: Record<string, MarkPatch>, list: { play: Play; to: string; start?: string | null; end?: string | null }[], done?: () => void) => scoutChange(matchId, async () => {
+      const info = await api.setCodeEdits(matchId, list.map(({ play: p, ...patch }) => ({ line: p.line!, from: p.original ?? p.code, ...patch })), marks)
       done?.()
       return info
     })
@@ -594,7 +595,11 @@ export function App() {
       const was = matches[matchId]?.codeEdits?.find(e => e.line === play.line)
       return { play, to: was?.to ?? play.original ?? play.code, start: was?.start ?? null, end: was?.end ?? null }
     })
-    await edit(fixes, () => { written = true; setActionNotice({ text: t('{0} 本のコードを書き換えました', fixes.length), undo: () => void edit(before) }) })
+    const were = Object.fromEntries(Object.entries(marks).map(([fp, mark]) => {
+      const was = matches[matchId]?.serveMarks?.[fp]
+      return [fp, { ...(mark.hit !== undefined ? { hit: was?.hit ?? null } : {}), ...(mark.touch !== undefined ? { touch: was?.touch ?? null } : {}) }]
+    }))
+    await edit(marks, fixes, () => { written = true; setActionNotice({ text: Object.keys(marks).length ? t('{0} 本のサーブを書き込みました', count) : t('{0} 本のコードを書き換えました', count), undo: () => void edit(were, before) }) })
     return written
   }
   // A play taken out, put back (right-click on its faded row).
@@ -1913,7 +1918,8 @@ export function App() {
             {!cardEdit && match && selectedPlay && shownPanel === 'data' && (
               <div className="stage-panel data-panel">
                 <p className="stage-sec-head">{t('このプレー')}</p>
-                <ServeMarkBar serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
+                <ServeMarkBar timing={internal && dataServe && match.court ? { matchId: match.id, fp: selectedPlay.fingerprint } : undefined}
+                  serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
                   onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
                 {selectedPlay.line !== undefined && (
                   <div className="serve-mark click-fix-bar">

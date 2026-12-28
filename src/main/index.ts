@@ -17,6 +17,7 @@ import { Account, AccountFailure, ENFORCED, LEASE_PUBLIC_KEY } from './account'
 import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamAction } from '../shared/account'
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
+import type { MarkPatch } from '../shared/serveMark'
 import type { CodePatch, ScoutInsert } from '../shared/codeEdit'
 import type { RosterEdits } from '../shared/rosterEdits'
 import { readManifest, type PackManifest, type PhotoTarget } from '../shared/pack'
@@ -546,8 +547,8 @@ function registerIpc(): void {
     await lib().setCodeEdit(id, line, from, patch)
     return project?.info() ?? null
   })
-  ipcMain.handle('match:setCodeEdits', async (_e, id: string, list: CodePatch[]) => {
-    await lib().setCodeEdits(id, list)
+  ipcMain.handle('match:setCodeEdits', async (_e, id: string, list: CodePatch[], marks?: Record<string, MarkPatch>) => {
+    await lib().setCodeEdits(id, list, marks)
     return project?.info() ?? null
   })
   ipcMain.handle('match:setInsert', async (_e, id: string, ins: ScoutInsert) => {
@@ -972,6 +973,12 @@ function registerIpc(): void {
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     return m
   }
+  ipcMain.handle('reception:timing', async (_e, id: string, fp: string) => {
+    const match = receptionMatch(id)
+    return receptionJob.timing(match, await lib().parse(id), fp)
+  })
+  ipcMain.handle('reception:serve', async (_e, id: string, fp: string) => receptionJob.serve(receptionMatch(id), await lib().parse(id), fp))
+  ipcMain.handle('reception:serves', (_e, id: string) => receptionJob.serves(receptionMatch(id)))
   ipcMain.handle('reception:available', () => receptionJob.available())
   ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
   ipcMain.handle('reception:start', async (e, id: string) => {

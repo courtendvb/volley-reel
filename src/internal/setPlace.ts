@@ -131,7 +131,7 @@ function floorOnRow(court: CourtFit, x: number, v: number): number {
 // ---- the scout's codes ---------------------------------------------------------------------------------
 
 export interface PlaceFix { row: SetSpot; play: Play; kind: 'blank' | 'differs'; had: string; has: string; clear: boolean } // had, has: zone and sub-zone; clear: good enough to write without a look
-export interface CodeFix { play: Play; to: string; start?: string } // start: the click
+export interface CodeFix { play: Play; to: string; start?: string; end?: string } // start, end: the clicks
 const CLEAR = 0.5 // metres outside the written zone before it counts as another
 
 const LEFT = '475', MIDDLE = '386' // columns from the team's own left

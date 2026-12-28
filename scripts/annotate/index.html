@@ -1,0 +1,36 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>SyncScout ｜ 選手の枠を確認</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101416;color:#f4f7f9;font:14px "Yu Gothic UI",sans-serif}
+header,footer,.bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:13px 20px;border-bottom:1px solid #31383b}strong{font:700 20px Arial;letter-spacing:-.7px}
+em{color:#67ebc2;font-style:normal}span,small{color:#a7b8c1}small{font-size:12px}
+button,label{cursor:pointer;border:1px solid #394347;background:#20272b;color:inherit;font:inherit;padding:8px 13px;border-radius:7px}
+button:hover,label:hover{background:#354247}button:disabled{opacity:.4;cursor:default}
+.on,#approve{background:#70edc5;color:#10251e;font-weight:bold;border-color:transparent}
+main{display:grid;grid-template-columns:minmax(0,1fr) 232px;gap:20px;padding:16px 20px}
+aside{background:#191f22;padding:15px;border-radius:12px;min-width:0}
+#view{overflow:auto;max-height:calc(100vh - 224px);background:#070a0b;margin:12px 0;border-radius:9px}
+#surface{position:relative;margin:auto;width:100%;max-width:calc((100vh - 230px)*1.7778)}
+img{display:block;width:100%}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;max-height:34vh;overflow:auto;padding:3px}
+#grid button{padding:6px 0;font:13px Arial} .done{color:#71e8c4;background:#173b34}.skip{color:#ffc571} .active{outline:2px solid white}
+progress{width:100%;accent-color:#65ebc2;height:9px;margin:10px 0}
+p{line-height:1.75;color:#c4cfd4}hr{border:none;border-top:1px solid #343e43;margin:16px 0}
+.push{margin-left:auto}#filename{max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){main{grid-template-columns:1fr}#grid{grid-template-columns:repeat(10,1fr)}}
+</style>
+<header><strong>Sync<em>Scout</em></strong>　選手の枠を確認 <span class="push" id="saved"></span>
+<button id="backup">進捗を保存</button><label>進捗を復元<input id="load" hidden type="file" accept=".json"></label><button id="export">確認済みを ZIP 出力</button></header>
+<main><section>
+<div class="bar"><b id="filename"></b><em id="count"></em><span class="push"></span>
+<button id="add">＋ 追加 A</button><button id="erase">削除 Del</button><button id="undo">↶ 戻す</button><button id="hide">枠を隠す</button><button id="zoom">拡大 2×</button></div>
+<div id="view"><div id="surface"><img id="photo" draggable="false"><canvas id="draw"></canvas></div></div>
+<footer><button id="prev">← 前</button><button id="next">次 →</button><span id="state"></span>
+<button id="skip" class="push">保留 S</button><button id="approve">✓ 確認して次へ　Enter</button></footer>
+<p>右クリックで枠を削除。枠をドラッグして移動、角でサイズ変更。重なった枠は同じ場所をクリックして切り替え。<br>空いた場所からドラッグで追加。枠の内側から描くときは A キー。Ctrl + Z で元に戻します。</p>
+</section><aside><b id="progress"></b><progress id="meter"></progress><div id="grid"></div>
+<p><em>● 確認済み</em>　<span style="color:#ffc571">● 保留</span></p><hr>
+<b>確認のポイント</b><p>手前・奥の両チームを確認。サーバーを含む両チームの全選手を、頭から足先、上げた手まで一人ずつ囲みます。審判とベンチは除きます。</p>
+<p>後衛の見落としや、線審・観客に付いた余分な枠に注意してください。</p>
+<small>このブラウザに自動保存します。終了前に「進捗を保存」で控えを残してください。</small></aside></main>

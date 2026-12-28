@@ -6,11 +6,11 @@ import type { ReportMatch } from '../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { BlockSpots } from './BlockSpotsView'
 import { ReceptionSpots } from './ReceptionSpotsView'
-import type { CodeFix } from './setPlace.ts'
+import { ServeCodes, type OnFix } from './ServeCodes'
 import { SetTempo } from './SetTempoView'
 
 // 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
-// checked against it and written back over the scout's codes. サーブ and アタック are still to come.
+// checked against it and written back over the scout's codes. アタック is still to come.
 
 const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
 type Tab = (typeof TABS)[number]
@@ -23,14 +23,14 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   first: string | null // the match open in the workspace
   onClose: () => void
   onPick: (p: AnalysisPick, label: string) => void // show these plays in the play list
-  onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> // corrections to a match's codes; false: not written
+  onFix: OnFix // corrections to a match's codes, and serve marks; false: not written
 }) {
   // Each needs its model on this computer; null: not known yet.
   const [has, setHas] = useState<Partial<Record<Tab, boolean>> | null>(null)
   useEffect(() => {
     const no = () => false
     void Promise.all([window.api.receptionAvailable().catch(no), window.api.setTempoAvailable().catch(no), window.api.blockSpotsAvailable().catch(no)])
-      .then(([reception, set, block]) => setHas({ reception, set, block }))
+      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block }))
   }, [])
   const [asked, setTab] = useState<Tab>('set')
   const tab = has?.[asked] ? asked : TABS.find(x => has?.[x])
@@ -57,7 +57,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
         <div className="stage-tabs analysis-tabs" role="tablist">
           {TABS.map(x => (
             <button key={x} role="tab" aria-selected={x === tab} className={x === tab ? 'on' : ''} disabled={!has?.[x]} onClick={() => setTab(x)}
-              title={x === 'serve' || x === 'attack' ? t('準備中です') : has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
+              title={x === 'attack' ? t('準備中です') : has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
           ))}
         </div>
         <span className="spacer" />
@@ -70,6 +70,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
         {!m || !match ? <p className="muted">{t('DVW / VSM のある試合がありません')}</p>
           : has && !tab ? <p className="muted">{t('このパソコンでは使えません')}</p>
           : tab === 'set' ? <SetTempo key={m.id} m={m} match={match} onPick={onPick} onFix={onFix} />
+          : tab === 'serve' ? <ServeCodes key={m.id} m={m} match={match} onFix={onFix} />
           : tab === 'block' ? <BlockSpots key={m.id} m={m} match={match} roles={roles} onPick={onPick} />
           : tab === 'reception' ? (ours.length ? <ReceptionSpots list={ours} matches={matches} roles={roles} /> : <p className="muted">{t('設定で対象チームを決めると、その試合のレセプションを読み取れます')}</p>)
           : null}

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { runTool } from '../main/rallyCut.ts'
 import { modelFile, openModel } from './modelThread.ts'
 import { floorAt, homography, project, type CourtFit } from '../shared/courtGeometry.ts'
-import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
+import { COURT_W, HALF_L, TRACK_AFTER, TRACK_BEFORE, TRACK_FPS, trackFrom, trackPrefix, gather, markLibero, ROW_VERSION, LOOK_BACK, LOOK_FPS, type Dot, type ReceptionRow, type ReceptionTrack, type ServeTarget } from './receptionSpots.ts'
 
 const SIZE = 640 // the model's input
 const SURE = 0.2, SAME = 0.65 // a person's lowest score; boxes overlapping more than this are one
@@ -19,6 +19,40 @@ export const modelPath = modelFile
 export const runtimePath = (dir: string) => join(dir, 'runtime', 'node_modules', 'onnxruntime-node', 'package.json')
 
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
+
+// A foreground player may hide the feet on the far court. Keep the original
+// box position for tracking and store a separate estimate for recovery.
+export function estimateDepth(frame: Dot[], court: CourtFit): (number | undefined)[] {
+  const height = (p: Dot) => p.box[3] - p.box[1]
+  const full = frame.filter(p => p.d >= 4 && p.d < 8.5 && p.x >= 0 && p.x <= COURT_W && height(p) > 0)
+  if (full.length < 2) return frame.map(() => undefined)
+  const typical = mid(full.map(height))
+  return frame.map(p => {
+    if (p.d < 8.5 || height(p) >= typical * 0.75 || height(p) < typical * 0.4) return undefined
+    const [x0, y0, x1] = p.box
+    const feet = floorAt(court, { x: (x0 + x1) / 2, y: y0 + typical * 0.72 })
+    if (!feet) return undefined
+    const d = (0.5 - feet.y) * 2 * HALF_L
+    return d > 4 && d < p.d ? d : undefined
+  })
+}
+
+// Two players on the same sightline may become one unusually tall box.
+// A candidate depth from the upper body is only useful in a crossing.
+export function overlapDepths(frame: Dot[], court: CourtFit): (number | undefined)[] {
+  const height = (p: Dot) => p.box[3] - p.box[1]
+  const deep = frame.filter(p => p.d >= 5 && p.d <= 8.5 && p.x >= 0 && p.x <= COURT_W)
+  if (!deep.length) return frame.map(() => undefined)
+  const typical = mid(deep.map(height))
+  return frame.map(p => {
+    if (p.d > 3.5 || p.d < 0 || height(p) < typical * 1.3) return undefined
+    const [x0, y0, x1] = p.box
+    const feet = floorAt(court, { x: (x0 + x1) / 2, y: y0 + typical })
+    if (!feet) return undefined
+    const d = (0.5 - feet.y) * 2 * HALF_L
+    return d >= 5 && d <= HALF_L ? d : undefined
+  })
+}
 
 export async function openDetector(dir: string) {
   const model = await openModel(join(dir, 'runtime', 'package.json'), modelPath(dir))
@@ -102,10 +136,17 @@ export async function openDetector(dir: string) {
     },
 
     // Everyone on and round the half through the seconds round the serve, for following the three.
-    async track(ffmpeg: string, video: string, court: CourtFit, k: ServeTarget, signal: AbortSignal): Promise<ReceptionTrack> {
-      const from = trackFrom(k.at)
-      const frames = await look(ffmpeg, video, court, k.near, from, Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1, signal, TRACK_FPS, true)
-      return { fp: k.fp, at: k.at, from, step: 1 / TRACK_FPS, frames: frames.map(f => f.filter(p => outside(p) < 1.5 && p.d > -0.5).map(p => ({ x: p.x, d: p.d, color: p.color }))) }
+    async track(ffmpeg: string, video: string, court: CourtFit, k: ServeTarget, signal: AbortSignal, old?: ReceptionTrack): Promise<ReceptionTrack> {
+      const from = trackFrom(k.at, k.earlyScout)
+      const prefix = trackPrefix(old, k)
+      const frames = await look(ffmpeg, video, court, k.near, from + prefix.length / TRACK_FPS, Math.round((TRACK_BEFORE + TRACK_AFTER) * TRACK_FPS) + 1 - prefix.length, signal, TRACK_FPS, true)
+      const people = frames.map(frame => {
+        const visible = frame.filter(p => outside(p) < 1.5 && p.d > -0.5)
+        const depths = k.near ? undefined : estimateDepth(visible, court)
+        const overlaps = k.near ? undefined : overlapDepths(visible, court)
+        return visible.map(({ x, d, color }, i) => ({ x, d, color, estimatedDepth: depths?.[i], overlapDepth: overlaps?.[i] }))
+      })
+      return { fp: k.fp, at: k.at, from, step: 1 / TRACK_FPS, frames: prefix.concat(people) }
     },
   }
 }

@@ -9,7 +9,8 @@ export function serveMarkOf(match: Pick<Match, 'serveMarks'> | null | undefined,
 }
 
 // The match with a play's mark changed: a time set, or cleared with null. A mark with neither time goes.
-export function withServeMark<M extends Pick<Match, 'serveMarks'>>(match: M, fingerprint: string, patch: { hit?: number | null; touch?: number | null }): M {
+export type MarkPatch = { hit?: number | null; touch?: number | null } // null takes that time away
+export function withServeMark<M extends Pick<Match, 'serveMarks'>>(match: M, fingerprint: string, patch: MarkPatch): M {
   const was = match.serveMarks?.[fingerprint] ?? {}
   const next: ServeMark = { ...was }
   for (const k of ['hit', 'touch'] as const) {

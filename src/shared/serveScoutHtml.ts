@@ -120,11 +120,16 @@ export type ConeShape = 'polygon' | 'triangle' | 'none'
 // heat: a heat map of where the balls landed, under the rest.
 // fan: the share of the shots in each of five equal angles from where they were hit, as the video's
 // overlay draws them (the attack sheet's).
+// fanClear: how see-through the fan's fills are over a heat map, 0–1 (missing: FAN_CLEAR); without a
+// heat map they are always drawn in full.
 // shape: the court's perspective (CourtShape; missing: the usual).
 // typeColors: the colours of the jump and float serves (missing: TYPE_COLOR).
-export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; shape?: CourtShape; dotSize?: number; typeColors?: TypeColors } // dotSize: the landing points' size, DOT_SIZE.min–max times the usual (none: 1)
+export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; fanClear?: number; shape?: CourtShape; dotSize?: number; typeColors?: TypeColors } // dotSize: the landing points' size, DOT_SIZE.min–max times the usual (none: 1)
 export const DOT_SIZE = { min: 0.5, max: 2, step: 0.1 }
 export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone: 'polygon', heat: false }
+export const FAN_CLEAR = 0.5
+// The look as a fan: no lines, dots or cones; the grid and the heat map stay as they are.
+export const asFan = (look: CourtLook): CourtLook => ({ ...look, fan: true, lines: false, dots: false, cone: 'none' })
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
 // spread as a soft blob), from pale yellow where few did to deep red where most did. Cells with next to
@@ -216,7 +221,8 @@ export function courses<T>(items: T[], angleOf: (t: T) => number): T[][] {
 
 // The video overlay's cones (court.ts) on this court: the shots from where they were hit (on average),
 // their share in each of five equal angles, filled thicker where more went. y there is u here (place).
-function fan(lines: ServeLine[]): { under: string; over: string } {
+// clear: how see-through the fills are (0–1); the borders and the shares stay, so they can still be read.
+function fan(lines: ServeLine[], clear = 0): { under: string; over: string } {
   const f = coneShares(lines.map(l => ({ start: { x: l.from, y: 0.5 + l.fromDepth / 2 }, end: { x: l.x, y: 0.5 - l.depth / 2 } })))
   if (!f) return { under: '', over: '' }
   const top = Math.max(...f.shares), show = (p: { x: number; y: number }) => place(p.x, p.y)
@@ -224,7 +230,7 @@ function fan(lines: ServeLine[]): { under: string; over: string } {
   f.shares.forEach((share, i) => {
     const from = f.rays[i], to = f.rays[i + 1]
     const spans = Array.from({ length: 17 }, (_, k) => coneSpan(f, from + ((to - from) * k) / 16)).filter(s => !!s)
-    if (spans.length >= 2) under += `<polygon points="${[...spans.map(s => s[0]), ...spans.map(s => s[1]).reverse()].map(p => pt(show(p))).join(' ')}" fill="${FAN_COLOR}" fill-opacity="${(0.04 + (0.45 * share) / top).toFixed(2)}" stroke="none"/>`
+    if (spans.length >= 2) under += `<polygon points="${[...spans.map(s => s[0]), ...spans.map(s => s[1]).reverse()].map(p => pt(show(p))).join(' ')}" fill="${FAN_COLOR}" fill-opacity="${((0.04 + (0.45 * share) / top) * (1 - clear)).toFixed(2)}" stroke="none"/>`
     const mid = coneSpan(f, (from + to) / 2)
     if (!mid || !Math.round(share * 100)) return // no 0% on paper: an empty cone says it
     const [x, y] = show({ x: mid[0].x + (mid[1].x - mid[0].x) * 0.62, y: mid[0].y + (mid[1].y - mid[0].y) * 0.62 })
@@ -265,7 +271,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
       + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${((l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3) * (look.dotSize ?? 1)).toFixed(2)}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
-  const shares = look.fan ? fan(lines) : { under: '', over: '' }
+  const shares = look.fan ? fan(lines, look.heat ? look.fanClear ?? FAN_CLEAR : 0) : { under: '', over: '' }
   return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}"${G.beyond ? ` data-beyond="${G.beyond}"` : ''} aria-label="${esc(id)}">`
     + `<polygon points="${far}" fill="#FAFAFA" stroke="#94A3B8" stroke-width="0.6"/><polygon points="${corners}" fill="#FFFFFF" stroke="#0F172A" stroke-width="0.8"/>`
     + `<polygon points="${short}" fill="#F1F5F9"/>${look.heat ? heatMap(lines) : ''}${shares.under}${cone}${zones}`

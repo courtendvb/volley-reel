@@ -10,7 +10,7 @@ import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
 import { serveColors } from '../keys'
-import { court, COURT_LOOK, COURT_SHAPES, courtShapeId, DOT_SIZE, keptShape, serveScoutHtml, serveSheetShape, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
+import { asFan, court, COURT_LOOK, COURT_SHAPES, courtShapeId, DOT_SIZE, FAN_CLEAR, keptShape, serveScoutHtml, serveSheetShape, type ConeShape, type CourtLook } from '../../../shared/serveScoutHtml'
 import { serveScoutXlsx, type Pic } from '../../../shared/serveScoutXlsx'
 import { PRESETS, rotationScout, TABLE_IDS, TABLE_TITLES, teamCalls, topCalls, type Calls, type PresetId, type TableId, SHARE_RECS, type ShareRec } from '../../../shared/rotationScout'
 import { DEFAULT_CHART, OPP_KINDS, rotationChart, rotationScoutHtml, type ChartLook, type OppKind } from '../../../shared/rotationScoutHtml'
@@ -379,7 +379,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   // The attack sheet's courts: each shot from the coordinates, or the shares by course (the overlay's cones).
   const [attackView, setAttackView] = useState(first.attackView)
   const fan = kind === 'attack' && attackView === 'fan'
-  const fanLook = useMemo((): CourtLook => ({ ...look, fan: true, lines: false, dots: false, heat: false, cone: 'none' }), [look])
+  const fanLook = useMemo(() => asFan(look), [look])
   const courtLook = fan ? fanLook : look
   const ra = useMemo(() => (kind === 'attack' ? attackScout(chosen, team, roles, split, codeNames, codeCharts[team]) : null), [kind, chosen, team, roles, split, codeNames, codeCharts, season])
   // The outside hitters and opposites on the sheet, whose charts by attack code can be changed.
@@ -719,7 +719,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               </select>}
               {!fan && <>
               <label className="check" title={t('1 本ごとに、打った位置から落ちた位置までの線を出します')}><input type="checkbox" checked={look.lines} onChange={e => setPart({ lines: e.target.checked })} /> {kind === 'attack' ? t('打球の線') : t('サーブの線')}</label>
+              </>}
               <label className="check" title={t('ボールが落ちた位置の多さを、色の濃さで示します')}><input type="checkbox" checked={look.heat} onChange={e => setPart({ heat: e.target.checked })} /> {t('ヒートマップ')}</label>
+              {kind !== 'serve' && attackView === 'fan' && look.heat && <label className="check" title={t('コーンの塗りの透明度。上げると、下のヒートマップがはっきり見えます。割合の数字と境界の線は残ります')}>{t('コーンの透明度')} <input type="range" min={0} max={1} step={0.05} value={look.fanClear ?? FAN_CLEAR} onChange={e => setPart({ fanClear: e.target.valueAsNumber })} /> {`${Math.round((look.fanClear ?? FAN_CLEAR) * 100)}%`}</label>}
+              {!fan && <>
               <label className="check" title={t('ボールが落ちた位置に点を出します')}><input type="checkbox" checked={look.dots} onChange={e => setPart({ dots: e.target.checked })} /> {t('落下点')}</label>
               {look.dots && <label className="check" title={t('落下点の大きさ。小さくすると、点が多い図でも重なりが減ります')}>{t('点の大きさ')} <input type="range" min={DOT_SIZE.min} max={DOT_SIZE.max} step={DOT_SIZE.step} value={look.dotSize ?? 1} onChange={e => setPart({ dotSize: e.target.valueAsNumber })} /> {`${Math.round((look.dotSize ?? 1) * 100)}%`}</label>}
               <select value={look.cone} aria-label={t('コーン')} title={t('多くのボールが入る範囲を示すコーンの形')} onChange={e => setPart({ cone: e.target.value as ConeShape })}>

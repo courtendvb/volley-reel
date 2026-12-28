@@ -3,7 +3,7 @@ import { attackBook, attackEff, attackLine, attackPages, attackRows, attackScout
 import { attackScoutHtml } from './attackScoutHtml'
 import { attackScoutXlsx } from './attackScoutXlsx'
 import { strFromU8, unzipSync } from 'fflate'
-import { court, COURT_LOOK } from './serveScoutHtml'
+import { court, COURT_LOOK, type CourtLook } from './serveScoutHtml'
 import type { ParsedDVW, Play } from './types'
 
 // The away team (IRI) attacks: jersey, tempo (H a high ball), effect, combination, start zone, end zone.
@@ -127,6 +127,17 @@ describe('the cone shares view', () => {
     expect(shares).not.toContain(0)
     expect(shares.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(99)
     expect(shares).toContain(67)
+  })
+  it('lays the shares over a heat map, their fills as see-through as asked and in full without one', () => {
+    const fills = (part: Partial<CourtLook>) => [...court(lines, 'x', { ...look, ...part }).matchAll(/fill="#[0-9A-F]+" fill-opacity="([\d.]+)"/gi)].map(m => Number(m[1]))
+    const heat = (part: Partial<CourtLook>) => court(lines, 'x', { ...look, ...part }).includes('fill="rgb(')
+    const top = (part: Partial<CourtLook>) => Math.max(...fills(part))
+    expect([heat({}), heat({ heat: true })]).toEqual([false, true])
+    expect(top({ fanClear: 0.5 })).toBe(top({}))
+    expect(top({ heat: true, fanClear: 0 })).toBe(top({}))
+    expect(top({ heat: true })).toBeLessThan(top({}))
+    expect(top({ heat: true, fanClear: 1 })).toBe(0)
+    expect(court(lines, 'x', { ...look, heat: true, fanClear: 1 })).toContain('67%')
   })
   it('draws nothing without attacks, or when not asked', () => {
     expect(court([], 'x', look)).not.toContain('<text')

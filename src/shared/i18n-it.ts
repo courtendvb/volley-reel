@@ -2952,6 +2952,8 @@ export const IT: Record<string, string> = {
   "図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合": "Vista grafico: una linea e un punto di caduta per ogni attacco dalle coordinate del DVW, o la quota per direzione in cinque angoli uguali da dove si colpisce",
   "表示: 座標": "Vista: coordinate",
   "表示: コーン配分": "Vista: coni con quote",
+  "コーンの透明度": "Trasparenza dei coni",
+  "コーンの塗りの透明度。上げると、下のヒートマップがはっきり見えます。割合の数字と境界の線は残ります": "Trasparenza del riempimento dei coni. Aumentala per vedere meglio la heatmap sottostante. Le percentuali e le linee di bordo restano",
   "サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。": "Colori della battuta spin e float nel report battute (linee, punti, coni, riquadri tipo, legenda; anche nel file Excel). Usati per tutti i progetti su questo computer (salvati subito, applicati all'apertura di un report).",
   "資料を作る": "Report",
   "資料を作成しています…": "Creazione del report…",

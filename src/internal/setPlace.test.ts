@@ -29,6 +29,22 @@ describe('where a set was made', () => {
   })
 })
 
+describe('which places are not clear', () => {
+  const setter = body(0.5, 0.5 - 2 / 18, BLUE), ball = { x: (setter.x0 + 25) / PLACE_W, y: (setter.y0 - 5) / PLACE_H }
+  const frames = (n: number) => Array.from({ length: PLACE_FRAMES }, (_, k) => (k >= 2 && k < 2 + n ? [setter] : []))
+
+  it('one seen in too few frames on the far side', () => {
+    expect(placeOf(court, { side: 'a', near: false, ball, frames: frames(4) }, null)?.clear).toBe(true)
+    expect(placeOf(court, { side: 'a', near: false, ball, frames: frames(3) }, null)?.clear).toBe(false)
+  })
+
+  it('one in the other shirt', () => {
+    const s = { side: '*' as const, near: false, ball, frames: frames(4) }
+    expect(placeOf(court, s, { '*': BLUE, a: RED })?.clear).toBe(true)
+    expect(placeOf(court, s, { '*': RED, a: BLUE })?.clear).toBe(false)
+  })
+})
+
 describe('the codes to put it in', () => {
   const play = (id: number, code: string, more: Partial<Play> = {}) => ({ id, line: id, fingerprint: `f${id}`, code, skill: 'E', cells: { start: '', end: '' }, ...more } as Play)
   const row = (id: number, across: number, off: number, more: Partial<TempoRow> = {}) => ({ fp: `a${id}`, setFp: `f${id}`, along: across, sure: true, setSure: true, place: { across, off, clear: true }, ...more } as TempoRow)

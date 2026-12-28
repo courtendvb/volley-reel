@@ -15,7 +15,7 @@ const SURE = 1.5 // how much better the answer must be than the next one to be c
 export interface Contact { skill: string; t: number; side: Side; near: boolean; hit: string; code: string; at: number } // t: the scout's time in the video; at: the play's place in ParsedDVW.plays, -1 for one put in
 export interface TempoRally { key: string; contacts: Contact[] }
 
-// across: metres from the team's own left sideline; off: from the net; clear: the feet were seen.
+// across: metres from the team's own left sideline; off: from the net; clear: the setter's feet, surely enough.
 export interface Place { across: number; off: number; clear: boolean }
 
 // One set: when and where. Times are the video's, in seconds.

@@ -36,10 +36,14 @@ export function teamShirts(court: CourtFit, sets: Around[]): Shirts | null {
 
 const HEAD = 1.85 // metres: about how high a setter's head is, standing
 const HIDDEN = 1 // metres: feet this much further from the net than the head says are hidden ones
+const DOUBT = 0.5 // a cost from here up: maybe someone else, an opponent or the referee
+const FOLLOWED = 4 // far side: seen in fewer frames than this, the feet on the floor were likely missed
 
 // Where the set was made. null: no one under the ball. On the far side the net and the players at it often hide
 // the feet, and the box ends too high: too far from the net. The head tells: there the nearer of the two is
-// taken, and the place is not clear.
+// taken, and the place is not clear. Nor is it when it may be someone else, or was seen too briefly.
+// On 84 sets of 4 matches not used to choose these: of the clear ones 7 in 64 over a metre out, before them 13 in 77.
+// Looking back 0.6 s instead of 0.3 did not help.
 export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Place | null {
   const bx = s.ball.x * PLACE_W, by = s.ball.y * PLACE_H, other: Side = s.side === '*' ? 'a' : '*'
   let best = Infinity, at = AT, who: Body | null = null
@@ -55,7 +59,7 @@ export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Plac
   }
   if (!who || best > 1) return null
   // The same person just before and after: the feet at their lowest are the feet on the floor.
-  let low = who.y1, top = who.y0
+  let low = who.y1, top = who.y0, seen = 1
   for (const way of [-1, 1]) {
     let b = who
     for (let k = at + way; k >= 0 && k < s.frames.length; k += way) {
@@ -63,15 +67,15 @@ export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Plac
         && (r.y1 - r.y0) / (b.y1 - b.y0) > 0.75 && (r.y1 - r.y0) / (b.y1 - b.y0) < 1.33)
       if (!next.length) break
       b = next.reduce((p, r) => (Math.abs(r.x0 - b.x0) + Math.abs(r.x1 - b.x1) < Math.abs(p.x0 - b.x0) + Math.abs(p.x1 - b.x1) ? r : p))
-      low = Math.max(low, b.y1); top = Math.max(top, b.y0)
+      seen++; low = Math.max(low, b.y1); top = Math.max(top, b.y0)
     }
   }
   const x = Math.max(who.x0, Math.min(who.x1, bx)) / 2 + (who.x0 + who.x1) / 4 // a box may hold two people: half by the ball
   const f = floor(court, x, low)
   if (!f) return null
   const feet = offNet(f.y, s.near), up = floorUnder(court.corners, PLACE_W, PLACE_H, { x: x / PLACE_W, y: top / PLACE_H }, HEAD)
-  const head = up ? offNet(up.y, s.near) : feet, clear = s.near || feet - head <= HIDDEN
-  return { across: (s.near ? f.x : 1 - f.x) * NET, off: Math.max(0, Math.min(HALF, clear ? feet : head)), clear }
+  const head = up ? offNet(up.y, s.near) : feet, showing = s.near || feet - head <= HIDDEN
+  return { across: (s.near ? f.x : 1 - f.x) * NET, off: Math.max(0, Math.min(HALF, showing ? feet : head)), clear: showing && best < DOUBT && (s.near || seen >= FOLLOWED) }
 }
 
 // ---- the scout's codes ---------------------------------------------------------------------------------

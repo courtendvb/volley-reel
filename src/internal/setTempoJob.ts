@@ -22,7 +22,7 @@ import makeWorker from './setTempoWorker?nodeWorker'
 
 interface Stored extends TempoData { stamp: string }
 interface People { [fp: string]: { time: number; x: number; frames: Body[][] } } // round each set: when, and where across the picture the ball was
-const VERSION = 3 // of the way the sets are worked out
+const VERSION = 4 // of the way the sets are worked out
 const EVERY = 15 // rallies between two looks at what there is so far
 
 export class SetTempoJob {

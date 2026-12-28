@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pointOf, withLineEdit, zoneOfClick } from '../shared/codeEdit'
-import { homography, project, type CourtFit } from '../shared/courtGeometry'
+import { homography, project, shownAbove, type CourtFit } from '../shared/courtGeometry'
 import type { Play } from '../shared/types'
-import { PLACE_FRAMES, PLACE_H, PLACE_W, floorOfSpot, placeCode, placeFixes, placeOf, setItems, spotIn, spotOf, spotOnHalf, teamShirts, zoneOfSpot, type Around, type Body } from './setPlace'
+import { PLACE_FRAMES, PLACE_H, PLACE_W, ballHeight, floorOfSpot, placeCode, placeFixes, placeOf, setItems, setKinds, spotIn, spotOf, spotOnHalf, teamShirts, zoneOfSpot, type Around, type Body } from './setPlace'
 import type { TempoRow } from './setTempo'
 
 const court: CourtFit = { corners: [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 }, { x: 0.15, y: 0.95 }, { x: 0.85, y: 0.95 }], nearSet1: '*' }
@@ -29,19 +29,56 @@ describe('where a set was made', () => {
   })
 })
 
-describe('which places are not clear', () => {
-  const setter = body(0.5, 0.5 - 2 / 18, BLUE), ball = { x: (setter.x0 + 25) / PLACE_W, y: (setter.y0 - 5) / PLACE_H }
-  const frames = (n: number) => Array.from({ length: PLACE_FRAMES }, (_, k) => (k >= 2 && k < 2 + n ? [setter] : []))
+describe('where a set on the far side was made', () => {
+  // A person 1.85 m tall and a ball over the same place, as the camera shows them.
+  const person = (u: number, off: number, color = BLUE, tall = 1.85): Body => {
+    const feet = project(homography(court.corners), u, 0.5 - off / 18), head = shownAbove(court.corners, PLACE_W, PLACE_H, u, 0.5 - off / 18, tall)
+    return { x0: feet.x * PLACE_W - 25, x1: feet.x * PLACE_W + 25, y0: head.y * PLACE_H, y1: feet.y * PLACE_H, color }
+  }
+  const set = (off: number, people: Body[], z = 2.33): Around => ({ side: 'a', near: false, ball: shownAbove(court.corners, PLACE_W, PLACE_H, 0.5, 0.5 - off / 18, z), frames: Array.from({ length: PLACE_FRAMES }, () => people) })
 
-  it('one seen in too few frames on the far side', () => {
-    expect(placeOf(court, { side: 'a', near: false, ball, frames: frames(4) }, null)?.clear).toBe(true)
-    expect(placeOf(court, { side: 'a', near: false, ball, frames: frames(3) }, null)?.clear).toBe(false)
+  it('tells the height of the ball from the depth', () => {
+    expect(ballHeight(court, set(2, []))!(2)).toBeCloseTo(2.33, 1)
+    expect(ballHeight(court, set(5, [], 1.2))!(5)).toBeCloseTo(1.2, 1)
   })
 
-  it('one in the other shirt', () => {
-    const s = { side: '*' as const, near: false, ball, frames: frames(4) }
-    expect(placeOf(court, s, { '*': BLUE, a: RED })?.clear).toBe(true)
-    expect(placeOf(court, s, { '*': RED, a: BLUE })?.clear).toBe(false)
+  it('is clear where feet, head and ball agree', () => {
+    const p = placeOf(court, set(3, [person(0.5, 3)]), null)!
+    expect(Math.abs(p.off - 3)).toBeLessThan(0.3)
+    expect(p.across).toBeCloseTo(4.5, 1)
+    expect(p.clear).toBe(true)
+  })
+
+  it('goes by the head and the ball when the feet are hidden', () => {
+    const who = person(0.5, 1.5), p = placeOf(court, set(1.5, [{ ...who, y1: who.y1 - 22 }]), null)!
+    expect(Math.abs(p.off - 1.5)).toBeLessThan(0.7)
+  })
+
+  it('is not clear when two may be the setter, or with only one in the other shirt', () => {
+    const two = (tall: number) => placeOf(court, set(3, [person(0.5, 4.4, BLUE, tall), person(0.5, 2, BLUE, tall)]), null)!.clear // tall: with the arms up
+    expect(two(2.2)).toBe(false)
+    expect(placeOf(court, set(3, [person(0.5, 3)]), { '*': RED, a: BLUE })?.clear).toBe(true)
+    expect(placeOf(court, set(3, [person(0.5, 3, RED)]), { '*': RED, a: BLUE })?.clear).not.toBe(true)
+  })
+})
+
+describe('a set made by a libero', () => {
+  it('goes by the shirt that is not the team\'s', () => {
+    const at = (off: number, color: number[]) => { // both with the arms up, under the ball
+      const feet = project(homography(court.corners), 0.5, 0.5 - off / 18), top = shownAbove(court.corners, PLACE_W, PLACE_H, 0.5, 0.5 - off / 18, 2.2)
+      return { x0: feet.x * PLACE_W - 25, x1: feet.x * PLACE_W + 25, y0: top.y * PLACE_H, y1: feet.y * PLACE_H, color }
+    }
+    const people = [at(4.2, RED), at(1.8, BLUE)]
+    const s: Around = { side: 'a', near: false, ball: shownAbove(court.corners, PLACE_W, PLACE_H, 0.5, 0.5 - 3 / 18, 2.33), frames: Array.from({ length: PLACE_FRAMES }, () => people) }
+    expect(placeOf(court, s, { '*': RED, a: BLUE })!.off).toBeLessThan(3)
+    expect(placeOf(court, { ...s, libero: true }, { '*': RED, a: BLUE })!.off).toBeGreaterThan(3)
+  })
+
+  it('is told from the scout file, as is a high ball', () => {
+    const plays = [{ fingerprint: 'x', code: '*10EH+~~F~8C' }, { fingerprint: 'y', code: '*21EQ+KAF~3B' }] as Play[]
+    const how = setKinds({ plays, players: { a: { side: '*', jersey: 10, libero: true }, b: { side: '*', jersey: 21 } } as never })
+    expect(how({ setFp: 'x', side: '*', setter: 10 })).toEqual({ high: true, libero: true })
+    expect(how({ setFp: 'y', side: '*', setter: 21 })).toEqual({ high: false, libero: false })
   })
 })
 

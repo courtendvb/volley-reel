@@ -83,6 +83,12 @@ describe('every set of a match', () => {
     expect(items.map(i => [i.play.id, i.kind, i.had, i.has])).toEqual([[0, 'blank', '', '3B'], [1, 'differs', '3B', '2C'], [2, 'same', '3B', '3B'], [3, 'unread', '', ''], [4, 'fixed', '3B', ''], [7, 'unread', '3B', '']])
   })
 
+  it('tells the ones not read yet from those the video gave no place for', () => {
+    const plays = [play(0, '*21EH+KAF'), play(1, '*06EM+KAF'), play(2, '*06EM+KAF'), play(3, '*06EM+KAF~3B')]
+    const items = setItems({ plays }, [row(0, 5.2, 0.8)], [], new Set(['f0', 'f1']))
+    expect(items.map(i => i.kind)).toEqual(['blank', 'unread', 'waiting', 'waiting'])
+  })
+
   it('puts a point of the picture on the setting team\'s half, either way round', () => {
     for (const near of [true, false]) {
       const floor = near ? { x: 0.75, y: 0.6 } : { x: 0.25, y: 0.4 }, s = spotOnHalf(floor, near)

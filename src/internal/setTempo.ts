@@ -43,9 +43,13 @@ export interface TempoRow extends SetSpot {
   attack: number
   hitAt: Pt | null
 }
-export interface TempoData { rows: TempoRow[]; lone: SetSpot[]; read: number; total: number; placed: boolean; excluded: string[] } // lone: the sets no attack of their team followed; read, total: rallies; placed: the floor places are read too
+export interface TempoData { rows: TempoRow[]; lone: SetSpot[]; read: number; total: number; placed: boolean; excluded: string[] } // lone: the sets no attack of their team followed; read, total: rallies; placed: all of them are in, with their floor places; before that, those of the first `read` rallies
 export interface TempoState extends TempoData { running: { matchId: string; done: number; total: number } | null }
 export type TempoEvent = { kind: 'progress'; matchId: string; done: number; total: number } | { kind: 'rows'; matchId: string } | { kind: 'end'; matchId: string; error?: string }
+
+// The plays of the rallies read so far (they are read in order).
+export const readPlays = (dvw: Pick<ParsedDVW, 'plays'>, rallies: TempoRally[], read: number): Set<string> =>
+  new Set(rallies.slice(0, read).flatMap(r => r.contacts.flatMap(c => dvw.plays[c.at]?.fingerprint ?? [])))
 
 export const seconds = (r: Pick<TempoRow, 'set' | 'attack'>) => r.attack - r.set
 

@@ -53,7 +53,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
                 <th>{o.label}</th>
                 <td>{!match?.court ? t('コートが未設定です') : now ? t('読み取り中… {0}/{1}', now.done, now.total) : t('{0}/{1} 本を読み取り済み', done, targets.length)}</td>
                 <td>{match?.court && (now ? <button onClick={stop}>{t('中止')}</button>
-                  : <button disabled={!!running || done === targets.length} onClick={() => start(match.id)}>{t('映像から読み取る')}</button>)}</td>
+                  : done < targets.length && <button disabled={!!running} onClick={() => start(match.id)}>{t('映像から読み取る')}</button>)}</td>
               </tr>
             )
           })}

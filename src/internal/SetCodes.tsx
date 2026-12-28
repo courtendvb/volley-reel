@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { UiIcon } from '../renderer/src/components/UiIcon'
 import { LookFilter, lookStyle } from '../renderer/src/components/VideoLook'
+import { formatTime } from '../renderer/src/format'
+import { composing } from '../renderer/src/keys'
 import { floorAt, homography, nearSide, project } from '../shared/courtGeometry'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match } from '../shared/types'
-import { floorOfSpot, placeCode, setItems, setsHaveClicks, spotIn, spotOf, spotOnHalf, validPlace, zoneOfSpot, type CodeFix, type SetItem, type Spot } from './setPlace.ts'
-import type { TempoState } from './setTempo.ts'
+import { floorOfSpot, placeCode, setsHaveClicks, spotIn, spotOf, spotOnHalf, validPlace, zoneOfSpot, type CodeFix, type SetItem, type Spot } from './setPlace.ts'
 
 // 「トラッキング」 › セット: a match's sets with the zone in the code and the one read, each beside its moment in the
 // video. The place can be moved on the picture or on the small court, or its zone typed; the button writes the
@@ -18,20 +20,21 @@ const WIDE = 1600 // the picture's width in the drawing over it
 
 interface Edit { zone: string; spot: Spot | null }
 
-export function SetCodes({ m, match, state, onFix }: { m: ReportMatch; match: Match; state: TempoState; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
-  const items = useMemo(() => {
-    const excluded = new Set(state.excluded)
-    return setItems(m.d, state.placed ? state.rows.filter(r => !excluded.has(r.fp)) : [], state.placed ? state.lone : [])
-  }, [m.d, state])
-  const [all, setAll] = useState(false)
+// items: all of the match's sets (setItems); all: every one listed, not only those to fix.
+export const toFix = (i: SetItem) => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)
+
+export function SetCodes({ m, match, items, all, onFix }: { m: ReportMatch; match: Match; items: SetItem[]; all: boolean; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
   const [picked, setPicked] = useState<string | null>(null)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const clicks = useMemo(() => setsHaveClicks(m.d), [m.d])
-  const todo = useMemo(() => items.filter(i => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)), [items])
-  const shown = all ? items : todo
-  const at = Math.max(0, shown.findIndex(i => i.play.fingerprint === picked)), item = shown[at] as SetItem | undefined
+  const shown = useMemo(() => (all ? items : items.filter(toFix)), [items, all])
+  // The one picked stays picked as more are read. Once it leaves the list (written), the one that took its place is.
+  const found = shown.findIndex(i => i.play.fingerprint === picked), last = useRef(0)
+  const at = found >= 0 ? found : Math.max(0, Math.min(last.current, shown.length - 1)), item = shown[at] as SetItem | undefined
+  last.current = at
+  useEffect(() => { if (item && item.play.fingerprint !== picked) setPicked(item.play.fingerprint) }, [item, picked])
 
   const fp = (i: SetItem) => i.play.fingerprint
   const readSpot = (i: SetItem) => (i.has && i.row?.place ? spotOf(i.row.place) : null)
@@ -54,15 +57,14 @@ export function SetCodes({ m, match, state, onFix }: { m: ReportMatch; match: Ma
     setBusy(false)
   }
 
-  // Keys as in the play list: ↑ ↓ the set before and after. The video has its own (SetVideo).
+  // Keys as in the play list: ↑ ↓ the set before and after; Enter ticks this one and goes on. The video has its own (SetVideo).
   const list = useRef<HTMLDivElement>(null)
-  const go = useRef<(by: number) => void>(() => {})
-  go.current = by => { const next = shown[at + by]; if (next) setPicked(fp(next)) }
-  useKeys({ ArrowDown: () => go.current(1), ArrowUp: () => go.current(-1) })
-  useEffect(() => { list.current?.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }) }, [item])
+  const go = (by: number) => { const next = shown[at + by]; if (next) setPicked(fp(next)) }
+  const take = () => { if (!item || !code(item)) return; setTicks(o => ({ ...o, [fp(item)]: true })); go(1) }
+  useKeys({ ArrowDown: () => go(1), ArrowUp: () => go(-1), Enter: take })
+  useEffect(() => { list.current?.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }) }, [item?.play.fingerprint])
 
   const name = (i: SetItem) => `${i.play.jersey} ${m.d.players[`${i.play.side}${i.play.jersey}`]?.lastName ?? ''}`.trim()
-  const say = (i: SetItem) => (i.kind === 'fixed' ? t('修正済み') : i.kind === 'differs' ? t('食い違い') : i.kind === 'unread' ? t('読み取りなし') : i.kind === 'blank' && !i.clear ? t('要確認') : '')
   const spot = item && validPlace(zone(item)) ? spotIn(zone(item), edits[fp(item)] ? edits[fp(item)].spot : readSpot(item)) : null
   const near = !!item && !!match.court && nearSide(match.court, item.play) === item.play.side
   const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
@@ -70,31 +72,25 @@ export function SetCodes({ m, match, state, onFix }: { m: ReportMatch; match: Ma
   return (
     <div className="track-codes">
       <div className="track-list">
-        <div className="block-bar">
-          <span className="segmented" role="radiogroup" aria-label={t('一覧に出すセット')}>
-            {([[false, t('直す候補 {0}', todo.length)], [true, t('すべて {0}', items.length)]] as const).map(([v, label]) => (
-              <button key={String(v)} role="radio" aria-checked={all === v} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{label}</button>
-            ))}
-          </span>
-        </div>
         <div className="track-rows" ref={list}>
-          {!shown.length && <p className="muted">{t('直す候補はありません')}</p>}
-          {shown.length > 0 && <table className="analysis-table tempo-table each">
-            <thead><tr><th /><th>{t('セット')}</th><th>{t('スコア')}</th><th>{t('セッター')}</th><th>{t('今のコード')}</th><th>{t('映像の位置')}</th><th /></tr></thead>
+          {!shown.length && <p className="muted">{items.some(i => i.kind === 'waiting') ? t('解析で読めたセットから順に、直す候補がここに並びます') : t('直す候補はありません')}</p>}
+          {shown.length > 0 && <table>
+            <thead><tr><th /><th>{t('スコア')}</th><th>{t('セッター')}</th><th>{t('コード')}</th><th>{t('映像')}</th><th /></tr></thead>
             <tbody>
-              {shown.map(i => (
-                <tr key={fp(i)} className={`row${i === item ? ' on' : ''}`} aria-selected={i === item} onClick={() => setPicked(fp(i))}>
+              {shown.map((i, n) => [
+                (n === 0 || shown[n - 1].play.setNum !== i.play.setNum) && <tr key={`set${i.play.setNum}`} className="track-set"><th colSpan={6}>{t('第{0}セット', i.play.setNum)}</th></tr>,
+                <tr key={fp(i)} className={`track-row${i === item ? ' on' : ''}`} aria-selected={i === item} onClick={() => setPicked(fp(i))}>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={t('書き換える')} disabled={!code(i)} checked={ticked(i) && !!code(i)} onChange={e => setTicks({ ...ticks, [fp(i)]: e.target.checked })} /></td>
-                  <td>{i.play.setNum}</td><td>{i.play.score.home}-{i.play.score.away}</td><th>{name(i)}</th><th>{i.had || t('空欄')}</th>
-                  <th>{edits[fp(i)] ? <strong>{zone(i)}</strong> : i.has}</th><th className="muted">{say(i)}</th>
+                  <td className="num">{i.play.score.home}-{i.play.score.away}</td><td className="who">{name(i)}</td>
+                  <td>{i.had || <span className="track-none">–</span>}</td>
+                  <td className={edits[fp(i)] ? 'mine' : ''}>{zone(i)}</td><td><State i={i} /></td>
                 </tr>
-              ))}
+              ])}
             </tbody>
           </table>}
         </div>
-        <div className="block-bar track-write">
-          <button className="primary" disabled={busy || bad || !fixes.length} onClick={() => void write()}>{t('選んだ {0} 本を書き換える', fixes.length)}</button>
-          <span className="muted">{t('元のスカウトファイルは変わりません')}</span>
+        <div className="track-write">
+          <button className="primary" disabled={busy || bad || !fixes.length} onClick={() => void write()} title={t('元のスカウトファイルは変わりません')}>{t('選んだ {0} 本を書き換える', fixes.length)}</button>
         </div>
       </div>
       {item && (
@@ -103,18 +99,30 @@ export function SetCodes({ m, match, state, onFix }: { m: ReportMatch; match: Ma
           <div className="track-edit">
             <HalfCourt spot={spot} onSpot={put} />
             <div className="track-fields">
-              <strong>{name(item)}</strong>
-              <code>{item.play.code}</code>
-              <label>{t('セットの位置')} <input className={`tempo-zone${!zone(item) || validPlace(zone(item)) ? '' : ' bad'}`} value={zone(item)} maxLength={2}
-                onChange={e => { const z = e.target.value.toUpperCase(); edit(item, { zone: z, spot: edits[fp(item)] ? edits[fp(item)].spot : readSpot(item) }) }} /></label>
-              {edits[fp(item)] && <button onClick={() => { const k = fp(item), drop = <T,>({ [k]: _, ...rest }: Record<string, T>) => rest; setEdits(drop); setTicks(drop) }}>{t('読み取りに戻す')}</button>}
-              <span className="muted">{match.court ? t('動画かコート図の上で、セットした足元を押すと直せます') : t('コートの四隅を合わせると、動画の上でも直せます')}</span>
+              <div className="track-who"><strong>{name(item)}</strong><State i={item} /><code>{item.play.code}</code></div>
+              <div className="track-change">
+                <span className="track-had">{item.had || t('空欄')}</span>
+                <span aria-hidden="true">→</span>
+                <input className={!zone(item) || validPlace(zone(item)) ? '' : 'bad'} aria-label={t('セットの位置')} value={zone(item)} maxLength={2} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) { take(); e.currentTarget.blur() } }}
+                  onChange={e => { const z = e.target.value.toUpperCase(); edit(item, { zone: z, spot: edits[fp(item)] ? edits[fp(item)].spot : readSpot(item) }) }} />
+                <button disabled={!code(item)} onClick={take} title={t('書き換える方に入れて、次のセットへ (Enter)')}>{t('選んで次へ')}</button>
+                {edits[fp(item)] && <button className="link" onClick={() => { const k = fp(item), drop = <T,>({ [k]: _, ...rest }: Record<string, T>) => rest; setEdits(drop); setTicks(drop) }}>{t('読み取りに戻す')}</button>}
+              </div>
+              <p className="muted">{match.court ? t('動画かコート図の上で、セットした足元を押すと直せます') : t('コートの四隅を合わせると、動画の上でも直せます')}</p>
+              {!item.row && <p className="muted">{t('スカウトの時刻です。実際のセットとは1秒ほどずれることがあります')}</p>}
             </div>
           </div>
         </div>
       )}
     </div>
   )
+}
+
+// What a set needs, as a small tag; nothing on one that is fine.
+function State({ i }: { i: SetItem }) {
+  const [cls, say] = i.kind === 'fixed' ? ['ok', t('修正済み')] : i.kind === 'differs' ? ['differs', t('食い違い')] : i.kind === 'waiting' ? ['wait', t('未読')]
+    : i.kind === 'unread' ? ['wait', t('読み取りなし')] : i.kind === 'blank' && !i.clear ? ['check', t('要確認')] : ['', '']
+  return say ? <span className={`track-tag ${cls}`}>{say}</span> : null
 }
 
 // Keys that work anywhere on the page but in a field or under a dialog.
@@ -126,7 +134,7 @@ function useKeys(keys: Record<string, () => void>) {
       const el = e.target, run = now.current[e.key]
       if (!run || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.modal-backdrop')) return
       if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'checkbox')) return
-      if (e.key === ' ' && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)) return
+      if ((e.key === ' ' || e.key === 'Enter') && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)) return
       e.preventDefault()
       run()
     }
@@ -169,29 +177,31 @@ function SetVideo({ match, item, near, spot, onSpot }: { match: Match; item: Set
   }
   const [v0, v1] = near ? [0.5, 1] : [0, 0.5]
   return (
-    <>
-      <div className="track-video" style={{ aspectRatio: ratio }}>
-        <LookFilter id={look} look={match.look} />
-        <video ref={video} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto" style={lookStyle(look, match.look)}
-          onLoadedMetadata={() => seek(moment)} onTimeUpdate={tick} onSeeked={tick} onPlay={() => setPaused(false)} onPause={() => setPaused(true)} />
-        {H && (
-          <svg viewBox={`0 0 ${WIDE} ${tall}`} onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); video.current?.pause(); place(e) }}
-            onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
-            {[0, 1, 2, 3].map(i => <path key={`c${i}`} d={`M${on(i / 3, v0)}L${on(i / 3, v1)}`} />)}
-            {[0, 1, 2, 3].map(i => <path key={`r${i}`} d={`M${on(0, v0 + i / 6)}L${on(1, v0 + i / 6)}`} />)}
-            {foot && <ellipse className="track-foot" cx={foot.x * WIDE} cy={foot.y * tall} rx={22} ry={11} />}
-            {item.row && paused && Math.abs(now - moment) < FRAME && <circle className="track-ball" cx={item.row.setAt.x * WIDE} cy={item.row.setAt.y * tall} r={24} />}
-          </svg>
-        )}
+    <div className="track-player">
+      <div className="track-screen">
+        <div className="track-video" style={{ aspectRatio: ratio, width: `min(100cqw, ${ratio * 100}cqh)` }}>
+          <LookFilter id={look} look={match.look} />
+          <video ref={video} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto" style={lookStyle(look, match.look)}
+            onLoadedMetadata={() => seek(moment)} onTimeUpdate={tick} onSeeked={tick} onPlay={() => setPaused(false)} onPause={() => setPaused(true)} />
+          {H && (
+            <svg viewBox={`0 0 ${WIDE} ${tall}`} onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); video.current?.pause(); place(e) }}
+              onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
+              {[0, 1, 2, 3].map(i => <path key={`c${i}`} d={`M${on(i / 3, v0)}L${on(i / 3, v1)}`} />)}
+              {[0, 1, 2, 3].map(i => <path key={`r${i}`} d={`M${on(0, v0 + i / 6)}L${on(1, v0 + i / 6)}`} />)}
+              {foot && <ellipse className="track-foot" cx={foot.x * WIDE} cy={foot.y * tall} rx={22} ry={11} />}
+              {item.row && paused && Math.abs(now - moment) < FRAME && <circle className="track-ball" cx={item.row.setAt.x * WIDE} cy={item.row.setAt.y * tall} r={24} />}
+            </svg>
+          )}
+        </div>
       </div>
-      <div className="block-bar">
-        <button onClick={toggle} title={t('セットの前後を再生 / 止める (Space)')}>{paused ? t('前後を再生') : t('止める')}</button>
-        <button onClick={() => step(-1)} title={t('1フレーム戻る (←)')} aria-label={t('1フレーム戻る (←)')}>◀</button>
-        <button onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}>▶</button>
+      <div className="track-transport">
+        <button className="main" onClick={toggle} aria-label={t('セットの前後を再生 / 止める (Space)')} title={t('セットの前後を再生 / 止める (Space)')}><UiIcon name={paused ? 'play' : 'pause'} /></button>
+        <button onClick={() => step(-1)} title={t('1フレーム戻る (←)')} aria-label={t('1フレーム戻る (←)')}><UiIcon name="stepBack" /></button>
+        <button onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}><UiIcon name="stepForward" /></button>
         <button onClick={() => seek(moment)} disabled={paused && Math.abs(now - moment) < FRAME}>{t('セットの瞬間')}</button>
-        {!item.row && <span className="muted">{t('スカウトの時刻です。実際のセットとは1秒ほどずれることがあります')}</span>}
+        <span className="time">{formatTime(now, true)}</span>
       </div>
-    </>
+    </div>
   )
 }
 

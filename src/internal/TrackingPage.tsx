@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { UiIcon } from '../renderer/src/components/UiIcon'
 import type { AnalysisPick } from '../shared/analysisPick'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
@@ -51,7 +52,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   return (
     <main className="tracking-page" aria-label={t('トラッキング')}>
       <div className="report-bar">
-        <button onClick={onClose}>{t('← 編集に戻る')}</button>
+        <button className="track-back" onClick={onClose}><UiIcon name="undo" />{t('編集に戻る')}</button>
         <h2>{t('トラッキング')}</h2>
         <div className="stage-tabs analysis-tabs" role="tablist">
           {TABS.map(x => (

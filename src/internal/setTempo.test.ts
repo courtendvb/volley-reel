@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CourtFit } from '../shared/courtGeometry'
 import type { Play } from '../shared/types'
-import { FPS, fitPoly, frameOf, loneSets, measure, rallyFrames, readRally, tempoLines, tempoRallies, tempoRows, tempoSetters, withUnscouted, type Contact, type TempoRow } from './setTempo'
+import { FPS, fitPoly, frameOf, loneSets, measure, rallyFrames, readPlays, readRally, tempoLines, tempoRallies, tempoRows, tempoSetters, withUnscouted, type Contact, type TempoRow } from './setTempo'
 
 const court: CourtFit = { corners: [{ x: 0.36, y: 0.4 }, { x: 0.64, y: 0.4 }, { x: 0.2, y: 0.95 }, { x: 0.8, y: 0.95 }], nearSet1: '*' }
 const play = (id: number, skill: string, side: '*' | 'a', time: number, rallyId: number, code: string): Play =>
@@ -22,6 +22,13 @@ function placesOf(from: number, count: number, start: number): Float32Array {
 }
 
 describe('セットのタイミング', () => {
+  it('names the plays of the rallies read so far', () => {
+    const plays = [play(1, 'S', '*', 0, 1, '*01SH+'), play(2, 'E', 'a', 1, 1, 'a02EH+'), play(3, 'S', '*', 9, 2, '*01SH+'), play(4, 'E', 'a', 10, 2, 'a02EH+')]
+    const rallies = tempoRallies({ plays }, court, 0)
+    expect([...readPlays({ plays }, rallies, 1)]).toEqual(['f1', 'f2'])
+    expect(readPlays({ plays }, rallies, 0).size).toBe(0)
+  })
+
   it('finds the set and the hit from the flight, though the scout is late', () => {
     const plays = Array.from({ length: 3 }, (_, r) => {
       const s = 10 + r * 30, id = r * 5

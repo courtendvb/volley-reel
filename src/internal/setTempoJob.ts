@@ -17,13 +17,14 @@ import { openPlaces } from './setPlaceDetect.ts'
 import { openBallReader, type BallReader } from './ballDetect.ts'
 import { runtimePath } from './blockDetect.ts'
 import { blockStamp } from './blockSpots.ts'
-import { rallyFrames, tempoRallies, loneSets, tempoRows, type Measured, type TempoData, type TempoEvent, type SetSpot, type TempoState } from './setTempo.ts'
+import { rallyFrames, tempoRallies, loneSets, tempoRows, type Measured, type TempoData, type TempoEvent, type SetSpot, type TempoRow, type TempoState } from './setTempo.ts'
 import makeWorker from './setTempoWorker?nodeWorker'
 
 interface Stored extends TempoData { stamp: string }
 interface People { [fp: string]: { time: number; x: number; frames: Body[][] } } // round each set: when, and where across the picture the ball was
 const VERSION = 4 // of the way the sets are worked out
-const EVERY = 15 // rallies between two looks at what there is so far
+// What there is so far can be checked while the rest is read: worked out after the first rally, then every so often.
+const EVERY_MS = 20_000
 
 export class SetTempoJob {
   private ctl: AbortController | null = null
@@ -79,28 +80,28 @@ export class SetTempoJob {
     return made
   }
 
-  // The people round the sets whose moment is sure, those kept first; then where each set was made.
-  private async place(m: Match, signal: AbortSignal, step: (done: number, of: number) => void): Promise<void> {
-    const { rows, lone } = await this.load(m), sure = [...rows, ...lone].filter(r => r.setSure), file = this.file(m.id, '.people.json')
+  // Where each set whose moment is sure was made, from the people round it, those kept first. final: every rally is
+  // in; before that the shirts may not be told apart yet, and then no place is clear.
+  private async place<T extends SetSpot>(m: Match, sets: T[], final: boolean, open: () => ReturnType<typeof openPlaces>, signal: AbortSignal): Promise<T[]> {
+    const sure = sets.filter(r => r.setSure), file = this.file(m.id, '.people.json')
     const people: People = await readFile(file, 'utf8').then(x => JSON.parse(x) as People, () => ({}))
     const short = (v: number) => Math.round(v * 10) / 10
-    let look: Awaited<ReturnType<typeof openPlaces>> | null = null, unsaved = 0
+    let unsaved = 0
     try {
-      for (const [i, r] of sure.entries()) {
+      for (const r of sure) {
         signal.throwIfAborted()
         const had = people[r.setFp]
-        if (!had || Math.abs(had.time - r.set) > 0.02 || Math.abs(had.x - r.setAt.x) > 0.02) {
-          look ??= await openPlaces(this.dir()!)
-          const frames = await look(ffmpegBin(), m.videoPath, r.set, r.setAt, signal)
-          people[r.setFp] = { time: r.set, x: r.setAt.x, frames: frames.map(f => f.map(b => ({ x0: short(b.x0), y0: short(b.y0), x1: short(b.x1), y1: short(b.y1), color: b.color }))) }
-          unsaved++
-        }
-        step(i + 1, sure.length)
+        if (had && Math.abs(had.time - r.set) <= 0.02 && Math.abs(had.x - r.setAt.x) <= 0.02) continue
+        const frames = await (await open())(ffmpegBin(), m.videoPath, r.set, r.setAt, signal)
+        people[r.setFp] = { time: r.set, x: r.setAt.x, frames: frames.map(f => f.map(b => ({ x0: short(b.x0), y0: short(b.y0), x1: short(b.x1), y1: short(b.y1), color: b.color }))) }
+        unsaved++
       }
     } finally { if (unsaved) await writeJSON(file, people) }
     const around = (r: SetSpot) => ({ side: r.side, near: r.near, ball: r.setAt, frames: people[r.setFp].frames }), shirts = teamShirts(m.court!, sure.map(around))
-    const places = new Map(sure.map(r => [r.setFp, placeOf(m.court!, around(r), shirts)]))
-    await this.change(m, s => { const put = <T extends SetSpot>(r: T): T => ({ ...r, place: places.get(r.setFp) ?? null }); s.rows = s.rows.map(put); s.lone = s.lone.map(put); s.placed = true })
+    return sets.map(r => {
+      const place = r.setSure ? placeOf(m.court!, around(r), shirts) : null
+      return { ...r, place: place && !final && !shirts ? { ...place, clear: false } : place }
+    })
   }
 
   async run(m: Match, dvw: ParsedDVW, emit: (e: TempoEvent) => void): Promise<void> {
@@ -112,8 +113,8 @@ export class SetTempoJob {
     this.ctl = ctl
     let error: string | undefined, reader: BallReader | null = null, worker: Worker | null = null
     try {
-      const rallies = tempoRallies(dvw, m.court, m.offsetSec), total = rallies.length, steps = Math.round(total * 1.1) // the last tenth: the setters' places
-      this.now = { matchId: m.id, done: 0, total: steps }
+      const rallies = tempoRallies(dvw, m.court, m.offsetSec), total = rallies.length
+      this.now = { matchId: m.id, done: 0, total }
       emit({ kind: 'progress', ...this.now })
       const w = worker = makeWorker({ workerData: { corners: m.court.corners } })
       let answer: { done: (f: Measured[]) => void; fail: (e: Error) => void } | null = null
@@ -125,10 +126,16 @@ export class SetTempoJob {
       const d = this.dir()!
       const open = () => (reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model()))
 
+      let look: ReturnType<typeof openPlaces> | null = null
+      const before = (await this.load(m)).read // a reading taken up again: nothing new to show until it is past this
+      let shown = 0
       let working: Promise<unknown> = Promise.resolve() // on the rally before, while the next one's frames are read
       const show = async (read: number) => {
-        const found = await ask('measure'), rows = tempoRows(dvw, found), lone = loneSets(dvw, found)
-        await this.change(m, s => { s.rows = rows; s.lone = lone; s.read = read; s.total = total; s.placed = false })
+        const found = await ask('measure'), sets = tempoRows(dvw, found), alone = loneSets(dvw, found), placed = read === total
+        const all = await this.place<SetSpot>(m, [...sets, ...alone], placed, () => (look ??= openPlaces(d)), ctl.signal)
+        const rows = all.slice(0, sets.length) as TempoRow[], lone = all.slice(sets.length)
+        await this.change(m, s => { Object.assign(s, { rows, lone, read, total, placed }) })
+        shown = Date.now()
         emit({ kind: 'rows', matchId: m.id })
       }
       for (const [i, r] of rallies.entries()) {
@@ -137,13 +144,12 @@ export class SetTempoJob {
         const places = await this.places(m, r.key, from, count, open, ctl.signal)
         await working
         const done = i + 1
-        working = ask({ rally: r, places, from }).then(() => (done % EVERY === 0 || done === total ? show(done) : undefined))
+        working = ask({ rally: r, places, from }).then(() => (done === total || (done > before && Date.now() - shown > EVERY_MS) ? show(done) : undefined))
         working.catch(() => {}) // heard of when its turn comes
-        this.now = { matchId: m.id, done, total: steps }
+        this.now = { matchId: m.id, done, total }
         emit({ kind: 'progress', ...this.now })
       }
       await working
-      await this.place(m, ctl.signal, (i, of) => { this.now = { matchId: m.id, done: total + Math.floor((steps - total) * i / of), total: steps }; emit({ kind: 'progress', ...this.now }) })
     } catch (e) {
       if (!ctl.signal.aborted) error = (e as Error).message
     } finally {

@@ -5,9 +5,9 @@ import { t } from '../shared/i18n'
 import { tempoName } from '../shared/labels'
 import type { ReportMatch } from '../shared/report'
 import type { Match } from '../shared/types'
-import { SetCodes } from './SetCodes'
-import type { CodeFix } from './setPlace.ts'
-import { NET, seconds, tempoLines, tempoSetters, tempoRallies, type TempoRow } from './setTempo.ts'
+import { SetCodes, toFix } from './SetCodes'
+import { setItems, type CodeFix } from './setPlace.ts'
+import { NET, readPlays, seconds, tempoLines, tempoSetters, tempoRallies, type TempoRow } from './setTempo.ts'
 import { useSetTempo } from './useSetTempo.ts'
 
 // 「トラッキング」 › セット: the codes (SetCodes.tsx), and 集計: for each setter of a match, how long the ball flew from the set to the hit and where
@@ -52,7 +52,12 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
   const [ours, setOurs] = useState(true)
   const [open, setOpen] = useState<string | null>(null)
 
-  const total = useMemo(() => (match.court ? tempoRallies(m.d, match.court, match.offsetSec).length : 0), [m.d, match])
+  const [all, setAll] = useState(false)
+  const rallies = useMemo(() => (match.court ? tempoRallies(m.d, match.court, match.offsetSec) : []), [m.d, match.court, match.offsetSec]), total = rallies.length
+  const items = useMemo(() => {
+    const out = new Set(state.excluded)
+    return setItems(m.d, state.rows.filter(r => !out.has(r.fp)), state.lone, state.placed ? null : readPlays(m.d, rallies, state.read))
+  }, [m.d, state.rows, state.lone, state.excluded, state.placed, state.read, rallies])
   const side = ours ? m.side : m.side === '*' ? 'a' : '*'
   const excluded = new Set(state.excluded)
   const rows = state.rows.filter(r => r.side === side).sort((a, b) => a.set - b.set)
@@ -71,29 +76,34 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
 
   return (
     <div className="block-spots set-tracking">
-      <div className="block-bar">
+      <div className="track-bar">
         <span className="segmented" role="radiogroup" aria-label={t('表示')}>
           {([['codes', t('コードの確認')], ['numbers', t('集計')]] as const).map(([v, label]) => (
             <button key={v} role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>
           ))}
         </span>
-        {here ? <button onClick={cancel}>{t('中止')}</button>
-          : <button className="primary" disabled={!total || (state.read >= total && state.placed) || !!running} onClick={start}>{t('解析する')}</button>}
-        <span className="muted">
-          {here ? t('解析中… {0} / {1}', running!.done, running!.total)
-            : running ? t('ほかの試合を解析中です')
-            : t('{0} ラリー中 {1} ラリーが解析済み', total, Math.min(total, state.read))}
-        </span>
+        {view === 'codes' ? <span className="segmented" role="radiogroup" aria-label={t('一覧に出すセット')}>
+          {([[false, t('直す候補 {0}', items.filter(toFix).length)], [true, t('すべて {0}', items.length)]] as const).map(([v, label]) => (
+            <button key={String(v)} role="radio" aria-checked={all === v} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{label}</button>
+          ))}
+        </span> : <span className="segmented" role="radiogroup" aria-label={t('チーム')}>
+          {[true, false].map(v => (
+            <button key={String(v)} role="radio" aria-checked={ours === v} className={ours === v ? 'on' : ''} onClick={() => { setOurs(v); setOpen(null) }}>{m.d.teams[(m.side === '*') === v ? 0 : 1].code}</button>
+          ))}
+        </span>}
+        <span className="spacer" />
+        {here ? <>
+          <progress value={running!.done} max={running!.total} /><span className="num">{running!.done}/{running!.total}</span>
+          <button onClick={cancel}>{t('中止')}</button>
+        </> : <>
+          <span className="muted">{running ? t('ほかの試合を解析中です') : t('{0} ラリー中 {1} ラリーが解析済み', total, Math.min(total, state.read))}</span>
+          {total > 0 && !(state.read >= total && state.placed) && <button className="primary" disabled={!!running} onClick={start}>{state.read ? t('続きを解析する') : t('解析する')}</button>}
+        </>}
       </div>
       {!match.court && <p className="muted">{t('先にコートの四隅を合わせてください')}</p>}
       {error && <p className="error">{error}</p>}
-      {view === 'codes' && <SetCodes m={m} match={match} state={state} onFix={onFix} />}
+      {view === 'codes' && <SetCodes m={m} match={match} items={items} all={all} onFix={onFix} />}
       {view === 'numbers' && <>
-      <span className="segmented tempo-team" role="radiogroup" aria-label={t('チーム')}>
-        {[true, false].map(v => (
-          <button key={String(v)} role="radio" aria-checked={ours === v} className={ours === v ? 'on' : ''} onClick={() => { setOurs(v); setOpen(null) }}>{m.d.teams[(m.side === '*') === v ? 0 : 1].code}</button>
-        ))}
-      </span>
       {groups.map(s => (
         <table key={s.name} className="analysis-table tempo-table">
           <caption>{s.name}</caption>

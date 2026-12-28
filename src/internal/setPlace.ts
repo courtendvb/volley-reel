@@ -114,17 +114,19 @@ export const spotOf = (p: Place) => ({ u: Math.max(0, Math.min(1, p.across / NET
 export const validPlace = (zone: string) => /^[1-9][A-D]?$/.test(zone)
 
 // Every set of the match, for 「トラッキング」: what the code says, what the video says, and which need a look.
-// unread: the video did not give a place; fixed: corrected by hand already.
-export interface SetItem { play: Play; row: SetSpot | null; kind: 'blank' | 'differs' | 'same' | 'unread' | 'fixed'; had: string; has: string; clear: boolean }
-export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: SetSpot[]): SetItem[] {
+// waiting: not read yet; unread: the video did not give a place; fixed: corrected by hand already. done: the plays
+// of the rallies read so far, null when all are.
+export interface SetItem { play: Play; row: SetSpot | null; kind: 'blank' | 'differs' | 'same' | 'waiting' | 'unread' | 'fixed'; had: string; has: string; clear: boolean }
+export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: SetSpot[], done: Set<string> | null = null): SetItem[] {
   const fixes = new Map(placeFixes(dvw, rows, lone).map(f => [f.play.fingerprint, f]))
   const read = new Map([...lone, ...rows].map(r => [r.setFp, r]))
   return dvw.plays.filter(p => p.skill === 'E' && p.line !== undefined && !p.inserted).map(play => {
     const fix = fixes.get(play.fingerprint), row = read.get(play.fingerprint) ?? null, parts = codeParts(play.code)
     const placed = row?.place && row.setSure ? zoneOfClick(spotOf(row.place)) : null
+    const waiting = !!done && (!done.has(play.fingerprint) || (!!row?.setSure && row.place === undefined))
     return {
       play, row, had: parts.endZone + parts.endSub, has: fix?.has ?? (placed ? `${placed.zone}${placed.sub}` : ''), clear: !!fix?.clear,
-      kind: play.original || play.moved ? 'fixed' : fix ? fix.kind : placed && parts.endZone ? 'same' : 'unread'
+      kind: play.original || play.moved ? 'fixed' : fix ? fix.kind : placed && parts.endZone ? 'same' : waiting ? 'waiting' : 'unread'
     }
   })
 }

@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { BALL_FPS, ballPaths, CLIP_BEFORE, CLIP_FRAMES, serveFeatures, servesToRead, settled, sidesFromServes, type CourtSides, type Seen, type ServeRead } from '../shared/serveSide.ts'
 import { serveLean } from '../shared/serveSideModel.ts'
 import type { Match, ParsedDVW } from '../shared/types'
+import { STOP, threadsStopping, watchThread } from './modelThreads.ts'
 import { runTool } from './rallyCut.ts'
 
 const W = 512, H = 288, SEQ = 9 // the model's input: nine grey frames
@@ -36,10 +37,12 @@ function places(d, off) {
     return [(sx / sum + 0.5) / W, (sy / sum + 0.5) / H, v]
   })
 }
+let stop = false // the app is leaving (modelThreads.ts)
 parentPort.on('message', async px => {
+  if (px === '${STOP}') { stop = true; parentPort.close(); return }
   try {
     const s = await open, size = W * H * SEQ, seen = [], input = new Float32Array(size)
-    for (let at = 0; at + size <= px.length; at += size) {
+    for (let at = 0; at + size <= px.length && !stop; at += size) {
       for (let i = 0; i < size; i++) input[i] = px[at + i] / 255
       const d = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, SEQ, H, W]) }))[s.outputNames[0]].data
       for (let f = 0; f < SEQ; f++) seen.push(places(d, f * W * H))
@@ -54,7 +57,9 @@ const runtimeOf = (dir: string) => join(dir, 'runtime', 'package.json')
 export const canReadServes = (dir: string, model = ballModel(dir)) => existsSync(model) && existsSync(runtimeOf(dir)) && existsSync(join(dir, 'runtime', 'node_modules', 'onnxruntime-node'))
 
 export async function readServes(ffmpeg: string, dir: string, m: Match, dvw: Pick<ParsedDVW, 'plays'>, model = ballModel(dir)): Promise<ServeRead[]> {
+  if (threadsStopping()) throw new Error('the app is leaving')
   const worker = new Worker(CODE, { eval: true, workerData: { from: runtimeOf(dir), model, W, H, SEQ, threads: THREADS } })
+  watchThread(worker)
   let answer: { done: (s: Seen[][]) => void; fail: (e: Error) => void } | null = null
   const lose = (e: Error) => { answer?.fail(e); answer = null }
   worker.on('message', ({ seen, error }: { seen?: Seen[][]; error?: string }) => { if (error) lose(new Error(error)); else { answer?.done(seen!); answer = null } })
@@ -66,6 +71,7 @@ export async function readServes(ffmpeg: string, dir: string, m: Match, dvw: Pic
       for (const play of round) {
         const from = play.time + m.offsetSec - CLIP_BEFORE
         if (from < 0 || from > m.durationSec) continue
+        if (threadsStopping()) throw new Error('the app is leaving')
         const px = await runTool(ffmpeg, ['-v', 'error', '-ss', from.toFixed(3), '-t', String(Math.ceil(CLIP_FRAMES / BALL_FPS)), '-i', m.videoPath, '-map', '0:v:0',
           '-vf', `fps=30000/1001,scale=${W}:${H}:flags=bilinear:out_range=pc`, '-frames:v', String(CLIP_FRAMES), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { binary: true })
         const seen = await new Promise<Seen[][]>((done, fail) => { answer = { done, fail }; worker.postMessage(px) })

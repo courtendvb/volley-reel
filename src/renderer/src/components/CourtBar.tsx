@@ -182,7 +182,7 @@ export function CourtBar({ match, style: s, onStyle, fitting, onFitting, onFit, 
         )}
         <div className="court-layers">
         <Layer label={t('ゾーン')} title={t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）')} on={s.playZones} onToggle={on => onStyle({ ...s, playZones: on })}
-          help={[t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）を塗ります。'), t('・サブゾーン: ゾーンを A〜D の4つに分けて塗ります。DVW にない場合はゾーン全体です。'), t('・座標: スカウトがクリックした位置を点で出します。レセプションとディグは、ボールが来た位置です。'), t('・打点の高さは設定の「打点の高さ」で変えられます。'), t('・座標がないプレーは、ゾーンの中央を白抜きの点と破線で示します。')]}>
+          help={[t('選んだプレーの開始ゾーン（緑）と終了ゾーン（赤）を塗ります。'), t('・サブゾーン: ゾーンを A〜D の4つに分けて塗ります。DVW にない場合はゾーン全体です。'), t('・座標: スカウトがクリックした位置を点で出します。レセプションとディグは、ボールが来た位置です。'), t('・打点の高さは設定の「打点とネットの高さ」で変えられます。'), t('・座標がないプレーは、ゾーンの中央を白抜きの点と破線で示します。')]}>
           <select value={s.detail} aria-label={t('ゾーンの細かさ')} title={t('ゾーンの細かさ')} onChange={e => onStyle({ ...s, detail: e.target.value as GridStyle['detail'] })}>
             <option value="zone">{t('ゾーン')}</option>
             <option value="sub">{t('サブゾーン')}</option>

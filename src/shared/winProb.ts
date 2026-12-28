@@ -181,6 +181,7 @@ export interface WinPoint {
   play?: Play // the contact this point comes right after (none: the start of the rally)
   end?: boolean // the rally is over: the score has moved
   delta: number // the change in p from the point before (the first point of a set: 0)
+  moved: number // the change in rally from the contact before, or from the rally's start (a point with no contact: 0)
 }
 export interface WinSet { set: number; won: boolean | null; points: WinPoint[] }
 
@@ -202,7 +203,11 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
     // The set chance given the team's chance of winning this rally.
     const blend = (s: [number, number], rally: number) => rally * setP([s[0] + 1, s[1]], true) + (1 - rally) * setP([s[0], s[1] + 1], false)
     const points: WinPoint[] = []
-    const push = (pt: Omit<WinPoint, 'delta'>) => points.push({ ...pt, delta: points.length ? pt.p - points[points.length - 1].p : 0 })
+    let from = 0 // the rally chance the next contact moves
+    const push = (pt: Omit<WinPoint, 'delta' | 'moved'>) => {
+      points.push({ ...pt, delta: points.length ? pt.p - points[points.length - 1].p : 0, moved: pt.play ? pt.rally - from : 0 })
+      from = pt.rally
+    }
     let score: [number, number] = [0, 0]
     for (const f of facts) {
       const weServe = f.server === us
@@ -210,6 +215,7 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
       // The project's usual chance for the serving side, before the serve: the team's own is this shifted.
       const shift = f.server ? logit(clamp(weServe ? base : 1 - base)) - logit(clamp(model.serverWins)) : 0
       if (!points.length) push({ p: setP(score, weServe), rally: base, score }) // the set's start (later rallies start where the last ended)
+      from = base
       const cs = contacts(f)
       // Serves that were received, attacks that were dug or blocked, and the block touches on the way: the chance before that is known.
       const open = new Map<Play, number>()

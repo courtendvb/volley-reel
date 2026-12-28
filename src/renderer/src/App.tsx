@@ -1913,7 +1913,8 @@ export function App() {
             {!cardEdit && match && selectedPlay && shownPanel === 'data' && (
               <div className="stage-panel data-panel">
                 <p className="stage-sec-head">{t('このプレー')}</p>
-                <ServeMarkBar serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
+                <ServeMarkBar timing={internal && dataServe && match.court ? { matchId: match.id, fp: selectedPlay.fingerprint } : undefined}
+                  serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
                   onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
                 {selectedPlay.line !== undefined && (
                   <div className="serve-mark click-fix-bar">

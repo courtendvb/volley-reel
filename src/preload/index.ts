@@ -129,6 +129,7 @@ const api: Api = {
     ipcRenderer.on('settempo:event', h)
     return () => ipcRenderer.off('settempo:event', h)
   },
+  receptionTiming: (id, fp) => ipcRenderer.invoke('reception:timing', id, fp),
   receptionAvailable: () => ipcRenderer.invoke('reception:available'),
   receptionState: id => ipcRenderer.invoke('reception:state', id),
   receptionStart: id => ipcRenderer.invoke('reception:start', id),

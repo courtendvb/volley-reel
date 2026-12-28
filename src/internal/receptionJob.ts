@@ -11,7 +11,8 @@ import type { Segment } from '../shared/rallyCut'
 import type { Match, ParsedDVW } from '../shared/types'
 import { carryReception, SLIP_SEC } from './receptionCarry.ts'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
-import { receptionTargets, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import { pendingReceptions, receptionTargets, settle, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import { receptionTimingHint, serveTimingHint } from './serveTimingHint'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
@@ -28,7 +29,7 @@ const readJSONOr = <T>(file: string): Promise<T | null> => readFile(file, 'utf8'
 
 // Is a kept movement over the stretch round this moment? One taken over from the full video may start a
 // fraction of a second off.
-const sameStretch = (tr: ReceptionTrack, at: number) => Math.abs(tr.from - trackFrom(at)) < SLIP_SEC
+const sameStretch = (tr: ReceptionTrack, at: number, earlyScout?: boolean) => Math.abs(tr.from - trackFrom(at, earlyScout)) < SLIP_SEC
 
 export class ReceptionJob {
   private ctl: AbortController | null = null
@@ -59,14 +60,15 @@ export class ReceptionJob {
     const next = this.tracking.catch(() => {}).then(async () => {
       const court = m.court
       if (!court || !existsSync(m.videoPath)) throw new Error(t('動画が見つかりません'))
-      const k = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).find(o => o.fp === fp)
+      const { rows } = await this.load(m)
+      const k = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks, rows).find(o => o.fp === fp)
       if (!k) throw new Error(t('サーブが見つかりません'))
       const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
       const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null)
       const tracks = saved?.stamp === stamp ? saved.tracks : {}
       // One kept over another stretch of time is read again.
-      if (tracks[fp]?.at === k.at && sameStretch(tracks[fp], k.at)) return tracks[fp]
-      const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal)
+      if (tracks[fp]?.at === k.at && sameStretch(tracks[fp], k.at, k.earlyScout)) return tracks[fp]
+      const made = await (await this.open()).track(ffmpegBin(), m.videoPath, court, k, new AbortController().signal, tracks[fp])
       await mkdir(join(this.store(), 'reception'), { recursive: true })
       await writeJSON(file, { stamp, tracks: { ...tracks, [fp]: made } })
       return made
@@ -81,7 +83,8 @@ export class ReceptionJob {
     const file = this.file(m.id).replace(/\.json$/, '.tracks.json'), stamp = stampOf(m)
     const saved = await readFile(file, 'utf8').then(x => JSON.parse(x) as { stamp: string; tracks: Record<string, ReceptionTrack> }, () => null).catch(() => null)
     if (saved?.stamp !== stamp) return []
-    return receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks).filter(k => saved.tracks[k.fp]?.at === k.at && sameStretch(saved.tracks[k.fp], k.at)).map(k => k.fp)
+    const { rows } = await this.load(m)
+    return receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks, rows).filter(k => saved.tracks[k.fp]?.at === k.at && sameStretch(saved.tracks[k.fp], k.at, k.earlyScout)).map(k => k.fp)
   }
 
   // What the full video's reading holds for its cut, put beside what the cut has: nothing is read twice.
@@ -94,7 +97,7 @@ export class ReceptionJob {
     const got = carryReception(
       { rows: rows?.stamp === stamp ? rows.rows : [], tracks: tracks?.stamp === stamp ? tracks.tracks : {} },
       { id: src.match.id, offsetSec: src.match.offsetSec, dvw: src.dvw }, { id: m.id, offsetSec: m.offsetSec, dvw }, src.segs,
-      receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks))
+      receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks, stored.rows))
     await mkdir(join(this.store(), 'reception'), { recursive: true })
     const have = new Set(stored.rows.filter(r => r.v === ROW_VERSION).map(r => r.fp))
     const added = got.rows.filter(r => !have.has(r.fp))
@@ -120,6 +123,23 @@ export class ReceptionJob {
     return { rows: (await this.load(m)).rows, running: this.now }
   }
 
+  async timing(m: Match, dvw: ParsedDVW, fp: string) {
+    const { rows } = await this.load(m)
+    const auto = rows.find(r => r.fp === fp)?.auto
+    const cachedHit = auto?.touch === m.serveMarks?.[fp]?.touch ? auto?.hit : undefined
+    const hint = await serveTimingHint(ffmpegBin(), m, dvw, fp, true, { cachedHit })
+    if (!hint || !m.court || m.serveMarks?.[fp]?.touch !== undefined) return hint
+    const saved = await readJSONOr<{ stamp: string; tracks: Record<string, ReceptionTrack> }>(this.file(m.id).replace(/\.json$/, '.tracks.json'))
+    const track = saved?.stamp === stampOf(m) ? saved.tracks[fp] : undefined
+    if (!track) return hint
+    const targets = receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks, rows)
+    const k = targets.find(o => o.fp === fp)
+    if (!k?.receiver) return hint
+    const three = settle(targets, rows).get(fp)
+    if (!three) return hint
+    return receptionTimingHint({ ffmpeg: ffmpegBin(), match: m, k, three, track, hint }).catch(() => hint)
+  }
+
   // The match's serves that are not read yet.
   async run(m: Match, dvw: ParsedDVW, emit: (e: ReceptionEvent) => void): Promise<void> {
     if (this.ctl) throw new Error(t('解析中です。終わるか、中止してからもう一度試してください'))
@@ -134,15 +154,29 @@ export class ReceptionJob {
       const stored = await this.load(m)
       // Failing to take over only means reading those serves again.
       if (m.rallyCut) await this.carry(m, dvw, stored).catch(e => console.error(e))
-      // A serve read at another moment (its hit marked since) is read again.
-      const done = new Set(stored.rows.filter(r => r.v === ROW_VERSION).map(r => `${r.fp}@${r.at}`))
-      const todo = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks).filter(k => !done.has(`${k.fp}@${k.at}`))
+      const targets = receptionTargets(dvw, court, m.offsetSec, undefined, m.serveMarks, stored.rows)
+      const todo = pendingReceptions(targets, stored.rows)
+      const saved = new Map(stored.rows.map(r => [r.fp, r]))
       this.now = { matchId: m.id, done: 0, total: todo.length }
       const detector = await this.open()
       await mkdir(join(this.store(), 'reception'), { recursive: true })
       for (const [i, k] of todo.entries()) {
         ctl.signal.throwIfAborted()
-        const row = await detector.detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
+        if (!k.manual && !k.auto) {
+          const hint = await serveTimingHint(ffmpegBin(), m, dvw, k.fp, false, { signal: ctl.signal })
+          k.auto = { touch: m.serveMarks?.[k.fp]?.touch }
+          if (hint?.source === 'video') {
+            k.auto.hit = hint.hit
+            k.at = hint.hit
+            k.earlyScout = false
+          }
+        }
+        ctl.signal.throwIfAborted()
+        const old = saved.get(k.fp)
+        const positions = old?.v === ROW_VERSION && old.at === k.at ? old
+          : await detector.detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
+        ctl.signal.throwIfAborted()
+        const row = { ...positions, auto: k.auto }
         stored.rows = [...stored.rows.filter(r => r.fp !== row.fp), row]
         await writeJSON(this.file(m.id), stored)
         this.now = { matchId: m.id, done: i + 1, total: todo.length }

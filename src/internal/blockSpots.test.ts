@@ -48,6 +48,27 @@ const scene = (hide: (f: number) => boolean = () => false): BlockTrack => ({
 })
 
 describe('ブロッカーを追う', () => {
+  it('keeps the blocker when a deeper teammate is closer horizontally', () => {
+    const track = scene()
+    for (const f of [24, 25]) track.frames[f] = [at(2.3), at(2, OURS, 2), ...track.frames[f].slice(1)]
+    const [left] = follow(k, track, { setTime: 100, blockTime: 101 })
+    expect(left.path[24]).toMatchObject({ across: 2.3, seen: true })
+  })
+  it('estimates release time by attack tempo, without moving the jump', () => {
+    for (const [hit, delay] of [['H', 1.6], ['M', 1.1], ['U', 1], ['Q', 0.4]] as const) {
+      const row = readRow({ ...k, hit }, scene())
+      expect(row.blockTime).toBeCloseTo(100.8)
+      expect(row.blockTime - row.setTime).toBeCloseTo(delay)
+    }
+  })
+  it('requires a nearby hidden partner and a visible rise to recover a scouted double block', () => {
+    const t = scene()
+    t.frames = t.frames.map((_, i) => [at(1, OURS, 0.5, i === 28 ? .04 : 0),
+      ...(i === 28 ? [] : [at(2.2)]), at(7), at(4.8, THEIRS, -1)])
+    const flags = (zone: number) => follow({ ...k, zone, near: true, blockers: 2 }, t, { setTime: 100, blockTime: 100.8 }).map(p => p.jumped)
+    expect(flags(2)).toEqual([true, true, false])
+    expect(flags(4)).toEqual([false, false, false])
+  })
   it('reads the three at the set and those up at the block', () => {
     const row = readRow(k, scene())
     expect(row.blockTime).toBeCloseTo(100.8)
@@ -118,5 +139,20 @@ describe('試合ごとのずれ', () => {
     // The strong one (about 0.3 for three people at 100.3 s) is 0.3 s after the scout's time; the match's usual is 1.8 s.
     const strong: BlockTrack = { fp: k.fp, from: 98, step: 0.1, frames: Array.from({ length: 45 }, (_, f) => { const a = f >= 22 && f <= 24 ? 0.2 : 0, b = f >= 38 && f <= 40 ? 0.03 : 0; return [at(2, OURS, 0.5, a), at(4.5, OURS, 0.5, a), at(7, OURS, 0.5, a + b), at(4.8, THEIRS, -1)] }) }
     expect(readRow(k, strong, 1.8).blockTime).toBeCloseTo(100.3, 0)
+  })
+})
+
+describe('block scenes with overlapping players', () => {
+  it('looks back for three distinct shirts when the same blocker is detected twice', () => {
+    const t = scene(f => f >= 18 && f <= 22)
+    for (let i = 18; i <= 22; i++) t.frames[i].push(at(2.06))
+    const three = follow(k, t, { setTime: 100, blockTime: 101 })
+    expect(three[1].path[20].across).toBeCloseTo(4.5)
+  })
+  it('accepts a sustained jump just beyond the window only with a known attack zone', () => {
+    const t = scene()
+    t.frames = t.frames.map((_, i) => [at(2), at(4.5, OURS, .5, i === 21 ? .034 : i >= 33 && i <= 35 ? .08 : 0), at(7), at(4.8, THEIRS, -1)])
+    expect(readRow({ ...k, zone: 3 }, t, 0).blockTime).toBeCloseTo(101.3)
+    expect(readRow({ ...k, zone: undefined }, t, 0).blockTime).toBeCloseTo(100.1)
   })
 })

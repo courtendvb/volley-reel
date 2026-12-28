@@ -972,6 +972,10 @@ function registerIpc(): void {
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     return m
   }
+  ipcMain.handle('reception:timing', async (_e, id: string, fp: string) => {
+    const match = receptionMatch(id)
+    return receptionJob.timing(match, await lib().parse(id), fp)
+  })
   ipcMain.handle('reception:available', () => receptionJob.available())
   ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
   ipcMain.handle('reception:start', async (e, id: string) => {

@@ -1158,6 +1158,7 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .grid-quick-pct { min-width: 3.5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
 /* A serve picked in the list: its hit and touch at the playhead, and the speed (ServeMarkBar), under the tabs. */
 .serve-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--line); }
+.serve-timing-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); width: 100%; }
 .serve-mark-time { min-width: 52px; font-variant-numeric: tabular-nums; color: var(--sub); }
 .serve-mark-speed { font-variant-numeric: tabular-nums; }
 .serve-mark .field-label { white-space: nowrap; width: auto; }

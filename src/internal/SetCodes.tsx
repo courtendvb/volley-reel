@@ -20,18 +20,21 @@ const WIDE = 1600 // the picture's width in the drawing over it
 
 interface Edit { zone: string; spot: Spot | null }
 
-// items: all of the match's sets (setItems); all: every one listed, not only those to fix.
+// items: the match's sets (setItems), of the team chosen: only what can be listed is written. all: every one
+// listed, not only those to fix.
 export const toFix = (i: SetItem) => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)
 
-export function SetCodes({ m, match, items, all, onFix }: { m: ReportMatch; match: Match; items: SetItem[]; all: boolean; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
+export function SetCodes({ m, match, items, team, all, onFix }: { m: ReportMatch; match: Match; items: SetItem[]; team: string; all: boolean; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
   const [picked, setPicked] = useState<string | null>(null)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const clicks = useMemo(() => setsHaveClicks(m.d), [m.d])
   const shown = useMemo(() => (all ? items : items.filter(toFix)), [items, all])
-  // The one picked stays picked as more are read. Once it leaves the list (written), the one that took its place is.
-  const found = shown.findIndex(i => i.play.fingerprint === picked), last = useRef(0)
+  // The one picked stays picked as more are read. Once it leaves the list (written), the one that took its place is;
+  // another team's list starts at its top.
+  const found = shown.findIndex(i => i.play.fingerprint === picked), last = useRef(0), lastTeam = useRef(team)
+  if (lastTeam.current !== team) { lastTeam.current = team; last.current = 0 }
   const at = found >= 0 ? found : Math.max(0, Math.min(last.current, shown.length - 1)), item = shown[at] as SetItem | undefined
   last.current = at
   useEffect(() => { if (item && item.play.fingerprint !== picked) setPicked(item.play.fingerprint) }, [item, picked])

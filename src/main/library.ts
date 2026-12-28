@@ -13,7 +13,7 @@ import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } f
 import { strFromU8, unzipSync } from 'fflate'
 import { basename, extname, join, resolve } from 'node:path'
 import { isVsm, parseScout, scoutDvwText, vsmWithEdits, vsmWithRoster, type Vsm } from '../shared/vsm'
-import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
+import { applyScoutEdits, editCount, validCode, withInsert, withLineEdit, type CodePatch, type ScoutEdits, type ScoutInsert } from '../shared/codeEdit'
 import { rallyCutMark, rallyCutReportPath, reportSegments, samePath, type RallyCutMark, type Segment } from '../shared/rallyCut'
 import { serveMarksToCut } from '../shared/moveToCut'
 
@@ -31,7 +31,7 @@ import { saveFile } from './saveFile'
 import { needsPrepare, prepare, probe } from './media'
 import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
-import { withServeMark } from '../shared/serveMark'
+import { withServeMark, type MarkPatch } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
 import { cleanMatchShift } from '../shared/skillShift'
@@ -728,13 +728,22 @@ export class Library {
   // A correction to one play's code (codeEdit.ts): the line, the file's code there, and the new one (the file's
   // code again takes the correction off). The scout file itself is never written.
   async setCodeEdit(id: string, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): Promise<void> {
+    await this.setCodeEdits(id, [{ line, from, ...patch }])
+  }
+
+  // Several at once, and serve marks with them: saved together, or, when one is not in order, none.
+  async setCodeEdits(id: string, list: CodePatch[], marks: Record<string, MarkPatch> = {}): Promise<void> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
-    const to = patch.to
-    if (!Number.isInteger(line) || line < 0 || (to !== undefined && to !== from && to !== '' && !validCode(to))) throw new Error(t('コードの形が正しくありません: {0}', to ?? ''))
-    if ([patch.start, patch.end].some(c => typeof c === 'string' && !/^(\d{4})?$/.test(c))) throw new Error(t('座標が正しくありません'))
-    const edits = withLineEdit(m.codeEdits, line, from, patch)
-    const { codeEdits: _old, ...rest } = m
+    let edits = m.codeEdits ?? []
+    for (const { line, from, ...patch } of list) {
+      const to = patch.to
+      if (!Number.isInteger(line) || line < 0 || (to !== undefined && to !== from && to !== '' && !validCode(to))) throw new Error(t('コードの形が正しくありません: {0}', to ?? ''))
+      if ([patch.start, patch.end].some(c => typeof c === 'string' && !/^(\d{4})?$/.test(c))) throw new Error(t('座標が正しくありません'))
+      edits = withLineEdit(edits, line, from, patch)
+    }
+    const marked = Object.entries(marks).reduce((o, [fp, mark]) => withServeMark(o, fp, mark), m)
+    const { codeEdits: _old, ...rest } = marked
     await this.saveMatch(edits.length ? { ...rest, codeEdits: edits } : rest)
   }
 

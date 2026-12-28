@@ -2,12 +2,12 @@ import { useMemo } from 'react'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
-import { formation, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three, ROW_VERSION } from './receptionSpots.ts'
+import { formation, pendingReceptions, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three } from './receptionSpots.ts'
 import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 import { stopAutoRead } from './useAutoRead.ts'
 
-// 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
+// 「トラッキング」 › レセプション: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
 
 export const SLOT_COLORS: Record<Slot, string> = { F: '#DC2626', L: '#0891B2', B: '#D97706' }
@@ -20,7 +20,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
   const [fixes] = useReceptionFixes()
   const read = useMemo(() => list.map(o => {
     const match = matches.find(m => m.id === o.id)
-    const targets = match?.court ? receptionTargets(o.d, match.court, match.offsetSec, roles, match.serveMarks) : []
+    const targets = match?.court ? receptionTargets(o.d, match.court, match.offsetSec, roles, match.serveMarks, rows[match.id]) : []
     const mine = targets.filter(k => k.side === o.side)
     // Both teams are settled: telling the shirts apart takes both, though only one team is drawn.
     return { o, match, targets: mine, three: settle(targets, rows[o.id ?? ''] ?? [], fixes[o.id ?? '']) }
@@ -46,14 +46,14 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
       <table className="analysis-table">
         <tbody>
           {read.map(({ o, match, targets }) => {
-            const done = targets.filter(k => (rows[o.id ?? ''] ?? []).some(r => r.fp === k.fp && r.v === ROW_VERSION)).length
+            const done = targets.length - pendingReceptions(targets, rows[o.id ?? ''] ?? []).length
             const now = running?.matchId === o.id ? running : null
             return (
               <tr key={o.id}>
                 <th>{o.label}</th>
                 <td>{!match?.court ? t('コートが未設定です') : now ? t('読み取り中… {0}/{1}', now.done, now.total) : t('{0}/{1} 本を読み取り済み', done, targets.length)}</td>
                 <td>{match?.court && (now ? <button onClick={stop}>{t('中止')}</button>
-                  : <button disabled={!!running || done === targets.length} onClick={() => start(match.id)}>{t('映像から読み取る')}</button>)}</td>
+                  : done < targets.length && <button disabled={!!running} onClick={() => start(match.id)}>{t('映像から読み取る')}</button>)}</td>
               </tr>
             )
           })}

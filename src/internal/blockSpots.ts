@@ -33,7 +33,10 @@ export interface BlockPlayer {
   role?: BlockRole
 }
 
+// Only the derived summary changes. Retain the detector frames and manual exclusions.
+export const BLOCK_ROW_VERSION = 2
 export interface BlockRow extends BlockTarget {
+  v?: number
   setTime: number
   blockTime: number
   set: BlockPlayer[] // from the camera's left
@@ -109,9 +112,9 @@ const PEAK = 0.7 // how high of the highest a first peak must reach
 const FROM = 1.5 // seconds from the track's start: the frames looked through for the block start here
 const RISE = 22 / 720 // how far (of the picture's height) a box's top must be above a standing one's to count as up (finding the block's moment)
 const JUMP = 34 / 720 // how far a box's top must come up, against before and after, to count as a jump: of 117 marked blockers the true jumpers are 35 and more (but five), the rest 28 and less (but six)
-// Seconds from the set to the hit by kind of attack (high, medium, quick, tense, super, other). Assumed,
-// not measured.
-const SET_TO_HIT: Record<string, number> = { H: 1.3, M: 1.0, Q: 0.4, T: 0.7, U: 0.8, O: 1.0 }
+// Estimated seconds from release to contact. H, M and U blend the original priors
+// and two reviewed intervals per type, rounded to the frame grid. Never a measured timestamp.
+const SET_TO_HIT: Record<string, number> = { H: 1.6, M: 1.1, Q: 0.4, T: 0.7, U: 1.0, O: 1.0 }
 
 const mid = (v: number[]) => [...v].sort((i, j) => i - j)[v.length >> 1]
 const unlike = (p: number[], q: number[]) => p.reduce((sum, v, c) => sum + Math.abs(v - q[c]), 0)
@@ -130,7 +133,18 @@ function sides(k: BlockTarget, track: BlockTrack) {
   const team = before.filter(p => atNet(p, -0.4, 9))
   const color = shirts(team.length >= 3 ? team : standing), top = mid(early.flatMap(f => nearest(f.filter(p => atNet(p, -0.4, 2.5))).map(p => p.box[1])))
   const other = shirts(before.filter(p => atNet(p, -9, -0.6)))
-  const ours = (p: Person) => unlike(p.color, color) < unlike(p.color, other)
+  // A brightly lit shirt may be closer in brightness to the other team.
+  // Subtract the mean channel value when the teams differ strongly in hue.
+  const chroma = (c: number[]) => c.map(v => v - (c[0] + c[1] + c[2]) / 3)
+  const home = chroma(color), away = chroma(other)
+  const ours = (p: Person) => {
+    if (unlike(home, away) >= 60) {
+      const shirt = chroma(p.color)
+      const diff = unlike(shirt, home) - unlike(shirt, away)
+      if (diff <= -40 || (diff < 0 && Math.max(...p.color) - Math.min(...p.color) >= 45)) return true
+    }
+    return unlike(p.color, color) < unlike(p.color, other)
+  }
   return { top, ours }
 }
 
@@ -153,7 +167,13 @@ export function readRow(k: BlockTarget, track: BlockTrack, shift?: number): Bloc
   // scout's time is also a person's key press: some are a second or two off).
   const near = (f: number) => shift === undefined || Math.abs(track.from + f * track.step - (k.time + shift)) <= SHIFT_SPAN
   const inside = Math.max(0, ...every.filter((_, f) => near(f)).map(u => u.sum)), outside = Math.max(0, ...every.map(u => u.sum))
-  const ups = outside >= STRONG && outside >= 2 * inside ? every : every.map((u, f) => (near(f) ? u : { now: [] as Person[], sum: 0 }))
+  // A weak isolated rise in the time window can belong to the preceding exchange.
+  // With a known attack zone, also consider a sustained jump just beyond that window.
+  const extended = (f: number) => shift !== undefined && k.zone && inside < JUMP
+    && Math.abs(track.from + f * track.step - (k.time + shift)) <= SHIFT_SPAN + 0.7
+    && every[f].sum >= JUMP && Math.max(every[f - 1]?.sum ?? 0, every[f + 1]?.sum ?? 0) >= JUMP
+  const ups = outside >= STRONG && outside >= 2 * inside ? every : every.map((u, f) =>
+    near(f) || extended(f) ? u : { now: [] as Person[], sum: 0 })
   const most = Math.max(0, ...ups.map(u => u.sum))
   let up: Person[] = [], blockTime = k.time
   const first = ups.findIndex((u, f) => u.sum > 0 && u.sum >= most * PEAK && u.sum >= (ups[f - 1]?.sum ?? 0) && u.sum >= (ups[f + 1]?.sum ?? 0))
@@ -170,7 +190,7 @@ export function readRow(k: BlockTarget, track: BlockTrack, shift?: number): Bloc
 
   const players = (list: Person[]): BlockPlayer[] => [...list].sort((p, q) => p.across - q.across)
     .map((p, n) => ({ box: p.box, across: Math.round(p.across * 100) / 100, ...(list.length === 3 ? frontAt(k, n) : undefined) }))
-  return { ...k, setTime, blockTime, set: players(three), block: players(up) }
+  return { ...k, v: BLOCK_ROW_VERSION, setTime, blockTime, set: players(three), block: players(up) }
 }
 
 // Where along the net the attack meets the block, in the camera's metres.
@@ -211,11 +231,16 @@ function assign(movers: Mover[], people: Person[], step: number): number[] {
     const q = movers[m], expected = q.across + (q.missed ? 0 : q.v)
     for (let who = after; who < people.length; who++) {
       const p = people[who], off = Math.abs(p.across - expected)
+      const last = people[after - 1]
+      if (last && p.across - last.across < 0.2 && Math.abs(p.depth - last.depth) < 0.3) continue
       if (off > Math.min(3, REACH + SPEED * step * (q.missed + 1))) continue
       // Far off the net only by backing away from it: not a team-mate who was at the back all along.
       if (p.depth > 3 && p.depth - q.depth > STEP_BACK + SPEED * step * q.missed) continue
       pick[m] = who
-      go(m + 1, who + 1, cost + off / (1 + SPEED * step * q.missed) + 0.1 * Math.abs(p.depth - q.depth))
+      // A teammate behind a blocker can be closer horizontally. Cap the depth penalty:
+      // during a jump the feet project onto the other side of the net.
+      const depthCost = 0.3 * Math.min(STEP_BACK, Math.abs(p.depth - q.depth))
+      go(m + 1, who + 1, cost + off / (1 + SPEED * step * q.missed) + depthCost)
     }
     pick[m] = -1
     go(m + 1, after, cost + MISS)
@@ -234,7 +259,15 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
   const standing = (f: number) => track.frames[f].filter(p => atNet(p, -0.4, 2.5) && ours(p))
   const set = frameAt(track, row.setTime)
   const around = Array.from({ length: n }, (_, f) => f).filter(f => Math.abs(f - set) <= 6).sort((p, q) => Math.abs(p - set) - Math.abs(q - set))
-  const start = around.find(f => standing(f).length >= 3) ?? set
+  // One partly hidden shirt can produce two boxes at the same spot. Prefer
+  // three distinct net positions, looking back before the set if needed.
+  const distinct = (f: number) => {
+    const row = nearest(standing(f)).sort((a,b) => a.across - b.across)
+    return row.length === 3 && row.slice(1).every((p,i) => p.across - row[i].across >= 0.35)
+  }
+  const start = around.find(distinct)
+    ?? Array.from({ length: Math.min(set, Math.round(1 / track.step)) }, (_, i) => set - i - 1).find(distinct)
+    ?? around.find(f => standing(f).length >= 3) ?? set
   const seeds = nearest(standing(start)).sort((p, q) => p.across - q.across)
   const found: (Person | null)[][] = seeds.map(p => Array.from({ length: n }, (_, f) => (f === start ? p : null)))
   for (const way of [1, -1]) {
@@ -264,7 +297,17 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
     return high.length && Number.isFinite(low) ? low - Math.min(...high) : 0
   })
   const risen = rise.map((r, m) => ({ r, m })).filter(x => x.r >= JUMP).sort((p, q) => q.r - p.r).slice(0, k.blockers || 3).map(x => x.m)
-  // None rose: nobody jumped (the scout's count does not make one).
+  // A teammate can obscure one jumper and truncate the other box. Require
+  // two adjacent tracks near the scouted attack and visual evidence of a rise.
+  if (!risen.length && k.blockers === 2 && k.zone && paths.length === 3) {
+    const pair = paths.map((path, m) => ({ ...path[block], m }))
+      .filter(p => Math.abs(p.across - meets(k)) <= REACH_ZONE && Math.abs(p.depth) <= 2)
+    if (pair.length === 2 && pair[1].m === pair[0].m + 1
+      && Math.abs(pair[0].across - pair[1].across) <= 2
+      && pair.some(p => !p.seen) && pair.some(p => p.seen && rise[p.m] >= RISE)) {
+      risen.push(pair[0].m, pair[1].m)
+    }
+  }
   const up = new Set(risen.length ? counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across), rise) : [])
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET

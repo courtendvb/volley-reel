@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { estimateDepth, overlapDepths } from './receptionDetect.ts'
+import { DEFAULT_CORNERS } from '../shared/courtGeometry.ts'
+import { contactSpot, pendingReceptions, receptionTargets, ROW_VERSION } from './receptionSpots.ts'
 import type { ParsedDVW, Play, Player } from '../shared/types'
-import { follow, formation, liberoOn, markLibero, settle, swapping, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
+import { receptionPaths, trackPrefix, trackFrom, trackAfter, serveDelay, follow, formation, liberoOn, markLibero, settle, swapping, spotAt, wideRight, possible, gather, type Dot, type Person, type Three, type ReceptionRow, type ServeTarget } from './receptionSpots.ts'
 
 const dot = (x: number, d: number, libero?: true): Dot => ({ x, d, box: [0, 0, 0, 0], ...(libero ? { libero } : {}) })
 const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
@@ -12,7 +15,46 @@ const serve = (n: number, over: Partial<ServeTarget> = {}): ServeTarget => ({
 const six = (): Dot[] => [dot(1.5, 7), dot(4.5, 7.5), dot(7, 7.2, true), dot(1.8, 3), dot(6, 0.5), dot(8.5, 2)]
 const rows = (list: ServeTarget[], make: () => Dot[] = six): ReceptionRow[] => list.map(k => ({ fp: k.fp, at: k.at, near: true, six: make() }))
 
+describe('automatic serve impact', () => {
+  const dvw = { players: {}, plays: [{ id: 1, skill: 'S', side: '*', setNum: 1, code: '*01SQ', fingerprint: 's1', time: 10 }] } as ParsedDVW
+  const court = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
+  const saved = { fp: 's1', near: false, at: 12.25, six: [], v: ROW_VERSION, auto: { hit: 12.25 } }
+  const targets = (data: ReceptionRow[], mark?: { hit?: number; touch?: number }) =>
+    receptionTargets(dvw, court, 1, undefined, mark && { s1: mark }, data)
+
+  it('uses the video time for tracking until a manual hit overrides it', () => {
+    const list = targets([saved])
+    expect(list[0]).toMatchObject({ at: 12.25, earlyScout: false })
+    expect(pendingReceptions(list, [saved])).toEqual([])
+    const manual = targets([saved], { hit: 12.5 })
+    expect(manual[0].at).toBe(12.5)
+    expect(pendingReceptions(manual, [saved])).toEqual(manual)
+    expect(targets([{ ...saved, at: 12.5 }])[0].at).toBe(12.25)
+  })
+
+  it('checks old rows and changed touch constraints once, and remembers a miss', () => {
+    const old = [{ ...saved, at: 11.5, auto: undefined }]
+    expect(pendingReceptions(targets(old), old)).toHaveLength(1)
+    const miss = [{ ...old[0], auto: {} }]
+    expect(targets(miss)[0]).toMatchObject({ at: 11.5, earlyScout: true })
+    expect(pendingReceptions(targets(miss), miss)).toEqual([])
+    expect(pendingReceptions(targets([saved], { touch: 13 }), [saved])).toHaveLength(1)
+  })
+})
+
 describe('レセプション位置', () => {
+  it('uses a stable far-side sighting when the box extends beyond the end line', () => {
+    const shirt = [60, 60, 70]
+    const three = { F: { ...dot(2, 8), color: shirt }, L: dot(5, 6, true), B: dot(7, 6) }
+    const paths = { F: [dot(2, 9.3), dot(2, 9.3)], L: [three.L, three.L], B: [three.B, three.B] }
+    const player = { x: 2.1, d: 5.5, color: shirt }
+    const track = { fp: 's1', from: 10, at: 10, step: 0.1, frames: [[player], [player]] }
+    expect(contactSpot(paths, 'F', track, three, 10.1)).toEqual({ x: 2.1, d: 5.85 })
+    expect(contactSpot(paths, 'F', { ...track, frames: [[], [player]] }, three, 10.1).d).toBe(9.3)
+    const crowded = { ...paths, L: [dot(2.2, 6), dot(2.2, 6)] }
+    expect(contactSpot(crowded, 'F', track, three, 10.1).d).toBe(9.3)
+  })
+
   it('takes the libero from those at receiving depth, not an opponent\'s odd shirt seen at the net', () => {
     const white = [200, 205, 200], worn = (p: Dot, color: number[]): Dot => ({ ...p, color })
     const people = [worn(dot(1.3, 6), white), worn(dot(2.9, 7), white), worn(dot(2.3, 3.5), white), worn(dot(6.3, 6.5), [89, 225, 205]), worn(dot(5.5, 2), white), worn(dot(4.2, -0.2), [166, 136, 84])]
@@ -211,11 +253,23 @@ describe('レセプション位置', () => {
     const three = { F: dot(1.5, 7), L: dot(7, 7, true), B: dot(4.5, 7.5) }
     const track = { fp: 's', at: 10, from: 10, step: 0.1, frames }
     const paths = follow(track, three)
+    expect(paths.F[2].d).toBeCloseTo(6.2)
     expect(paths.F.at(-1)!.d).toBeCloseTo(5.4)
     expect(paths.L.map(q => q.x)).toEqual([7, 7, 7, 7, 7])
     expect(paths.B.at(-1)!.x).toBeCloseTo(6.5)
     expect(spotAt(paths.B, track, 10.05).x).toBeCloseTo(4.75)
     expect(spotAt(paths.B, track, 99).x).toBeCloseTo(6.5)
+  })
+
+  it('bridges short gaps before the serve but holds a long or open gap', () => {
+    const three = { F: dot(1.5, 7), L: dot(7, 7, true), B: dot(4.5, 7.5) }
+    const frames = [5.8, 6.1, null, null, 7, null, null, null, 6, 6, null].map(d =>
+      d === null ? [] : [{ x: 1.5, d, color: [40, 140, 230] }])
+    const { F } = follow({ fp: 's', at: 0.4, from: 0, step: 0.1, frames }, three)
+    expect(F[2].d).toBeCloseTo(6.4)
+    expect(F[3].d).toBeCloseTo(6.7)
+    expect(F[6].d).toBe(7)
+    expect(F[10].d).toBe(6)
   })
 
   it('tells which of two liberos is on from the balls they played', () => {
@@ -236,5 +290,200 @@ describe('レセプション位置', () => {
     const one = { ...dvw, players: { a5: player(5, true), a7: player(7, false) } } as unknown as ParsedDVW
     expect(liberoOn(one, plays[5], 'a', p => !!p.libero)).toBe(5)
     expect(liberoOn({ ...dvw, players: { a7: player(7, false) } } as unknown as ParsedDVW, plays[5], 'a', p => !!p.libero)).toBeUndefined()
+  })
+})
+
+describe('serve timing calibration', () => {
+  it('uses a stable match delay and ignores an isolated outlier', () => {
+    expect(serveDelay([1.5, 1.7])).toBe(1.6)
+    expect(serveDelay([1.5, 1.7, 1.6, -1])).toBe(1.6)
+  })
+  it('keeps the original delay without enough consistent observations', () => {
+    for (const values of [[], [1.8], [0, 2.5], [100, 101], [0.4, 0.6]]) expect(serveDelay(values)).toBe(.5)
+  })
+})
+
+describe('reception tracking', () => {
+  it('keeps the closest passer and gives a conflicting anchor the only nearby free shirt', () => {
+    const three = { F: dot(1, 6), L: dot(4, 6), B: dot(4.9, 6) }
+    const frames = Array.from({ length: 5 }, () => [
+      { x: 4, d: 6, color: [255, 255, 255] }, { x: 6.1, d: 6, color: [0, 0, 0] },
+    ])
+    const paths = follow({ fp: 's', at: 0, from: 0, step: .1, frames }, three)
+    expect(paths.L[4].x).toBe(4)
+    expect(paths.B[4].x).toBeCloseTo(6.1)
+  })
+
+  it('shifts only uncalibrated windows and reuses aligned cached frames', () => {
+    const old = { fp: 's', at: 10, from: 8, step: .1, frames: Array.from({ length: 41 }, () => []) }
+    const target = { fp: 's', at: 10, earlyScout: true }
+    expect(trackFrom(10)).toBe(8)
+    expect(trackAfter()).toBe(2)
+    expect(trackFrom(10, true)).toBe(9.5)
+    expect(trackAfter(true)).toBe(3.5)
+    expect(trackPrefix(old, target)).toHaveLength(26)
+    expect(trackPrefix({ ...old, from: 8.04 }, target)).toEqual([])
+    expect(trackPrefix(old, { ...target, at: 11 })).toEqual([])
+  })
+})
+
+describe('reception foot positions', () => {
+  const k = { near: true, opBack: false }
+  const three = { F: dot(2, 7), L: dot(5, 7), B: { ...dot(4.5, 7), guess: true as const } }
+  const frame = [2, 4.5, 7].map(x => ({ x, d: 7, color: x === 4.5 ? [30, 30, 30] : [200, 200, 200] }))
+  const track = { fp: 'x', at: 1, from: 1, step: .1, frames: [frame, frame, frame] }
+
+  it('requires two clear observations and respects manual assignments', () => {
+    const paths = receptionPaths(track, three, k)
+    expect(paths.B[2].x).toBe(7)
+    expect(paths.L[2].x).toBe(4.5)
+    expect(receptionPaths({ ...track, frames: [frame] }, three, k).B[0].x).toBe(4.5)
+    expect(receptionPaths(track, three, k, true).B[2].x).toBe(4.5)
+  })
+
+  it('corrects depth towards the camera-far edge of the box without mutating the track', () => {
+    expect(receptionPaths(track, three, k).F[2].d).toBeCloseTo(6.85)
+    expect(receptionPaths(track, three, { ...k, near: false }).F[2].d).toBeCloseTo(7.35)
+    expect(receptionPaths(track, three, k, true).F[2].d).toBe(7)
+    expect(frame[0].d).toBe(7)
+  })
+})
+
+describe('reception recovery after occlusion', () => {
+  const player = (x: number, d: number, shade = 50) => ({ x, d, color: [shade, shade, shade] })
+  const three = {
+    F: { ...dot(2, 7), color: [50, 50, 50] },
+    L: { ...dot(5, 7), color: [160, 160, 160] },
+    B: { ...dot(7, 7), color: [50, 50, 50] },
+  }
+  const track = (frames: Person[][]) => ({ fp: 's', at: 0, from: 0, step: 0.1, frames })
+  const k = { near: true, opBack: false }
+
+  it('recovers the libero only with two consistent, unique shirt matches', () => {
+    const initial = [player(2, 7), player(5, 7, 160), player(7, 7)]
+    const moved = [player(2, 7), player(3.5, 7, 160), player(7, 7)]
+    const ambiguous = [...moved, player(5, 7, 160)]
+    expect(receptionPaths(track([initial, moved, moved]), three, k).L[2].x).toBe(3.5)
+    expect(receptionPaths(track([initial, moved, ambiguous]), three, k).L[2].x).toBe(5)
+    expect(receptionPaths(track([initial, moved, moved]), three, k, true).L[1].x).toBe(5)
+  })
+
+  it('bridges two displaced depth samples but keeps a sustained step', () => {
+    const frame = (d: number) => [player(2, d), player(5, 7, 160), player(7, 7)]
+    const paths = receptionPaths(track([7, 7, 7.7, 7.7, 7, 7, 7.7, 7.7, 7.7].map(frame)), three, k)
+    expect(paths.F[2].d).toBeCloseTo(6.85)
+    expect(paths.F[7].d).toBeCloseTo(7.55)
+  })
+
+  it('uses stable outside hitters when all positions are guesses and leaves the libero estimated', () => {
+    const guess = (x: number) => ({ ...dot(x, 7), guess: true as const })
+    const inferred = { F: guess(2), L: guess(5), B: guess(7) }
+    const frame = [player(1.5, 6), player(6.5, 6)]
+    const paths = receptionPaths(track([frame, frame, frame, frame]), inferred, k)
+    expect(paths.F[2].x).toBe(1.5)
+    expect(paths.B[2].x).toBe(6.5)
+    expect(paths.L[2].d).toBe(7)
+  })
+})
+
+describe('far-court occlusion', () => {
+  const court = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
+  const full = (x: number): Dot => ({ ...dot(x, 6), box: [0.4, 0.2, 0.5, 0.4] })
+  const hidden: Dot = { ...dot(4.5, 9.4), box: [0.45, 0.18, 0.55, 0.29] }
+
+  it('estimates depth only for a truncated box with enough visible teammates', () => {
+    const frame = [full(2), full(7), hidden]
+    const depths = estimateDepth(frame, court)
+    expect(depths[0]).toBeUndefined()
+    expect(depths[2]).toBeGreaterThan(4)
+    expect(depths[2]).toBeLessThan(9)
+    expect(estimateDepth([full(2), hidden], court)[1]).toBeUndefined()
+    expect(hidden.d).toBe(9.4)
+  })
+
+  it('uses the estimate only with a distinct shirt and repeat sightings', () => {
+    const guess = (x: number) => ({ ...dot(x, 7), guess: true as const })
+    const three = { F: guess(2), L: guess(4.5), B: guess(7) }
+    const frame = [
+      { x: 2, d: 6, color: [50, 50, 50] },
+      { x: 7, d: 6, color: [50, 50, 50] },
+      { x: 4.5, d: 9.4, color: [160, 160, 160], estimatedDepth: 6.5 },
+    ]
+    const track = { fp: 's', at: 0, from: 0, step: .1, frames: [frame, frame, frame, frame] }
+    const k = { near: false, opBack: false }
+    expect(receptionPaths(track, three, k).L[2].d).toBeCloseTo(6.85)
+    expect(receptionPaths(track, three, k, true).L[2].d).toBe(7)
+    const old = frame.map(({ x, d, color }) => ({ x, d, color }))
+    expect(receptionPaths({ ...track, frames: [old, old, old, old] }, three, k).L[2].d).toBe(7)
+  })
+})
+
+describe('far-court outside hitters', () => {
+  const k = { near: false, opBack: false }
+  const player = (x: number, d: number, shade = 50) => ({ x, d, color: [shade, shade, shade] })
+  const track = (frames: Person[][]) => ({ fp: 's', at: 0, from: 0, step: .1, frames })
+
+  it('recovers the outside moving past a libero only when the alternative persists', () => {
+    const F = player(1.5, 7), B = player(4.5, 7), L = player(6.5, 7, 160)
+    const three = { F: { ...dot(F.x, F.d), ...F }, B: { ...dot(B.x, B.d), ...B }, L: { ...dot(L.x, L.d), ...L } }
+    const crossing = [F, player(5.1, 7), player(4, 7, 160)]
+    const next = [F, player(5.9, 6.5), player(4, 7, 160)]
+    const frames = [[F, B, L], crossing, next, next]
+    const paths = receptionPaths(track(frames), three, k)
+    expect(paths.B[2].x).toBeCloseTo(5.9)
+    expect(paths.B[2].d).toBeCloseTo(7.1)
+    expect(paths.L[2].x).toBeCloseTo(4)
+  })
+
+  it('uses a short box only after a confirmed outside and consecutive sightings', () => {
+    const guess = (x: number) => ({ ...dot(x, 7), guess: true as const })
+    const three = { F: guess(2), L: guess(4.5), B: guess(7) }
+    const clear = [player(1.5, 6), player(7, 6)]
+    const hidden = [{ ...player(2, 9.5, 75), estimatedDepth: 7.5 }, player(7, 6)]
+    const frames = [clear, clear, clear, clear, hidden, hidden]
+    expect(receptionPaths(track(frames), three, k).F[5].x).toBe(2)
+    expect(receptionPaths(track(frames.slice(0, 5)), three, k).F[4].x).toBe(1.5)
+    expect(receptionPaths(track(frames), three, k, true).F[5].x).toBe(2)
+    const ambiguous = [...hidden, { ...player(1.8, 9.3), estimatedDepth: 7 }]
+    expect(receptionPaths(track([...frames.slice(0, 5), ambiguous]), three, k).F[5].x).toBe(1.5)
+  })
+})
+
+describe('far-court OH recovery', () => {
+  const player = (x: number, d: number, shade = 50) => ({ x, d, color: [shade, shade, shade] })
+  const track = (frames: Person[][]) => ({ fp: 's', at: 0, from: 0, step: .1, frames })
+  const k = { near: false, opBack: false }
+  const seed = (p: Person) => ({ ...dot(p.x, p.d), ...p })
+
+  it('replaces the wrong shirt only when the other outside identifies a unique stable candidate', () => {
+    const front = player(2, 7), back = player(6, 9), libero = player(4, 8, 150)
+    const wrong = player(3.5, 9, 230)
+    const three = { F: seed(wrong), B: seed(back), L: seed(libero) }
+    const frame = [wrong, back, libero, front]
+    const ambiguous = [...frame, player(8, 7)]
+    expect(receptionPaths(track([frame, frame]), three, k).F[0].x).toBe(2)
+    expect(receptionPaths(track([ambiguous, ambiguous]), three, k).F[0].x).toBe(3.5)
+    expect(receptionPaths(track([frame, frame]), three, k, true).F[0].x).toBe(3.5)
+    expect(receptionPaths(track([]), three, k).F).toEqual([])
+  })
+
+  it('bridges a short occlusion only with two consistent detections', () => {
+    const F = player(2, 5), B = player(6, 7), L = player(4, 7, 150)
+    const three = { F: seed(F), B: seed(B), L: seed(L) }
+    const before = [F, B, L]
+    const other = [player(3.08, 4.86), B, L]
+    const hidden = [...other, { ...player(2.1, 9.5, 200), estimatedDepth: 6 }]
+    const frames = [before, before, before, other, hidden, hidden]
+    expect(receptionPaths(track(frames), three, k).F[3].x).toBeCloseTo(2.05, 2)
+    expect(receptionPaths(track(frames.slice(0, 5)), three, k).F[3].x).toBe(3.08)
+  })
+
+  it('identifies a tall merged box only with a visible reference at receiving depth', () => {
+    const court = { corners: DEFAULT_CORNERS, nearSet1: '*' as const }
+    const merged: Dot = { ...dot(2, 2.5), box: [0.45, 0.14, 0.55, 0.42] }
+    const normal: Dot = { ...dot(5, 6), box: [0.42, 0.16, 0.52, 0.34] }
+    expect(overlapDepths([merged], court)[0]).toBeUndefined()
+    expect(overlapDepths([merged, normal], court)[0]).toBeGreaterThan(5)
+    expect(overlapDepths([merged, normal], court)[1]).toBeUndefined()
   })
 })

@@ -17,7 +17,8 @@ import { Account, AccountFailure, ENFORCED, LEASE_PUBLIC_KEY } from './account'
 import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamAction } from '../shared/account'
 import type { Annotation } from '../shared/annotation'
 import type { CourtFit } from '../shared/court'
-import type { ScoutInsert } from '../shared/codeEdit'
+import type { MarkPatch } from '../shared/serveMark'
+import type { CodePatch, ScoutInsert } from '../shared/codeEdit'
 import type { RosterEdits } from '../shared/rosterEdits'
 import { readManifest, type PackManifest, type PhotoTarget } from '../shared/pack'
 import { strToU8, zipSync } from 'fflate'
@@ -32,6 +33,9 @@ import { printPdf } from './printPdf'
 import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
+import { SetTempoJob } from '../internal/setTempoJob'
+import { gridModel } from '../internal/ballDetect'
+import type { TempoEvent } from '../internal/setTempo'
 import { holdBackground } from '../internal/modelThread'
 import { asUserWork, userWorkRunning } from './userWork'
 import type { ReceptionEvent } from '../internal/receptionSpots'
@@ -94,6 +98,7 @@ const serveBallModel = () => (app.isPackaged ? ballModel(detectorDir()) : join(a
 // ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
+const setTempoJob = new SetTempoJob(detectorDir, () => (app.isPackaged ? gridModel(detectorDir()) : join(app.getAppPath(), 'vendor', 'dl', 'ball-grid.onnx')), () => lib().dir)
 const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
 let preparingExport = false // the page is drawing an export's overlays, or is between the videos of a run
 let preparingCompare = false // a comparison's videos are being made playable before its export
@@ -542,6 +547,10 @@ function registerIpc(): void {
     await lib().setCodeEdit(id, line, from, patch)
     return project?.info() ?? null
   })
+  ipcMain.handle('match:setCodeEdits', async (_e, id: string, list: CodePatch[], marks?: Record<string, MarkPatch>) => {
+    await lib().setCodeEdits(id, list, marks)
+    return project?.info() ?? null
+  })
   ipcMain.handle('match:setInsert', async (_e, id: string, ins: ScoutInsert) => {
     await lib().setInsert(id, ins)
     return project?.info() ?? null
@@ -949,11 +958,27 @@ function registerIpc(): void {
   ipcMain.handle('blockspots:exclude', (_e, id: string, fp: string, on: boolean) => blockJob.exclude(blockMatch(id), fp, on))
   ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))
 
+  ipcMain.handle('settempo:available', () => setTempoJob.available())
+  ipcMain.handle('settempo:state', (_e, id: string) => setTempoJob.state(blockMatch(id)))
+  ipcMain.handle('settempo:start', async (e, id: string) => {
+    const m = blockMatch(id), dvw = await lib().parse(id)
+    const send = (ev: TempoEvent) => { if (!e.sender.isDestroyed()) e.sender.send('settempo:event', ev) }
+    void setTempoJob.run(m, dvw, send).catch(err => send({ kind: 'end', matchId: id, error: (err as Error).message }))
+  })
+  ipcMain.handle('settempo:cancel', () => setTempoJob.cancel())
+  ipcMain.handle('settempo:exclude', (_e, id: string, fp: string, on: boolean) => setTempoJob.exclude(blockMatch(id), fp, on))
+
   const receptionMatch = (id: string) => {
     const m = lib().getMatch(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     return m
   }
+  ipcMain.handle('reception:timing', async (_e, id: string, fp: string) => {
+    const match = receptionMatch(id)
+    return receptionJob.timing(match, await lib().parse(id), fp)
+  })
+  ipcMain.handle('reception:serve', async (_e, id: string, fp: string) => receptionJob.serve(receptionMatch(id), await lib().parse(id), fp))
+  ipcMain.handle('reception:serves', (_e, id: string) => receptionJob.serves(receptionMatch(id)))
   ipcMain.handle('reception:available', () => receptionJob.available())
   ipcMain.handle('reception:state', (_e, id: string) => receptionJob.state(receptionMatch(id)))
   ipcMain.handle('reception:start', async (e, id: string) => {

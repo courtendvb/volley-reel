@@ -96,6 +96,8 @@ import { courtCorners } from '../../shared/reportBoard'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
+import type { CodeFix } from '../../internal/setPlace'
+import { TrackingPage } from '../../internal/TrackingPage'
 import { BlockMarkSettings } from '../../internal/BlockMarkSettings'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
@@ -144,7 +146,7 @@ import { codeParts, codeWithClickZones } from '../../shared/codeEdit'
 
 const zonePair = (c: string) => { const z = codeParts(c); return `${z.startZone || '—'} → ${z.endZone || '—'}${z.endSub}` }
 import { ClickFixLayer } from './components/ClickFixLayer'
-import { playTimes, serveMarkOf, withServeMark } from '../../shared/serveMark'
+import { playTimes, serveMarkOf, withServeMark, type MarkPatch } from '../../shared/serveMark'
 import { Chevron, UiIcon } from './components/UiIcon'
 
 const api = window.api
@@ -579,6 +581,26 @@ export function App() {
       if (extra.end !== undefined) { if (own(extra.end)) next.end = own(extra.end); else delete next.end }
       void scoutChange(r.matchId, () => api.setInsert(r.matchId, next))
     } else void scoutChange(r.matchId, () => api.setCodeEdit(r.matchId, p.line!, p.original ?? p.code, { to, ...cells }))
+  }
+  // Several codes of a match at once (「トラッキング」), taken back together from the notice. false: not written.
+  // marks: serve marks written with them, by the serve's fingerprint; count: what the notice says was written.
+  const fixCodes = async (matchId: string, fixes: CodeFix[], marks: Record<string, MarkPatch> = {}, count = fixes.length): Promise<boolean> => {
+    let written = false
+    const edit = (marks: Record<string, MarkPatch>, list: { play: Play; to: string; start?: string | null; end?: string | null }[], done?: () => void) => scoutChange(matchId, async () => {
+      const info = await api.setCodeEdits(matchId, list.map(({ play: p, ...patch }) => ({ line: p.line!, from: p.original ?? p.code, ...patch })), marks)
+      done?.()
+      return info
+    })
+    const before = fixes.map(({ play }) => {
+      const was = matches[matchId]?.codeEdits?.find(e => e.line === play.line)
+      return { play, to: was?.to ?? play.original ?? play.code, start: was?.start ?? null, end: was?.end ?? null }
+    })
+    const were = Object.fromEntries(Object.entries(marks).map(([fp, mark]) => {
+      const was = matches[matchId]?.serveMarks?.[fp]
+      return [fp, { ...(mark.hit !== undefined ? { hit: was?.hit ?? null } : {}), ...(mark.touch !== undefined ? { touch: was?.touch ?? null } : {}) }]
+    }))
+    await edit(marks, fixes, () => { written = true; setActionNotice({ text: Object.keys(marks).length ? t('{0} 本のサーブを書き込みました', count) : t('{0} 本のコードを書き換えました', count), undo: () => void edit(were, before) }) })
+    return written
   }
   // A play taken out, put back (right-click on its faded row).
   const restorePlay = (r: PlayRef) => {
@@ -1342,6 +1364,8 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
+  const [trackingOpen, setTrackingOpen] = useState(false) // トラッキング (the team's own): a page in place of the workspace
+  useEffect(() => { if (!project) setTrackingOpen(false) }, [project])
   const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
   const [scoutOpen, setScoutOpen] = useState(false) // 資料を作る (serve, attack and rotation sheets; the setter sheet is the team's own)
 
@@ -1433,7 +1457,7 @@ export function App() {
   }, [updateReel])
 
   useShortcuts({
-    latest, paused: settingsOpen || !!codeEditing || !!scoutEditsOf, focusPane, editingCard: () => !!cardEditRef.current, cardAnns: () => cardAnnsRef.current, setCardAnns,
+    latest, paused: trackingOpen || settingsOpen || !!codeEditing || !!scoutEditsOf, focusPane, editingCard: () => !!cardEditRef.current, cardAnns: () => cardAnnsRef.current, setCardAnns,
     scopedNow, setAnns, extraSel: () => extraSelRef.current, clearSelection: () => { setSelectedAnn(null); setExtraSel([]) },
     undoRedo: kind => { const a = actionRef.current; if (kind === 'undo' && a?.undo && !a.fromHistory) { a.undo(); setActionNotice(null) } else { if (a?.fromHistory) setActionNotice(null); undoRedo(kind) } }, copyObjects, pasteObjects, pasteImage: () => void pasteImage(), toggleShortcuts: () => setShortcutsOpen(o => !o), toggleRight: () => setRightFolded(f => !f),
     activateClip, whenIn, jump, setAnnTool, trim, markerKey, sceneKey, videoTab: () => videoTabRef.current, editCode: r => setQuickCode(r),
@@ -1593,6 +1617,8 @@ export function App() {
         {project && <button className="top-btn" onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}><TopIcon name="rotation" />{t('ローテーション')}</button>}
         {project && <button className="top-btn" onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}><TopIcon name="analysis" />{t('分析')}</button>}
+        {project && internal && <button className={`top-btn${trackingOpen ? ' on' : ''}`} aria-pressed={trackingOpen} disabled={!project.matches.length} onClick={() => { playback.stopSequence(); playback.pause(); setTrackingOpen(!trackingOpen) }}
+          title={t('映像から読み取った位置を1本ずつ確かめて、スカウトのコードに書き戻す')}><TopIcon name="tracking" />{t('トラッキング')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
         <TopMenu icon="help" title={t('ヘルプ')} items={[
           { label: t('マニュアル'), icon: 'manual', note: t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）'), onClick: () => void window.api.openManual() },
@@ -1622,7 +1648,7 @@ export function App() {
         </div>
       )}
       {ruleOpen && match?.court && <CourtRuleDialog fit={match.court} onFit={fit => setCourt(match.id, fit)} onClose={() => setRuleOpen(false)} />}
-      {project && match && courtGuide && (!isFitStep(courtGuide) || courtFitting) && (
+      {project && !trackingOpen && match && courtGuide && (!isFitStep(courtGuide) || courtFitting) && (
         <div className={`banner court-guide ${courtGuide.status}`} role="status">
           {courtGuide.status === 'finding' && <span>{t('この試合のコートの線を、動画から探しています…（初めての試合だけ）')}</span>}
           {courtGuide.status === 'found' && (
@@ -1665,7 +1691,7 @@ export function App() {
           )}
         </div>
       )}
-      {project && guidesLeft.length > 0 && (!courtGuide || (isFitStep(courtGuide) && !courtFitting)) && (
+      {project && !trackingOpen && guidesLeft.length > 0 && (!courtGuide || (isFitStep(courtGuide) && !courtFitting)) && (
         <div className="banner court-guide left" role="status">
           <span>{t('コートの確認が途中の試合があります（開くと続きから）:')}</span>
           {guidesLeft.map(m => <button key={m.id} className="link" onClick={() => openMatch1(m.id)}>{m.name}</button>)}
@@ -1681,8 +1707,16 @@ export function App() {
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
           <button className="primary" onClick={() => setPicker('edit')}>{t('試合を選ぶ')}</button></div>
-      ) : (
-        <main className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
+      ) : (<>
+        {trackingOpen && internal && <TrackingPage matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} first={matchId} onClose={() => setTrackingOpen(false)} onFix={fixCodes}
+          onPick={(p, label) => {
+            const f = { ...EMPTY_FILTER, ...p.f }
+            setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
+            setFilter(f); setPinned({ pin: p.pin, label, filter: f })
+            setFocusEdit(false); setTrackingOpen(false)
+          }} />}
+        {/* Kept under the tracking page, so coming back finds it as it was. */}
+        <main style={trackingOpen && internal ? { display: 'none' } : undefined} className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
           <aside className="sidebar" onPointerDownCapture={() => { focusPane.current = 'list' }}>
             {leftFolded && (
               <div className="left-strip">
@@ -1884,7 +1918,8 @@ export function App() {
             {!cardEdit && match && selectedPlay && shownPanel === 'data' && (
               <div className="stage-panel data-panel">
                 <p className="stage-sec-head">{t('このプレー')}</p>
-                <ServeMarkBar serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
+                <ServeMarkBar timing={internal && dataServe && match.court ? { matchId: match.id, fp: selectedPlay.fingerprint } : undefined}
+                  serve={!!dataServe} durationSec={match.durationSec ?? 0} keyTime={selectedPlay.time + match.offsetSec} mark={dataServe ? dataServe.mark : serveMarkOf(match, selectedPlay)} measured={dataServe?.measured ?? null}
                   onMark={patch => setServeMark(match.id, selectedPlay.fingerprint, patch)} />
                 {selectedPlay.line !== undefined && (
                   <div className="serve-mark click-fix-bar">
@@ -2067,7 +2102,7 @@ export function App() {
             </div>
           </div>
         </main>
-      )}
+      </>)}
 
       {overlayOpen && video && (
         <OverlayDialog settings={overlay} onChange={setOverlay} onDefault={setOverlayDefault} onTheme={th => { if (settings) void saveSettings({ ...settings, theme: th }) }}

@@ -10,10 +10,11 @@ import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } fr
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
 import type { CourtSides } from './serveSide'
-import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { CodeEdit, CodePatch, ScoutInsert } from './codeEdit'
 import type { DefenceAverage } from './defenceReport'
 import type { WinFactorsAverage } from './winFactors'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
+import type { TempoEvent, TempoState } from '../internal/setTempo'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
@@ -290,6 +291,7 @@ export interface Api {
   setMatchCourt(id: string, court: CourtFit | null): Promise<ProjectInfo | null> // null: forget the fit
   // A line corrected: its code (to = from: no change; '': the play taken out) and / or its clicks (a cell; null: the file's).
   setCodeEdit(id: string, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): Promise<ProjectInfo | null>
+  setCodeEdits(id: string, list: CodePatch[], marks?: Record<string, import('./serveMark').MarkPatch>): Promise<ProjectInfo | null> // several lines at once, and serve marks: all of them, or none
   setInsert(id: string, ins: ScoutInsert): Promise<ProjectInfo | null> // a play put in after a line, changed, or taken off (code '')
   clearScoutEdits(id: string): Promise<ProjectInfo | null> // every correction of the match taken off
   exportScout(id: string, format: 'dvw' | 'vsm' | 'pick'): Promise<{ path: string; skipped: number } | null> // the corrected scout file, saved where picked (pick: the kind by the name chosen)
@@ -335,7 +337,16 @@ export interface Api {
   blockSpotsExclude(matchId: string, fp: string, on: boolean): Promise<void>
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
   onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
+  setTempoAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
+  setTempoState(matchId: string): Promise<TempoState>
+  setTempoStart(matchId: string): Promise<void> // in the background: onSetTempoEvent
+  setTempoCancel(): Promise<void>
+  setTempoExclude(matchId: string, fp: string, on: boolean): Promise<void>
+  onSetTempoEvent(cb: (e: TempoEvent) => void): () => void
   // レセプション位置 (チーム専用; internal/receptionJob.ts)
+  receptionTiming(matchId: string, fp: string): Promise<import('../internal/serveTiming').TimingHint | null>
+  receptionServe(matchId: string, fp: string): Promise<import('../internal/serveRead').ServeRead | null | undefined> // undefined: not reached yet
+  receptionServes(matchId: string): Promise<Record<string, import('../internal/serveRead').ServeRead | null>> // those read so far
   receptionAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
   receptionState(matchId: string): Promise<ReceptionState>
   receptionStart(matchId: string): Promise<void> // in the background: onReceptionEvent

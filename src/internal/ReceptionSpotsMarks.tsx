@@ -3,7 +3,7 @@ import { playback } from '../renderer/src/playback'
 import { t } from '../shared/i18n'
 import { homography, project } from '../shared/courtGeometry.ts'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
-import { COURT_W, follow, HALF_L, receptionTargets, settle, SLOTS, spotAt, swapping, TRACK_AFTER, TRACK_BEFORE, type Dot, type ReceptionTrack, type Slot, type Spot, type Three } from './receptionSpots.ts'
+import { COURT_W, receptionPaths, HALF_L, receptionTargets, settle, SLOTS, spotAt, swapping, trackAfter, TRACK_BEFORE, type Dot, type ReceptionTrack, type Slot, type Spot, type Three } from './receptionSpots.ts'
 import { usePacks } from '../renderer/src/packs'
 import { HeadPhoto, headPhotoOf, labelAbove } from './HeadMark.tsx'
 import { SLOT_COLORS } from './ReceptionSpotsView.tsx'
@@ -11,7 +11,7 @@ import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
 // The three passers as circles on the court in the picture, from two seconds before each serve read to
-// two after (分析「レセプション位置」), moving with the players once that movement has been read. It is
+// two after (「トラッキング」 › レセプション), moving with the players once that movement has been read. It is
 // read as a serve comes up. On screen only: an export does not have them.
 // A wrong one is put right here: click a circle, then another circle (they change places) or another
 // person's dot (it moves there). The match's other serves of that rotation are read the same way. A serve
@@ -29,7 +29,7 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const [time, setTime] = useState(playback.current.time)
   useEffect(() => playback.subscribe(s => setTime(s.time)), [])
 
-  const targets = useMemo(() => (match.court ? receptionTargets(dvw, match.court, match.offsetSec, roles, match.serveMarks) : []), [dvw, match, roles])
+  const targets = useMemo(() => (match.court ? receptionTargets(dvw, match.court, match.offsetSec, roles, match.serveMarks, rows[match.id]) : []), [dvw, match, roles, rows])
   const [fixes, setFix] = useReceptionFixes()
   const three = useMemo(() => settle(targets, rows[match.id] ?? [], fixes[match.id]), [targets, rows, match.id, fixes])
   const [picked, setPicked] = useState<{ fp: string; slot: Slot } | null>(null)
@@ -37,23 +37,31 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
 
   // The movement of the serve coming up, or on screen.
   const [tracks, setTracks] = useState<Record<string, ReceptionTrack>>({})
-  const asked = useRef(new Set<string>())
-  const coming = view.marks && view.follow ? targets.find(o => time > o.at - AHEAD && time < o.at + TRACK_AFTER && (!view.nearOnly || o.near) && three.has(o.fp)) : undefined
+  const asked = useRef(new Map<string, string>())
+  const coming = view.marks && view.follow ? targets.find(o => time > o.at - AHEAD && time < o.at + trackAfter(o.earlyScout) && (!view.nearOnly || o.near) && three.has(o.fp)) : undefined
   useEffect(() => {
     const fp = coming?.fp
-    if (!fp || asked.current.has(fp)) return
-    asked.current.add(fp)
-    void window.api.receptionTrack(match.id, fp).then(made => setTracks(all => ({ ...all, [fp]: made })), e => console.error(e))
-  }, [match.id, coming?.fp])
+    if (!fp) return
+    const key = JSON.stringify([match.id, fp])
+    const stretch = JSON.stringify([coming.at, coming.earlyScout])
+    if (asked.current.get(key) === stretch) return
+    asked.current.set(key, stretch)
+    void window.api.receptionTrack(match.id, fp).then(made => {
+      if (asked.current.get(key) === stretch) setTracks(all => ({ ...all, [fp]: made }))
+    }, e => {
+      if (asked.current.get(key) === stretch) asked.current.delete(key)
+      console.error(e)
+    })
+  }, [match.id, coming?.fp, coming?.at, coming?.earlyScout])
 
-  const moving = (fp: string) => (view.follow ? tracks[fp] : undefined)
-  const k = view.marks ? targets.find(o => time > o.at - TRACK_BEFORE && time < o.at + TRACK_AFTER) : undefined
+  const k = view.marks ? targets.find(o => time > o.at - TRACK_BEFORE && time < o.at + trackAfter(view.follow && o.earlyScout)) : undefined
   const stood = k && (!view.nearOnly || k.near) ? three.get(k.fp) : undefined
-  const track = k ? moving(k.fp) : undefined
-  const paths = useMemo(() => (track && stood ? follow(track, stood, k?.opBack) : null), [track, stood, k?.opBack])
+  const track = view.follow && k && tracks[k.fp]?.at === k.at ? tracks[k.fp] : undefined
+  const fixed = !!(k && fixes[match.id]?.[k.fp])
+  const paths = useMemo(() => (track && stood && k ? receptionPaths(track, stood, k, fixed) : null), [track, stood, k, fixed])
   const seen = k && !stood && (!view.nearOnly || k.near) ? rows[match.id]?.find(r => r.fp === k.fp)?.six : undefined
   if (!k || !match.court || (!stood && !seen?.length)) return null
-  const at = (stood && Object.fromEntries(SLOTS.map(s => [s, paths && track && !stood[s].guess ? spotAt(paths[s], track, time) : stood[s]]))) as Record<(typeof SLOTS)[number], Spot> // unused without the three
+  const at = (stood && Object.fromEntries(SLOTS.map(s => [s, paths && track ? spotAt(paths[s], track, time) : stood[s]]))) as Record<(typeof SLOTS)[number], Spot> // unused without the three
 
   const unsure = !!stood && !fixes[match.id]?.[k.fp] && swapping(stood) // one put right by hand is sure
   const h = homography(match.court.corners)
@@ -108,7 +116,6 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   const radius = link ? 0.35 : view.shape === 'glow' ? 0.8 : RADIUS
   const across = [...SLOTS].sort((p, q) => at[p].x - at[q].x)
   const chosen = picked?.fp === k.fp ? picked.slot : null
-  const fixed = !!fixes[match.id]?.[k.fp]
   const put = (next: Three) => { setFix(match.id, k.fp, next); setPicked(null) }
   const click = (s: Slot) => {
     if (!chosen) return setPicked({ fp: k.fp, slot: s })

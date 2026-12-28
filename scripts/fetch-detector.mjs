@@ -14,6 +14,9 @@ const MODEL_SHA256 = 'c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe
 // The ball in the frames round a serve (src/main/serveSides.ts): VballNet FastV1.
 const BALL_URL = 'https://raw.githubusercontent.com/asigatchov/fast-volleyball-tracking-inference/c3864156a4dfbd5af3f00f427ab0fc4bfe7af5b5/models/VballNetFastV1_seq9_grayscale_233_h288_w512.onnx'
 const BALL_SHA256 = 'a37d2f082c1821c31da10b4d3356788ed8ec0e1ba1c7d4fcbaf69f76925b0ff8'
+// The ball in every frame of a rally (セットのタイミング, src/internal/ballDetect.ts): VballNet GridV2b.
+const GRID_URL = 'https://raw.githubusercontent.com/asigatchov/fast-volleyball-tracking-inference/c3864156a4dfbd5af3f00f427ab0fc4bfe7af5b5/models/VballNetGridV2b_seq9_grayscale_20260909_001145.onnx'
+const GRID_SHA256 = '59529e8f40891eb689e103b97713c4c2c6eaa674fd625618e73c4354c7a8dc27'
 const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
@@ -39,6 +42,7 @@ async function download(url, sha256, name) {
 }
 const model = await download(MODEL_URL, MODEL_SHA256, 'yolox_s.onnx')
 const ball = await download(BALL_URL, BALL_SHA256, 'ball.onnx')
+const grid = await download(GRID_URL, GRID_SHA256, 'ball-grid.onnx')
 
 const tmp = mkdtempSync(join(tmpdir(), 'detector-'))
 writeFileSync(join(tmp, 'package.json'), '{"private":true}')
@@ -52,6 +56,7 @@ for (const target of TARGETS) {
   mkdirSync(join(dir, 'model'), { recursive: true })
   cpSync(model, join(dir, 'model', 'yolox_s.onnx'))
   cpSync(ball, join(dir, 'model', 'ball.onnx'))
+  cpSync(grid, join(dir, 'model', 'ball-grid.onnx'))
   const modules = join(dir, 'runtime', 'node_modules')
   mkdirSync(join(dir, 'runtime'), { recursive: true })
   writeFileSync(join(dir, 'runtime', 'package.json'), '{"private":true}')

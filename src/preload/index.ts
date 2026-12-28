@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Api, ExportEvent, ImportProgress, UpdateEvent } from '../shared/types'
 import type { RallyCutEvent } from '../shared/rallyCut'
 import type { BlockEvent } from '../internal/blockSpots'
+import type { TempoEvent } from '../internal/setTempo'
 import type { ReceptionEvent } from '../internal/receptionSpots'
 
 const api: Api = {
@@ -31,6 +32,7 @@ const api: Api = {
   projectDvws: path => ipcRenderer.invoke('project:dvws', path),
   setMatchCourt: (id, court) => ipcRenderer.invoke('match:setCourt', id, court),
   setCodeEdit: (id, line, from, patch) => ipcRenderer.invoke('match:setCodeEdit', id, line, from, patch),
+  setCodeEdits: (id, list, marks) => ipcRenderer.invoke('match:setCodeEdits', id, list, marks),
   setInsert: (id, ins) => ipcRenderer.invoke('match:setInsert', id, ins),
   clearScoutEdits: id => ipcRenderer.invoke('match:clearScoutEdits', id),
   exportScout: (id, format) => ipcRenderer.invoke('match:exportScout', id, format),
@@ -117,6 +119,19 @@ const api: Api = {
     ipcRenderer.on('blockspots:event', h)
     return () => ipcRenderer.off('blockspots:event', h)
   },
+  setTempoAvailable: () => ipcRenderer.invoke('settempo:available'),
+  setTempoState: id => ipcRenderer.invoke('settempo:state', id),
+  setTempoStart: id => ipcRenderer.invoke('settempo:start', id),
+  setTempoCancel: () => ipcRenderer.invoke('settempo:cancel'),
+  setTempoExclude: (id, fp, on) => ipcRenderer.invoke('settempo:exclude', id, fp, on),
+  onSetTempoEvent: cb => {
+    const h = (_e: unknown, ev: TempoEvent) => cb(ev)
+    ipcRenderer.on('settempo:event', h)
+    return () => ipcRenderer.off('settempo:event', h)
+  },
+  receptionTiming: (id, fp) => ipcRenderer.invoke('reception:timing', id, fp),
+  receptionServe: (id, fp) => ipcRenderer.invoke('reception:serve', id, fp),
+  receptionServes: id => ipcRenderer.invoke('reception:serves', id),
   receptionAvailable: () => ipcRenderer.invoke('reception:available'),
   receptionState: id => ipcRenderer.invoke('reception:state', id),
   receptionStart: id => ipcRenderer.invoke('reception:start', id),

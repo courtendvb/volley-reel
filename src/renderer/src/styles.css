@@ -780,7 +780,8 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .banner.export.running button:not(.link):hover, .banner.export.preparing button:not(.link):hover { background: rgba(248, 250, 252, 0.12); border-color: #F8FAFC; }
 .banner.export.running button.link, .banner.export.preparing button.link { color: #fff; }
 
-.save-state { font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }
+.save-state { white-space: nowrap; font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }
+@media (max-width: 1700px) { .topbar .reception-progress .muted { display: none; } } /* room for the project name; the tooltip still names the match */
 .save-state.pending { color: var(--amber); }
 .save-state.error { color: var(--danger-text); font-weight: 600; }
 .banner.notice { background: var(--warn-bg); color: var(--warn-text); cursor: pointer; }
@@ -1157,6 +1158,7 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .grid-quick-pct { min-width: 3.5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
 /* A serve picked in the list: its hit and touch at the playhead, and the speed (ServeMarkBar), under the tabs. */
 .serve-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--line); }
+.serve-timing-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); width: 100%; }
 .serve-mark-time { min-width: 52px; font-variant-numeric: tabular-nums; color: var(--sub); }
 .serve-mark-speed { font-variant-numeric: tabular-nums; }
 .serve-mark .field-label { white-space: nowrap; width: auto; }
@@ -1939,6 +1941,96 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .block-picture svg { position: absolute; left: 0; top: 0; }
 .block-picture svg { width: 100%; height: 100%; }
 .block-picture rect { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* セットのタイミング: a table for each setter, the net with a dot for each set. */
+.tempo-table { align-self: flex-start; }
+.tempo-table tr.row { cursor: pointer; }
+.tempo-table tr.out td, .tempo-table tr.out th { opacity: .4; }
+.tempo-table th:last-child, .tempo-table td:last-child, .tempo-table.each th { text-align: left; }
+.tempo-net { display: block; }
+.tempo-net line { stroke: currentColor; stroke-width: 1.5; opacity: .45; }
+.tempo-net circle { fill: var(--primary); opacity: .4; }
+.tempo-net line.mid { stroke: var(--primary); stroke-width: 2.5; opacity: 1; }
+.tempo-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* トラッキング (チーム専用): a page in place of the workspace. The codes on the left scroll by themselves; the video
+   on the right takes what is left, never taller than the window lets it. */
+.tracking-page { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.tracking-page > .report-bar { padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
+.tracking-page > .report-bar > :not(.analysis-tabs):not(.spacer) { flex: none; white-space: nowrap; }
+.tracking-page > .report-bar > h2 { font-size: var(--fs-title); }
+.tracking-page > .report-bar > select { max-width: 320px; }
+.track-back { display: inline-flex; align-items: center; gap: var(--space-2); }
+.tracking-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-5); }
+.tracking-body:has(> .set-tracking) { padding: 0; }
+.tracking-body > .set-tracking { height: 100%; gap: 0; }
+.set-tracking > :not(.track-bar):not(.track-codes) { margin: var(--space-4) var(--space-5); }
+.track-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); min-height: 40px; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); font-size: var(--fs-label); }
+.track-bar .segmented button { min-height: var(--control-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.track-bar progress { width: 140px; height: 6px; accent-color: var(--primary); }
+.track-bar .num { font-variant-numeric: tabular-nums; }
+/* コードの確認: the list, and beside it the set picked: its moment as large as fits, the correcting under it. */
+.track-codes { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px minmax(0, 1fr); }
+.track-list { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.track-rows { flex: 1; min-height: 0; overflow: auto; }
+.track-rows > .muted { padding: var(--space-5); }
+.track-rows table { width: 100%; border-collapse: collapse; font-size: var(--fs-label); }
+.track-rows th, .track-rows td { height: 28px; padding: 0 var(--space-3); text-align: left; white-space: nowrap; }
+.track-rows th:first-child, .track-rows td:first-child { width: 32px; padding-left: var(--space-5); }
+.track-rows td:first-child input { display: block; margin: 0; }
+.track-rows thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--faint); font-size: var(--fs-caption); font-weight: 500; box-shadow: inset 0 -1px 0 var(--border); }
+.track-rows .track-set th { height: 24px; padding-left: var(--space-5); background: var(--soft); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+.track-row { cursor: pointer; }
+.track-row td { border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.track-row td.who { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.track-row td.num { color: var(--sub); }
+.track-row td.mine, .track-row td .mine { color: var(--primary); font-weight: 600; }
+.track-row:hover td { background: var(--soft); }
+.track-row.on td { background: var(--primary-light); }
+.track-row.on td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.track-none { color: var(--faint); }
+.track-tag { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-sm); font-size: var(--fs-caption); line-height: 18px; white-space: nowrap; color: var(--faint); }
+.track-tag.wait { padding: 0; }
+.track-tag.differs { background: var(--danger-bg); color: var(--danger-text); }
+.track-tag.check { background: var(--warn-bg); color: var(--warn-text); }
+.track-tag.ok { background: var(--ok-bg); color: var(--ok-text); }
+.track-write { flex: none; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
+.track-write button { width: 100%; min-height: var(--control-lg); }
+.track-stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.track-player { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #0F172A; color-scheme: dark; }
+:root[data-theme="dark"] .track-player { background: #080D16; }
+.track-screen { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
+.track-video { position: relative; background: #000; }
+.track-video video, .track-video > svg:last-child { position: absolute; inset: 0; width: 100%; height: 100%; }
+.track-video > svg:last-child { cursor: crosshair; touch-action: none; }
+.track-video path { fill: none; stroke: #FFF; stroke-width: 1.5; opacity: .55; vector-effect: non-scaling-stroke; }
+.track-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track-foot { fill: var(--primary); fill-opacity: .75; stroke: #FFF; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track-transport { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); }
+.track-transport button { display: inline-flex; align-items: center; justify-content: center; min-width: var(--control-md); min-height: var(--control-md); padding: 0 var(--space-4); border: 0; background: transparent; color: #CBD5E1; font-size: var(--fs-label); }
+.track-transport button:hover:not(:disabled) { background: #334155; color: #FFF; }
+.track-transport button.main { min-width: 40px; margin-right: var(--space-2); background: #334155; color: #FFF; }
+.track-transport button.main:hover:not(:disabled) { background: #475569; }
+.track-transport button:focus-visible { outline: 2px solid #FFF; outline-offset: -2px; }
+.track-transport .time { margin-left: auto; color: #CBD5E1; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.track-edit { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
+.track-fields { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+.track-fields p { margin: 0; font-size: var(--fs-label); }
+.track-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: var(--fs-title); }
+.track-who code { color: var(--faint); font-size: var(--fs-label); }
+.track-change { display: flex; align-items: center; gap: var(--space-4); }
+.track-had { color: var(--sub); font-size: 16px; font-variant-numeric: tabular-nums; }
+.track-change input { width: 56px; height: var(--control-lg); padding: 0; text-align: center; font-size: 18px; font-weight: 600; }
+.track-change input.bad { border-color: var(--danger-strong); }
+.track-change button:not(.link) { min-height: var(--control-lg); }
+.track-change .field-label { width: auto; min-width: 64px; flex: none; white-space: nowrap; }
+.track-change .segmented button { min-width: 36px; font-variant-numeric: tabular-nums; }
+.track-court { flex: none; width: 148px; height: 148px; cursor: crosshair; touch-action: none; }
+.track-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .05; }
+.track-court path { stroke: var(--border-strong); stroke-width: .03; }
+.track-court path.net { stroke: var(--text); stroke-width: .15; }
+.track-court text { font-size: 1.1px; fill: var(--sub); opacity: .6; text-anchor: middle; }
+.track-court circle { fill: var(--primary); stroke: #FFF; stroke-width: .06; }
 
 /* 時系列の配分: a column per rotation of small courts, the newest at the top. */
 .chrono-bar { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }

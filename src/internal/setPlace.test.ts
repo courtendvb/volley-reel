@@ -99,6 +99,12 @@ describe('every set of a match', () => {
     expect(spotOnHalf({ x: 0.5, y: 0.3 }, true).v).toBeLessThan(0.5) // beyond the net: at it
   })
 
+  it('reads the far half turned round, its front row next to the net', () => {
+    const row = (y: number, near: boolean) => [1, 3, 5].map(c => zoneOfSpot(spotOnHalf({ x: c / 6, y }, near))[0]).join('')
+    expect([row(0.58, true), row(0.92, true)]).toEqual(['432', '561'])
+    expect([row(0.08, false), row(0.42, false)]).toEqual(['165', '234'])
+  })
+
   it('shows a zone typed over the point in the middle of that zone', () => {
     const read = { u: 0.6, v: 0.45 }
     expect(spotIn(zoneOfSpot(read), read)).toBe(read)

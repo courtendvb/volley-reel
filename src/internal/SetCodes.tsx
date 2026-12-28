@@ -66,7 +66,7 @@ export function SetCodes({ m, match, items, all, onFix }: { m: ReportMatch; matc
 
   const name = (i: SetItem) => `${i.play.jersey} ${m.d.players[`${i.play.side}${i.play.jersey}`]?.lastName ?? ''}`.trim()
   const spot = item && validPlace(zone(item)) ? spotIn(zone(item), edits[fp(item)] ? edits[fp(item)].spot : readSpot(item)) : null
-  const near = !!item && !!match.court && nearSide(match.court, item.play) === item.play.side
+  const near = !item || !match.court || nearSide(match.court, item.play) === item.play.side
   const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
 
   return (
@@ -97,7 +97,7 @@ export function SetCodes({ m, match, items, all, onFix }: { m: ReportMatch; matc
         <div className="track-stage">
           <SetVideo key={match.id} match={match} item={item} near={near} spot={spot} onSpot={put} />
           <div className="track-edit">
-            <HalfCourt spot={spot} onSpot={put} />
+            <HalfCourt near={near} spot={spot} onSpot={put} />
             <div className="track-fields">
               <div className="track-who"><strong>{name(item)}</strong><State i={item} /><code>{item.play.code}</code></div>
               <div className="track-change">
@@ -205,20 +205,21 @@ function SetVideo({ match, item, near, spot, onSpot }: { match: Match; item: Set
   )
 }
 
-// The setting team's half from behind its end line, the net at the top.
-function HalfCourt({ spot, onSpot }: { spot: Spot | null; onSpot: (s: Spot) => void }) {
+// The setting team's half as the video shows it: the net at the top for the near side, at the bottom for the far one.
+function HalfCourt({ near, spot, onSpot }: { near: boolean; spot: Spot | null; onSpot: (s: Spot) => void }) {
+  const top = near ? 0.5 : 0, net = near ? 0 : 9, floor = spot && floorOfSpot(spot, near)
   const place = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    onSpot(spotOnHalf({ x: ((e.clientX - r.left) / r.width * 10 - 0.5) / 9, y: 0.5 + ((e.clientY - r.top) / r.height * 10 - 0.5) / 18 }, true))
+    onSpot(spotOnHalf({ x: ((e.clientX - r.left) / r.width * 10 - 0.5) / 9, y: top + ((e.clientY - r.top) / r.height * 10 - 0.5) / 18 }, near))
   }
   return (
     <svg className="track-court" viewBox="-0.5 -0.5 10 10" role="img" aria-label={t('セットの位置')}
       onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); place(e) }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
       <rect width="9" height="9" />
       <path d="M0 3H9M0 6H9M3 0V9M6 0V9" />
-      <path className="net" d="M-0.3 0H9.3" />
-      {[0, 1, 2].flatMap(r => [0, 1, 2].map(c => <text key={`${r}${c}`} x={c * 3 + 1.5} y={r * 3 + 1.9}>{zoneOfSpot({ u: (c + 0.5) / 3, v: 0.5 - (r + 0.5) / 6 })[0]}</text>))}
-      {spot && <circle cx={spot.u * 9} cy={(0.5 - spot.v) * 18} r="0.35" />}
+      <path className="net" d={`M-0.3 ${net}H9.3`} />
+      {[0, 1, 2].flatMap(r => [0, 1, 2].map(c => <text key={`${r}${c}`} x={c * 3 + 1.5} y={r * 3 + 1.9}>{zoneOfSpot(spotOnHalf({ x: (c + 0.5) / 3, y: top + (r + 0.5) / 6 }, near))[0]}</text>))}
+      {floor && <circle cx={floor.x * 9} cy={(floor.y - top) * 18} r="0.35" />}
     </svg>
   )
 }

@@ -159,7 +159,7 @@ export function SettingsDialog({ settings, libraryPath, onChooseLibrary, shared,
   const NAV = ([
     [t('チームとデータ'), 'person', [inProject && ['team', t('対象チーム')], library && ['season', t('シーズン')], library && ['roster', t('選手表')], library && ['logos', t('チームのロゴ・色')], library && ['library', t('倉庫とアドオン')]]],
     [t('見た目'), 'palette', [inProject && ['headline', t('見出し')], inProject && ['display', t('表示の初期値')], inProject && ['lines', t('チャートの色と点')], ['reports', t('資料の色')]]],
-    [t('コートとプレー'), 'ball', [inProject && ['heights', t('打点の高さ')], ['reception', t('レセプションの定義')], ['types', t('タイプ割合のラベル')]]],
+    [t('コートとプレー'), 'ball', [inProject && ['heights', t('打点とネットの高さ')], ['reception', t('レセプションの定義')], ['types', t('タイプ割合のラベル')]]],
     [t('再生と切り出し'), 'play', [['through', t('再生')], ['skillsec', t('スキル別の長さ・補正')], ['sound', t('音声')]]],
     [t('アプリ'), 'gear', [['look', t('言語と画面')], ['info', t('アプリの情報')]]],
   ] as [string, UiIconName, ([string, string] | false)[]][])
@@ -382,7 +382,7 @@ export function SettingsDialog({ settings, libraryPath, onChooseLibrary, shared,
         </section>
 
         <section {...page('heights')}>
-          <PageHead title={t('打点の高さ')} keeps={chosen ? 'season' : 'project'}>{t('コートに描くボールの軌道が、どの高さから打たれたとするかを決めます。女子やユースでは低めにします。')}</PageHead>
+          <PageHead title={t('打点とネットの高さ')} keeps={chosen ? 'season' : 'project'}>{t('コートに描くボールの軌道が、どの高さから打たれたとするかを決めます。女子やユースでは低めにします。')}</PageHead>
           {chosen && <p className="hint">{t('シーズン「{0}」の高さです。このシーズンを使うすべてのプロジェクトで使います。', chosen.name)}</p>}
           <Card>
             {([['jumpServe', t('ジャンプサーブ')], ['floatServe', t('フローターサーブ')], ['attack', t('アタック')], ['set', t('セット')], ['net', t('ネットの上端')]] as [keyof StrikeHeights, string][]).map(([k, label]) => (

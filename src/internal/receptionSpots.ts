@@ -17,7 +17,10 @@ export type Slot = (typeof SLOTS)[number]
 // x: metres from the receiving team's own left sideline; d: from the net.
 export interface Spot { x: number; d: number }
 export interface Dot extends Spot { box: [number, number, number, number]; libero?: true; guess?: true; color?: number[] } // guess: not seen, the rotation's usual spot; color: the shirt's // box: 0..1 of the picture
-export interface ReceptionRow { fp: string; at: number; near: boolean; six: Dot[]; v?: number }
+// A completed video search, including misses. The touch is a manual constraint
+// on that search and is never inferred from the flight time.
+export interface AutoImpact { hit?: number; touch?: number }
+export interface ReceptionRow { fp: string; at: number; near: boolean; six: Dot[]; v?: number; auto?: AutoImpact }
 export const ROW_VERSION = 3 // rows read an older way are shown, and read again when asked
 export interface ReceptionState { rows: ReceptionRow[]; running: { matchId: string; done: number; total: number } | null }
 export type ReceptionEvent =
@@ -31,11 +34,30 @@ export interface ServeTarget {
   libero?: number // the jersey of the libero on court, where the scout tells it (liberoOn)
   receiver: Slot | null; ball: Spot | null
   opBack: boolean // the opposite is in the back row, so may be about the zone 1 corner
+  earlyScout?: boolean // uncalibrated scout time may precede the actual hit by seconds
+  manual?: boolean
+  auto?: AutoImpact
   float?: boolean // a float serve: received further forward, some stepping well up
 }
 
-export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles?: Record<string, PlayerRole>, marks?: Record<string, ServeMark>): ServeTarget[] {
+// The scout may consistently press S before contact. Leave inconsistent or sparse
+// matches alone. Round the estimate to the sampling interval to avoid timing churn.
+export function serveDelay(deltas: number[], fallback = DELAY_SEC): number {
+  const plausible = deltas.filter(d => Number.isFinite(d) && Math.abs(d) <= 3)
+  if (plausible.length < 2) return fallback
+  const center = median(plausible)
+  const agree = plausible.filter(d => Math.abs(d - center) <= 0.6)
+  if (agree.length < Math.max(2, plausible.length * 0.75) || Math.abs(center - fallback) < 0.3) return fallback
+  return Math.round(center * TRACK_FPS) / TRACK_FPS
+}
+
+export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles?: Record<string, PlayerRole>, marks?: Record<string, ServeMark>, rows: ReceptionRow[] = []): ServeTarget[] {
+  const saved = new Map(rows.map(r => [r.fp, r.auto]))
   const players = Object.values(dvw.players)
+  const delay = marks ? serveDelay(dvw.plays.flatMap(p => {
+    const hit = p.skill === 'S' ? marks[p.fingerprint]?.hit : undefined
+    return hit === undefined ? [] : [hit - p.time - offsetSec]
+  })) : DELAY_SEC
   const guessed = guessRoles(dvw) // for players the file and the user give no position
   const roleOf = (p: Player) => roles?.[p.key] ?? p.role ?? guessed[p.key]
   return dvw.plays.flatMap((s): ServeTarget[] => {
@@ -49,16 +71,32 @@ export function receptionTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: num
     const out = who ? outsides.find(o => o.jersey === who.jersey) : undefined
     const receiver: Slot | null = out ? (out.front ? 'F' : 'B') : who && (who.libero || roleOf(who) === 'L') ? 'L' : null
     const libero = liberoOn(dvw, s, side, p => !!p.libero || roleOf(p) === 'L')
+    const mark = marks?.[s.fingerprint]
+    const cached = saved.get(s.fingerprint)
+    const auto = cached?.touch === mark?.touch ? cached : undefined
+    const hit = mark?.hit ?? auto?.hit
     return [{
       fp: s.fingerprint, playId: s.id, side, outsides, receiver, ...(libero !== undefined ? { libero } : {}),
       opBack: players.some(p => p.side === side && s.back?.includes(p.key) && roleOf(p) === 'OP'),
-      at: Math.round((marks?.[s.fingerprint]?.hit ?? s.time + offsetSec + DELAY_SEC) * 1000) / 1000, // a hit marked by hand is the moment itself
+      manual: mark?.hit !== undefined, auto,
+      earlyScout: hit === undefined && delay === DELAY_SEC,
+      at: Math.round((hit ?? s.time + offsetSec + delay) * 1000) / 1000,
       near: nearSide(court, s) === side,
       float: s.code[4] === 'M' || s.code[4] === 'H', // the scout's serve type: jump float or float
       rotation: side === '*' ? s.homeRot : s.awayRot,
       // A reception's clicks are the serve's, seen from the receiving side: its end is where the ball came.
       ball: r?.endClick ? { x: r.endClick.u * COURT_W, d: (0.5 - r.endClick.v) * 2 * HALF_L } : null,
     }]
+  })
+}
+
+// Older rows can still be displayed. Check their timing once before deciding
+// whether the player positions also need a fresh read.
+export function pendingReceptions(targets: ServeTarget[], rows: ReceptionRow[]): ServeTarget[] {
+  const saved = new Map(rows.map(r => [r.fp, r]))
+  return targets.filter(k => {
+    const row = saved.get(k.fp)
+    return row?.v !== ROW_VERSION || row.at !== k.at || (!k.manual && !k.auto)
   })
 }
 
@@ -404,8 +442,10 @@ export function formation(list: { k: ServeTarget; three: Three }[]): Formation |
 
 export const TRACK_FPS = 10, TRACK_BEFORE = 2, TRACK_AFTER = 2 // seconds round the serve that the circles show and follow
 // Where a serve's movement is read from: the video has nothing before its start.
-export const trackFrom = (at: number) => Math.max(0, Math.round((at - TRACK_BEFORE) * 1000) / 1000)
-export interface Person extends Spot { color: number[] } // color: the shirt's
+const shift = (earlyScout?: boolean) => earlyScout ? 1.5 : 0
+export const trackAfter = (earlyScout?: boolean) => TRACK_AFTER + shift(earlyScout)
+export const trackFrom = (at: number, earlyScout?: boolean) => Math.max(0, Math.round((at - TRACK_BEFORE + shift(earlyScout)) * 1000) / 1000)
+export interface Person extends Spot { color: number[]; estimatedDepth?: number; overlapDepth?: number } // color: the shirt's
 export interface ReceptionTrack { fp: string; at: number; from: number; step: number; frames: Person[][] }
 export type Paths = Record<Slot, Spot[]> // a spot a frame
 
@@ -446,24 +486,48 @@ function opposite(frames: Person[][], start: number, three: Three): Set<Person> 
 // Follows the three from where they stood at `at` through the frames, both ways in time. Who is who is
 // kept by where each is expected (moving as just before) and the shirt's colour. Everyone else is followed
 // too, so one running past a passer stays themselves instead of carrying the passer's circle off. A passer
-// is never taken MAX_MOVE from where they stood. One not seen waits where they were.
+// is never taken MAX_MOVE from where they stood. Long gaps hold the last position.
 const MAX_MOVE = 5 // metres a receiving passer never goes
 const HELD = 0.35, GONE = 0.6, LATELY = 6 // metres and frames: see the step back below
 const RUNNING = 1.5 // metres a second: only someone moving this fast may take a detection ahead of a passer
 const ASIDE = 0.8 // two passers are never closer than this: whoever is that near one of them is not the other
 
-export function follow(track: ReceptionTrack, three: Three, opBack = false): Paths {
+// Only reuse the overlapping prefix on the same sampling grid, within the same video stamp.
+export function trackPrefix(old: ReceptionTrack | undefined, k: Pick<ServeTarget, 'fp' | 'at' | 'earlyScout'>): Person[][] {
+  if (!old || old.fp !== k.fp || old.at !== k.at || old.step !== 1 / TRACK_FPS) return []
+  const offset = (trackFrom(k.at, k.earlyScout) - old.from) * TRACK_FPS
+  if (offset <= 0 || Math.abs(offset - Math.round(offset)) > 0.00001) return []
+  return old.frames.slice(Math.round(offset))
+}
+
+export function follow(track: ReceptionTrack, three: Three, opBack = false, adaptShirt = false): Paths {
   const n = track.frames.length
   const start = Math.max(0, Math.min(n - 1, Math.round((track.at - track.from) / track.step)))
   const paths = Object.fromEntries(SLOTS.map(s => [s, Array.from({ length: n }, () => ({ x: three[s].x, d: three[s].d }))])) as Paths
   if (!n) return paths
   const not = opBack ? opposite(track.frames, start, three) : new Set<Person>()
   const at = track.frames[start] ?? []
-  const stoodAt = SLOTS.map(s => at.filter(p => !not.has(p)).sort((p, q) => far(p, three[s]) - far(q, three[s])).find(p => far(p, three[s]) < 1))
+  // Anchor the closest shirts first. A stale position between two passers must
+  // not inherit the colour of a teammate who already has a better match.
+  const stoodAt: (Person | undefined)[] = SLOTS.map(() => undefined)
+  const candidates = SLOTS.flatMap((s, slot) => at.filter(p => !not.has(p))
+    .map(p => ({ slot, p, distance: far(p, three[s]) }))).sort((a, b) => a.distance - b.distance)
+  for (const { slot, p, distance } of candidates) {
+    if (distance < 1 && !stoodAt[slot] && !stoodAt.includes(p)) stoodAt[slot] = p
+  }
+  for (const [i, s] of SLOTS.entries()) {
+    if (stoodAt[i] || !stoodAt.some(p => p && far(p, three[s]) < 1)) continue
+    const free = candidates.filter(c => c.slot === i && c.distance <= 1.5 && !stoodAt.includes(c.p))
+    if (free.length === 1) stoodAt[i] = free[0].p
+  }
+  const seeds = SLOTS.map((s, i) => {
+    const p = stoodAt[i]
+    return p && far(p, three[s]) >= 1 ? p : three[s]
+  })
   for (const way of [1, -1]) {
     interface Mover { x: number; d: number; vx: number; vd: number; missed: number; color?: number[]; slot?: number; home: number }
     const mover = (p: Spot, color?: number[], slot?: number): Mover => ({ x: p.x, d: p.d, vx: 0, vd: 0, missed: 0, color, slot, home: start })
-    let movers = [...SLOTS.map((s, i) => mover(three[s], stoodAt[i]?.color, i)), ...at.filter(p => !stoodAt.includes(p)).map(p => mover(p, p.color))]
+    let movers = [...seeds.map((seed, i) => mover(seed, stoodAt[i]?.color, i)), ...at.filter(p => !stoodAt.includes(p)).map(p => mover(p, p.color))]
     for (let i = way > 0 ? start : start - 1; i >= 0 && i < n; i += way) {
       const people = track.frames[i]
       // Who each could be and what that costs, the cheapest pairs taken first.
@@ -485,8 +549,13 @@ export function follow(track: ReceptionTrack, three: Three, opBack = false): Pat
       const found = new Map<number, Person>(), taken = new Set<number>()
       for (const { m, who } of pairs) if (!found.has(m) && !taken.has(who)) { found.set(m, people[who]); taken.add(who) }
       movers.forEach((q, m) => {
-        const p = found.get(m)
+        const p = found.get(m), gap = q.missed
         if (p) {
+          // Follow gradual shading changes without learning a different shirt after a gap.
+          const original = q.slot === undefined ? undefined : stoodAt[q.slot]?.color
+          if (adaptShirt && original && q.color && !gap && far(p, q) < 0.6) {
+            q.color = q.color.map((v, c) => original[c] + Math.max(-25, Math.min(25, 0.75 * v + 0.25 * p.color[c] - original[c])))
+          }
           const since = q.missed + 1
           q.vx = (q.vx + (p.x - q.x) / since) / 2; q.vd = (q.vd + (p.d - q.d) / since) / 2
           q.x = p.x; q.d = p.d; q.missed = 0
@@ -501,10 +570,23 @@ export function follow(track: ReceptionTrack, three: Three, opBack = false): Pat
         const stood = three[SLOTS[q.slot]]
         if (far(q, stood) <= HELD) q.home = i
         else if (far(q, stood) > GONE && Math.abs(i - q.home) <= LATELY) {
-          const back = people.findIndex(o => far(o, stood) <= HELD && !not.has(o))
+          const back = people.findIndex((o, index) => far(o, stood) <= HELD && !not.has(o)
+            && !taken.has(index) && (!q.color || unlike(o.color, q.color) <= OTHER_SHIRT))
           if (back >= 0) { q.x = people[back].x; q.d = people[back].d; q.vx = q.vd = 0; q.missed = 0; q.home = i; taken.add(back) }
         }
-        paths[SLOTS[q.slot]][i] = { x: q.x, d: q.d }
+        const path = paths[SLOTS[q.slot]]
+        path[i] = { x: q.x, d: q.d }
+        // Only bridge brief occlusions between actual observations, in either direction.
+        // Never extrapolate past the last sighting or through a snap back to the initial spot.
+        const previous = i - way * (gap + 1)
+        if (p && gap && gap * track.step <= 0.2 && ((previous - start) * way > 0 || (previous === start && stoodAt[q.slot]))
+          && p.x === q.x && p.d === q.d && far(path[previous], q) <= SPEED * track.step * (gap + 1)) {
+          const a = path[previous]
+          for (let j = 1; j <= gap; j++) {
+            const t = j / (gap + 1)
+            path[previous + way * j] = { x: a.x + t * (q.x - a.x), d: a.d + t * (q.d - a.d) }
+          }
+        }
       })
       movers = [...movers.filter(q => q.slot !== undefined || q.missed < 8), ...people.filter((_, who) => !taken.has(who)).map(p => mover(p, p.color))]
     }
@@ -522,4 +604,346 @@ export function spotAt(path: Spot[], track: Pick<ReceptionTrack, 'from' | 'step'
   const f = Math.max(0, Math.min(path.length - 1, (time - track.from) / track.step))
   const i = Math.floor(f), j = Math.min(path.length - 1, i + 1), w = f - i
   return { x: path[i].x + (path[j].x - path[i].x) * w, d: path[i].d + (path[j].d - path[i].d) * w }
+}
+
+// On the far court the bottom of a merged box can jump beyond the end
+// line. Near a reception, use a short, continuous sighting of the same
+// shirt in front of it, provided the other passers are clear of it.
+export function contactSpot(paths: Paths, slot: Slot, track: ReceptionTrack, three: Three, time: number): Spot {
+  const foot = spotAt(paths[slot], track, time)
+  const shirt = three[slot].color
+  if (!shirt || foot.d <= HALF_L) return foot
+  const frame = Math.round((time - track.from) / track.step)
+  if (frame < 1 || frame >= track.frames.length) return foot
+  const others = SLOTS.filter(s => s !== slot)
+  for (let i = frame; i >= Math.max(1, frame - 3); i--) {
+    const candidates = track.frames[i].filter(p => p.d >= 4 && p.d <= HALF_L - 1.5 &&
+      Math.abs(p.x - foot.x) < 0.65 &&
+      others.every(s => far(p, paths[s][i]) > 1.2))
+    if (candidates.length !== 1) continue
+    const p = candidates[0]
+    if (!track.frames[i - 1].some(q => far(p, q) < 0.45 && unlike(p.color, q.color) < 65)) continue
+    // The shirt sample can include a foreground player at contact.
+    // Check a recent unobstructed sighting along the approach as well.
+    const sameShirt = unlike(p.color, shirt) < OTHER_SHIRT ||
+      track.frames.slice(Math.max(0, i - 4), i).some(f => f.some(q =>
+        far(p, q) < 1.2 && unlike(q.color, shirt) < 80 && others.every(s => far(q, paths[s][i]) > 1.2)))
+    if (sameShirt) return { x: p.x, d: p.d + 0.35 }
+  }
+  return foot
+}
+
+// When two passers cross before contact, wait for three separated shirts.
+// Require one stable outside and two successive confirmations of the libero.
+function separated(track: ReceptionTrack, three: Three, opBack: boolean) {
+  const crossing = three.B.guess && !three.F.guess && !three.L.guess && far(three.L, three.B) <= 1.5
+  const missingPair = three.F.guess && three.L.guess && !three.B.guess
+  if (!crossing && !missingPair) return
+  const known = crossing ? three.F : three.B
+  let previous: Record<Slot, Person> | undefined
+  for (const [index, frame] of track.frames.entries()) {
+    const at = track.from + index * track.step
+    if (at < track.at) continue
+    if (at > track.at + 1.2) break
+    const wide = opBack ? wideRight(frame) : undefined
+    const deep = frame.filter(p => p !== wide && p.d >= 5 && p.d <= HALF_L && p.x >= 0 && p.x <= COURT_W)
+    const last = previous
+    previous = undefined
+    if (deep.length !== 3) continue
+    const [ref, a, b] = deep.sort((p, q) => far(p, known) - far(q, known))
+    if (far(ref, known) > 1 || Math.min(far(a, b), far(ref, a), far(ref, b)) < 1.5) continue
+    const [other, L] = unlike(ref.color, a.color) < unlike(ref.color, b.color) ? [a, b] : [b, a]
+    if (unlike(ref.color, other.color) > 90 || unlike(ref.color, L.color) < OTHER_SHIRT || unlike(other.color, L.color) < OTHER_SHIRT) continue
+    const current = crossing ? { F: ref, L, B: other } : { F: other, L, B: ref }
+    if (last && SLOTS.every(s => far(current[s], last[s]) < 0.5)) {
+      const seed = (s: Slot): Dot => ({ ...current[s], box: three[s].box })
+      return { at, three: { F: seed('F'), L: seed('L'), B: seed('B') } }
+    }
+    previous = current
+  }
+}
+
+// A crossing can leave the libero's marker behind. Use the original shirt
+// only when both outsides agree and the libero is clearly distinct.
+function recoverLibero(track: ReceptionTrack, three: Three, paths: Paths, farCourt: boolean) {
+  const { F, B, L } = three
+  if (!F.color || !B.color || !L.color || unlike(F.color, B.color) > 100 ||
+    Math.min(unlike(L.color, F.color), unlike(L.color, B.color)) < 160) return
+  const liberoColor = L.color, frontColor = F.color, backColor = B.color
+  const sightings = track.frames.map(frame => {
+    const matches = frame.filter(p => p.d >= 4 && p.d <= HALF_L && p.x >= 0 && p.x <= COURT_W &&
+      unlike(p.color, liberoColor) <= 100 && Math.min(unlike(p.color, frontColor), unlike(p.color, backColor)) >= 135)
+    return matches.length === 1 ? matches[0] : undefined
+  })
+  let recovered = false
+  for (let i = 1; i < sightings.length; i++) {
+    const p = sightings[i], last = sightings[i - 1]
+    if (!p || !last || far(last, p) > 1.1) continue
+    if (far(paths.L[i], p) > 0.65 || far(paths.L[i - 1], last) > 0.65) {
+      recovered = true
+      paths.L[i - 1] = last
+      paths.L[i] = p
+    }
+  }
+  if (!farCourt || !recovered) return
+  // In a crossing, a short-lived duplicate can pull the outside back to
+  // the libero. Require the alternative to persist into the next frame.
+  let beforeCrossing: number | undefined
+  for (let i = 1; i + 1 < track.frames.length; i++) {
+    const previous = paths.B[i - 1]
+    const nearLibero = far(paths.B[i], paths.L[i]) <= 1.6
+    if (!sightings[i] || !sightings[i + 1] || (!nearLibero && beforeCrossing === undefined)) {
+      beforeCrossing = undefined
+      continue
+    }
+    const candidates = track.frames[i].filter(p => far(p, previous) < 1.3 && far(p, paths.F[i]) > 1 &&
+      far(p, paths.L[i]) > 1.5 && unlike(p.color, backColor) < 80 &&
+      track.frames[i + 1].some(q => far(p, q) < 0.5 && unlike(p.color, q.color) < 80))
+    if (candidates.length !== 1) {
+      beforeCrossing = undefined
+      continue
+    }
+    beforeCrossing ??= median(paths.B.slice(Math.max(0, i - 5), i).map(q => q.d))
+    const next = candidates[0]
+    // The lower edge can include a foreground player. Blend with the
+    // pre-crossing depth for small changes only.
+    const d = Math.abs(next.d - beforeCrossing) < 1.2 ? (beforeCrossing + next.d) / 2 : next.d
+    paths.B[i] = { x: next.x, d }
+  }
+}
+
+// A near-side runner can temporarily extend the box down to their shoes.
+// Bridge a short depth excursion only when the lateral position is stable.
+function smoothDepth(path: Spot[]) {
+  const result = path.slice()
+  for (let i = 1; i + 2 < path.length; i++) {
+    const a = path[i - 1], b = path[i + 2]
+    if (far(a, b) > 0.45 || [path[i], path[i + 1]].some(p => Math.abs(p.x - a.x) > 0.4 || p.d - Math.max(a.d, b.d) < 0.3)) continue
+    result[i] = { x: path[i].x, d: (2 * a.d + b.d) / 3 }
+    result[i + 1] = { x: path[i + 1].x, d: (a.d + 2 * b.d) / 3 }
+  }
+  return result
+}
+
+// For a rotation with three estimated positions, first identify the two
+// outside hitters by their common shirt, then look for a distinct libero.
+function recoverPassers(track: ReceptionTrack, three: Three, paths: Paths) {
+  const found = new Set<Slot>()
+  if (!SLOTS.every(s => three[s].guess)) return found
+  const frames = track.frames.map(frame => {
+    const deep = frame.filter(p => p.d >= 4.5 && p.d <= HALF_L && p.x >= 0 && p.x <= COURT_W)
+    const pick = (s: Slot) => {
+      const choices = deep.filter(p => Math.abs(p.x - three[s].x) < 1.25)
+      return choices.length === 1 ? choices[0] : undefined
+    }
+    const F = pick('F'), B = pick('B')
+    return { F, B }
+  })
+  const shirts = frames.flatMap(({ F, B }) => F && B && unlike(F.color, B.color) < 90 ? [F.color] : [])
+  if (shirts.length < 3) return found
+  const color = median3(shirts)
+  const observed: Record<Slot, number[]> = { F: [], B: [], L: [] }
+  const libero = track.frames.map(frame => {
+    const people = frame.map(p => p.estimatedDepth === undefined ? p : { ...p, d: p.estimatedDepth })
+    const candidates = people.filter(p => p.d >= 4.5 && p.d <= HALF_L && p.x >= 0 && p.x <= COURT_W &&
+      unlike(p.color, color) > 150 && Math.abs(p.x - three.L.x) <= 1.5)
+    return candidates.length === 1 ? candidates[0] : undefined
+  })
+  for (let i = 1; i + 1 < frames.length; i++) {
+    const a = frames[i - 1], b = frames[i], c = frames[i + 1]
+    const p = libero[i], prev = libero[i - 1]
+    if (p && prev && far(p, prev) <= 0.7 && unlike(p.color, prev.color) < 90) {
+      paths.L[i] = p
+      observed.L.push(i)
+    }
+    for (const s of ['F', 'B'] as const) {
+      const before = a[s], current = b[s], after = c[s]
+      if (!current || unlike(current.color, color) > 90) continue
+      if (![before, after].some(q => q && far(q, current) <= 0.5 && unlike(q.color, color) <= 90)) continue
+      paths[s][i] = current
+      observed[s].push(i)
+    }
+  }
+  // Match consecutive short boxes to a previously confirmed outside.
+  // Reject ambiguous lanes and large jumps after an occlusion.
+  for (const s of ['F', 'B'] as const) {
+    const indices = observed[s]
+    if (indices.length < 2) continue
+    const visible = track.frames.map(frame => {
+      const matches = frame.filter(p => p.estimatedDepth !== undefined && Math.abs(p.x - three[s].x) < 1.25 &&
+        unlike(p.color, color) <= 150 && Math.max(...p.color.map((v, c) => Math.abs(v - color[c]))) < 70)
+      return matches.length === 1 ? matches[0] : undefined
+    })
+    for (let i = 1; i < visible.length; i++) {
+      const p = visible[i], prev = visible[i - 1]
+      if (!p || p.estimatedDepth === undefined || !prev || indices.includes(i) || Math.abs(p.x - prev.x) > 0.4 || unlike(p.color, prev.color) > 70) continue
+      const last = indices.filter(j => j < i).at(-1)
+      if (last === undefined || i - last > 6 || Math.abs(paths[s][last].x - p.x) > 1.2) continue
+      const d = (paths[s][last].d + p.estimatedDepth) / 2
+      paths[s][i] = { x: p.x, d }
+      indices.push(i)
+    }
+    indices.sort((a, b) => a - b)
+  }
+  for (const s of SLOTS) {
+    const indices = observed[s]
+    if (indices.length < 2) continue
+    found.add(s)
+    // Hold the last confirmed position during occlusion. Interpolate only
+    // short gaps between nearby observations.
+    let last = indices[0]
+    for (let i = 0; i < paths[s].length; i++) {
+      if (indices.includes(i)) {
+        last = i
+        continue
+      }
+      const next = indices.find(n => n > i)
+      const a = paths[s][last]
+      if (i < last || next === undefined || next - last > 4 || far(a, paths[s][next]) > 1.5) {
+        paths[s][i] = a
+        continue
+      }
+      const b = paths[s][next], w = (i - last) / (next - last)
+      paths[s][i] = { x: a.x + w * (b.x - a.x), d: a.d + w * (b.d - a.d) }
+    }
+  }
+  return found
+}
+
+// If the original outside is a short box at the back line, try to
+// recover all three from the libero and the other outside's shirt.
+function restoreFarCourt(track: ReceptionTrack, three: Three) {
+  const { F, L, B } = three
+  if (!F.color || !L.color || !B.color || unlike(F.color, B.color) <= OTHER_SHIRT ||
+    unlike(B.color, L.color) < 150 || B.d < 8.5) return
+  const start = Math.round((track.at - track.from) / track.step)
+  const initial = track.frames[start]
+  if (!initial) return
+  const backColor = B.color, liberoColor = L.color
+  const choices = initial.filter(p => p.x >= 0 && p.x <= COURT_W && p.d >= 5 && p.d <= HALF_L &&
+    unlike(p.color, backColor) < 90 && far(p, B) > 1.5 && far(p, L) > 1.5)
+  const stable = choices.filter(front => track.frames[start + 1]?.some(p => far(p, front) < 0.5 && unlike(p.color, front.color) < 90))
+  if (stable.length !== 1) return
+  const front = stable[0]
+  const seed = (s: Slot, p: Person): Dot => ({ ...p, box: three[s].box })
+  const back = initial.find(p => far(p, B) < 0.4 && unlike(p.color, B.color!) < 90)
+  const libero = initial.find(p => far(p, L) < 0.4 && unlike(p.color, liberoColor) < 90)
+  if (!back || !libero) return
+  const frames = track.frames.map(frame => frame.map(p => p.estimatedDepth === undefined ? p : { ...p, d: p.estimatedDepth }))
+  return { track: { ...track, frames }, three: { F: seed('F', front), L: seed('L', libero), B: seed('B', back) } }
+}
+
+// An outside can disappear behind a blocker while an adjacent player
+// remains visible. Bridge only a short gap with consistent horizontal
+// position and two separate detections of the partially hidden player.
+function bridgeFarOcclusion(path: Spot[], track: ReceptionTrack, shirt: number[]) {
+  for (let i = 2; i + 2 < path.length; i++) {
+    const last = path[i - 1]
+    if (far(path[i], last) < 1 || Math.abs(last.x - path[i - 2].x) > 0.4) continue
+    if (!track.frames.slice(i - 2, i).some(frame => frame.some(p => far(last, p) < 0.3 && unlike(p.color, shirt) < 100))) continue
+    const matches: { frame: number; point: Spot }[] = []
+    for (let j = i; j <= Math.min(i + 5, path.length - 1); j++) {
+      const candidates = track.frames[j].filter(p => p.estimatedDepth !== undefined &&
+        Math.abs(p.x - last.x) < 0.45 && Math.abs(p.estimatedDepth - last.d) < 2.5)
+      if (candidates.length !== 1) continue
+      const p = candidates[0]
+      if (p.estimatedDepth !== undefined) matches.push({ frame: j, point: { x: p.x, d: p.estimatedDepth } })
+    }
+    if (matches.length < 2 || far(matches[0].point, matches[1].point) > 0.6) continue
+    const { frame, point } = matches[0]
+    const targetDepth = (point.d + last.d) / 2
+    for (let j = i; j <= frame; j++) {
+      const w = (j - i + 1) / (frame - i + 1)
+      path[j] = { x: last.x + (point.x - last.x) * w, d: last.d + (targetDepth - last.d) * w }
+    }
+    i = frame
+  }
+}
+
+// A crouching receiver's box can extend towards the camera when the
+// feet remain planted. Blend small depth shifts with recent positions.
+function stabilizeDepth(path: Spot[]) {
+  return path.map((p, i) => {
+    if (i < 5) return p
+    const recent = path.slice(i - 5, i)
+    if (recent.some(q => Math.abs(q.x - p.x) > 0.6)) return p
+    const d = median(recent.map(q => q.d))
+    if (d - p.d < 0.35 || d - p.d > 1.2) return p
+    return { x: p.x, d: (p.d + d) / 2 }
+  })
+}
+
+// When the two OH paths cross, look for a stationary overlapping box
+// in the original lane. Require agreement across several frames.
+function resolveOverlap(track: ReceptionTrack, three: Three, paths: Paths) {
+  const { F, B } = three
+  if (!F.color || !B.color || unlike(F.color, B.color) > 100 || Math.abs(F.x - B.x) < 1) return
+  const start = Math.round((track.at - track.from) / track.step)
+  const direction = Math.sign(B.x - F.x)
+  const crossing = paths.F.findIndex((p, i) => i > start && (p.x - paths.B[i].x) * direction > 0.5)
+  if (crossing < 0) return
+  const color = F.color
+  const observations = track.frames.map(frame => {
+    const candidates = frame.filter(p => p.overlapDepth !== undefined && Math.abs(p.x - F.x) < 1.25 &&
+      unlike(p.color, color) < 90 && (p.x - B.x) * direction < -1)
+    return candidates.length === 1 ? candidates[0] : undefined
+  })
+  const visible = observations.slice(Math.max(start, crossing - 5), crossing + 2)
+    .filter((p): p is Person & { overlapDepth: number } => p?.overlapDepth !== undefined)
+  if (visible.length < 3 || visible.some(p => Math.abs(p.x - visible[0].x) > 0.4)) return
+  const depth = median(visible.map(p => p.overlapDepth))
+  if (visible.some(p => Math.abs(p.overlapDepth - depth) > 0.8)) return
+  // The inferred depth is already a floor point, so use it after the
+  // correction for the bottom edge of ordinary detection boxes.
+  const x = median(visible.map(p => p.x))
+  for (let i = Math.max(start, crossing - 5); i < Math.min(crossing + 6, paths.F.length); i++) {
+    const p = observations[i]
+    if (p && Math.abs(p.x - x) < 0.4) paths.F[i] = { x: p.x, d: depth }
+    else if (i >= crossing && far(paths.F[i], { x, d: depth }) > 1.5) paths.F[i] = { x, d: depth }
+  }
+}
+
+// Convert the bottom edge of the detected box towards the midpoint of the feet.
+// Perspective magnifies the same vertical pixel bias on the far court.
+// Keep the raw court coordinates intact for matching, caching and manual edits.
+export function receptionPaths(track: ReceptionTrack, three: Three, k: Pick<ServeTarget, 'near' | 'opBack'>, fixed = false): Paths {
+  const restored = !k.near && !fixed ? restoreFarCourt(track, three) : undefined
+  if (restored) {
+    track = restored.track
+    three = restored.three
+  }
+  const anchor = fixed ? undefined : separated(track, three, k.opBack)
+  const paths = anchor ? follow({ ...track, at: anchor.at }, anchor.three, k.opBack, true) : follow(track, three, k.opBack)
+  if (restored) {
+    // With limited visibility, the back line can pull a short box too
+    // far from the net. Use the nearest reliable prior for stationary feet.
+    for (const s of ['F', 'B'] as const) {
+      const path = paths[s]
+      const first = Math.round((track.at - track.from) / track.step)
+      const origin = path[first]
+      for (let i = first + 1; i < path.length; i++) {
+        const p = path[i]
+        if (Math.abs(p.x - origin.x) > 0.6 || origin.d > 8.5) break
+        if (p.d > origin.d + 0.5) path[i] = { ...p, d: (p.d + origin.d) / 2 }
+      }
+    }
+  }
+  if (!fixed && !anchor && !k.near && !restored) {
+    for (const s of ['F', 'B'] as const) {
+      const color = three[s].color
+      if (color) {
+        paths[s] = stabilizeDepth(paths[s])
+        bridgeFarOcclusion(paths[s], track, color)
+      }
+    }
+  }
+  if (!fixed && !anchor) recoverLibero(track, three, paths, !k.near)
+  const recovered = !fixed && !anchor ? recoverPassers(track, three, paths) : undefined
+  for (const s of SLOTS) {
+    if (!fixed && k.near) paths[s] = smoothDepth(paths[s])
+    if (three[s].guess && !anchor && !recovered?.has(s)) paths[s] = paths[s].map(() => three[s])
+    else if (!fixed) paths[s] = paths[s].map(({ x, d }) => ({ x, d: d + (k.near ? -0.15 : restored ? 0 : 0.35) }))
+  }
+  if (!fixed && !anchor && !k.near && !restored) resolveOverlap(track, three, paths)
+  return paths
 }

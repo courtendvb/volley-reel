@@ -1,0 +1,40 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>SyncScout ｜ プレーの時刻と位置</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171e;color:#edf3f7;font:14px "Yu Gothic UI",sans-serif;--green:#65e5c0}
+header,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{border-bottom:1px solid #34414b;padding:12px 2%}strong{font:bold 21px Arial;letter-spacing:-1px}em{color:var(--green);font-style:normal}
+button,label{background:#222e38;border:1px solid #3c4b58;border-radius:7px;padding:8px 12px;color:inherit;cursor:pointer;font:inherit}
+button:hover,label:hover{background:#344353}button:disabled{opacity:.46;cursor:default}
+.primary{background:var(--green);color:#0a2722;font-weight:700}button.primary:hover{background:#93f3d7}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:14px 2%;max-width:1740px;margin:auto}
+aside{background:#19242e;padding:16px;border-radius:12px}small,span{color:#adc0cf}small{font-size:12px}
+.push{margin-left:auto}h2{margin:0;font-size:18px}p{line-height:1.6;margin:10px 0}
+#stage{position:relative;width:100%;max-width:calc((100vh - 278px)*1.77778);margin:12px auto;background:#05090b;aspect-ratio:16/9}
+img,canvas{position:absolute;width:100%;height:100%;inset:0}canvas{cursor:crosshair;touch-action:none}
+#seek{width:100%;accent-color:var(--green);margin:5px 0 12px}#time{font:15px monospace;color:white}
+#list{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0}
+#list button{padding:5px 0;font-size:12px}.done{color:var(--green);background:#143c36}.skip{color:#ffbf72}.here{outline:2px solid white}
+#players button{width:100%;text-align:left;margin:4px 0;border-left:5px solid var(--c)}
+#players .selected{outline:1px solid var(--c);background:#324353}hr{border:0;border-top:1px solid #374652;margin:15px 0}
+#jump button{padding:6px 9px;margin-right:5px}#jump .up{background:#f3c06a;color:#121c24}
+#message{color:#ffcb7b;min-height:18px}footer{margin-top:10px}#title{color:white}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 245px;gap:9px}aside{padding:10px}button,label{padding:6px 8px}}
+@media(max-width:760px){main{display:block}#stage{max-width:none}aside{margin-top:12px}}
+</style>
+<header><strong>Sync<em>Scout</em></strong>　プレーの時刻と位置 <small id="save" class="push"></small>
+<label>進捗を復元<input id="restore" type="file" accept=".json" hidden></label><button id="download" class="primary">進捗・結果を保存 ↓</button></header>
+<main><section>
+<div class="row"><h2 id="title"></h2><em id="side"></em><span class="push" id="time"></span></div>
+<div id="stage"><img id="pic" draggable="false"><canvas id="overlay" width="1440" height="810"></canvas></div>
+<div class="row"><button id="play">▶ 再生</button><button id="back">−1</button><button id="forward">＋1</button><button id="guess">候補時刻へ</button><span id="delta"></span><button class="push" id="hide">印を隠す H</button></div>
+<input type="range" id="seek" min="0" step="1" aria-label="映像のコマ">
+<footer><button id="prev">前へ</button><button id="next">次へ</button><button id="undo">元に戻す</button><button class="push" id="skip">保留 S</button><button class="primary" id="ok">確認して次へ　Enter</button></footer>
+<p id="message" role="status"></p><small>← → で1コマ、Shift で5コマずつ移動。スペースで再生・停止。<span id="positionNote">位置の修正はそのコマにだけ残ります。</span></small>
+</section><aside>
+<div class="row"><b id="progress"></b><small class="push" id="status"></small></div><div id="list"></div>
+<hr><b>① 時刻を合わせる</b><p id="tip"></p>
+<div id="positionHelp"><b>② 位置を確認する</b><p id="how"></p><div id="players"></div>
+<div id="jump"></div><p><small>番号キーで選び、映像をクリックして修正。印のドラッグも可能です。見えない選手は「不明」にできます。</small></p>
+<button id="unknown">選択した位置を不明にする</button></div>
+</aside></main>

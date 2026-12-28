@@ -74,6 +74,9 @@ export function oneAtATime<T, R>(work: (item: T) => Promise<R>, hold: () => bool
   return (item, urgent = false) => new Promise((done, fail) => { line.push({ item, urgent, done, fail }); next() })
 }
 
+// Share the detector's pause policy with other background video reads.
+export const backgroundHeld = () => held()
+
 const opened = new Map<string, Promise<Model>>()
 
 // `from`: a file beside the node_modules that hold onnxruntime-node.

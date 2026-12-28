@@ -11,7 +11,7 @@ import { writeJSON } from '../main/store' // whole or not at all: the screen rea
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, PlayerRole, Side } from '../shared/types'
 import { modelPath, openDetector, runtimePath } from './blockDetect.ts'
-import { blockStamp, blockTargets, matchShift, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
+import { BLOCK_ROW_VERSION, blockStamp, blockTargets, matchShift, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRow, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
 
 interface Stored extends BlockData { stamp: string }
 interface StoredTrack { stamp: string; track: BlockTrack }
@@ -133,18 +133,31 @@ export class BlockJob {
   async run(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, defend: Side | null, emit: (e: BlockEvent) => void): Promise<void> {
     if (this.ctl) throw new Error(t('解析中です。終わるか、中止してからもう一度試してください'))
     const court = this.check(m)
-    const opening = this.open()
     const ctl = new AbortController()
     this.ctl = ctl
     let error: string | undefined
     try {
-      const done = new Set((await this.load(m)).rows.map(r => r.fp))
+      const stored = await this.load(m)
+      const done = new Map(stored.rows.map(r => [r.fp, r]))
+      const shift = matchShift(stored.rows.map(r => r.blockTime - r.time))
+      const refreshed = new Map<string, BlockRow>()
       const todo: BlockTarget[] = []
       for (const k of blockTargets(dvw, court, m.offsetSec, roles)) {
-        if ((!defend || k.side !== defend) && !(done.has(k.fp) && await this.kept(m, k))) todo.push(k)
+        ctl.signal.throwIfAborted()
+        if (defend && k.side === defend) continue
+        const track = await this.kept(m, k)
+        if (!track) todo.push(k)
+        else if (done.get(k.fp)?.v !== BLOCK_ROW_VERSION) refreshed.set(k.fp, readRow(k, track, shift))
+      }
+      if (refreshed.size) {
+        ctl.signal.throwIfAborted()
+        await this.change(m, s => {
+          s.rows = [...s.rows.filter(r => !refreshed.has(r.fp)), ...refreshed.values()]
+        })
+        for (const row of refreshed.values()) emit({ kind: 'row', matchId: m.id, done: 0, total: todo.length, row })
       }
       this.now = { matchId: m.id, done: 0, total: todo.length }
-      await opening
+      if (todo.length) await this.open()
       // The next attack's frames are taken out of the video while the model is at this one's.
       const start = (i: number) => {
         const p = i < todo.length ? this.read(m, court, todo[i], ctl.signal, false) : null

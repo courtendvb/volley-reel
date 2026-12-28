@@ -327,6 +327,7 @@ export interface Api {
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
   onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
   // レセプション位置 (チーム専用; internal/receptionJob.ts)
+  receptionTiming(matchId: string, fp: string): Promise<import('../internal/serveTiming').TimingHint | null>
   receptionAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
   receptionState(matchId: string): Promise<ReceptionState>
   receptionStart(matchId: string): Promise<void> // in the background: onReceptionEvent

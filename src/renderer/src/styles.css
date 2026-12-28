@@ -2017,6 +2017,8 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-fields { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
 .track-fields p { margin: 0; font-size: var(--fs-label); }
 .track-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: var(--fs-title); }
+.track-who select { font-size: var(--fs-title); font-weight: 600; max-width: 220px; }
+.track-who select.mine { color: var(--primary); }
 .track-who code { color: var(--faint); font-size: var(--fs-label); }
 .track-change { display: flex; align-items: center; gap: var(--space-4); }
 .track-had { color: var(--sub); font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -2025,7 +2027,7 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-change button:not(.link) { min-height: var(--control-lg); }
 .track-change .field-label { width: auto; min-width: 64px; flex: none; white-space: nowrap; }
 .track-change .segmented button { min-width: 36px; font-variant-numeric: tabular-nums; }
-.track-court { flex: none; width: 148px; height: 148px; cursor: crosshair; touch-action: none; }
+.track-court { flex: none; width: 186px; height: 167px; cursor: crosshair; touch-action: none; }
 .track-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .05; }
 .track-court path { stroke: var(--border-strong); stroke-width: .03; }
 .track-court path.net { stroke: var(--text); stroke-width: .15; }

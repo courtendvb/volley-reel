@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointOf, withLineEdit, zoneOfClick } from '../shared/codeEdit'
 import { homography, project, shownAbove, type CourtFit } from '../shared/courtGeometry'
 import type { Play } from '../shared/types'
-import { PLACE_FRAMES, PLACE_H, PLACE_W, ballHeight, floorOfSpot, placeCode, placeFixes, placeOf, setItems, setKinds, spotIn, spotOf, spotOnHalf, teamShirts, zoneOfSpot, type Around, type Body } from './setPlace'
+import { editedCode, takenAsRead, withSetter, PLACE_FRAMES, PLACE_H, PLACE_W, ballHeight, floorOfSpot, placeCode, placeFixes, placeOf, setItems, setKinds, spotIn, spotOf, spotOnHalf, teamShirts, zoneOfSpot, type Around, type Body } from './setPlace'
 import type { TempoRow } from './setTempo'
 
 const court: CourtFit = { corners: [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 }, { x: 0.15, y: 0.95 }, { x: 0.85, y: 0.95 }], nearSet1: '*' }
@@ -59,6 +59,49 @@ describe('where a set on the far side was made', () => {
     expect(two(2.2)).toBe(false)
     expect(placeOf(court, set(3, [person(0.5, 3)]), { '*': RED, a: BLUE })?.clear).toBe(true)
     expect(placeOf(court, set(3, [person(0.5, 3, RED)]), { '*': RED, a: BLUE })?.clear).not.toBe(true)
+  })
+})
+
+describe('who made a set, put right', () => {
+  const play = (code: string, more: Partial<Play> = {}) => ({ id: 0, line: 0, fingerprint: 'f0', code, jersey: +code.slice(1, 3), side: code[0], skill: 'E', cells: { start: '', end: '' }, ...more } as Play)
+  const row = (across: number) => ({ fp: 'a0', setFp: 'f0', along: across, sure: true, setSure: true, place: { across, off: 1, clear: true } } as TempoRow)
+  const item = (p: Play, across: number) => setItems({ plays: [p] }, [row(across)], [])[0]
+
+  it('changes the number alone when the zone read is not taken', () => {
+    const i = item(play('*21EH+KAF~3B'), 6.9)
+    expect(i.kind).toBe('differs')
+    expect(editedCode(i, withSetter(i, undefined, 7, false), true)).toEqual({ play: i.play, to: '*07EH+KAF~3B' })
+  })
+
+  it('goes with a zone put right too, in either order, and is nothing when put back', () => {
+    const i = item(play('*21EH+KAF~3B'), 5), zone = { zone: '2C', spot: null }
+    expect(editedCode(i, withSetter(i, zone, 7, true), false)?.to).toBe('*07EH+KAF~2C')
+    expect(editedCode(i, withSetter(i, withSetter(i, undefined, 7, false), 21, false), true)).toBeNull()
+  })
+
+  it('takes the zone read along when it was to be written', () => {
+    const i = item(play('*21EH+KAF'), 5.2)
+    expect(editedCode(i, withSetter(i, undefined, 7, true), false)?.to).toBe('*07EH+KAF~3B')
+    const unsure = { ...i, clear: false }
+    expect(editedCode(unsure, withSetter(unsure, undefined, 7, false), false)?.to).toBe('*07EH+KAF')
+  })
+
+  it('is written as read from the start, if only the sub-zone differs, but not when unclear or put right by hand', () => {
+    const as = (code: string, across: number, more: Partial<Play> = {}, r: Partial<TempoRow> = {}) => takenAsRead(setItems({ plays: [play(code, more)] }, [{ ...row(across), ...r }], [])[0])
+    expect(as('*21EH+KAF', 5.2)).toBe(true)
+    expect(as('*21EH+KAF~3B', 6.9)).toBe(true)
+    expect(as('*21EH+KAF~3C', 5.2)).toBe(true)
+    expect(as('*21EH+KAF~3B', 5.2)).toBe(false)
+    expect(as('*21EH+KAF~3C', 5.2, {}, { place: { across: 5.2, off: 1, clear: false } })).toBe(false)
+    expect(as('*21EH+KAF~3C', 5.2, {}, { sure: false })).toBe(false)
+    expect(as('*21EH+KAF~3C', 5.2, { original: '*21EH+KAF' })).toBe(false)
+    expect(as('*07EH+KAF~3B', 6.9, { original: '*21EH+KAF~3B' })).toBe(false)
+    expect(as('*07EH+KAF', 5.2, { original: '*21EH+KAF' })).toBe(true)
+  })
+
+  it('leaves the zone still to be put right', () => {
+    expect(item(play('*07EH+KAF', { original: '*21EH+KAF' }), 5.2).kind).toBe('blank')
+    expect(item(play('*07EH+KAF~3B', { original: '*21EH+KAF~3B' }), 5).kind).toBe('fixed')
   })
 })
 
@@ -134,6 +177,20 @@ describe('every set of a match', () => {
       expect(floorOfSpot(s, near).y).toBeCloseTo(floor.y)
     }
     expect(spotOnHalf({ x: 0.5, y: 0.3 }, true).v).toBeLessThan(0.5) // beyond the net: at it
+  })
+
+  it('may be off the court, as far as a click goes, in the nearest zone', () => {
+    for (const near of [true, false]) {
+      const s = spotOnHalf(near ? { x: 1.1, y: 1.05 } : { x: -0.1, y: -0.05 }, near)
+      expect(zoneOfSpot(s)).toBe('1A')
+      expect(floorOfSpot(s, near).x).toBeCloseTo(near ? 1.1 : -0.1)
+      const fix = placeCode({ code: '*21EH+KAF' } as Play, '1A', s, true), back = pointOf(fix.start)!
+      expect(fix.to).toBe('*21EH+KAF~1A')
+      expect(Math.abs(back.u - 1.1) * 9).toBeLessThan(0.1)
+      expect(Math.abs(back.v + 0.05) * 18).toBeLessThan(0.13)
+    }
+    const far = spotOnHalf({ x: 3, y: 3 }, true), kept = pointOf(placeCode({ code: '*21EH+KAF' } as Play, '1A', far, true).start)!
+    expect(Math.abs(kept.u - far.u) * 9).toBeLessThan(0.13)
   })
 
   it('reads the far half turned round, its front row next to the net', () => {

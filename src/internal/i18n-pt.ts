@@ -148,6 +148,7 @@ export const INTERNAL_PT: Record<string, string> = {
   "打点まで（秒）": "Até o ataque (s)",
   "真ん中の半分": "Metade central",
   "セットの位置": "Local do levantamento",
+  "トスを上げた選手": "Quem levantou a bola",
   "1本ずつ": "Um por um",
   "セットの瞬間": "No levantamento",
   "打点": "No ataque",

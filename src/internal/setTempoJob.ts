@@ -13,6 +13,7 @@ import { writeJSON } from '../main/store'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { setKinds, teamShirts, placeOf, type Body } from './setPlace.ts'
+import { askThread, ThreadGone } from './askThread.ts'
 import { openPlaces } from './setPlaceDetect.ts'
 import { openBallReader, type BallReader } from './ballDetect.ts'
 import { runtimePath } from './blockDetect.ts'
@@ -117,12 +118,8 @@ export class SetTempoJob {
       this.now = { matchId: m.id, done: 0, total }
       emit({ kind: 'progress', ...this.now })
       const w = worker = makeWorker({ workerData: { corners: m.court.corners } })
-      let answer: { done: (f: Measured[]) => void; fail: (e: Error) => void } | null = null
-      const lose = (e: Error) => { answer?.fail(e); answer = null }
-      w.on('message', ({ found, error: e }: { found?: Measured[]; error?: string }) => { if (e) lose(new Error(e)); else { answer?.done(found!); answer = null } })
-      w.on('error', e => lose(e as Error))
-      w.on('exit', () => lose(new Error('the timing thread stopped')))
-      const ask = (msg: unknown) => new Promise<Measured[]>((done, fail) => { answer = { done, fail }; w.postMessage(msg) })
+      const ask = askThread<Measured[]>(w)
+      ctl.signal.addEventListener('abort', () => void w.terminate(), { once: true }) // 中止 waits for no answer
       const d = this.dir()!
       const open = () => (reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model()))
 
@@ -151,7 +148,10 @@ export class SetTempoJob {
       }
       await working
     } catch (e) {
-      if (!ctl.signal.aborted) error = (e as Error).message
+      if (!ctl.signal.aborted) {
+        console.error(e)
+        error = e instanceof ThreadGone ? t('解析の処理が止まりました。もう一度解析し、それでも止まるときはアプリを開き直してください') : (e as Error).message
+      }
     } finally {
       ;(reader as BallReader | null)?.close()
       void (worker as Worker | null)?.terminate()

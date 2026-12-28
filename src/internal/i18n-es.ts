@@ -89,6 +89,7 @@ export const INTERNAL_ES: Record<string, string> = {
   "ネットから{0}m": "a {0} m de la red",
   "解析中です。終わるか、中止してからもう一度試してください": "Hay una lectura en curso. Inténtalo cuando termine o después de detenerla",
   "解析に使うモデルが、このPCにありません": "El modelo para la lectura no está en este equipo",
+  "解析の処理が止まりました。もう一度解析し、それでも止まるときはアプリを開き直してください": "La lectura se detuvo. Vuelve a leer y, si se detiene otra vez, abre la aplicación de nuevo",
   "先にコートの四隅を合わせてください": "Ajusta primero las cuatro esquinas de la cancha",
   "サーブが見つかりません": "No se encuentra el saque",
   "ブロック位置": "Posiciones de bloqueo",

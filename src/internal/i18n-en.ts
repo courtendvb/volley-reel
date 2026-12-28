@@ -89,6 +89,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "ネットから{0}m": "{0} m from net",
   "解析中です。終わるか、中止してからもう一度試してください": "A read is running. Try again when it ends or after stopping it",
   "解析に使うモデルが、このPCにありません": "The model used for reading is not on this computer",
+  "解析の処理が止まりました。もう一度解析し、それでも止まるときはアプリを開き直してください": "The reading stopped. Read again, and if it stops again, reopen the app",
   "先にコートの四隅を合わせてください": "Set the four corners of the court first",
   "サーブが見つかりません": "The serve was not found",
   "ブロック位置": "Block positions",

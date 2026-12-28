@@ -19,6 +19,8 @@ export type ScoutSource = { line: number; original: string; insert?: undefined; 
 
 export interface ScoutEdits { edits?: CodeEdit[]; inserts?: ScoutInsert[] }
 
+export interface CodePatch { line: number; from: string; to?: string; start?: string | null; end?: string | null } // see withLineEdit
+
 // The edits after one line's code and / or clicks are set. to: the new code (the file's: no code change; '': the
 // line taken out); start / end: a cell, or null for the file's click again. An edit that changes nothing goes.
 export function withLineEdit(edits: CodeEdit[] | undefined, line: number, from: string, patch: { to?: string; start?: string | null; end?: string | null }): CodeEdit[] {

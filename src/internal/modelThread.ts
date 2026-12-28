@@ -55,6 +55,7 @@ type Waiting = { done: (data: Float32Array) => void; fail: (e: Error) => void }
 // Whether the frames of a run (not urgent) are to wait: the user's own heavy work is running.
 let held: () => boolean = () => false
 export function holdBackground(check: () => boolean): void { held = check }
+export const backgroundHeld = (): boolean => held()
 const RECHECK_MS = 500 // how often a waiting run looks again
 
 // One thing at a time through `work`: the urgent ones first, else as they came. While `hold` says so, only

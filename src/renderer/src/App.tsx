@@ -96,6 +96,7 @@ import { courtCorners } from '../../shared/reportBoard'
 import { APP_NAME } from '../../shared/edition'
 import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
+import type { CodeFix } from '../../internal/setPlace'
 import { BlockMarkSettings } from '../../internal/BlockMarkSettings'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
@@ -579,6 +580,19 @@ export function App() {
       if (extra.end !== undefined) { if (own(extra.end)) next.end = own(extra.end); else delete next.end }
       void scoutChange(r.matchId, () => api.setInsert(r.matchId, next))
     } else void scoutChange(r.matchId, () => api.setCodeEdit(r.matchId, p.line!, p.original ?? p.code, { to, ...cells }))
+  }
+  // Several codes of a match at once (分析「セットのタイミング」), taken back together from the notice.
+  const fixCodes = (matchId: string, fixes: CodeFix[]) => {
+    const edit = (list: { play: Play; to: string; start?: string | null; end?: string | null }[], done?: () => void) => scoutChange(matchId, async () => {
+      const info = await api.setCodeEdits(matchId, list.map(({ play: p, ...patch }) => ({ line: p.line!, from: p.original ?? p.code, ...patch })))
+      done?.()
+      return info
+    })
+    const before = fixes.map(({ play }) => {
+      const was = matches[matchId]?.codeEdits?.find(e => e.line === play.line)
+      return { play, to: was?.to ?? play.original ?? play.code, start: was?.start ?? null, end: was?.end ?? null }
+    })
+    return edit(fixes, () => setActionNotice({ text: t('{0} 本のコードを書き換えました', fixes.length), undo: () => void edit(before) }))
   }
   // A play taken out, put back (right-click on its faded row).
   const restorePlay = (r: PlayRef) => {
@@ -2155,7 +2169,7 @@ export function App() {
         </div>
       )}
       {analysisOpen && project && (
-        <AnalysisDialog season={season ?? mainSeason(analysisMatches, seasons)} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
+        <AnalysisDialog season={season ?? mainSeason(analysisMatches, seasons)} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)} onFix={fixCodes}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)

@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import { pointOf, withLineEdit, zoneOfClick } from '../shared/codeEdit'
+import { homography, project, type CourtFit } from '../shared/courtGeometry'
+import type { Play } from '../shared/types'
+import { PLACE_FRAMES, PLACE_H, PLACE_W, placeCode, placeFixes, placeOf, teamShirts, type Around, type Body } from './setPlace'
+import type { TempoRow } from './setTempo'
+
+const court: CourtFit = { corners: [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 }, { x: 0.15, y: 0.95 }, { x: 0.85, y: 0.95 }], nearSet1: '*' }
+const RED = [30, 30, 200], BLUE = [200, 60, 30]
+const body = (u: number, v: number, color: number[], h = 150): Body => { const p = project(homography(court.corners), u, v); return { x0: p.x * PLACE_W - 25, x1: p.x * PLACE_W + 25, y1: p.y * PLACE_H, y0: p.y * PLACE_H - h, color } }
+
+describe('where a set was made', () => {
+  const others = [body(0.2, 0.7, RED), body(0.8, 0.8, RED), body(0.3, 0.9, RED), body(0.6, 0.8, RED), body(0.2, 0.3, BLUE), body(0.8, 0.2, BLUE), body(0.5, 0.25, BLUE), body(0.4, 0.3, BLUE)]
+  const at = (setter: Body, near = true): Around => ({ side: near ? '*' : 'a', near, ball: { x: (setter.x0 + 25) / PLACE_W, y: (setter.y0 - 5) / PLACE_H }, frames: Array.from({ length: PLACE_FRAMES }, () => [...others, setter]) })
+
+  it('takes the feet of the one under the ball, as the setting team sees its half', () => {
+    const s = at(body(0.75, 0.5 + 2 / 18, RED)), p = placeOf(court, s, teamShirts(court, [s]))!
+    expect(p.across).toBeCloseTo(6.75, 1)
+    expect(p.off).toBeCloseTo(2, 1)
+    expect(p.clear).toBe(true)
+    const far = at(body(0.25, 0.5 - 2 / 18, BLUE), false)
+    expect(placeOf(court, far, teamShirts(court, [far]))!.across).toBeCloseTo(6.75, 1) // the far team's left is the camera's right
+  })
+
+  it('says when far-side feet are hidden, and finds no one where there is none', () => {
+    const whole = body(0.5, 0.5 - 1 / 18, BLUE), cut = { ...whole, y1: whole.y1 - 70 }
+    expect(placeOf(court, at(cut, false), null)?.clear).toBe(false)
+    expect(placeOf(court, { ...at(whole), frames: Array.from({ length: PLACE_FRAMES }, () => []) }, null)).toBeNull()
+  })
+})
+
+describe('the codes to put it in', () => {
+  const play = (id: number, code: string, more: Partial<Play> = {}) => ({ id, line: id, fingerprint: `f${id}`, code, skill: 'E', cells: { start: '', end: '' }, ...more } as Play)
+  const row = (id: number, across: number, off: number, more: Partial<TempoRow> = {}) => ({ fp: `a${id}`, setFp: `f${id}`, along: across, sure: true, setSure: true, place: { across, off, clear: true }, ...more } as TempoRow)
+
+  it('lists the missing zones, and those clearly elsewhere along the net', () => {
+    const plays = [play(0, '*21EH+KAF'), play(1, 'a06ET+KAF~3B'), play(2, '*06EM+KAF~3B'), play(3, '*06EM+KAF~8B'), play(4, '*06EM+KAF~3B', { original: '*06EM+KAF~2B' }), play(5, '*06EH+~~B~2A')]
+    const rows = [row(0, 5.2, 0.8), row(1, 6.9, 1), row(2, 6.3, 1), row(3, 5, 1), row(4, 1, 1), row(5, 11, 2)] // 2: too little; 3: only the depth; 4: corrected by hand; 5: off the court beside its own zone
+    const fixes = placeFixes({ plays }, rows, [])
+    expect(fixes.map(f => [f.play.id, f.kind, f.had, f.has])).toEqual([[0, 'blank', '', '3B'], [1, 'differs', '3B', '2C']])
+    expect(placeFixes({ plays }, [row(0, 5.2, 0.8, { setSure: false }), row(1, 6.9, 1, { sure: false }), row(0, 5, 1, { place: null })], [])).toEqual([])
+  })
+
+  it('takes a set no attack followed only where the zone is missing, and never as clear', () => {
+    const plays = [play(0, 'a12EO+'), play(1, 'a12EO+~~~~9A')], lone = [row(0, 4, 2), row(1, 1, 2)]
+    expect(placeFixes({ plays }, [], lone).map(f => [f.play.id, f.kind, f.has, f.clear])).toEqual([[0, 'blank', '3D', false]])
+  })
+
+  it('writes the zone, and the click where this scout has them', () => {
+    const [f] = placeFixes({ plays: [play(0, '*21EH+KAF')] }, [row(0, 5.2, 0.8)], [])
+    expect(placeCode(f, '3B', false)).toEqual({ play: f.play, to: '*21EH+KAF~3B' })
+    const read = placeCode(f, '3B', true), typed = placeCode(f, '7D', true)
+    expect(pointOf(read.start)!.u * 9).toBeCloseTo(5.2, 0)
+    expect(typed.to).toBe('*21EH+KAF~7D')
+    expect(zoneOfClick(pointOf(typed.start)!)).toEqual({ zone: 7, sub: 'D' })
+  })
+})
+
+describe('taken back', () => {
+  it('leaves no trace of the corrections', () => {
+    const was = '*21EH+KAF', put = withLineEdit(undefined, 7, was, { to: '*21EH+KAF~3B', start: '4959' })
+    expect(put).toHaveLength(1)
+    expect(withLineEdit(put, 7, was, { to: was, start: null, end: null })).toEqual([])
+  })
+})

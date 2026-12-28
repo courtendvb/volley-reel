@@ -140,6 +140,9 @@ const outside = (zone: string, across: number) => {
   return Math.max(c * 3 - x, x - (c + 1) * 3, 0)
 }
 
+// Put right by hand in more than who set it: then its zone is as someone wanted it.
+const placedByHand = (p: Play) => !!p.moved || (p.original !== undefined && p.original.slice(3) !== p.code.slice(3))
+
 // The sets whose code has no zone, and those whose zone the video puts elsewhere along the net. The depth alone
 // never makes a difference: hidden feet put it a zone off too often. A play corrected by hand stays as it is.
 // lone: the sets no attack followed. Their moment has less to hold on to (by eye 9 or 10 of 12 right), so they only
@@ -151,7 +154,7 @@ export function placeFixes(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone:
     const play = by.get(row.setFp)
     if (!row.place || !row.setSure || !play || play.skill !== 'E' || play.line === undefined || play.inserted) return []
     const parts = codeParts(play.code), blank = !parts.endZone
-    if (!blank && (alone.has(row) || !row.sure || play.original || play.moved || outside(parts.endZone, row.along) < CLEAR || outside(parts.endZone, row.place.across) < CLEAR)) return []
+    if (!blank && (alone.has(row) || !row.sure || placedByHand(play) || outside(parts.endZone, row.along) < CLEAR || outside(parts.endZone, row.place.across) < CLEAR)) return []
     const z = zoneOfClick(spotOf(row.place))
     return [{ row, play, kind: blank ? 'blank' : 'differs', had: parts.endZone + parts.endSub, has: `${z.zone}${z.sub}`, clear: row.place.clear && !alone.has(row) }]
   })
@@ -169,22 +172,29 @@ export const validPlace = (zone: string) => /^[1-9][A-D]?$/.test(zone)
 export interface SetItem { play: Play; row: SetSpot | null; kind: 'blank' | 'differs' | 'same' | 'waiting' | 'unread' | 'fixed'; had: string; has: string; clear: boolean }
 export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: SetSpot[], done: Set<string> | null = null): SetItem[] {
   const fixes = new Map(placeFixes(dvw, rows, lone).map(f => [f.play.fingerprint, f]))
-  const read = new Map([...lone, ...rows].map(r => [r.setFp, r]))
+  const read = new Map([...lone, ...rows].map(r => [r.setFp, r])), alone = new Set(lone)
   return dvw.plays.filter(p => p.skill === 'E' && p.line !== undefined && !p.inserted).map(play => {
     const fix = fixes.get(play.fingerprint), row = read.get(play.fingerprint) ?? null, parts = codeParts(play.code)
     const placed = row?.place && row.setSure ? zoneOfClick(spotOf(row.place)) : null
     const waiting = !!done && (!done.has(play.fingerprint) || (!!row?.setSure && row.place === undefined))
     return {
-      play, row, had: parts.endZone + parts.endSub, has: fix?.has ?? (placed ? `${placed.zone}${placed.sub}` : ''), clear: !!fix?.clear,
-      kind: play.original || play.moved ? 'fixed' : fix ? fix.kind : placed && parts.endZone ? 'same' : waiting ? 'waiting' : 'unread'
+      play, row, had: parts.endZone + parts.endSub, has: fix?.has ?? (placed ? `${placed.zone}${placed.sub}` : ''), clear: fix ? fix.clear : !!placed && !!row?.place?.clear && row.sure && !alone.has(row),
+      kind: placedByHand(play) ? 'fixed' : fix ? fix.kind : play.original && parts.endZone ? 'fixed' : placed && parts.endZone ? 'same' : waiting ? 'waiting' : 'unread'
     }
   })
 }
 
+// Whether the video says something else than the code, if only another sub-zone; and whether that is written
+// unless it is unticked: when it is clear, and never over a zone in a code already corrected by hand.
+export const readsOther = (i: SetItem) => i.kind !== 'fixed' && !!i.has && i.has !== i.had
+export const takenAsRead = (i: SetItem) => readsOther(i) && i.clear && !(i.play.original && i.had)
+
 // A floor point as the setting team sees its half (codeEdit.ts pointOf), from one of the whole court as the
-// camera sees it, and back. The net is the edge: a set is never put across it.
+// camera sees it, and back. It may be off the court as far as a scout's click goes (cellOf: 1.4 m); its zone is then
+// the nearest one. The net is the edge: a set is never put across it.
 export type Spot = { u: number; v: number }
-export const spotOnHalf = (f: Pt, near: boolean): Spot => ({ u: Math.max(0, Math.min(1, near ? f.x : 1 - f.x)), v: Math.max(0, Math.min(0.4999, near ? 1 - f.y : f.y)) })
+const OUT = 1.4
+export const spotOnHalf = (f: Pt, near: boolean): Spot => ({ u: Math.max(-OUT / 9, Math.min(1 + OUT / 9, near ? f.x : 1 - f.x)), v: Math.max(-OUT / 18, Math.min(0.4999, near ? 1 - f.y : f.y)) })
 export const floorOfSpot = (s: Spot, near: boolean): Pt => ({ x: near ? s.u : 1 - s.u, y: near ? 1 - s.v : s.v })
 export const zoneOfSpot = (s: Spot) => { const z = zoneOfClick(s); return `${z.zone}${z.sub}` }
 const fits = (p: Spot, zone: string) => zoneOfSpot(p).startsWith(zone)
@@ -199,5 +209,21 @@ export function spotIn(zone: string, read: Spot | null): Spot {
 export function placeCode(play: Play, zone: string, read: Spot | null, clicks: boolean): CodeFix {
   const to = partsCode({ ...codeParts(play.code), endZone: zone[0], endSub: zone[1] ?? '' })
   return clicks ? { play, to, start: cellOf(spotIn(zone, read)) } : { play, to }
+}
+
+// What is put right on a set: its zone, with the spot to click it at, and who made it. One not told stays.
+export interface SetEdit { zone: string; spot: Spot | null; jersey?: number }
+// Who made a set, changed. taken: the zone read was to be written, and still is; else the scout's own stays.
+export const withSetter = (i: SetItem, now: SetEdit | undefined, jersey: number, taken: boolean): SetEdit => ({
+  ...(now ?? (taken && i.has ? { zone: i.has, spot: i.row?.place ? spotOf(i.row.place) : null } : { zone: i.had, spot: null })),
+  jersey: jersey === i.play.jersey ? undefined : jersey
+})
+// The correction for an edited set, null when it changes nothing or the zone is not one.
+export function editedCode(i: SetItem, e: SetEdit, clicks: boolean): CodeFix | null {
+  const kept = e.zone === i.had && !e.spot
+  if (!kept && !validPlace(e.zone)) return null
+  const fix = kept ? { play: i.play, to: i.play.code } : placeCode(i.play, e.zone, e.spot, clicks)
+  const to = e.jersey === undefined ? fix.to : `${fix.to[0]}${String(e.jersey).padStart(2, '0')}${fix.to.slice(3)}`
+  return to === i.play.code && fix.start === undefined ? null : { ...fix, to }
 }
 export const setsHaveClicks = (dvw: Pick<ParsedDVW, 'plays'>) => dvw.plays.some(p => p.skill === 'E' && p.cells?.start)

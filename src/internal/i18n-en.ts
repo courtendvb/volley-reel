@@ -148,6 +148,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "打点まで（秒）": "To the hit (s)",
   "真ん中の半分": "Middle half",
   "セットの位置": "Where it was set",
+  "トスを上げた選手": "Who set the ball",
   "1本ずつ": "One by one",
   "セットの瞬間": "At the set",
   "打点": "At the hit",

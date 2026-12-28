@@ -64,7 +64,9 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
   const shownTeam = view === 'numbers' && team === 'both' ? 'ours' : team
   const items = useMemo(() => (team === 'both' ? every : every.filter(i => i.play.side === side)), [every, team, side])
   const excluded = new Set(state.excluded)
-  const rows = state.rows.filter(r => r.side === side).sort((a, b) => a.set - b.set)
+  // Who set it as the code says now: it may have been put right since the reading.
+  const setters = useMemo(() => new Map(m.d.plays.map(p => [p.fingerprint, p.jersey])), [m.d])
+  const rows = state.rows.filter(r => r.side === side).map(r => ({ ...r, setter: setters.get(r.setFp) ?? r.setter })).sort((a, b) => a.set - b.set)
   const counted = rows.filter(r => r.sure && !excluded.has(r.fp))
   const named = (side: string, jersey: number) => `${jersey} ${m.d.players[`${side}${jersey}`]?.lastName ?? ''}`.trim()
   const name = (jersey: number) => named(side, jersey)

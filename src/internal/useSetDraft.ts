@@ -2,11 +2,10 @@
 // fingerprint. Kept on this PC, so going to another tab, another match or out of the app loses nothing.
 import { useState } from 'react'
 import type { ServeEdit } from './serveRead.ts'
-import type { Spot } from './setPlace.ts'
+import type { SetEdit } from './setPlace.ts'
 
-export interface Edit { zone: string; spot: Spot | null }
 export interface Draft<E> { edits: Record<string, E>; ticks: Record<string, boolean> }
-export type SetDraft = Draft<Edit>
+export type SetDraft = Draft<SetEdit>
 export type ServeDraft = Draft<ServeEdit>
 
 // Without what was kept for these plays: written, or put back as it was read.
@@ -37,5 +36,5 @@ function drafts<E>(key: string) {
   return { get, change, use }
 }
 
-export const { get: setDraft, change: changeSetDraft, use: useSetDraft } = drafts<Edit>('vr.setDraft')
+export const { get: setDraft, change: changeSetDraft, use: useSetDraft } = drafts<SetEdit>('vr.setDraft')
 export const { use: useServeDraft } = drafts<ServeEdit>('vr.serveDraft')

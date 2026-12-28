@@ -98,15 +98,16 @@ export function TrackVideo({ match, play, moment, from, to, near, spot, ball, sa
   )
 }
 
-// A team's half as the video shows it: the net at the top for the near side, at the bottom for the far one.
+// A team's half as the video shows it, with the floor round it: the net at the top for the near side, at the bottom
+// for the far one.
 export function HalfCourt({ near, spot, label, onSpot }: { near: boolean; spot: Spot | null; label: string; onSpot: (s: Spot) => void }) {
-  const top = near ? 0.5 : 0, net = near ? 0 : 9, floor = spot && floorOfSpot(spot, near)
+  const top = near ? 0.5 : 0, y0 = near ? -0.5 : -1.8, net = near ? 0 : 9, floor = spot && floorOfSpot(spot, near)
   const place = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    onSpot(spotOnHalf({ x: ((e.clientX - r.left) / r.width * 10 - 0.5) / 9, y: top + ((e.clientY - r.top) / r.height * 10 - 0.5) / 18 }, near))
+    onSpot(spotOnHalf({ x: ((e.clientX - r.left) / r.width * 12.6 - 1.8) / 9, y: top + ((e.clientY - r.top) / r.height * 11.3 + y0) / 18 }, near))
   }
   return (
-    <svg className="track-court" viewBox="-0.5 -0.5 10 10" role="img" aria-label={label}
+    <svg className="track-court" viewBox={`-1.8 ${y0} 12.6 11.3`} role="img" aria-label={label}
       onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); place(e) }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
       <rect width="9" height="9" />
       <path d="M0 3H9M0 6H9M3 0V9M6 0V9" />

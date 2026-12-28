@@ -6,6 +6,7 @@ import type { ReportMatch } from '../shared/report'
 import type { MarkPatch } from '../shared/serveMark'
 import type { Match, Play } from '../shared/types'
 import { scoutSpot, serveFix, serveItems, servesHaveClicks, serveValues, type ServeEdit, type ServeItem } from './serveRead.ts'
+import { START_ZONES, startZone } from './serveStart.ts'
 import { spotIn, validPlace, zoneOfSpot, type CodeFix, type Spot } from './setPlace.ts'
 import { HalfCourt, TrackVideo, useKeys } from './TrackStage'
 import { useReceptionRows } from './useReceptionSpots.ts'
@@ -13,8 +14,8 @@ import { useServeReads } from './useServeReads.ts'
 import { useServeDraft, withoutPlays } from './useSetDraft.ts'
 
 // 「トラッキング」 › サーブ: a match's received serves, each with its hit and the reception's touch as read from the video,
-// and where it was received. Looked at one by one; the button writes the ticked ones: the times as the serve's marks
-// (the speed comes from them), the place over the serve's code and its reception's. Nothing is ticked from the
+// where it was hit from and where it was received. Looked at one by one; the button writes the ticked ones: the times as the serve's marks
+// (the speed comes from them), the places over the serve's code and its reception's. Nothing is ticked from the
 // start: of 43 hits read from the video 30 were within 0.15 s of marks made by hand, and 9 over half a second off.
 
 const BEFORE = 1, AFTER = 1 // seconds played before the hit and after the touch
@@ -74,6 +75,8 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
   const spot = v && validPlace(v.zone) ? spotIn(v.zone, v.spot ?? (item ? scoutSpot(item) : null)) : null
   const hit = v?.hit ?? (item ? scout(item) : 0), touch = v?.touch ?? hit + 1
   const seen = item?.read?.spot ?? null, seenZone = seen ? zoneOfSpot(seen) : ''
+  const stood = item?.read?.start ? startZone(item.read.start.u) : ''
+  const serverNear = !item || !match.court || nearSide(match.court, item.play) === item.play.side
   const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
   const time = (i: ServeItem, sec: number | undefined, own: boolean) => <td className={`num${own ? ' mine' : ''}`}>{sec === undefined ? <span className="track-none">–</span> : signed(sec - scout(i))}</td>
   const read = fps.filter(x => reads[x] !== undefined).length
@@ -112,7 +115,7 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
                       <td onClick={o => o.stopPropagation()}><input type="checkbox" aria-label={t('書き換える')} disabled={!fix(i)} checked={ticked(i) && !!fix(i)} onChange={o => tick(i, o.target.checked)} /></td>
                       <td className="num">{i.play.score.home}-{i.play.score.away}</td><td className="who">{name(i.play)}</td>
                       {time(i, x.hit, e?.hit !== undefined)}{time(i, x.touch, e?.touch !== undefined)}
-                      <td className={e?.zone !== undefined ? 'mine' : ''}>{x.zone || <span className="track-none">–</span>}</td><td><State i={i} /></td>
+                      <td><span className={e?.start !== undefined ? 'mine' : ''}>{x.start || '–'}</span> → <span className={e?.zone !== undefined ? 'mine' : ''}>{x.zone || '–'}</span></td><td><State i={i} /></td>
                     </tr>
                   ]
                 })}
@@ -135,6 +138,17 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
                 <div className="track-change">
                   <button onClick={() => { edit(item, { hit: now.current }); setAt('hit') }} title={t('再生位置をサーブのヒットにする')}>{t('ここをヒットに')}</button>
                   <button onClick={() => { edit(item, { touch: now.current }); setAt('touch') }} title={t('再生位置をレセプションのタッチにする')}>{t('ここをタッチに')}</button>
+                </div>
+                <div className="track-change">
+                  <span className="field-label">{t('打った位置')}</span>
+                  {/* As the video shows them: a server on the far side has zone 1 at the picture's left. */}
+                  <span className="segmented" role="radiogroup" aria-label={t('打った位置')}>
+                    {(serverNear ? START_ZONES : [...START_ZONES].reverse()).map(z => <button key={z} role="radio" aria-checked={v.start === z} className={v.start === z ? 'on' : ''} onClick={() => edit(item, { start: z })}>{z}</button>)}
+                  </span>
+                  {stood && stood !== v.start && <button onClick={() => edit(item, { start: stood })} title={t('打つ約1秒前に立っていた所です。隣のゾーンになることもあります')}>{t('映像の位置 {0}', stood)}</button>}
+                </div>
+                <div className="track-change">
+                  <span className="field-label">{t('受けた位置')}</span>
                   <span className="track-had">{item.had || t('空欄')}</span>
                   <span aria-hidden="true">→</span>
                   <input className={!v.zone || validPlace(v.zone) ? '' : 'bad'} aria-label={t('レセプションの位置')} value={v.zone} maxLength={2} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) { take(); e.currentTarget.blur() } }}

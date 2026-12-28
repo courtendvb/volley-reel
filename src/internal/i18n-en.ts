@@ -204,4 +204,7 @@ export const INTERNAL_EN: Record<string, string> = {
   "映像で受けた人の足元があった所です。1m以上ずれることもあります": "Where the receiver's feet were in the video. It can be over a metre off",
   "{0} 本のサーブを書き込みました": "Wrote {0} serves",
   "サーバー": "Server",
+  "打った位置": "Served from",
+  "受けた位置": "Received at",
+  "打つ約1秒前に立っていた所です。隣のゾーンになることもあります": "Where the server stood about a second before the hit. It can be the zone next to it",
 }

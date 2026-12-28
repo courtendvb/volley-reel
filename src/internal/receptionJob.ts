@@ -13,6 +13,8 @@ import { carryReception, SLIP_SEC } from './receptionCarry.ts'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
 import { contactSpot, COURT_W, HALF_L, pendingReceptions, receptionPaths, receptionTargets, settle, spotAt, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 import type { ServeRead } from './serveRead'
+import { serveStart } from './serveStart'
+import { openStarts } from './serveStartDetect'
 import { receptionTimingHint, serveTimingHint } from './serveTimingHint'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
@@ -22,7 +24,7 @@ const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet
 
 // 「トラッキング」's serves, each with the marks it was read under.
 interface KeptServes { stamp: string; serves: Record<string, { mark: string; read: ServeRead | null }> }
-const SERVES_VERSION = 1 // raise when the reading changes
+const SERVES_VERSION = 2 // raise when the reading changes
 const servesStamp = (m: Match) => `${SERVES_VERSION}|${ROW_VERSION}|${stampOf(m)}`
 const markKey = (m: Match, fp: string) => JSON.stringify([m.serveMarks?.[fp]?.hit, m.serveMarks?.[fp]?.touch])
 
@@ -58,6 +60,13 @@ export class ReceptionJob {
     const d = this.dir()
     if (!d || !this.available()) throw new Error(t('解析に使うモデルが、このPCにありません'))
     return (this.detector ??= openDetector(d).catch(e => { this.detector = null; throw e }))
+  }
+
+  private starts: ReturnType<typeof openStarts> | null = null
+  private openStarts(): ReturnType<typeof openStarts> {
+    const d = this.dir()
+    if (!d || !this.available()) throw new Error(t('解析に使うモデルが、このPCにありません'))
+    return (this.starts ??= openStarts(d).catch(e => { this.starts = null; throw e }))
   }
 
   private tracking: Promise<unknown> = Promise.resolve() // one serve's movement after another
@@ -147,7 +156,7 @@ export class ReceptionJob {
     return receptionTimingHint({ ffmpeg: ffmpegBin(), match: m, k, three, track, hint }).catch(() => hint)
   }
 
-  // A serve for 「トラッキング」: its two moments and where the receiver stood at the touch, kept once read. null: the
+  // A serve for 「トラッキング」: its two moments, where the server stood and where the receiver did at the touch, kept once read. null: the
   // video gave nothing. undefined: the run through the match has not come to it yet.
   async serve(m: Match, dvw: ParsedDVW, fp: string): Promise<ServeRead | null | undefined> {
     if (!m.court) return null
@@ -169,7 +178,8 @@ export class ReceptionJob {
         const paths = receptionPaths(track, three, k), p = k.near ? spotAt(paths[slot], track, touch) : contactSpot(paths, slot, track, three, touch)
         spot = { u: Math.max(0, Math.min(1, p.x / COURT_W)), v: Math.max(0, Math.min(0.4999, 0.5 - p.d / (2 * HALF_L))) }
       }
-      read = { hit, touch, source: hint?.source ?? 'scout', contact: !!hint?.contact, ...(hint?.contact?.receiver !== undefined ? { receiver: hint.contact.receiver } : {}), spot }
+      const from = await (await this.openStarts())(ffmpegBin(), m.videoPath, m.court, !k.near, hit)
+      read = { hit, touch, start: serveStart(m.court, !k.near, from), source: hint?.source ?? 'scout', contact: !!hint?.contact, ...(hint?.contact?.receiver !== undefined ? { receiver: hint.contact.receiver } : {}), spot }
     }
     const save = this.saving.catch(() => {}).then(async () => {
       const file = this.servesFile(m.id), had = await readJSONOr<KeptServes>(file)

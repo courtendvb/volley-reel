@@ -3,11 +3,11 @@ import { codeWithClickZones, pointOf, zoneOfClick } from '../shared/codeEdit'
 import type { Play } from '../shared/types'
 import { readNext, serveFix, serveItems, serveValues, type ServeRead } from './serveRead'
 
-const play = (id: number, code: string, rallyId: number, end = '') => ({
+const play = (id: number, code: string, rallyId: number, end = '', start = '') => ({
   id, code, rallyId, fingerprint: `f${id}`, line: id, skill: code[3], side: code[0], jersey: Number(code.slice(1, 3)), time: id,
-  cells: { start: '', end }, endClick: pointOf(end)
+  cells: { start, end }, endClick: pointOf(end)
 }) as unknown as Play
-const S = play(0, '*04SM-~~~18D', 0, '7356'), R = play(1, 'a11RM+~~~18DL', 0)
+const S = play(0, '*04SM-~~~18D', 0, '7356'), R = play(1, 'a11RM+~~~18DL', 0, '4450', '2645')
 const read: ServeRead = { hit: 10, touch: 11, source: 'video', contact: true, spot: { u: 0.1, v: 0.1 } }
 const both = { S: true, R: true }
 const item = (r: ServeRead | null | undefined = read, marks = {}, s = S) => serveItems({ plays: [s, R] }, marks, r === undefined ? {} : { f0: r })[0]
@@ -37,7 +37,8 @@ describe('serves to check', () => {
   it('puts a corrected place in both codes, the clicks each from its own end', () => {
     const codes = serveFix(item(), { zone: '5D', spot: { u: 0.1, v: 0.05 } }, both)!.codes
     expect(codes.map(c => c.to)).toEqual(['*04SM-~~~15D', 'a11RM+~~~15DL'])
-    const [s, r] = codes.map(c => pointOf(c.end)!)
+    const [s, r] = [pointOf(codes[0].end)!, pointOf(codes[1].start)!]
+    expect('end' in codes[1]).toBe(false) // where the pass went is the reception's other click
     expect(zoneOfClick(s)).toEqual(zoneOfClick(r))
     expect(s.v).toBeGreaterThan(0.5)
     expect(r.v).toBeLessThan(0.5)
@@ -46,13 +47,28 @@ describe('serves to check', () => {
 
   it('leaves clicks out where the scout has none', () => {
     const codes = serveFix(item(), { zone: '5D', spot: null }, { S: true, R: false })!.codes
-    expect(codes.map(c => 'end' in c)).toEqual([true, false])
+    expect(codes.map(c => 'end' in c || 'start' in c)).toEqual([true, false])
   })
 
   it('fills a missing place from the video', () => {
     const blank = item(read, {}, play(0, '*04SM-~~~1', 0))
     expect(serveValues(blank).zone).toBe('5C')
     expect(serveFix(blank, undefined, both)!.codes[0].to).toBe('*04SM-~~~15C')
+  })
+
+  it('writes where it was hit from to both codes, and a click behind the line to the serve', () => {
+    const codes = serveFix(item(), { start: '9' }, both)!.codes
+    expect(codes.map(c => c.to)).toEqual(['*04SM-~~~98D', 'a11RM+~~~98DL'])
+    expect(pointOf(codes[0].start)!.u).toBeCloseTo(0.7, 1)
+    expect(pointOf(codes[0].start)!.v).toBeLessThan(0.02)
+    expect('end' in codes[0] || 'start' in codes[1]).toBe(false)
+  })
+
+  it('keeps the scouted start, and takes the one read only where there is none', () => {
+    const seen = { ...read, start: { u: 0.7 } }
+    expect(serveValues(item(seen)).start).toBe('1')
+    const blank = item(seen, {}, play(0, '*04SM-~~~~8D', 0))
+    expect(serveFix(blank, undefined, both)!.codes.map(c => c.to)).toEqual(['*04SM-~~~98D']) // the reception has its own
   })
 
   it('writes nothing that is not in order', () => {

@@ -1984,7 +1984,7 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-row td { border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .track-row td.who { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .track-row td.num { color: var(--sub); }
-.track-row td.mine { color: var(--primary); font-weight: 600; }
+.track-row td.mine, .track-row td .mine { color: var(--primary); font-weight: 600; }
 .track-row:hover td { background: var(--soft); }
 .track-row.on td { background: var(--primary-light); }
 .track-row.on td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
@@ -2023,6 +2023,8 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-change input { width: 56px; height: var(--control-lg); padding: 0; text-align: center; font-size: 18px; font-weight: 600; }
 .track-change input.bad { border-color: var(--danger-strong); }
 .track-change button:not(.link) { min-height: var(--control-lg); }
+.track-change .field-label { width: auto; min-width: 64px; flex: none; white-space: nowrap; }
+.track-change .segmented button { min-width: 36px; font-variant-numeric: tabular-nums; }
 .track-court { flex: none; width: 148px; height: 148px; cursor: crosshair; touch-action: none; }
 .track-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .05; }
 .track-court path { stroke: var(--border-strong); stroke-width: .03; }

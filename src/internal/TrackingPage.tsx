@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { AnalysisPick } from '../shared/analysisPick'
+import { t } from '../shared/i18n'
+import type { ReportMatch } from '../shared/report'
+import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
+import { BlockSpots } from './BlockSpotsView'
+import { ReceptionSpots } from './ReceptionSpotsView'
+import type { CodeFix } from './setPlace.ts'
+import { SetTempo } from './SetTempoView'
+
+// 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
+// checked against it and written back over the scout's codes. サーブ and アタック are still to come.
+
+const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
+type Tab = (typeof TABS)[number]
+const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタック', block: 'ブロック' }
+
+export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix }: {
+  matches: Match[]; dvws: Record<string, ParsedDVW>
+  ourCodes: string[] // the target team's codes
+  roles?: Record<string, PlayerRole> // the positions set by hand
+  first: string | null // the match open in the workspace
+  onClose: () => void
+  onPick: (p: AnalysisPick, label: string) => void // show these plays in the play list
+  onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> // corrections to a match's codes; false: not written
+}) {
+  // Each needs its model on this computer; null: not known yet.
+  const [has, setHas] = useState<Partial<Record<Tab, boolean>> | null>(null)
+  useEffect(() => {
+    const no = () => false
+    void Promise.all([window.api.receptionAvailable().catch(no), window.api.setTempoAvailable().catch(no), window.api.blockSpotsAvailable().catch(no)])
+      .then(([reception, set, block]) => setHas({ reception, set, block }))
+  }, [])
+  const [asked, setTab] = useState<Tab>('set')
+  const tab = has?.[asked] ? asked : TABS.find(x => has?.[x])
+
+  // Every match with a scout file, the target team's side first where it played.
+  const list = useMemo(() => {
+    const codes = ourCodes.map(c => c.toUpperCase())
+    return matches.flatMap((m): (ReportMatch & { id: string; ours: boolean })[] => {
+      const d = dvws[m.id], i = d ? d.teams.findIndex(x => codes.includes(x.code.toUpperCase())) : -1
+      if (!d) return []
+      const team = (n: number) => d.teams[n].name || d.teams[n].code
+      return [{ id: m.id, d, side: i === 1 ? 'a' : '*', ours: i >= 0, label: `${d.date ?? ''} ${i >= 0 ? `vs ${team(1 - i)}` : `${team(0)} vs ${team(1)}`}`.trim() }]
+    }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? ''))
+  }, [matches, dvws, ourCodes])
+  const [matchId, setMatchId] = useState(first)
+  const m = list.find(x => x.id === matchId) ?? list[list.length - 1], match = matches.find(x => x.id === m?.id)
+  const ours = list.filter(x => x.ours)
+
+  return (
+    <main className="tracking-page" aria-label={t('トラッキング')}>
+      <div className="report-bar">
+        <button onClick={onClose}>{t('← 編集に戻る')}</button>
+        <h2>{t('トラッキング')}</h2>
+        <div className="stage-tabs analysis-tabs" role="tablist">
+          {TABS.map(x => (
+            <button key={x} role="tab" aria-selected={x === tab} className={x === tab ? 'on' : ''} disabled={!has?.[x]} onClick={() => setTab(x)}
+              title={x === 'serve' || x === 'attack' ? t('準備中です') : has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
+          ))}
+        </div>
+        <span className="spacer" />
+        {/* レセプション shows all the matches at once. */}
+        {m && tab !== 'reception' && <select value={m.id} onChange={e => setMatchId(e.target.value)} aria-label={t('試合')}>
+          {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>}
+      </div>
+      <div className="tracking-body">
+        {!m || !match ? <p className="muted">{t('DVW / VSM のある試合がありません')}</p>
+          : has && !tab ? <p className="muted">{t('このパソコンでは使えません')}</p>
+          : tab === 'set' ? <SetTempo key={m.id} m={m} match={match} onPick={onPick} onFix={onFix} />
+          : tab === 'block' ? <BlockSpots key={m.id} m={m} match={match} roles={roles} onPick={onPick} />
+          : tab === 'reception' ? (ours.length ? <ReceptionSpots list={ours} matches={matches} roles={roles} /> : <p className="muted">{t('設定で対象チームを決めると、その試合のレセプションを読み取れます')}</p>)
+          : null}
+      </div>
+    </main>
+  )
+}

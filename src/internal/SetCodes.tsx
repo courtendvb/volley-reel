@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { LookFilter, lookStyle } from '../renderer/src/components/VideoLook'
+import { floorAt, homography, nearSide, project } from '../shared/courtGeometry'
+import { t } from '../shared/i18n'
+import type { ReportMatch } from '../shared/report'
+import type { Match } from '../shared/types'
+import { floorOfSpot, placeCode, setItems, setsHaveClicks, spotIn, spotOf, spotOnHalf, validPlace, zoneOfSpot, type CodeFix, type SetItem, type Spot } from './setPlace.ts'
+import type { TempoState } from './setTempo.ts'
+
+// 「トラッキング」 › セット: a match's sets with the zone in the code and the one read, each beside its moment in the
+// video. The place can be moved on the picture or on the small court, or its zone typed; the button writes the
+// ticked ones as corrections (codeEdit.ts; the scout file is not touched). Ticked from the start: only those
+// missing a zone whose place is clear. One put right by hand is ticked as it is.
+
+const AROUND = 1.5 // seconds played before and after the set
+const FRAME = 1 / 30
+const WIDE = 1600 // the picture's width in the drawing over it
+
+interface Edit { zone: string; spot: Spot | null }
+
+export function SetCodes({ m, match, state, onFix }: { m: ReportMatch; match: Match; state: TempoState; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
+  const items = useMemo(() => {
+    const excluded = new Set(state.excluded)
+    return setItems(m.d, state.placed ? state.rows.filter(r => !excluded.has(r.fp)) : [], state.placed ? state.lone : [])
+  }, [m.d, state])
+  const [all, setAll] = useState(false)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Record<string, Edit>>({})
+  const [ticks, setTicks] = useState<Record<string, boolean>>({})
+  const [busy, setBusy] = useState(false)
+  const clicks = useMemo(() => setsHaveClicks(m.d), [m.d])
+  const todo = useMemo(() => items.filter(i => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)), [items])
+  const shown = all ? items : todo
+  const at = Math.max(0, shown.findIndex(i => i.play.fingerprint === picked)), item = shown[at] as SetItem | undefined
+
+  const fp = (i: SetItem) => i.play.fingerprint
+  const readSpot = (i: SetItem) => (i.has && i.row?.place ? spotOf(i.row.place) : null)
+  const zone = (i: SetItem) => edits[fp(i)]?.zone ?? i.has
+  const ticked = (i: SetItem) => ticks[fp(i)] ?? (i.kind === 'blank' && i.clear)
+  const code = (i: SetItem): CodeFix | null => {
+    const z = zone(i)
+    if (!validPlace(z)) return null
+    const fix = placeCode(i.play, z, edits[fp(i)] ? edits[fp(i)].spot : readSpot(i), clicks)
+    return fix.to === i.play.code && fix.start === undefined ? null : fix
+  }
+  const chosen = items.filter(ticked), bad = chosen.some(i => zone(i) !== '' && !validPlace(zone(i)))
+  const fixes = chosen.flatMap(i => code(i) ?? [])
+  const edit = (i: SetItem, e: Edit) => { setEdits(o => ({ ...o, [fp(i)]: e })); setTicks(o => ({ ...o, [fp(i)]: true })) }
+  const write = async () => {
+    setBusy(true)
+    const done = new Set(fixes.map(f => f.play.fingerprint))
+    const without = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !done.has(k)))
+    if (await onFix(match.id, fixes)) { setEdits(without); setTicks(without) }
+    setBusy(false)
+  }
+
+  // Keys as in the play list: ↑ ↓ the set before and after. The video has its own (SetVideo).
+  const list = useRef<HTMLDivElement>(null)
+  const go = useRef<(by: number) => void>(() => {})
+  go.current = by => { const next = shown[at + by]; if (next) setPicked(fp(next)) }
+  useKeys({ ArrowDown: () => go.current(1), ArrowUp: () => go.current(-1) })
+  useEffect(() => { list.current?.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }) }, [item])
+
+  const name = (i: SetItem) => `${i.play.jersey} ${m.d.players[`${i.play.side}${i.play.jersey}`]?.lastName ?? ''}`.trim()
+  const say = (i: SetItem) => (i.kind === 'fixed' ? t('修正済み') : i.kind === 'differs' ? t('食い違い') : i.kind === 'unread' ? t('読み取りなし') : i.kind === 'blank' && !i.clear ? t('要確認') : '')
+  const spot = item && validPlace(zone(item)) ? spotIn(zone(item), edits[fp(item)] ? edits[fp(item)].spot : readSpot(item)) : null
+  const near = !!item && !!match.court && nearSide(match.court, item.play) === item.play.side
+  const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
+
+  return (
+    <div className="track-codes">
+      <div className="track-list">
+        <div className="block-bar">
+          <span className="segmented" role="radiogroup" aria-label={t('一覧に出すセット')}>
+            {([[false, t('直す候補 {0}', todo.length)], [true, t('すべて {0}', items.length)]] as const).map(([v, label]) => (
+              <button key={String(v)} role="radio" aria-checked={all === v} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{label}</button>
+            ))}
+          </span>
+        </div>
+        <div className="track-rows" ref={list}>
+          {!shown.length && <p className="muted">{t('直す候補はありません')}</p>}
+          {shown.length > 0 && <table className="analysis-table tempo-table each">
+            <thead><tr><th /><th>{t('セット')}</th><th>{t('スコア')}</th><th>{t('セッター')}</th><th>{t('今のコード')}</th><th>{t('映像の位置')}</th><th /></tr></thead>
+            <tbody>
+              {shown.map(i => (
+                <tr key={fp(i)} className={`row${i === item ? ' on' : ''}`} aria-selected={i === item} onClick={() => setPicked(fp(i))}>
+                  <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={t('書き換える')} disabled={!code(i)} checked={ticked(i) && !!code(i)} onChange={e => setTicks({ ...ticks, [fp(i)]: e.target.checked })} /></td>
+                  <td>{i.play.setNum}</td><td>{i.play.score.home}-{i.play.score.away}</td><th>{name(i)}</th><th>{i.had || t('空欄')}</th>
+                  <th>{edits[fp(i)] ? <strong>{zone(i)}</strong> : i.has}</th><th className="muted">{say(i)}</th>
+                </tr>
+              ))}
+            </tbody>
+          </table>}
+        </div>
+        <div className="block-bar track-write">
+          <button className="primary" disabled={busy || bad || !fixes.length} onClick={() => void write()}>{t('選んだ {0} 本を書き換える', fixes.length)}</button>
+          <span className="muted">{t('元のスカウトファイルは変わりません')}</span>
+        </div>
+      </div>
+      {item && (
+        <div className="track-stage">
+          <SetVideo key={match.id} match={match} item={item} near={near} spot={spot} onSpot={put} />
+          <div className="track-edit">
+            <HalfCourt spot={spot} onSpot={put} />
+            <div className="track-fields">
+              <strong>{name(item)}</strong>
+              <code>{item.play.code}</code>
+              <label>{t('セットの位置')} <input className={`tempo-zone${!zone(item) || validPlace(zone(item)) ? '' : ' bad'}`} value={zone(item)} maxLength={2}
+                onChange={e => { const z = e.target.value.toUpperCase(); edit(item, { zone: z, spot: edits[fp(item)] ? edits[fp(item)].spot : readSpot(item) }) }} /></label>
+              {edits[fp(item)] && <button onClick={() => { const k = fp(item), drop = <T,>({ [k]: _, ...rest }: Record<string, T>) => rest; setEdits(drop); setTicks(drop) }}>{t('読み取りに戻す')}</button>}
+              <span className="muted">{match.court ? t('動画かコート図の上で、セットした足元を押すと直せます') : t('コートの四隅を合わせると、動画の上でも直せます')}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Keys that work anywhere on the page but in a field or under a dialog.
+function useKeys(keys: Record<string, () => void>) {
+  const now = useRef(keys)
+  now.current = keys
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target, run = now.current[e.key]
+      if (!run || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.modal-backdrop')) return
+      if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'checkbox')) return
+      if (e.key === ' ' && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)) return
+      e.preventDefault()
+      run()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+function SetVideo({ match, item, near, spot, onSpot }: { match: Match; item: SetItem; near: boolean; spot: Spot | null; onSpot: (s: Spot) => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const until = useRef<number | null>(null) // playing round the set: where it stops
+  const [paused, setPaused] = useState(true)
+  const [now, setNow] = useState(0)
+  const moment = item.row?.set ?? item.play.time + match.offsetSec
+  const seek = (time: number) => { const v = video.current; if (v) { v.pause(); until.current = null; v.currentTime = Math.max(0, time) } }
+  useEffect(() => { seek(moment) }, [item.play.fingerprint, moment])
+  const step = (by: number) => { if (video.current) seek(video.current.currentTime + by * FRAME) }
+  const toggle = () => {
+    const v = video.current
+    if (!v) return
+    if (!v.paused) { v.pause(); return }
+    if (until.current === null || v.currentTime >= until.current) { v.currentTime = Math.max(0, moment - AROUND); until.current = moment + AROUND }
+    void v.play().catch(() => {}) // stopped before it began
+  }
+  useKeys({ ' ': toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1) })
+  // Stop on time, and go back to the set.
+  const tick = () => {
+    const v = video.current!
+    setNow(v.currentTime)
+    if (until.current !== null && !v.paused && v.currentTime >= until.current) seek(moment)
+  }
+
+  const ratio = match.width && match.height ? match.width / match.height : 16 / 9, tall = WIDE / ratio, look = `track-look-${match.id.replace(/[^\w-]/g, '_')}`
+  const H = match.court ? homography(match.court.corners) : null
+  const on = (u: number, v: number) => { const p = project(H!, u, v); return `${p.x * WIDE} ${p.y * tall}` }
+  const foot = H && spot ? project(H, floorOfSpot(spot, near).x, floorOfSpot(spot, near).y) : null
+  const place = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect(), f = match.court && floorAt(match.court, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+    if (f) onSpot(spotOnHalf(f, near))
+  }
+  const [v0, v1] = near ? [0.5, 1] : [0, 0.5]
+  return (
+    <>
+      <div className="track-video" style={{ aspectRatio: ratio }}>
+        <LookFilter id={look} look={match.look} />
+        <video ref={video} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto" style={lookStyle(look, match.look)}
+          onLoadedMetadata={() => seek(moment)} onTimeUpdate={tick} onSeeked={tick} onPlay={() => setPaused(false)} onPause={() => setPaused(true)} />
+        {H && (
+          <svg viewBox={`0 0 ${WIDE} ${tall}`} onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); video.current?.pause(); place(e) }}
+            onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
+            {[0, 1, 2, 3].map(i => <path key={`c${i}`} d={`M${on(i / 3, v0)}L${on(i / 3, v1)}`} />)}
+            {[0, 1, 2, 3].map(i => <path key={`r${i}`} d={`M${on(0, v0 + i / 6)}L${on(1, v0 + i / 6)}`} />)}
+            {foot && <ellipse className="track-foot" cx={foot.x * WIDE} cy={foot.y * tall} rx={22} ry={11} />}
+            {item.row && paused && Math.abs(now - moment) < FRAME && <circle className="track-ball" cx={item.row.setAt.x * WIDE} cy={item.row.setAt.y * tall} r={24} />}
+          </svg>
+        )}
+      </div>
+      <div className="block-bar">
+        <button onClick={toggle} title={t('セットの前後を再生 / 止める (Space)')}>{paused ? t('前後を再生') : t('止める')}</button>
+        <button onClick={() => step(-1)} title={t('1フレーム戻る (←)')} aria-label={t('1フレーム戻る (←)')}>◀</button>
+        <button onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}>▶</button>
+        <button onClick={() => seek(moment)} disabled={paused && Math.abs(now - moment) < FRAME}>{t('セットの瞬間')}</button>
+        {!item.row && <span className="muted">{t('スカウトの時刻です。実際のセットとは1秒ほどずれることがあります')}</span>}
+      </div>
+    </>
+  )
+}
+
+// The setting team's half from behind its end line, the net at the top.
+function HalfCourt({ spot, onSpot }: { spot: Spot | null; onSpot: (s: Spot) => void }) {
+  const place = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    onSpot(spotOnHalf({ x: ((e.clientX - r.left) / r.width * 10 - 0.5) / 9, y: 0.5 + ((e.clientY - r.top) / r.height * 10 - 0.5) / 18 }, true))
+  }
+  return (
+    <svg className="track-court" viewBox="-0.5 -0.5 10 10" role="img" aria-label={t('セットの位置')}
+      onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); place(e) }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) place(e) }}>
+      <rect width="9" height="9" />
+      <path d="M0 3H9M0 6H9M3 0V9M6 0V9" />
+      <path className="net" d="M-0.3 0H9.3" />
+      {[0, 1, 2].flatMap(r => [0, 1, 2].map(c => <text key={`${r}${c}`} x={c * 3 + 1.5} y={r * 3 + 1.9}>{zoneOfSpot({ u: (c + 0.5) / 3, v: 0.5 - (r + 0.5) / 6 })[0]}</text>))}
+      {spot && <circle cx={spot.u * 9} cy={(0.5 - spot.v) * 18} r="0.35" />}
+    </svg>
+  )
+}

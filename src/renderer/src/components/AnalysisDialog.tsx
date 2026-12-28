@@ -1,5 +1,5 @@
 import { dateSpan } from '../../../shared/projectSelection'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, efficiency, GRADES, INTERNAL_REPORTS, percent, recAttackReport, RUN_MIN, RUN_TOP, rotationReport, runReport, serveReport, sideOutReport, type AnalysisReportId, type AfterRecTeam, type AttackCount, type AttackRef, type RecRow, type AttackSplit, type Grade, type RecGradeLine, type RotationCounts, type RunCounts, type RunRow, type ServeEffectLine, type ServeEffectSide, type ServeEffectTypes, type SideOutRow } from '../../../shared/analysis'
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
@@ -10,10 +10,6 @@ import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { Defence } from './DefenceView'
-import { BlockSpots } from '../../../internal/BlockSpotsView'
-import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
-import { SetTempo } from '../../../internal/SetTempoView'
-import type { CodeFix } from '../../../internal/setPlace'
 import { ChronoDist } from '../../../internal/ChronoDistView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
@@ -25,24 +21,17 @@ import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分', setTempo: 'セットのタイミング', setShift: 'セット配分の変化', winProb: '勝率の推移', winFactors: '勝利の要因' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', chrono: '時系列の配分', setShift: 'セット配分の変化', winProb: '勝率の推移', winFactors: '勝利の要因' } satisfies Record<AnalysisReportId, string>
 
-export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick, onFix }: {
+export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
   season?: CodeTable // the project's, or the one most of its matches are in: ディフェンス and 勝利の要因 are read against its matches in the library
   roles?: Record<string, PlayerRole> // the project's positions set by hand (アタック詳細 groups the players by them)
   onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes
-  onFix: (matchId: string, fixes: CodeFix[]) => Promise<void> // corrections to a match's codes (セットのタイミング)
 }) {
   const internal = useInternal() // 得点率・ミス率: the team's own, for an account allowed it
-  const [spots, setSpots] = useState(false) // ブロック位置 needs its model on this computer
-  useEffect(() => { if (internal) void window.api.blockSpotsAvailable().then(setSpots, () => {}) }, [internal])
-  const [detector, setDetector] = useState(false) // レセプション位置 needs its model on this computer
-  useEffect(() => { if (internal) void window.api.receptionAvailable().then(setDetector, () => {}) }, [internal])
-  const [ball, setBall] = useState(false) // セットのタイミング needs its model on this computer
-  useEffect(() => { if (internal) void window.api.setTempoAvailable().then(setBall, () => {}) }, [internal])
-  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)) && (spots || id !== 'blockPos') && (detector || id !== 'recSpots') && (ball || id !== 'setTempo'))
+  const reports = ANALYSIS_REPORTS.filter(id => (internal || !INTERNAL_REPORTS.includes(id)))
   const [report, setReport] = useState<AnalysisReportId>(reports[0])
   // The target team's side in each match it played, the opponent's name for the row.
   const ours = useMemo(() => {
@@ -78,11 +67,8 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
             : report === 'defence' ? <Defence list={ours} matches={matches} all={all} season={season} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
-            : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
-            : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
             : report === 'setShift' ? <SetShift list={ours} team={team} />
             : internal && report === 'chrono' ? <ChronoDist list={ours} team={team} />
-            : internal && report === 'setTempo' ? <SetTempo list={ours} matches={matches} team={team} onPick={onPick} onFix={onFix} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
@@ -92,7 +78,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : report === 'winProb' ? <WinProb list={ours} team={team} roles={roles} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && report !== 'setTempo' && report !== 'winFactors' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
+          {team && ours.length > 0 && report !== 'winFactors' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
         </div>
       </div>
     </div>

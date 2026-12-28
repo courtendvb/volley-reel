@@ -110,18 +110,42 @@ export function placeFixes(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone:
 // How many sets have no zone in their code at all.
 export const blanks = (dvw: Pick<ParsedDVW, 'plays'>) => dvw.plays.filter(p => p.skill === 'E' && p.line !== undefined && !p.inserted && !codeParts(p.code).endZone).length
 
-const spotOf = (p: Place) => ({ u: Math.max(0, Math.min(1, p.across / NET)), v: Math.max(0, Math.min(0.4999, 0.5 - p.off / 18)) })
+export const spotOf = (p: Place) => ({ u: Math.max(0, Math.min(1, p.across / NET)), v: Math.max(0, Math.min(0.4999, 0.5 - p.off / 18)) })
 export const validPlace = (zone: string) => /^[1-9][A-D]?$/.test(zone)
 
-// The set's code with this zone (as read, or as typed over it), and its click there: the place read when it is in
-// that zone, else the zone's middle. clicks: this scout's sets have one at all.
-export function placeCode(fix: PlaceFix, zone: string, clicks: boolean): CodeFix {
-  const to = partsCode({ ...codeParts(fix.play.code), endZone: zone[0], endSub: zone[1] ?? '' })
-  if (!clicks) return { play: fix.play, to }
-  const fits = (p: { u: number; v: number }) => { const z = zoneOfClick(p); return `${z.zone}${z.sub}`.startsWith(zone) }
-  const read = spotOf(fix.row.place!)
-  const cells = Array.from({ length: 36 }, (_, i) => ({ u: (i % 6 + 0.5) / 6, v: (Math.floor(i / 6) + 0.5) / 12 })).filter(fits)
-  const spot = fits(read) ? read : { u: cells.reduce((s, c) => s + c.u, 0) / cells.length, v: cells.reduce((s, c) => s + c.v, 0) / cells.length }
-  return { play: fix.play, to, start: cellOf(spot) }
+// Every set of the match, for 「トラッキング」: what the code says, what the video says, and which need a look.
+// unread: the video did not give a place; fixed: corrected by hand already.
+export interface SetItem { play: Play; row: SetSpot | null; kind: 'blank' | 'differs' | 'same' | 'unread' | 'fixed'; had: string; has: string; clear: boolean }
+export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: SetSpot[]): SetItem[] {
+  const fixes = new Map(placeFixes(dvw, rows, lone).map(f => [f.play.fingerprint, f]))
+  const read = new Map([...lone, ...rows].map(r => [r.setFp, r]))
+  return dvw.plays.filter(p => p.skill === 'E' && p.line !== undefined && !p.inserted).map(play => {
+    const fix = fixes.get(play.fingerprint), row = read.get(play.fingerprint) ?? null, parts = codeParts(play.code)
+    const placed = row?.place && row.setSure ? zoneOfClick(spotOf(row.place)) : null
+    return {
+      play, row, had: parts.endZone + parts.endSub, has: fix?.has ?? (placed ? `${placed.zone}${placed.sub}` : ''), clear: !!fix?.clear,
+      kind: play.original || play.moved ? 'fixed' : fix ? fix.kind : placed && parts.endZone ? 'same' : 'unread'
+    }
+  })
+}
+
+// A floor point as the setting team sees its half (codeEdit.ts pointOf), from one of the whole court as the
+// camera sees it, and back. The net is the edge: a set is never put across it.
+export type Spot = { u: number; v: number }
+export const spotOnHalf = (f: Pt, near: boolean): Spot => ({ u: Math.max(0, Math.min(1, near ? f.x : 1 - f.x)), v: Math.max(0, Math.min(0.4999, near ? 1 - f.y : f.y)) })
+export const floorOfSpot = (s: Spot, near: boolean): Pt => ({ x: near ? s.u : 1 - s.u, y: near ? 1 - s.v : s.v })
+export const zoneOfSpot = (s: Spot) => { const z = zoneOfClick(s); return `${z.zone}${z.sub}` }
+const fits = (p: Spot, zone: string) => zoneOfSpot(p).startsWith(zone)
+// Where to show a set of this zone: the place read or put by hand when it is in there, else the zone's middle.
+export function spotIn(zone: string, read: Spot | null): Spot {
+  if (read && fits(read, zone)) return read
+  const cells = Array.from({ length: 36 }, (_, i) => ({ u: (i % 6 + 0.5) / 6, v: (Math.floor(i / 6) + 0.5) / 12 })).filter(p => fits(p, zone))
+  return { u: cells.reduce((s, c) => s + c.u, 0) / cells.length, v: cells.reduce((s, c) => s + c.v, 0) / cells.length }
+}
+
+// The set's code with this zone, and its click there (spotIn). clicks: this scout's sets have one at all.
+export function placeCode(play: Play, zone: string, read: Spot | null, clicks: boolean): CodeFix {
+  const to = partsCode({ ...codeParts(play.code), endZone: zone[0], endSub: zone[1] ?? '' })
+  return clicks ? { play, to, start: cellOf(spotIn(zone, read)) } : { play, to }
 }
 export const setsHaveClicks = (dvw: Pick<ParsedDVW, 'plays'>) => dvw.plays.some(p => p.skill === 'E' && p.cells?.start)

@@ -7,7 +7,7 @@ import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 import { stopAutoRead } from './useAutoRead.ts'
 
-// 分析「レセプション位置」: the target team's three passers, rotation by rotation, seen from behind its end
+// 「トラッキング」 › レセプション: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
 
 export const SLOT_COLORS: Record<Slot, string> = { F: '#DC2626', L: '#0891B2', B: '#D97706' }

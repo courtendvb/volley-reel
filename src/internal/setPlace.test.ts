@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointOf, withLineEdit, zoneOfClick } from '../shared/codeEdit'
 import { homography, project, type CourtFit } from '../shared/courtGeometry'
 import type { Play } from '../shared/types'
-import { PLACE_FRAMES, PLACE_H, PLACE_W, placeCode, placeFixes, placeOf, teamShirts, type Around, type Body } from './setPlace'
+import { PLACE_FRAMES, PLACE_H, PLACE_W, floorOfSpot, placeCode, placeFixes, placeOf, setItems, spotIn, spotOf, spotOnHalf, teamShirts, zoneOfSpot, type Around, type Body } from './setPlace'
 import type { TempoRow } from './setTempo'
 
 const court: CourtFit = { corners: [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 }, { x: 0.15, y: 0.95 }, { x: 0.85, y: 0.95 }], nearSet1: '*' }
@@ -64,11 +64,39 @@ describe('the codes to put it in', () => {
 
   it('writes the zone, and the click where this scout has them', () => {
     const [f] = placeFixes({ plays: [play(0, '*21EH+KAF')] }, [row(0, 5.2, 0.8)], [])
-    expect(placeCode(f, '3B', false)).toEqual({ play: f.play, to: '*21EH+KAF~3B' })
-    const read = placeCode(f, '3B', true), typed = placeCode(f, '7D', true)
+    const at = spotOf(f.row.place!)
+    expect(placeCode(f.play, '3B', at, false)).toEqual({ play: f.play, to: '*21EH+KAF~3B' })
+    const read = placeCode(f.play, '3B', at, true), typed = placeCode(f.play, '7D', at, true)
     expect(pointOf(read.start)!.u * 9).toBeCloseTo(5.2, 0)
     expect(typed.to).toBe('*21EH+KAF~7D')
     expect(zoneOfClick(pointOf(typed.start)!)).toEqual({ zone: 7, sub: 'D' })
+  })
+})
+
+describe('every set of a match', () => {
+  const play = (id: number, code: string, more: Partial<Play> = {}) => ({ id, line: id, fingerprint: `f${id}`, code, skill: code[3], ...more } as Play)
+  const row = (id: number, across: number, off: number, more: Partial<TempoRow> = {}) => ({ setFp: `f${id}`, along: across, sure: true, setSure: true, place: { across, off, clear: true }, ...more } as TempoRow)
+
+  it('says what each needs', () => {
+    const plays = [play(0, '*21EH+KAF'), play(1, 'a06ET+KAF~3B'), play(2, '*06EM+KAF~3B'), play(3, '*06EM+KAF'), play(4, '*06EM+KAF~3B', { original: '*06EM+KAF' }), play(5, '*07AH#'), play(6, '*06EM+', { inserted: 'x' }), play(7, '*06EM+KAF~3B')]
+    const items = setItems({ plays }, [row(0, 5.2, 0.8), row(1, 6.9, 1), row(2, 5, 1), row(3, 5, 1, { place: null })], [])
+    expect(items.map(i => [i.play.id, i.kind, i.had, i.has])).toEqual([[0, 'blank', '', '3B'], [1, 'differs', '3B', '2C'], [2, 'same', '3B', '3B'], [3, 'unread', '', ''], [4, 'fixed', '3B', ''], [7, 'unread', '3B', '']])
+  })
+
+  it('puts a point of the picture on the setting team\'s half, either way round', () => {
+    for (const near of [true, false]) {
+      const floor = near ? { x: 0.75, y: 0.6 } : { x: 0.25, y: 0.4 }, s = spotOnHalf(floor, near)
+      expect(zoneOfSpot(s)).toBe('2D') // 1.8 m off the net
+      expect(floorOfSpot(s, near).x).toBeCloseTo(floor.x)
+      expect(floorOfSpot(s, near).y).toBeCloseTo(floor.y)
+    }
+    expect(spotOnHalf({ x: 0.5, y: 0.3 }, true).v).toBeLessThan(0.5) // beyond the net: at it
+  })
+
+  it('shows a zone typed over the point in the middle of that zone', () => {
+    const read = { u: 0.6, v: 0.45 }
+    expect(spotIn(zoneOfSpot(read), read)).toBe(read)
+    expect(zoneOfSpot(spotIn('7D', read))).toBe('7D')
   })
 })
 

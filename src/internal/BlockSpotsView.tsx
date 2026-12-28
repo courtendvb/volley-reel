@@ -6,7 +6,7 @@ import type { Match, PlayerRole } from '../shared/types'
 import { NetLine } from './BlockNet'
 import { blockTargets, defenderX, type BlockPlayer, type BlockState } from './blockSpots.ts'
 
-// 分析「ブロック位置」: a match's attacks, and where along the net the blockers
+// 「トラッキング」 › ブロック: a match's attacks, and where along the net the blockers
 // were, read from the video (blockJob.ts). The reading is a guess: a row opens its two pictures, so a
 // wrong one can be seen and left out of the averages.
 
@@ -35,19 +35,16 @@ function Picture({ matchId, time, players, caption }: { matchId: string; time: n
   )
 }
 
-export function BlockSpots({ list, matches, team, roles, onPick }: {
-  list: ReportMatch[]; matches: Match[]; team: string; roles?: Record<string, PlayerRole>
+export function BlockSpots({ m, match, roles, onPick }: {
+  m: ReportMatch; match: Match; roles?: Record<string, PlayerRole>
   onPick: (p: AnalysisPick, label: string) => void
 }) {
-  const [matchId, setMatchId] = useState(list[list.length - 1].id!)
   const [which, setWhich] = useState<Which>('ours')
   const [state, setState] = useState<BlockState>(EMPTY)
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const m = list.find(x => x.id === matchId) ?? list[list.length - 1]
-  const id = m.id! // every match of the list has one
-  const match = matches.find(x => x.id === id)
+  const id = match.id
   const theirSide = m.side === '*' ? 'a' : '*'
 
   const load = (id: string) => window.api.blockSpotsState(id)
@@ -63,14 +60,14 @@ export function BlockSpots({ list, matches, team, roles, onPick }: {
     return () => { gone = true; off() }
   }, [id])
 
-  const targets = useMemo(() => (match?.court ? blockTargets(m.d, match.court, match.offsetSec, roles) : []), [m.d, match, roles])
+  const targets = useMemo(() => (match.court ? blockTargets(m.d, match.court, match.offsetSec, roles) : []), [m.d, match, roles])
   // Blocked by the chosen side: the attack is the other side's.
   const shownSide = which === 'both' ? null : which === 'ours' ? m.side : theirSide
   const mine = (attacking: string) => !shownSide || attacking !== shownSide
   const wanted = targets.filter(k => mine(k.side))
   const rows = state.rows.filter(r => mine(r.side)).sort((a, b) => a.time - b.time)
   const done = new Set(rows.map(r => r.fp)), left = wanted.filter(k => !done.has(k.fp)).length
-  const running = state.running, here = running?.matchId === m.id
+  const running = state.running, here = running?.matchId === id
   const excluded = new Set(state.excluded)
 
   const name = (side: string, jersey: number) => `${jersey} ${m.d.players[`${side}${jersey}`]?.lastName ?? ''}`.trim()
@@ -95,23 +92,20 @@ export function BlockSpots({ list, matches, team, roles, onPick }: {
   return (
     <div className="block-spots">
       <div className="block-bar">
-        <select value={id} onChange={e => setMatchId(e.target.value)} aria-label={t('試合')}>
-          {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-        </select>
         <span className="segmented" role="radiogroup" aria-label={t('ブロックする側')}>
-          {([['ours', team], ['theirs', t('相手チーム')], ['both', t('両方')]] as const).map(([v, label]) => (
-            <button key={v} role="radio" aria-checked={which === v} className={which === v ? 'active' : ''} onClick={() => setWhich(v)}>{label}</button>
+          {([['ours', m.d.teams[m.side === '*' ? 0 : 1].code], ['theirs', m.d.teams[m.side === '*' ? 1 : 0].code], ['both', t('両方')]] as const).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={which === v} className={which === v ? 'on' : ''} onClick={() => setWhich(v)}>{label}</button>
           ))}
         </span>
         {here ? <button onClick={() => void window.api.blockSpotsCancel()}>{t('中止')}</button>
-          : <button className="primary" disabled={!match?.court || !left || !!running} onClick={start}>{t('解析する')}</button>}
+          : <button className="primary" disabled={!match.court || !left || !!running} onClick={start}>{t('解析する')}</button>}
         <span className="muted">
           {here ? t('解析中… {0} / {1}', running!.done, running!.total)
             : running ? t('ほかの試合を解析中です')
             : t('{0} 本中 {1} 本が解析済み', wanted.length, wanted.length - left)}
         </span>
       </div>
-      {!match?.court && <p className="muted">{t('先にコートの四隅を合わせてください')}</p>}
+      {!match.court && <p className="muted">{t('先にコートの四隅を合わせてください')}</p>}
       {error && <p className="error">{error}</p>}
       {averages.map(a => (
         <p key={a.attacking}>{t('トス時の平均（{0} のブロック、{1} 本）: 左 {2} m ／ 中 {3} m ／ 右 {4} m', m.d.teams[a.attacking === '*' ? 1 : 0].code, a.n, ...a.at)}</p>

@@ -14,6 +14,8 @@ const paths = {
   rotation: 'M13 8a5 5 0 1 1-1.46-3.54M9.22 5.08L11.54 4.46L10.53 2.28',
   // Bars: the team's numbers.
   analysis: 'M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5',
+  // A spot in a frame: positions read from the video.
+  tracking: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3M8 6.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4z',
   // A question in a circle: help.
   help: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3M8 11.2v.1',
   // An open book: the manual.

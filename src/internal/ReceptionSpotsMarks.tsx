@@ -11,7 +11,7 @@ import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
 // The three passers as circles on the court in the picture, from two seconds before each serve read to
-// two after (分析「レセプション位置」), moving with the players once that movement has been read. It is
+// two after (「トラッキング」 › レセプション), moving with the players once that movement has been read. It is
 // read as a serve comes up. On screen only: an export does not have them.
 // A wrong one is put right here: click a circle, then another circle (they change places) or another
 // person's dot (it moves there). The match's other serves of that rotation are read the same way. A serve

@@ -780,7 +780,8 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .banner.export.running button:not(.link):hover, .banner.export.preparing button:not(.link):hover { background: rgba(248, 250, 252, 0.12); border-color: #F8FAFC; }
 .banner.export.running button.link, .banner.export.preparing button.link { color: #fff; }
 
-.save-state { font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }
+.save-state { white-space: nowrap; font-size: var(--fs-label); color: var(--sub); padding: 0 var(--space-2); }
+@media (max-width: 1700px) { .topbar .reception-progress .muted { display: none; } } /* room for the project name; the tooltip still names the match */
 .save-state.pending { color: var(--amber); }
 .save-state.error { color: var(--danger-text); font-weight: 600; }
 .banner.notice { background: var(--warn-bg); color: var(--warn-text); cursor: pointer; }
@@ -1945,15 +1946,41 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .tempo-table tr.row { cursor: pointer; }
 .tempo-table tr.out td, .tempo-table tr.out th { opacity: .4; }
 .tempo-table th:last-child, .tempo-table td:last-child, .tempo-table.each th { text-align: left; }
-.tempo-fixes > summary { cursor: pointer; }
-.tempo-fixes[open] { display: flex; flex-direction: column; gap: var(--space-3); }
-.tempo-table input.tempo-zone { width: 4em; text-align: center; }
-.tempo-table input.tempo-zone.bad { border-color: var(--danger-strong); }
+input.tempo-zone { width: 4em; text-align: center; }
+input.tempo-zone.bad { border-color: var(--danger-strong); }
 .tempo-net { display: block; }
 .tempo-net line { stroke: currentColor; stroke-width: 1.5; opacity: .45; }
 .tempo-net circle { fill: var(--primary); opacity: .4; }
 .tempo-net line.mid { stroke: var(--primary); stroke-width: 2.5; opacity: 1; }
 .tempo-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* トラッキング (チーム専用): a page in place of the workspace. The codes on the left scroll by themselves; the video
+   on the right takes what is left, never taller than the window lets it. */
+.tracking-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5); background: var(--surface); }
+.tracking-page > .report-bar > :not(.analysis-tabs):not(.spacer) { flex: none; white-space: nowrap; }
+.tracking-page > .report-bar > select { max-width: 320px; }
+.tracking-body { flex: 1; min-height: 0; overflow: auto; }
+.tracking-body > .set-tracking { height: 100%; }
+.top-btn.on { background: var(--primary-light); color: var(--primary-ink); }
+.track-codes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(420px, auto) minmax(0, 1fr); gap: var(--space-6); }
+.track-list { min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.track-rows { flex: 1; min-height: 0; overflow: auto; }
+.track-rows tr.on { --cell: var(--primary-light); }
+.track-stage { min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.track-video { position: relative; width: min(100%, calc((100vh - 400px) * 16 / 9)); min-width: 480px; background: #000; }
+.track-video video, .track-video > svg:last-child { position: absolute; inset: 0; width: 100%; height: 100%; }
+.track-video > svg:last-child { cursor: crosshair; touch-action: none; }
+.track-video path { fill: none; stroke: #FFF; stroke-width: 1.5; opacity: .55; vector-effect: non-scaling-stroke; }
+.track-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track-foot { fill: var(--primary); fill-opacity: .75; stroke: #FFF; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track-edit { display: flex; gap: var(--space-5); }
+.track-fields { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.track-court { flex: none; width: 190px; height: 190px; cursor: crosshair; touch-action: none; }
+.track-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .05; }
+.track-court path { stroke: var(--border-strong); stroke-width: .03; }
+.track-court path.net { stroke: var(--text); stroke-width: .15; }
+.track-court text { font-size: 1.1px; fill: var(--sub); opacity: .6; text-anchor: middle; }
+.track-court circle { fill: var(--primary); stroke: #FFF; stroke-width: .06; }
 
 /* 時系列の配分: a column per rotation of small courts, the newest at the top. */
 .chrono-bar { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }

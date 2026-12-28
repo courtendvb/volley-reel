@@ -8,6 +8,7 @@ import type { Match } from '../shared/types'
 import { SetCodes, toFix } from './SetCodes'
 import { setItems, type CodeFix } from './setPlace.ts'
 import { NET, readPlays, seconds, tempoLines, tempoSetters, tempoRallies, type TempoRow } from './setTempo.ts'
+import { useSetDraft } from './useSetDraft'
 import { useSetTempo } from './useSetTempo.ts'
 
 // 「トラッキング」 › セット: the codes (SetCodes.tsx), and 集計: for each setter of a match, how long the ball flew from the set to the hit and where
@@ -53,6 +54,7 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
   const [open, setOpen] = useState<string | null>(null)
 
   const [all, setAll] = useState(false)
+  const [draft, change] = useSetDraft(id)
   const rallies = useMemo(() => (match.court ? tempoRallies(m.d, match.court, match.offsetSec) : []), [m.d, match.court, match.offsetSec]), total = rallies.length
   const every = useMemo(() => {
     const out = new Set(state.excluded)
@@ -90,7 +92,7 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
           ))}
         </span>
         {view === 'codes' && <span className="segmented" role="radiogroup" aria-label={t('一覧に出すセット')}>
-          {([[false, t('直す候補 {0}', items.filter(toFix).length)], [true, t('すべて {0}', items.length)]] as const).map(([v, label]) => (
+          {([[false, t('直す候補 {0}', items.filter(i => toFix(i, draft)).length)], [true, t('すべて {0}', items.length)]] as const).map(([v, label]) => (
             <button key={String(v)} role="radio" aria-checked={all === v} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{label}</button>
           ))}
         </span>}
@@ -105,7 +107,7 @@ export function SetTempo({ m, match, onPick, onFix }: { m: ReportMatch; match: M
       </div>
       {!match.court && <p className="muted">{t('先にコートの四隅を合わせてください')}</p>}
       {error && <p className="error">{error}</p>}
-      {view === 'codes' && <SetCodes m={m} match={match} items={items} team={team} all={all} onFix={onFix} />}
+      {view === 'codes' && <SetCodes m={m} match={match} items={items} team={team} all={all} draft={draft} change={change} onFix={onFix} />}
       {view === 'numbers' && <>
       {groups.map(s => (
         <table key={s.name} className="analysis-table tempo-table">

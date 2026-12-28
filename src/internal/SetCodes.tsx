@@ -8,6 +8,7 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match } from '../shared/types'
 import { floorOfSpot, placeCode, setsHaveClicks, spotIn, spotOf, spotOnHalf, validPlace, zoneOfSpot, type CodeFix, type SetItem, type Spot } from './setPlace.ts'
+import { withoutPlays, type Edit, type SetDraft } from './useSetDraft.ts'
 
 // 「トラッキング」 › セット: a match's sets with the zone in the code and the one read, each beside its moment in the
 // video. The place can be moved on the picture or on the small court, or its zone typed; the button writes the
@@ -18,19 +19,18 @@ const AROUND = 1.5 // seconds played before and after the set
 const FRAME = 1 / 30
 const WIDE = 1600 // the picture's width in the drawing over it
 
-interface Edit { zone: string; spot: Spot | null }
-
 // items: the match's sets (setItems), of the team chosen: only what can be listed is written. all: every one
 // listed, not only those to fix.
-export const toFix = (i: SetItem) => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)
+// Those already put right or ticked are among them: what will be written is always in sight.
+export const toFix = (i: SetItem, draft: SetDraft) => i.kind === 'blank' || i.kind === 'differs' || (i.kind === 'unread' && !i.had)
+  || !!draft.edits[i.play.fingerprint] || !!draft.ticks[i.play.fingerprint]
 
-export function SetCodes({ m, match, items, team, all, onFix }: { m: ReportMatch; match: Match; items: SetItem[]; team: string; all: boolean; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
+export function SetCodes({ m, match, items, team, all, draft, change, onFix }: { m: ReportMatch; match: Match; items: SetItem[]; team: string; all: boolean; draft: SetDraft; change: (to: (d: SetDraft) => SetDraft) => void; onFix: (matchId: string, fixes: CodeFix[]) => Promise<boolean> }) {
   const [picked, setPicked] = useState<string | null>(null)
-  const [edits, setEdits] = useState<Record<string, Edit>>({})
-  const [ticks, setTicks] = useState<Record<string, boolean>>({})
+  const { edits, ticks } = draft
   const [busy, setBusy] = useState(false)
   const clicks = useMemo(() => setsHaveClicks(m.d), [m.d])
-  const shown = useMemo(() => (all ? items : items.filter(toFix)), [items, all])
+  const shown = useMemo(() => (all ? items : items.filter(i => toFix(i, draft))), [items, all, draft])
   // The one picked stays picked as more are read. Once it leaves the list (written), the one that took its place is;
   // another team's list starts at its top.
   const found = shown.findIndex(i => i.play.fingerprint === picked), last = useRef(0), lastTeam = useRef(team)
@@ -51,19 +51,19 @@ export function SetCodes({ m, match, items, team, all, onFix }: { m: ReportMatch
   }
   const chosen = items.filter(ticked), bad = chosen.some(i => zone(i) !== '' && !validPlace(zone(i)))
   const fixes = chosen.flatMap(i => code(i) ?? [])
-  const edit = (i: SetItem, e: Edit) => { setEdits(o => ({ ...o, [fp(i)]: e })); setTicks(o => ({ ...o, [fp(i)]: true })) }
+  const edit = (i: SetItem, e: Edit) => change(d => ({ edits: { ...d.edits, [fp(i)]: e }, ticks: { ...d.ticks, [fp(i)]: true } }))
+  const tick = (i: SetItem, on: boolean) => change(d => ({ ...d, ticks: { ...d.ticks, [fp(i)]: on } }))
   const write = async () => {
     setBusy(true)
     const done = new Set(fixes.map(f => f.play.fingerprint))
-    const without = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !done.has(k)))
-    if (await onFix(match.id, fixes)) { setEdits(without); setTicks(without) }
+    if (await onFix(match.id, fixes)) change(d => withoutPlays(d, done))
     setBusy(false)
   }
 
   // Keys as in the play list: ↑ ↓ the set before and after; Enter ticks this one and goes on. The video has its own (SetVideo).
   const list = useRef<HTMLDivElement>(null)
   const go = (by: number) => { const next = shown[at + by]; if (next) setPicked(fp(next)) }
-  const take = () => { if (!item || !code(item)) return; setTicks(o => ({ ...o, [fp(item)]: true })); go(1) }
+  const take = () => { if (!item || !code(item)) return; tick(item, true); go(1) }
   useKeys({ ArrowDown: () => go(1), ArrowUp: () => go(-1), Enter: take })
   useEffect(() => { list.current?.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }) }, [item?.play.fingerprint])
 
@@ -83,7 +83,7 @@ export function SetCodes({ m, match, items, team, all, onFix }: { m: ReportMatch
               {shown.map((i, n) => [
                 (n === 0 || shown[n - 1].play.setNum !== i.play.setNum) && <tr key={`set${i.play.setNum}`} className="track-set"><th colSpan={6}>{t('第{0}セット', i.play.setNum)}</th></tr>,
                 <tr key={fp(i)} className={`track-row${i === item ? ' on' : ''}`} aria-selected={i === item} onClick={() => setPicked(fp(i))}>
-                  <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={t('書き換える')} disabled={!code(i)} checked={ticked(i) && !!code(i)} onChange={e => setTicks({ ...ticks, [fp(i)]: e.target.checked })} /></td>
+                  <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={t('書き換える')} disabled={!code(i)} checked={ticked(i) && !!code(i)} onChange={e => tick(i, e.target.checked)} /></td>
                   <td className="num">{i.play.score.home}-{i.play.score.away}</td><td className="who">{name(i)}</td>
                   <td>{i.had || <span className="track-none">–</span>}</td>
                   <td className={edits[fp(i)] ? 'mine' : ''}>{zone(i)}</td><td><State i={i} /></td>
@@ -109,7 +109,7 @@ export function SetCodes({ m, match, items, team, all, onFix }: { m: ReportMatch
                 <input className={!zone(item) || validPlace(zone(item)) ? '' : 'bad'} aria-label={t('セットの位置')} value={zone(item)} maxLength={2} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) { take(); e.currentTarget.blur() } }}
                   onChange={e => { const z = e.target.value.toUpperCase(); edit(item, { zone: z, spot: edits[fp(item)] ? edits[fp(item)].spot : readSpot(item) }) }} />
                 <button disabled={!code(item)} onClick={take} title={t('書き換える方に入れて、次のセットへ (Enter)')}>{t('選んで次へ')}</button>
-                {edits[fp(item)] && <button className="link" onClick={() => { const k = fp(item), drop = <T,>({ [k]: _, ...rest }: Record<string, T>) => rest; setEdits(drop); setTicks(drop) }}>{t('読み取りに戻す')}</button>}
+                {edits[fp(item)] && <button className="link" onClick={() => change(d => withoutPlays(d, new Set([fp(item)])))}>{t('読み取りに戻す')}</button>}
               </div>
               <p className="muted">{match.court ? t('動画かコート図の上で、セットした足元を押すと直せます') : t('コートの四隅を合わせると、動画の上でも直せます')}</p>
               {!item.row && <p className="muted">{t('スカウトの時刻です。実際のセットとは1秒ほどずれることがあります')}</p>}

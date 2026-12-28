@@ -3,6 +3,7 @@
 // objects' show times, slow and hold stretches, the set distribution's span, the hand-moved play time)
 // is moved into the cut video's time. Pure: returns new scenes and what could not be moved cleanly.
 import type { Annotation } from './annotation'
+import type { Selection, Source } from './attackSelection'
 import { parseFingerprint, type Clip, type Reel } from './reel'
 import { remap, type Segment } from './rallyCut'
 import type { ParsedDVW, Play, ServeMark } from './types'
@@ -59,11 +60,36 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
   const problems: MoveProblem[] = []
   let moved = 0
   const changed: Reel[] = []
+  const playOf = (c: Pick<Clip, 'playId' | 'fingerprint'>) => (from.dvw.plays[c.playId]?.fingerprint === c.fingerprint ? from.dvw.plays[c.playId] : null) ?? from.dvw.plays.find(x => x.fingerprint === c.fingerprint) ?? playFromFingerprint(c.fingerprint, c.playId)
+  const put = (c: Clip, q: Play): Clip => ({
+    ...c,
+    matchId: to.id, playId: q.id, fingerprint: q.fingerprint,
+    inSec: c.inSec === null ? null : at(c.inSec),
+    outSec: c.outSec === null ? null : at(c.outSec),
+    annotations: c.annotations.map(ann),
+    ...(c.timing ? { timing: { ...(c.timing.slows ? { slows: c.timing.slows.map(s => ({ ...s, from: at(s.from), to: at(s.to) })) } : {}), ...(c.timing.holds ? { holds: c.timing.holds.map(h => ({ ...h, at: at(h.at) })) } : {}) } } : {}),
+    ...(c.setSpan ? { setSpan: { ...(c.setSpan.from !== undefined ? { from: atOpt(c.setSpan.from) } : {}), ...(c.setSpan.to !== undefined ? { to: atOpt(c.setSpan.to) } : {}) } } : {}),
+    ...(c.skillSec !== undefined ? { skillSec: at(c.skillSec) } : {}),
+  })
+  // What a pick of representative clips keeps (attackSelection.ts) moves with the scene's clips: taking the
+  // pick back must not bring clips of the full video. A play not in the cut stays as it is.
+  const found = new Map<string, Play | null>()
+  const inCut = (s: Source): Play | null => {
+    if (s.matchId !== from.id) return null
+    if (!found.has(s.fingerprint)) { const p = playOf(s); found.set(s.fingerprint, p && playInCut(p, from, to, segs)) }
+    return found.get(s.fingerprint)!
+  }
+  const source = (s: Source): Source => { const q = inCut(s); return q ? { matchId: to.id, playId: q.id, fingerprint: q.fingerprint } : s }
+  const kept = (c: Clip): Clip => { const q = inCut(c); return q ? put(c, q) : c }
+  const selection = (s: Selection): Selection => ({
+    ...s, ...(s.since === from.id ? { since: to.id } : {}), pool: s.pool.map(source), pins: s.pins.map(source), originals: s.originals.map(kept), archived: s.archived.map(kept),
+    unmarked: s.unmarked.map(u => ({ ...u, clip: kept(u.clip) })),
+  })
   const out = reels.map(r => {
     let clips: Record<string, Clip> | null = null
     for (const c of Object.values(r.clips)) {
       if (c.matchId !== from.id) continue
-      const p = (from.dvw.plays[c.playId]?.fingerprint === c.fingerprint ? from.dvw.plays[c.playId] : null) ?? from.dvw.plays.find(x => x.fingerprint === c.fingerprint) ?? playFromFingerprint(c.fingerprint, c.playId)
+      const p = playOf(c)
       const q = p ? playInCut(p, from, to, segs) : null
       const about = { reelId: r.id, reelName: r.name, clipId: c.id, setNum: p?.setNum ?? 0, score: p ? `${p.score.home}-${p.score.away}` : '', code: p?.code ?? c.fingerprint.split('|')[2] ?? '' }
       if (!q) { problems.push({ ...about, kind: 'noPlay' }); continue }
@@ -71,21 +97,12 @@ export function moveClipsToCut(reels: Reel[], from: CutSide, to: CutSide, segs: 
         const ends = [c.inSec, c.outSec].filter((x): x is number => x !== null).map(t => segmentAt(t, segs))
         if (ends.some(i => i < 0) || new Set(ends).size > 1) problems.push({ ...about, kind: 'cut' })
       }
-      const next: Clip = {
-        ...c,
-        matchId: to.id, playId: q.id, fingerprint: q.fingerprint,
-        inSec: c.inSec === null ? null : at(c.inSec),
-        outSec: c.outSec === null ? null : at(c.outSec),
-        annotations: c.annotations.map(ann),
-        ...(c.timing ? { timing: { ...(c.timing.slows ? { slows: c.timing.slows.map(s => ({ ...s, from: at(s.from), to: at(s.to) })) } : {}), ...(c.timing.holds ? { holds: c.timing.holds.map(h => ({ ...h, at: at(h.at) })) } : {}) } } : {}),
-        ...(c.setSpan ? { setSpan: { ...(c.setSpan.from !== undefined ? { from: atOpt(c.setSpan.from) } : {}), ...(c.setSpan.to !== undefined ? { to: atOpt(c.setSpan.to) } : {}) } } : {}),
-        ...(c.skillSec !== undefined ? { skillSec: at(c.skillSec) } : {}),
-      }
-      clips = { ...(clips ?? r.clips), [c.id]: next }
+      clips = { ...(clips ?? r.clips), [c.id]: put(c, q) }
       moved++
     }
     if (!clips) return r
-    const n = { ...r, clips, updatedAt: new Date().toISOString() }
+    const picks = r.attackSelections && Object.fromEntries(Object.entries(r.attackSelections).map(([m, s]) => [m, selection(s)]))
+    const n = { ...r, clips, ...(picks ? { attackSelections: picks } : {}), updatedAt: new Date().toISOString() }
     changed.push(n)
     return n
   })

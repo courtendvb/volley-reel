@@ -4,6 +4,7 @@ import {
   MARKERS, MARKER_COLORS, chronological, clipEdits, groupRows, markerCardOn, moveClip, placeGroup, putSlides, rangeDefaults, removeClip, removeSlide, renameMarker, renameSlide, setSlidesHidden, setTag, sortByTag, spotAt, TAG_MAX,
   type Clip, type Group, type Marker, type RangeDefaults, type Reel, type Row, type Slide, type SlideGroup, type SlideSpot,
 } from '../../../shared/reel'
+import { markerSkill } from '../../../shared/attackSelection'
 import type { PlayRef } from '../../../shared/filter'
 import { formatLength, pad2 } from '../format'
 import { InlineTitle } from './InlineTitle'
@@ -28,6 +29,7 @@ interface Props {
   onSelectReel: (id: string) => void
   onNewReel: () => void
   onDeleteReel: (id: string) => void
+  onRepresentative: (m: Marker, serve: boolean) => void // the marker's representative clips, picked or looked over
   onChange: (r: Reel) => void
   info: (c: Clip) => ClipInfo
   missing: Set<string>
@@ -464,6 +466,15 @@ export function ReelPanel(p: Props) {
                 <hr className="menu-sep" />
               </>
             )}
+            {typeof menu.spot.group === 'number' && (() => {
+              const m = menu.spot.group as Marker
+              const skill = markerSkill(reel, m, c => p.info(c).ref?.play.skill)
+              if (!skill) return null
+              return <>
+                <button role="menuitem" onClick={() => { setMenu(null); p.onRepresentative(m, skill === 'S') }}>{skill === 'S' ? t('サーブのピックアップ') : t('アタックのピックアップ')}…</button>
+                <hr className="menu-sep" />
+              </>
+            })()}
             <div className="slide-menu-title">{menu.where}</div>
             {([['blank', t('無地のスライド'), t('タイトルカードと同じ色の無地。文字や図形を置いて説明に使う')],
               ['file', t('PDF・画像を読み込む…'), t('PowerPoint から PDF で書き出したもの。全ページが 1 枚ずつ入る')],

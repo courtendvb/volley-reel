@@ -139,6 +139,22 @@ describe('the cone shares view', () => {
     expect(top({ heat: true, fanClear: 1 })).toBe(0)
     expect(court(lines, 'x', { ...look, heat: true, fanClear: 1 })).toContain('67%')
   })
+  it('writes the shares clear of the most heat and of each other over a heat map', () => {
+    const many = [[0.25, 0.7], [0.3, 0.72], [0.28, 0.66], [0.8, 0.7], [0.82, 0.74], [0.5, 0.7]].map(([x, depth]) => ({ ...lines[0], x, depth }))
+    const shown = (heat: boolean) => {
+      const svg = court(many, 'x', { ...look, heat })
+      const cells = [...svg.matchAll(/<polygon points="([^"]+)" fill="rgb\([^)]*\)" fill-opacity="([\d.]+)"/g)].map(m => {
+        const ps = m[1].split(' ').map(q => q.split(',').map(Number))
+        return { x: ps.reduce((n, q) => n + q[0], 0) / 4, y: ps.reduce((n, q) => n + q[1], 0) / 4, v: Number(m[2]) }
+      })
+      return { cells, at: [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)].map(m => [Number(m[1]), Number(m[2])]) }
+    }
+    const { cells, at } = shown(true), usual = shown(false).at
+    const under = (ps: number[][]) => Math.max(...ps.map(([x, y]) => Math.max(0, ...cells.filter(c => Math.abs(c.x - x) < 5 && Math.abs(c.y - y) < 2.7).map(c => c.v))))
+    expect(at).toHaveLength(usual.length)
+    expect(under(at)).toBeLessThan(under(usual))
+    at.forEach((p, i) => at.slice(i + 1).forEach(q => expect(Math.abs(p[0] - q[0]) > 8 || Math.abs(p[1] - q[1]) >= 5.3).toBe(true)))
+  })
   it('draws nothing without attacks, or when not asked', () => {
     expect(court([], 'x', look)).not.toContain('<text')
     expect(court(lines, 'x')).not.toContain('<text')

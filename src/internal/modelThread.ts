@@ -10,6 +10,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { STOP, threadsStopping, watchThread } from '../main/modelThreads'
 
 // The model's file in `dir`: the half-precision copy (yolox_s_fp16.onnx) where there is one, else the plain one.
 // About twice as fast on the graphics chip; on the 60 marked attacks 266 of 282 circles right against 269.
@@ -31,7 +32,9 @@ const open = (process.env.VR_MODEL_CPU
   : ort.InferenceSession.create(workerData.model, { executionProviders: ['dml'], executionMode: 'sequential', enableMemPattern: false }).catch(cpu)
 )
 open.then(() => parentPort.postMessage({ id: 0 }), e => parentPort.postMessage({ id: 0, error: String(e.message || e) }))
-parentPort.on('message', async ({ id, pixels, size }) => {
+parentPort.on('message', async m => {
+  if (m === '${STOP}') { parentPort.close(); return } // the app is leaving (modelThreads.ts)
+  const { id, pixels, size } = m
   try {
     const session = await open
     // YOLOX takes BGR, 0..255, channel by channel
@@ -90,7 +93,9 @@ export function openModel(from: string, model: string): Promise<Model> {
 }
 
 async function start(from: string, model: string): Promise<Model> {
+  if (threadsStopping()) throw new Error('the app is leaving')
   const worker = new Worker(CODE, { eval: true, workerData: { from, model, threads: THREADS } })
+  watchThread(worker)
   const waiting = new Map<number, Waiting>()
   let n = 0, gone: Error | null = null
   const lose = (e: Error) => { gone = e; opened.delete(model); waiting.forEach(w => w.fail(e)); waiting.clear() }

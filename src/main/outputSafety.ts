@@ -61,7 +61,12 @@ export async function assertNotInUse(outputs: readonly (string | null)[]): Promi
 // All staged files are complete before any old output is moved. Roll back a partial publish.
 // If rollback itself fails, leave the backups beside the outputs for recovery, never delete them.
 // tries: how often a file that is held open is tried again (store.ts: retryBusy).
-export async function publishFiles(files: readonly { staged: string; target: string }[], tries?: number): Promise<void> {
+// Check before each forward move, including retries. A cancellation must never interrupt rollback.
+export async function publishFiles(files: readonly { staged: string; target: string }[], tries?: number, checkCancelled?: () => void): Promise<void> {
+  const move = (from: string, to: string) => retryBusy(() => {
+    checkCancelled?.()
+    return rename(from, to)
+  }, tries)
   const entries = files.map(f => ({ ...f, backup: `${f.target}.vr-backup-${randomUUID()}`, hadOld: false, published: false }))
   for (const e of entries) {
     if (!(await stat(e.staged)).isFile()) throw new Error(`Not a file: ${e.staged}`)
@@ -73,9 +78,9 @@ export async function publishFiles(files: readonly { staged: string; target: str
   const moved: typeof entries = []
   try {
     for (const e of entries) {
-      if (e.hadOld) await retryBusy(() => rename(e.target, e.backup), tries)
+      if (e.hadOld) await move(e.target, e.backup)
       moved.push(e)
-      await retryBusy(() => rename(e.staged, e.target), tries)
+      await move(e.staged, e.target)
       e.published = true
     }
   } catch (error) {
@@ -97,17 +102,18 @@ export async function publishFiles(files: readonly { staged: string; target: str
 // publishFiles, but the new files are never lost to an old one that another program has open (a player, a sync
 // or a virus scan): after trying again for a moment they go under the first free names instead. named(n): the
 // targets' names with number n, in order. Returns where the files went.
-export async function publishOrKeep(files: readonly { staged: string; target: string }[], named: (n: number) => string[]): Promise<string[]> {
+export async function publishOrKeep(files: readonly { staged: string; target: string }[], named: (n: number) => string[], checkCancelled?: () => void): Promise<string[]> {
   const targets = files.map(f => f.target)
   try {
-    await publishFiles(files, 12) // about 3 seconds
+    await publishFiles(files, 12, checkCancelled) // about 3 seconds
     return targets
   } catch (e) {
     if (!isBusy(e)) throw e
+    checkCancelled?.()
     let n = 2
     while (named(n).some(f => existsSync(f))) n++
     const free = named(n)
-    await publishFiles(files.map((f, i) => ({ staged: f.staged, target: free[i] })))
+    await publishFiles(files.map((f, i) => ({ staged: f.staged, target: free[i] })), undefined, checkCancelled)
     return free
   }
 }

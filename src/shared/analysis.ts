@@ -4,8 +4,9 @@ import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'block' | 'blockPos' | 'recSpots' | 'chrono' | 'setShift' | 'winProb'
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['pointError', 'sideOut', 'serve', 'recAttack', 'attackDetail', 'rotation', 'runs', 'winProb', 'block', 'blockPos', 'recSpots', 'chrono', 'setShift']
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'defence' | 'block' | 'blockPos' | 'recSpots' | 'chrono' | 'setShift' | 'winProb' | 'winFactors'
+// The tabs' order: winning and losing as a whole first, then as a rally runs: serve, reception, attack and sets, defence.
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['winFactors', 'winProb', 'pointError', 'sideOut', 'rotation', 'runs', 'serve', 'recAttack', 'recSpots', 'attackDetail', 'chrono', 'setShift', 'defence', 'block', 'blockPos']
 export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'blockPos', 'recSpots', 'chrono']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
@@ -172,7 +173,7 @@ export interface ReceiverLine { key: string; name: string; n: number; won: numbe
 export interface AttackerLine { key: string; name: string; all: AttackCount; grades: Record<Grade, AttackCount>; trans: AttackCount } // trans: all their transition attacks
 export interface RecAttackReport { team: Record<Grade, RecGradeLine>; opponents: Record<Grade, RecGradeLine>; receivers: ReceiverLine[]; attackers: AttackerLine[] }
 
-const playerName = (d: ParsedDVW, p: Play) => { const x = d.players[`${p.side}${p.jersey}`]; return x ? `${p.jersey} ${[x.lastName, x.firstName].filter(Boolean).join(' ')}` : `#${p.jersey}` }
+export const playerName = (d: ParsedDVW, p: Play) => { const x = d.players[`${p.side}${p.jersey}`]; return x ? `${p.jersey} ${[x.lastName, x.firstName].filter(Boolean).join(' ')}` : `#${p.jersey}` }
 
 export function recAttackReport(list: ReportMatch[]): RecAttackReport {
   const grades = () => byGrade((): RecGradeLine => ({ n: 0, won: 0, attack: attackZero() }))

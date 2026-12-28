@@ -38,10 +38,15 @@ import type { ReceptionEvent } from '../internal/receptionSpots'
 import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/rallyCut'
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
+import { ffmpegBin } from './ffmpegPath'
+import { stopThreads, threadsRunning, threadsStopping } from './modelThreads'
+import { ballModel, canReadServes, readSides } from './serveSides'
 import { CompareStore } from './compare'
 import { Project } from './project'
 import { readSettings, recentForHome, recentProjects, rememberProject, renameRecent, saveSettings } from './appSettings'
 import { readCodeFiles } from './codeTables'
+import { defenceAverage } from '../shared/defenceReport'
+import { winFactorsAverage } from '../shared/winFactors'
 import { lastFolder, rememberFolder, type ExportKind } from '../shared/exportFolders'
 import { corruptFirstReel, registerSmokeIpc, runSmoke, type SmokeContext } from './smokeRun'
 import { grabFrame, probe, rawFrame, setPlayCheck } from './media'
@@ -84,6 +89,8 @@ const exporter = new Exporter()
 const rallyCutter = new RallyCutter()
 // The model and runtime that find people in the video ship in resources/detector; a development build reads them from a folder.
 const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detector') : process.env.VR_BLOCK_DIR || 'C:/video/blocker-spots')
+// The ball model beside them; a development build takes the copy npm run detector downloads.
+const serveBallModel = () => (app.isPackaged ? ballModel(detectorDir()) : join(app.getAppPath(), 'vendor', 'dl', 'ball.onnx'))
 // ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
@@ -258,12 +265,33 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => app.quit())
+// A model at work on a frame would crash the process as it ends: its thread stops first, then the app goes.
+// (The updater, which also acts on will-quit, leaves the held one alone.)
+app.on('will-quit', e => {
+  if (!threadsRunning() || threadsStopping()) return
+  e.preventDefault()
+  void stopThreads().finally(() => app.quit())
+})
 
 function registerIpc(): void {
   // The library shows the open project's season: its logos, colours, positions and rosters.
-  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); return p.info() }
+  const inSeason = async (p: Project) => { await library?.useSeason(p.info().settings.codeTable ?? ''); await matchSeasons(p.dir); return p.info() }
+  // Matches take their projects' season (Library.takeSeasons). also: the open project, wherever it is.
+  const matchSeasons = async (also?: string) => {
+    const l = library
+    if (!l?.seasons().length) return
+    const dirs = await projectDirs(l), all = also && !dirs.some(d => d.toLowerCase() === also.toLowerCase()) ? [...dirs, also] : dirs
+    const files = await Promise.all(all.map(projectFile))
+    await l.takeSeasons(files.flatMap(f => (f?.codeTable ? [{ matchIds: f.matchIds ?? [], season: f.codeTable }] : []))).catch(e => console.warn('Could not set match seasons', e))
+  }
+  // Matches never given one are then put in the season of their year, made if there is none: nothing is asked.
+  const placeSeasons = async (l: Library) => { await matchSeasons(); await l.placeInSeasons().catch(e => console.warn('Could not make seasons', e)) }
+  let seasonsTaken: Library | null = null // the library whose matches were looked at since it was opened
   ipcMain.handle('project:get', () => (project ? inSeason(project) : null))
-  ipcMain.handle('library:get', () => library?.info() ?? null)
+  ipcMain.handle('library:get', async () => {
+    if (library && seasonsTaken !== library) { seasonsTaken = library; await placeSeasons(library) }
+    return library?.info() ?? null
+  })
 
   ipcMain.handle('library:choose', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('倉庫にするフォルダを選択（空のフォルダか、既存の倉庫）'), properties: ['openDirectory', 'createDirectory'] })
@@ -271,6 +299,8 @@ function registerIpc(): void {
     library = await Library.open(r.filePaths[0])
     project = null
     saveSettings({ libraryPath: library.dir })
+    seasonsTaken = library
+    await placeSeasons(library)
     return library.info()
   })
 
@@ -289,7 +319,7 @@ function registerIpc(): void {
   ipcMain.handle('library:importPairs', async (e, pairs: { dvwPath: string; video: string }[]) => {
     const l = lib()
     mayImport(pairs.length)
-    return asUserWork(() => importPairs(l, pairs, p => e.sender.send('import:progress', p)))
+    return asUserWork(async () => { const r = await importPairs(l, pairs, p => e.sender.send('import:progress', p)); await placeSeasons(l); return r })
   })
 
   // Video comparison: files with no DVW, and the saved sessions (shared/videoCompare.ts).
@@ -400,7 +430,7 @@ function registerIpc(): void {
   ipcMain.handle('project:setMatches', async (_e, ids: string[]) => {
     const p = proj()
     await p.setMatches(ids)
-    return p.info()
+    return inSeason(p)
   })
 
   ipcMain.handle('match:import', async e => {
@@ -412,7 +442,7 @@ function registerIpc(): void {
     const d = await dialog.showOpenDialog(win!, { title: t('スカウトファイル（.dvw / .vsm）を選択'), properties: ['openFile'],
       filters: [dvwFilter] })
     if (d.canceled || !d.filePaths[0]) return null
-    return asUserWork(() => l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p)))
+    return asUserWork(async () => { const m = await l.importMatch(v.filePaths[0], d.filePaths[0], p => e.sender.send('import:progress', p)); await placeSeasons(l); return l.getMatch(m.id) ?? m })
   })
 
   // When each match's scout file was last written (null: not there), so a file overwritten while the
@@ -543,6 +573,10 @@ function registerIpc(): void {
   ipcMain.handle('codes:list', () => library?.seasons() ?? [])
   ipcMain.handle('codes:save', (_e, tables: unknown) => lib().setSeasons(tables))
   ipcMain.handle('codes:use', (_e, id: string) => library?.useSeason(id)) // picked in the settings, not yet saved
+  ipcMain.handle('codes:copy', (_e, from: string, to: string) => lib().copySeason(from, to))
+  ipcMain.handle('match:setSeason', async (_e, ids: string[], season: string) => { await lib().setMatchSeason(ids, season); return lib().info() })
+  ipcMain.handle('season:defence', async (_e, season: string) => defenceAverage(await lib().seasonScouts(season)))
+  ipcMain.handle('season:winFactors', async (_e, season: string) => winFactorsAverage(await lib().seasonScouts(season)))
   ipcMain.handle('codes:pickFiles', async () => {
     const r = await dialog.showOpenDialog(win!, { title: t('コード表を読み取るスカウトファイルを選択（複数可）'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'DVW / VSM', extensions: ['dvw', 'vsm'] }] })
     return r.canceled || !r.filePaths.length ? null : readCodeFiles(r.filePaths)
@@ -701,8 +735,8 @@ function registerIpc(): void {
   ipcMain.handle('app:manual', (_e, page?: string) => {
     const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(app.getAppPath(), 'site')
     const [, name = 'index.html', hash = ''] = (page ?? '').match(/^([0-9a-z-]+\.html)(#[0-9a-z-]+)?$/) ?? []
-    const lang = getLang(), written = lang === 'pt' || lang === 'it' ? 'en' : lang // no manual in Portuguese or Italian yet
-    return shell.openExternal(pathToFileURL(join(site, 'manual', written, name)).href + hash)
+    const lang = getLang()
+    return shell.openExternal(pathToFileURL(join(site, 'manual', lang, name)).href + hash)
   })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 
@@ -874,6 +908,14 @@ function registerIpc(): void {
     return detectCourt(frames)?.corners ?? null
   })
 
+  // The team near the camera and the change rule, from the serves in the video; null: not settled, or no model here.
+  ipcMain.handle('court:sides', async (_e, matchId: string) => {
+    const m = library?.getMatch(matchId), dir = detectorDir(), model = serveBallModel()
+    if (!m?.videoPath || !existsSync(m.videoPath) || !canReadServes(dir, model)) return null
+    const dvw = await lib().parse(matchId)
+    return dvw.allHome ? null : readSides(ffmpegBin(), dir, m, dvw, model)
+  })
+
   ipcMain.handle('video:list', () => project?.listVideos() ?? [])
   ipcMain.handle('video:save', (_e, v: Video) => proj().saveVideo(v))
   ipcMain.handle('video:delete', (_e, id: string) => project?.deleteVideo(id))
@@ -936,7 +978,7 @@ async function projectDirs(l: Library): Promise<string[]> {
   return [...inRoot, ...recentProjects().map(r => r.path)].filter(d => { const k = d.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true) })
 }
 // A project's project.json as saved, or null when there is none (or it can't be read).
-async function projectFile(dir: string): Promise<{ name?: string; ourTeamCodes?: string[]; matchIds?: string[] } | null> {
+async function projectFile(dir: string): Promise<{ name?: string; ourTeamCodes?: string[]; matchIds?: string[]; codeTable?: string } | null> {
   try { return JSON.parse(await readFile(join(dir, 'project.json'), 'utf8')) } catch { return null }
 }
 

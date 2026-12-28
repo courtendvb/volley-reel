@@ -13,6 +13,9 @@ import { t } from '../../../shared/i18n'
 export interface PresetChoice { preset: VideoPreset; scenes: SceneSpec[]; name: string; prefix: string }
 
 interface Props {
+  // ピックアップ: the players are gone over in a dialog of their own, in place of this one.
+  serveStep: (rows: PlayRef[], back: () => void) => React.ReactElement
+  attackStep: (rows: PlayRef[], back: () => void) => React.ReactElement
   results: PlayRef[] // the search's plays now
   scope: PlayRef[] // every play of the matches searched
   targetCode: string
@@ -54,10 +57,13 @@ const HINTS = (): Record<string, string> => ({
 
 // Videos made from a preset in one go: one kind of play for a team, laid out as scenes with marker
 // groups named for what they hold, put together in a new video.
-export function PresetDialog({ results, scope, targetCode, look, roles, rosterRoleOf, onRoles, onMake, onClose }: Props) {
+export function PresetDialog({ serveStep, attackStep, results, scope, targetCode, look, roles, rosterRoleOf, onRoles, onMake, onClose }: Props) {
   // The last choices come back when the dialog opens again (this computer only).
   const [start] = useState(() => { try { return cleanDialogState(JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null'), DEFAULT_MODE) } catch { return cleanDialogState(null, DEFAULT_MODE) } })
   const [kind, setKind] = useState<PresetKind>(start.kind)
+  const [representative, setRepresentative] = useState(false) // ピックアップ picked in place of a layout
+  const [next, setNext] = useState(false)
+  const selecting = (kind === 'attack' || kind === 'serve') && representative
   const [how, setHow] = useState<PresetHow>(start.how)
   const [source, setSource] = useState<PresetSource>(start.source)
   const [modes, setModes] = useState(start.modes)
@@ -88,6 +94,8 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
     onRoles(role ? { ...rest, [key]: role } : rest)
   }
 
+  if (selecting && next) return (kind === 'serve' ? serveStep : attackStep)(refs, () => setNext(false))
+
   const seg = <T extends string>(label: string, value: T, set: (v: T) => void, options: [T, string][]) => (
     <div className="filter-row">
       <span className="field-label">{label}</span>
@@ -102,7 +110,7 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
       <div className="modal preset-dialog" role="dialog" aria-label={t('プリセットから作る')} onClick={e => e.stopPropagation()}>
         <h2>{t('プリセットから作る')}</h2>
         <section>
-          {seg(t('動画'), kind, setKind, PRESET_KINDS.map(k => [k, presetName(k)]))}
+          {seg(t('動画'), kind, k => { setKind(k); setRepresentative(false) }, PRESET_KINDS.map(k => [k, presetName(k)]))}
           {seg(t('チーム'), source, setSource, [['our', team], ['opp', t('相手')], ['results', t('今の検索結果から')]])}
           {kind === 'sideout' ? (
             <div className="filter-row" title={t('チェックした評価のレセプションからのアタックだけを入れます')}>
@@ -117,15 +125,30 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
                 ))}
               </div>
             </div>
-          ) : seg(kind === 'serve' ? t('選手の並べ方') : t('作り方'), how[kind] as string, v => setHow({ ...how, [kind]: v }), HOW_OPTIONS()[kind] as [string, string][])}
+          ) : kind === 'attack' ? seg<string>(t('作り方'), selecting ? 'select' : how.attack, value => {
+            setRepresentative(value === 'select')
+            if (value !== 'select') setHow({ ...how, attack: value as PresetHow['attack'] })
+          }, [...HOW_OPTIONS().attack, ['select', t('ピックアップ')]]) : kind === 'serve' ? seg<string>(t('選手の並べ方'), selecting ? 'select' : how.serve, value => {
+            setRepresentative(value === 'select')
+            if (value !== 'select') setHow({ ...how, serve: value as PresetHow['serve'] })
+          }, [...HOW_OPTIONS().serve, ['select', t('ピックアップ')]]) : seg(t('作り方'), how.block, v => setHow({ ...how, block: v }), HOW_OPTIONS().block)}
           {kind === 'sideout' && seg(t('作り方'), how.sideout, v => setHow({ ...how, sideout: v }), HOW_OPTIONS().sideout)}
           {kind === 'sideout' && how.sideout === 'rotation' && seg(t('マーカーの分け方'), how.sideoutMarks, v => setHow({ ...how, sideoutMarks: v }), HOW_OPTIONS().sideoutMarks)}
-          {kind === 'serve' && how.serve !== 'lineup' && seg(t('マーカーの分け方'), how.serveMarks, v => setHow({ ...how, serveMarks: v }), HOW_OPTIONS().serveMarks)}
+          {!selecting && kind === 'serve' && how.serve !== 'lineup' && seg(t('マーカーの分け方'), how.serveMarks, v => setHow({ ...how, serveMarks: v }), HOW_OPTIONS().serveMarks)}
           {kind === 'block' && how.block === 'middle' && seg(t('マーカーの分け方'), how.blockMarks, v => setHow({ ...how, blockMarks: v }), HOW_OPTIONS().blockMarks)}
-          {seg(t('試合の並び'), how.order, v => setHow({ ...how, order: v }), HOW_OPTIONS().order)}
+          {!selecting && seg(t('試合の並び'), how.order, v => setHow({ ...how, order: v }), HOW_OPTIONS().order)}
           {seg(t('コートの向き'), dir, setDir, [['all', t('すべて')], ['up', t('↑ 下から上')], ['down', t('↓ 上から下')]])}
-          {seg(t('切り出し'), modes[kind], m => setModes({ ...modes, [kind]: m }), [['keyplay', t('プレー前後')], ['toEnd', t('ラリー終わりまで')]])}
+          {!selecting && seg(t('切り出し'), modes[kind], m => setModes({ ...modes, [kind]: m }), [['keyplay', t('プレー前後')], ['toEnd', t('ラリー終わりまで')]])}
         </section>
+        {selecting ? <>
+          <p className="hint">{kind === 'serve' ? t('スタメンと控えに分け、選手ごとにサーブを選びます') : t('選手ごとに映像をピックアップし、動画を作ります')}</p>
+          {!refs.length && <p className="hint">{kind === 'serve' ? t('該当するサーブがありません') : t('該当するアタックがありません')}</p>}
+          {unknownDir > 0 && <p className="hint">{t('コートのグリッドを合わせていない試合のプレー {0} 件は、向きが分からないため除いています', unknownDir)}</p>}
+          <div className="modal-actions">
+            <button onClick={onClose}>{t('キャンセル')}</button>
+            <button className="primary" disabled={!refs.length} onClick={() => setNext(true)}>{t('次へ')}</button>
+          </div>
+        </> : <>
         <p className="hint">
           {HINTS()[`${kind}:${how[kind]}${kind === 'block' && how.block === 'middle' && how.blockMarks === 'setter' ? ':setter' : ''}`]}
           {source === 'results' ? t('今の検索結果のうち、この動画に入るプレーだけを使います。') : t('「検索する試合」で選んでいる試合から集めます。')}
@@ -179,6 +202,7 @@ export function PresetDialog({ results, scope, targetCode, look, roles, rosterRo
           <button onClick={onClose}>{t('キャンセル')}</button>
           <button className="primary" disabled={!made.scenes.length} onClick={() => onMake({ preset, scenes: made.scenes, name, prefix })}>{t('作る')}</button>
         </div>
+        </>}
       </div>
     </div>
   )

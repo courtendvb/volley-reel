@@ -8,6 +8,10 @@ import { RowMenu } from './RowMenu'
 import { t } from '../../../shared/i18n'
 import { FirstSteps, firstStepsLeft } from './FirstSteps'
 import { UiIcon } from './UiIcon'
+import { ask, askYes } from './AskDialog'
+import { useSeasons } from '../seasons'
+import { seasonOfMatch } from '../../../shared/matchSeason'
+import type { CodeTable } from '../../../shared/codeTable'
 
 interface Props {
   library: LibraryInfo | null
@@ -23,14 +27,21 @@ interface Props {
   onDeleteMatch: (m: Match) => void
   onExportScout: (matchId: string) => void // its scout file with the corrections and the roster edits in
   onRallyCut: (matchId: string) => void // a rallies-only video of it (RallyCutDialog)
+  onSeason: (ids: string[], season: string) => void // the season of matches ('' none)
   onDeleteProject: (r: RecentProject) => void
   onRenameProject: (r: RecentProject, name: string) => void
 }
 
 // Entry point (v3): the library on the left — every match, filterable by team code — and
 // projects on the right. A project is made by picking matches out of the library.
-export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onRallyCut, onDeleteProject, onRenameProject }: Props) {
+export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportOne, onNewProject, onOpenProject, onOpenMatch, onRelocate, onDeleteMatch, onExportScout, onRallyCut, onSeason, onDeleteProject, onRenameProject }: Props) {
   const [q, setQ] = useState('')
+  const seasons = useSeasons()
+  // Every match of the search into one season, after a question: a wrong pick would change many at once.
+  const seasonOfAll = async (id: string) => {
+    const name = seasons.find(s => s.id === id)?.name ?? t('シーズン未設定')
+    if (await askYes({ title: t('表示中の {0} 試合を「{1}」にしますか？', shown.length, name), body: t('今のシーズンから変わる試合もあります。試合の動画やスカウトは変わりません'), yes: t('変更') })) onSeason(shown.map(m => m.id), id)
+  }
   // The rallies-only cuts in the library, by the full video they came from (its path, slashes and case aside).
   const cuts = useMemo(() => {
     const by = new Map<string, string[]>()
@@ -38,7 +49,19 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
     return by
   }, [library])
   const cutsOf = (m: Match) => cuts.get(pathKey(m.sourceVideoPath)) ?? []
-  const shown = useMemo(() => newestFirst(filterMatches(library?.matches ?? [], q)), [library, q]) // the latest match at the top
+  // The list in tabs, one a season: the newest first, those with no match left out, and the matches of none last.
+  // The tab stays picked on this computer; the counts follow the search, so a match in another tab is not lost.
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem(TAB_KEY) ?? '' } catch { return '' } })
+  const all = useMemo(() => newestFirst(library?.matches ?? []), [library]) // the latest match at the top
+  const tabs = useMemo(() => {
+    const ids = new Set(all.map(m => seasonOfMatch(m, seasons)?.id ?? NO_SEASON))
+    return [...[...ids].filter(id => id !== NO_SEASON), ...(ids.has(NO_SEASON) ? [NO_SEASON] : [])]
+  }, [all, seasons])
+  const at = tabs.includes(tab) ? tab : '' // '' every match
+  const found = useMemo(() => filterMatches(all, q, seasons), [all, q, seasons])
+  const inTab = (id: string) => (id ? found.filter(m => (seasonOfMatch(m, seasons)?.id ?? NO_SEASON) === id) : found)
+  const shown = inTab(at)
+  const pickTab = (id: string) => { setTab(id); try { localStorage.setItem(TAB_KEY, id) } catch { /* not kept */ } }
 
   const counts = { hasLibrary: !!library, matches: library?.matches.length ?? 0, projects: recent.length }
   return (
@@ -64,14 +87,28 @@ export function Home({ library, recent, busy, onChooseLibrary, onScan, onImportO
               <button onClick={onImportOne} disabled={busy}>{t('1試合を取り込む')}</button>
             </div>
             <AccountNote what="import" matches={library.matches.length} />
+            {seasons.length > 0 && all.length > 0 && (
+              <div className="season-tabs" role="tablist" aria-label={t('シーズン')}>
+                {['', ...tabs].map(id => (
+                  <button key={id} role="tab" aria-selected={id === at} className={id === at ? 'on' : ''} onClick={() => pickTab(id)}>
+                    {id === '' ? t('すべて') : id === NO_SEASON ? t('未設定') : seasons.find(s => s.id === id)?.name}<span className="muted">{inTab(id).length}</span></button>
+                ))}
+              </div>
+            )}
             <div className="library-results">
               <span className="count">{shown.length} / {library.matches.length} {t('試合')}</span>
               {q.trim() && shown.length > 0 && <button className="small" disabled={busy} onClick={() => onNewProject(shown)}>{t('検索結果からプロジェクトを作成')}</button>}
+              {(q.trim() || at === NO_SEASON) && shown.length > 0 && seasons.length > 0 && (
+                <select className="season-all" value="-" disabled={busy} aria-label={t('表示中の試合のシーズンを変える')} onChange={e => void seasonOfAll(e.target.value)}>
+                  <option value="-" disabled>{t('表示中の試合のシーズンを変える')}</option>
+                  <SeasonOptions seasons={seasons} />
+                </select>
+              )}
               <span className="spacer" />
               <span className="muted small">{t('チームコードを押すと、そのチームで1試合だけ開きます')}</span>
             </div>
             <div className="match-table" role="list">
-              {shown.map(m => <MatchRow key={m.id} m={m} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onRallyCut={() => onRallyCut(m.id)} onDelete={() => onDeleteMatch(m)} />)}
+              {shown.map(m => <MatchRow key={m.id} m={m} seasons={seasons} onSeason={id => onSeason([m.id], id)} cuts={cutsOf(m)} missing={library.missing[m.id]} busy={busy} onRelocate={part => onRelocate(m.id, part)} onReplaceScout={() => onRelocate(m.id, 'dvw', true)} onOpen={code => onOpenMatch(m.id, code)} onExport={() => onExportScout(m.id)} onRallyCut={() => onRallyCut(m.id)} onDelete={() => onDeleteMatch(m)} />)}
               {!library.matches.length && <p className="muted pad">{t('まだ試合がありません。「フォルダから一括取り込み」で、動画と DVW / VSM のあるフォルダを選んでください。')}</p>}
             </div>
           </>
@@ -155,7 +192,15 @@ function RecentList({ recent, busy, onOpen, onDelete, onRename }: { recent: Rece
   )
 }
 
-function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onRallyCut, onDelete }: { m: Match; cuts: string[]; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onRallyCut: () => void; onDelete: () => void }) {
+const TAB_KEY = 'vr.libraryTab', NO_SEASON = '-'
+
+function MatchRow({ m, seasons, onSeason, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, onExport, onRallyCut, onDelete }: { m: Match; seasons: CodeTable[]; onSeason: (id: string) => void; cuts: string[]; missing?: MissingPart[]; busy: boolean; onRelocate: (part: MissingPart) => void; onReplaceScout: () => void; onOpen: (code: string) => void; onExport: () => void; onRallyCut: () => void; onDelete: () => void }) {
+  const season = seasonOfMatch(m, seasons)
+  const pickSeason = async () => {
+    const others = [...seasons.filter(s => s.id !== season?.id).map(s => ({ label: s.name, value: s.id })), ...(season ? [{ label: t('シーズン未設定'), value: '-' }] : [])]
+    const id = await ask({ title: t('この試合のシーズン'), body: `${m.name}\n${season?.name ?? t('シーズン未設定')}`, choices: others })
+    if (id) onSeason(id === '-' ? '' : id)
+  }
   return (
     <div className={`match-row${missing ? ' lost' : ''}`} role="listitem" title={`${m.sourceVideoPath}\n${m.dvwPath}`}>
       <MatchCells m={m} cuts={cuts} />
@@ -176,6 +221,7 @@ function MatchRow({ m, cuts, missing, busy, onRelocate, onReplaceScout, onOpen, 
           ]),
           // A full video whose files are there: a rallies-only video of it.
           ...(m.rallyCut || missing ? [] : [{ label: t('ラリーだけの試合動画を作る'), note: t('セット間・タイムアウト・ラリー間を削り、全ラリーを前後の余白つきで 1 本の動画にします（スカウトの時刻も合わせて書き換えます）'), icon: 'cut' as const, onClick: onRallyCut }]),
+          ...(seasons.length ? [{ label: t('シーズンを変える…'), note: t('この試合を、倉庫の別のシーズンのタブに移します'), icon: 'replace' as const, onClick: () => void pickSeason() }] : []),
           { label: t('削除'), note: t('この試合を削除（倉庫からだけ消すか、動画やスカウトのファイルもゴミ箱に移すかを選べます）'), icon: 'delete' as const, onClick: onDelete, danger: true },
         ]} />
       </span>
@@ -208,12 +254,14 @@ export function MissingNote({ parts, busy, onRelocate }: { parts: MissingPart[];
 
 const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase()
 
-// Every word must appear in the date, a team code or a team name (case-insensitive).
-function filterMatches(ms: Match[], q: string): Match[] {
+const SeasonOptions = ({ seasons }: { seasons: CodeTable[] }) => <>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="">{t('シーズン未設定')}</option></>
+
+// Every word must appear in the date, a team code or name, or the season's name (case-insensitive).
+function filterMatches(ms: Match[], q: string, seasons: CodeTable[]): Match[] {
   const words = q.toUpperCase().split(/\s+/).filter(Boolean)
   if (!words.length) return ms
   return ms.filter(m => {
-    const hay = `${m.date ?? ''} ${m.teams[0].code} ${m.teams[1].code} ${m.teams[0].name} ${m.teams[1].name} ${m.rallyCut ? t('ラリーのみ') : ''}`.toUpperCase()
+    const hay = `${m.date ?? ''} ${m.teams[0].code} ${m.teams[1].code} ${m.teams[0].name} ${m.teams[1].name} ${m.rallyCut ? t('ラリーのみ') : ''} ${seasons.length ? seasonOfMatch(m, seasons)?.name ?? t('シーズン未設定') : ''}`.toUpperCase()
     return words.every(w => hay.includes(w))
   })
 }

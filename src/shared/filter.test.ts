@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDVW } from './dvw'
-import { EMPTY_FILTER, applyFilter, buildRefs, cleanFilter, cleanSavedFilters, listPeople, ourSide, sameFilter } from './filter'
+import { EMPTY_FILTER, applyFilter, buildRefs, cleanFilter, cleanSavedFilters, listPeople, ourSide, sameFilter, type PlayFilter } from './filter'
 import type { CourtFit } from './court'
 import type { ProjectSettings } from './types'
 
@@ -231,20 +231,55 @@ a01AQ#PA~36BH1;;;;;;;;1;1;3;1;134;;2;3;4;5;6;8;7;9;10;11;12;13;
   const times = (f: Partial<typeof EMPTY_FILTER>) => applyFilter(refs, { ...EMPTY_FILTER, ...f }).map(r => r.play.time)
 
   it("finds the opponent's attacks while our player is in front", () => {
-    expect(times({ team: 'opp', skills: ['A'], courtPlayers: ['TAN-TAR-02'], courtRow: 'front' })).toEqual([104])
+    expect(times({ team: 'opp', skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'front' }] })).toEqual([104])
   })
   it('finds them while the player is in the back row, or anywhere on court', () => {
-    expect(times({ team: 'opp', skills: ['A'], courtPlayers: ['TAN-TAR-02'], courtRow: 'back' })).toEqual([124])
-    expect(times({ team: 'opp', skills: ['A'], courtPlayers: ['TAN-TAR-02'] })).toEqual([104, 124])
+    expect(times({ team: 'opp', skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'back' }] })).toEqual([124])
+    expect(times({ team: 'opp', skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'court' }] })).toEqual([104, 124])
   })
-  it('needs all the players picked in that row together', () => {
-    expect(times({ skills: ['A'], courtPlayers: ['TAN-TAR-02', '*3'], courtRow: 'front' })).toEqual([104])
-    expect(times({ skills: ['A'], courtPlayers: ['TAN-TAR-02', '*2'], courtRow: 'front' })).toEqual([])
-    expect(times({ skills: ['A'], courtPlayers: ['TAN-TAR-02', '*3'] })).toEqual([104, 124])
+  it('takes any one of the players in a row', () => {
+    expect(times({ skills: ['A'], court: [{ players: ['TAN-TAR-02', '*2'], row: 'front' }] })).toEqual([104, 124])
+    expect(times({ skills: ['A'], court: [{ players: ['TAN-TAR-02', '*2'], row: 'back' }] })).toEqual([104, 124, 134])
   })
-  it('keeps the condition when saved, and reads old front-row filters', () => {
-    expect(cleanFilter({ courtPlayers: ['TAN-TAR-02', 1], courtRow: 'back' })).toMatchObject({ courtPlayers: ['TAN-TAR-02'], courtRow: 'back' })
-    expect(cleanFilter({ frontPlayers: ['TAN-TAR-02', 1] })).toMatchObject({ courtPlayers: ['TAN-TAR-02'], courtRow: 'front' })
-    expect(cleanFilter({})).toMatchObject({ courtPlayers: [], courtRow: 'court' })
+  it('needs every row, each in its own place', () => {
+    expect(times({ skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'front' }, { players: ['*2'], row: 'back' }] })).toEqual([104])
+    expect(times({ skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'front' }, { players: ['*2'], row: 'front' }] })).toEqual([])
+    expect(times({ skills: ['A'], court: [{ players: ['TAN-TAR-02'], row: 'front' }, { players: [], row: 'back' }] })).toEqual([104]) // a blank row asks nothing
+  })
+  it('keeps the rows when saved, without blank or broken ones', () => {
+    const court = [{ players: ['TAN-TAR-02', '*2'], row: 'back' as const }]
+    expect(cleanFilter({ court }).court).toEqual(court)
+    expect(cleanFilter({ court: [{ players: ['a', 1], row: 'x' }, { players: [], row: 'front' }, null] }).court).toEqual([{ players: ['a'], row: 'court' }])
+    expect(cleanFilter({}).court).toEqual([])
+  })
+  it('reads filters saved before the rows as they worked: all the players together', () => {
+    const old = cleanFilter({ skills: ['A'], courtPlayers: ['TAN-TAR-02', '*3', 1], courtRow: 'front' })
+    expect(old.court).toEqual([{ players: ['TAN-TAR-02'], row: 'front' }, { players: ['*3'], row: 'front' }])
+    expect(times(old)).toEqual([104])
+    expect(cleanFilter({ frontPlayers: ['TAN-TAR-02', 1] }).court).toEqual([{ players: ['TAN-TAR-02'], row: 'front' }])
+  })
+  it('counts the same rows in another order as the same filter', () => {
+    const a = { players: ['a', 'b'], row: 'front' as const }, b = { players: ['c'], row: 'back' as const }
+    expect(sameFilter({ ...EMPTY_FILTER, court: [a, b] }, { ...EMPTY_FILTER, court: [b, { ...a, players: ['b', 'a'] }] })).toBe(true)
+    expect(sameFilter({ ...EMPTY_FILTER, court: [a, b] }, { ...EMPTY_FILTER, court: [a] })).toBe(false)
+    expect(sameFilter({ ...EMPTY_FILTER, court: [{ players: [], row: 'front' }] }, EMPTY_FILTER)).toBe(true)
+  })
+})
+
+describe('score condition', () => {
+  const at = (home: number, away: number) => ({ ...refs()[0], play: { ...refs()[0].play, score: { home, away } } })
+  const list = [at(0, 0), at(9, 9), at(10, 3), at(12, 19), at(20, 12), at(12, 20), at(26, 26)]
+  const scores = (s: PlayFilter['scores']) => applyFilter(list, { ...EMPTY_FILTER, scores: s }).map(r => `${r.play.score.home}-${r.play.score.away}`)
+
+  it("goes by the leading team's points before the rally, whichever team that is", () => {
+    expect(scores(['early'])).toEqual(['0-0', '9-9'])
+    expect(scores(['mid'])).toEqual(['10-3', '12-19'])
+    expect(scores(['late'])).toEqual(['20-12', '12-20', '26-26'])
+    expect(scores(['early', 'late'])).toHaveLength(5)
+    expect(scores([])).toHaveLength(7)
+  })
+  it('reads filters saved before it as any score', () => {
+    expect(cleanFilter({ sets: [1] }).scores).toEqual([])
+    expect(cleanFilter({ scores: ['late', 3] }).scores).toEqual(['late'])
   })
 })

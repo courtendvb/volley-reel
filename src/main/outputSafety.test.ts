@@ -71,6 +71,22 @@ it('restores previous outputs if a later rename fails', async () => {
   expect((await readdir(dir)).sort()).toEqual(['new', 'scout.dvw', 'source.mp4']) // the new video is still there for the caller
 })
 
+it('restores the previous video and chapters if cancelled during publication', async () => {
+  const { dir, source } = await fixture()
+  const text = join(dir, 'source.txt'), staged = join(dir, 'new'), stagedText = join(dir, 'new.txt')
+  await writeFile(text, 'old text'); await writeFile(staged, 'new video'); await writeFile(stagedText, 'new text')
+  const files = [{ staged, target: source }, { staged: stagedText, target: text }]
+  let moves = 0
+  await expect(publishOrKeep(files, () => [], () => {
+    if (++moves === 4) throw new Error('cancelled') // the video is in place and the old text has been moved aside
+  })).rejects.toThrow('cancelled')
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(text, 'utf8')).toBe('old text')
+  expect(await readFile(staged, 'utf8')).toBe('new video')
+  expect(await readFile(stagedText, 'utf8')).toBe('new text')
+  expect((await readdir(dir)).sort()).toEqual(['new', 'new.txt', 'source.mp4', 'source.txt'])
+})
+
 // Another program with the file open, as a player has it: Windows then refuses to replace it.
 async function hold(file: string, ms: number) {
   const ps = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${file}','Open','Read','Read'); 'ok'; Start-Sleep -Milliseconds ${ms}; $f.Close()`])

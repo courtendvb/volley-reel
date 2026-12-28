@@ -21,6 +21,9 @@ export function saveSeasons(tables: CodeTable[]): Promise<void> {
   return window.api.saveCodeTables(tables)
 }
 
+// Read again, keeping what is shown until then: an import may have made a season (Library.placeInSeasons).
+export const refreshSeasons = () => void window.api.codeTables().then(v => { held = v; window.dispatchEvent(new Event(CHANGED)) }, () => {})
+
 // Read from the library; unreadable or none open: no seasons, and the files' names and usual colours show.
 export function loadSeasons(): void {
   held = []

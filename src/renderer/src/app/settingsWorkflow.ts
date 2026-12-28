@@ -8,3 +8,10 @@ export async function commitSettingsFlow(persist: () => Promise<void>, changeLan
   await persist()
   return changeLanguage ? changeLanguage() : true
 }
+
+// 設定's search: the pages whose words hold every word typed (full-width and case aside); null: nothing typed.
+const plain = (s: string) => s.normalize('NFKC').toLowerCase()
+export function searchPages(pages: { id: string; text: string }[], query: string): string[] | null {
+  const words = plain(query).split(/\s+/).filter(Boolean)
+  return words.length ? pages.filter(p => { const text = plain(p.text); return words.every(w => text.includes(w)) }).map(p => p.id) : null
+}

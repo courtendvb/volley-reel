@@ -4,10 +4,12 @@ import { afterRecReport, ANALYSIS_REPORTS, attackDetailReport, countAttacks, eff
 import { attackerPicks, attackRefsPick, receiverPicks, recGradePicks, rotationPicks, runPicks, servePicks, sideOutGradePicks, sideOutPicks, type AnalysisPick, type Pick, type Who } from '../../../shared/analysisPick'
 import type { ReportMatch } from '../../../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../../../shared/types'
+import type { CodeTable } from '../../../shared/codeTable'
 import { ROLES, roleName } from '../../../shared/roles'
 import { t } from '../../../shared/i18n'
 import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
+import { Defence } from './DefenceView'
 import { BlockSpots } from '../../../internal/BlockSpotsView'
 import { ReceptionSpots } from '../../../internal/ReceptionSpotsView'
 import { ChronoDist } from '../../../internal/ChronoDistView'
@@ -15,15 +17,17 @@ import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
 import { SetShift } from './SetShift'
+import { WinFactors } from './WinFactorsView'
 import { WinProb } from './WinProb'
 import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分', setShift: 'セット配分の変化', winProb: '勝率の推移' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', blockPos: 'ブロック位置', recSpots: 'レセプション位置', chrono: '時系列の配分', setShift: 'セット配分の変化', winProb: '勝率の推移', winFactors: '勝利の要因' } satisfies Record<AnalysisReportId, string>
 
-export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick }: {
+export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
+  season?: CodeTable // the project's, or the one most of its matches are in: ディフェンス and 勝利の要因 are read against its matches in the library
   roles?: Record<string, PlayerRole> // the project's positions set by hand (アタック詳細 groups the players by them)
   onPick: (p: AnalysisPick, label: string) => void // a number clicked: show its plays in the play list
   ourCodes: string[] // the target team's codes
@@ -43,6 +47,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
       return d && i >= 0 ? [{ id: m.id, d, side: i === 0 ? '*' : 'a', label: `${d.date ?? ''} vs ${d.teams[1 - i].name || d.teams[1 - i].code}`.trim() }] : []
     }).sort((a, b) => (a.d.date ?? '').localeCompare(b.d.date ?? ''))
   }, [matches, dvws, ourCodes])
+  const all = useMemo(() => matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : [])), [matches, dvws]) // ディフェンス: the average of a project with no season
   const team = ourCodes[0] ?? ''
   const dates = dateSpan(ours.map(m => m.d.date))
   return (
@@ -66,6 +71,7 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
           {!team ? <p className="muted">{t('設定で対象チームを決めると分析できます')}</p>
             : !ours.length ? <p className="muted">{t('{0} の試合の DVW / VSM がありません', team)}</p>
             : internal && report === 'pointError' ? <PointError list={ours} team={team} />
+            : report === 'defence' ? <Defence list={ours} matches={matches} all={all} season={season} team={team} />
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : internal && report === 'blockPos' ? <BlockSpots list={ours} matches={matches} team={team} roles={roles} onPick={onPick} />
             : internal && report === 'recSpots' ? <ReceptionSpots list={ours} matches={matches} roles={roles} />
@@ -76,10 +82,11 @@ export function AnalysisDialog({ matches, dvws, ourCodes, roles, onClose, onPick
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />
             : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
-            : report === 'winProb' ? <WinProb list={ours} team={team} />
+            : report === 'winFactors' ? <WinFactors list={ours} matches={matches} all={all} season={season} team={team} codes={ourCodes} />
+            : report === 'winProb' ? <WinProb list={ours} team={team} roles={roles} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>
-          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
+          {team && ours.length > 0 && report !== 'blockPos' && report !== 'recSpots' && report !== 'winFactors' && <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します（行にマウスを乗せると、押せる数字に下線が出ます）')}</p>}
         </div>
       </div>
     </div>

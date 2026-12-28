@@ -87,7 +87,10 @@ export function useProjectFlow(h: Host) {
     if (gen !== loadGen.current) return null
     // Matches the scenes' clips use but the project no longer searches (taken off its list): loaded
     // too, so those clips keep their plays. Only a match gone from the library stays missing.
-    const used = [...new Set(listed.flatMap(r => Object.values(r.clips).map(c => c.matchId)))].filter(id => !parsed[id])
+    const used = [...new Set(listed.flatMap(r => [
+      ...Object.values(r.clips).map(c => c.matchId),
+      ...Object.values(r.attackSelections ?? {}).flatMap(s => s.pool.map(x => x.matchId))
+    ]))].filter(id => !parsed[id])
     const lib = used.length ? await api.getLibrary() : null
     const extra = (lib?.matches ?? []).filter(m => used.includes(m.id))
     for (const m of extra) {
@@ -249,6 +252,7 @@ export function useProjectFlow(h: Host) {
     setRecent(await api.deleteProject(r.path))
     setNotice(t('プロジェクト「{0}」をゴミ箱に移しました', r.name))
   })
+  const setMatchSeason = (ids: string[], season: string) => guard(async () => { setLibrary(await api.setMatchSeason(ids, season)) })
   const importOne = () => guard(async () => { const m = await api.importMatch(); if (m) setLibrary(await api.getLibrary()) })
   const pickerDone = (r: { name: string; codes: string[]; matchIds: string[]; chooseFolder?: boolean }) => guard(async () => {
     // Editing the match list reloads the project, including its scenes.
@@ -293,7 +297,7 @@ export function useProjectFlow(h: Host) {
   const renameRecent = (r: RecentProject, name: string) => guard(async () => { setRecent(await api.renameProjectAt(r.path, name)) })
 
   return {
-    renameRecent, renameProject, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
+    setMatchSeason, renameRecent, renameProject, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
     openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings,
   }
 }

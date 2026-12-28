@@ -1,3 +1,4 @@
+import { ReportHelp, ReportView } from './ReportControls'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { matchReport, playerReport, reportPlayers, seasonReport, type ReportMatch } from '../../../shared/report'
 import { matchLinks, playerHtml, reportHtml, seasonLinks, type ReportPick } from '../../../shared/reportHtml'
@@ -89,31 +90,31 @@ export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCo
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div ref={box} className="modal report-dialog" role="dialog" aria-label={t('マッチレポート')} onClick={e => e.stopPropagation()}>
-        <div className="report-bar">
+        <div className="report-bar report-toolbar">
           <h2>{t('マッチレポート')}</h2>
           <select value={player} aria-label={t('選手')} disabled={!players.length} title={players.length ? t('選手を選ぶと、その選手の試合ごとの数字を並べます') : t('設定で対象チームを決めると選べます')} onChange={e => { setPlayer(e.target.value); setSaved(null) }}>
             <option value="">{t('チーム全体')}</option>
             {players.map(p => <option key={p.key} value={p.key}>{`${p.jersey} ${p.name}`}</option>)}
           </select>
-          <select value={id} aria-label={t('試合')} disabled={!!player} onChange={e => { setId(e.target.value); setSaved(null) }}>
+          <select className="report-team" value={id} aria-label={t('試合')} title={match?.name} disabled={!!player} onChange={e => { setId(e.target.value); setSaved(null) }}>
             {matches.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             <option value={ALL} disabled={!ours.length}>{ourCodes[0] ? t('全試合（{0} の合計）', ourCodes[0]) : t('全試合（設定で対象チームを決めると選べます）')}</option>
           </select>
-          <span className="spacer" />
-          <span className="report-zoom">
-            <button onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label={t('縮小')} title={t('縮小')}>−</button>
-            <span>{Math.round(zoom * 100)}%</span>
-            <button onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label={t('拡大')} title={t('拡大（画面の表示だけ。PDF は A4 のまま）')}>＋</button>
-          </span>
-          <button onClick={toggleFull} aria-pressed={full} title={full ? t('全画面をやめる（Esc）') : t('レポートを画面いっぱいに表示します（Esc で戻る）')}>{full ? t('全画面をやめる') : t('全画面')}</button>
-          {saved && <span className="muted small">{t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>}
-          <button className="primary" disabled={!html || busy} onClick={() => void save()}>{busy ? t('書き出しています…') : t('PDF に書き出す…')}</button>
-          <button onClick={onClose}>{t('閉じる')}</button>
+          <div className="report-actions">
+            <button className="primary" disabled={!html || busy} onClick={() => void save()}>{busy ? t('書き出しています…') : t('PDF に書き出す…')}</button>
+            <button onClick={onClose}>{t('閉じる')}</button>
+          </div>
         </div>
         <AccountNote what="export" />
         {html ? <iframe ref={frame} className="report-page" title={t('マッチレポート')} srcDoc={screen.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)} sandbox="allow-same-origin" onLoad={listen} />
-          : <p className="muted">{t('DVW を読み込んだ試合がありません')}</p>}
-        <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します')}　{t('数字は DVW から計算します。Vote（評点）は入りません。会場・観客数・審判は DVW に入っているときだけ出ます')}</p>
+          : <p className="report-page report-loading muted">{t('DVW を読み込んだ試合がありません')}</p>}
+        <div className="report-footer">
+          <ReportHelp>
+            <p className="hint">{t('数字をクリックすると、そのプレーだけをプレー一覧に出します')}　{t('数字は DVW から計算します。Vote（評点）は入りません。会場・観客数・審判は DVW に入っているときだけ出ます')}</p>
+          </ReportHelp>
+          <span className="report-status muted small" role="status">{saved && t('書き出しました: {0}', saved.split(/[\\/]/).pop() ?? '')}</span>
+          <ReportView zoom={zoom} levels={ZOOMS} step={step} full={full} toggleFull={toggleFull} />
+        </div>
       </div>
     </div>
   )

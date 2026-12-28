@@ -12,7 +12,17 @@
 // The set chance after a contact = p × (set chance if the team wins the rally) + (1 − p) × (if it loses),
 // so the line moves on every touch, and the most at the end of a close set. A set (toss) is the exception:
 // its evaluation alone would forget how good the pass was, so the chance holds until the attack.
-import { rallyFacts, type RallyFact } from './analysis'
+// An attack the other team digs is another: its evaluation already tells it was dug, which would leave the
+// dig nothing to gain. Until the dig it (and a block touch between) stands at the usual chance of the attacks
+// a digger got to, dug or not, so the dig moves the line by how good it was. Kills and failed digs keep
+// their own evaluation, so the changes of digs don't add up to a fair total for a player.
+// A blocked attack and its kill block share the point: the attack stands halfway from the usual chance of the
+// attacks the block touched to its own, and the block takes the other half (a choice, not a count). A block touch on a kill moves nothing: the rally is already lost.
+// A serve and its reception share what came of it the same way: the serve's evaluation already tells how good
+// the reception was (an ace too), so the serve stands part of the way from the usual chance once a serve of its
+// type is in to the chance after the reception, and the reception takes the rest: half, or of an ace the smaller
+// part (ACE_SHARE). By type, as a jump serve is missed more and must not look worse than it is for that.
+import { rallyFacts, serveType, type RallyFact } from './analysis'
 import type { ReportMatch } from './report'
 import type { Play, Side } from './types'
 import { playClicks } from './court'
@@ -63,26 +73,83 @@ const skillKey = (p: Play, server: Side) => `${roleOf(p, server)}${p.skill}`
 export interface ContactModel {
   serverWins: number // the share of rallies the serving team won
   at: (p: Play, server: Side) => number // the chance the serving team wins the rally right after this contact
+  reached: (attack: Play, server: Side, touched: boolean) => number // the same after an attack a digger gets to, before the dig is known; touched: after a block touch
+  blocked: (attack: Play, server: Side) => number // the same after a blocked attack, its half of the point counted and the kill block's not yet
+  served: (serve: Play, reception: Play, server: Side) => number // the same after a serve that was received (or aced), its half counted and the reception's not yet
 }
+// The serve's part of what came of it. An ace is mostly the server's; much above 0.7, being aced would cost the
+// receiver less than a reception straight back over (R/).
+const ACE_SHARE = 0.7
+const serveShare = (r: Play) => (r.effect === '=' ? ACE_SHARE : 0.5)
+// An ace, a kill and a kill block win the rally: nothing to count or to lean on, or in a project of a few
+// matches part of the point would go to whoever touched the ball last.
+const wins = (p: Play) => p.effect === '#' && (p.skill === 'S' || p.skill === 'A' || p.skill === 'B')
 const SHRINK = 10 // a state with few contacts leans on its coarser state as if it had this many more
+
+// The other team's dig of the attack at i, and its block touches on the way. null: no digger got to it.
+function digOf(cs: Play[], i: number): { dig: Play; touches: Play[] } | null {
+  if (cs[i].skill !== 'A') return null
+  const touches = touchesOf(cs, i), n = cs[i + 1 + touches.length]
+  return n?.skill === 'D' && n.side !== cs[i].side ? { dig: n, touches } : null
+}
+
+// The other team's block touches right after the attack at i.
+function touchesOf(cs: Play[], i: number): Play[] {
+  let j = i + 1
+  while (cs[j]?.skill === 'B' && cs[j].side !== cs[i].side) j++
+  return cs[i].skill === 'A' ? cs.slice(i + 1, j) : []
+}
+
+// The reception of the serve at i, a failed one too. null: none was scouted right after it.
+function receptionOf(cs: Play[], i: number): Play | null {
+  const s = cs[i], n = cs[i + 1]
+  return s.skill === 'S' && n?.skill === 'R' && n.side !== s.side ? n : null
+}
 
 // Counted from the rallies of every match (both teams), the matches the project has.
 export function contactModel(list: ReportMatch[]): ContactModel {
   const full = new Map<string, [number, number]>(), coarse = new Map<string, [number, number]>()
+  const reach = new Map<string, [number, number]>() // attacks a digger got to: by the attacker's role, and those touched by the block (T); B: every attack the block touched; in, in + type: serves with a reception, by the reception's part, so that receptions even out at nought
   let n = 0, won = 0
-  const add = (m: Map<string, [number, number]>, k: string, w: boolean) => { const c = m.get(k) ?? [0, 0]; c[0]++; if (w) c[1]++; m.set(k, c) }
+  const add = (m: Map<string, [number, number]>, k: string, w: boolean, by = 1) => { const c = m.get(k) ?? [0, 0]; c[0] += by; if (w) c[1] += by; m.set(k, c) }
   for (const m of list) {
     if (m.d.allHome) continue
     for (const f of rallyFacts(m.d)) {
       if (!f.server) continue
       const w = f.wonBy === f.server
       n++; if (w) won++
-      for (const p of contacts(f)) { add(full, contactKey(p, f.server), w); add(coarse, skillKey(p, f.server), w) }
+      const cs = contacts(f)
+      const late = new Set(cs.flatMap((p, i) => (p.effect === '#' ? touchesOf(cs, i) : []))) // touches on a kill say nothing of those in play
+      cs.forEach((p, i) => {
+        if (!late.has(p)) { add(full, contactKey(p, f.server!), w); add(coarse, skillKey(p, f.server!), w) }
+        const r = receptionOf(cs, i)
+        if (r) for (const k of ['in', `in${serveType(p)}`]) add(reach, k, w, 1 - serveShare(r))
+        if (touchesOf(cs, i).length) add(reach, `${roleOf(p, f.server!)}B`, w)
+        const d = digOf(cs, i)
+        if (!d) return
+        add(reach, roleOf(p, f.server!), w)
+        if (d.touches.length) add(reach, `${roleOf(p, f.server!)}T`, w)
+      })
     }
   }
   const serverWins = n ? won / n : 0.4
   const lean = (c: [number, number] | undefined, prior: number) => (c ? (c[1] + SHRINK * prior) / (c[0] + SHRINK) : prior)
-  return { serverWins, at: (p, server) => lean(full.get(contactKey(p, server)), lean(coarse.get(skillKey(p, server)), serverWins)) }
+  const bySkill = (p: Play, server: Side) => lean(coarse.get(skillKey(p, server)), serverWins)
+  const at = (p: Play, server: Side) => wins(p) ? (p.side === server ? 1 : 0) : lean(full.get(contactKey(p, server)), bySkill(p, server))
+  return {
+    serverWins,
+    at,
+    reached: (a, server, touched) => {
+      const role = roleOf(a, server), any = lean(reach.get(role), bySkill(a, server))
+      return touched ? lean(reach.get(`${role}T`), any) : any
+    },
+    blocked: (a, server) => (lean(reach.get(`${roleOf(a, server)}B`), bySkill(a, server)) + (a.side === server ? 0 : 1)) / 2,
+    // A failed reception ends the rally: its own chance is the ace's.
+    served: (s, r, server) => {
+      const usual = lean(reach.get(`in${serveType(s)}`), lean(reach.get('in'), serverWins)), part = serveShare(r)
+      return (1 - part) * usual + part * at(r.effect === '=' ? s : r, server)
+    },
+  }
 }
 
 // The rally's ball contacts in order (the point line and other non-contacts left out).
@@ -114,6 +181,7 @@ export interface WinPoint {
   play?: Play // the contact this point comes right after (none: the start of the rally)
   end?: boolean // the rally is over: the score has moved
   delta: number // the change in p from the point before (the first point of a set: 0)
+  moved: number // the change in rally from the contact before, or from the rally's start (a point with no contact: 0)
 }
 export interface WinSet { set: number; won: boolean | null; points: WinPoint[] }
 
@@ -135,7 +203,11 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
     // The set chance given the team's chance of winning this rally.
     const blend = (s: [number, number], rally: number) => rally * setP([s[0] + 1, s[1]], true) + (1 - rally) * setP([s[0], s[1] + 1], false)
     const points: WinPoint[] = []
-    const push = (pt: Omit<WinPoint, 'delta'>) => points.push({ ...pt, delta: points.length ? pt.p - points[points.length - 1].p : 0 })
+    let from = 0 // the rally chance the next contact moves
+    const push = (pt: Omit<WinPoint, 'delta' | 'moved'>) => {
+      points.push({ ...pt, delta: points.length ? pt.p - points[points.length - 1].p : 0, moved: pt.play ? pt.rally - from : 0 })
+      from = pt.rally
+    }
     let score: [number, number] = [0, 0]
     for (const f of facts) {
       const weServe = f.server === us
@@ -143,11 +215,25 @@ export function winLine(m: ReportMatch, model: ContactModel, odds: { team: Rally
       // The project's usual chance for the serving side, before the serve: the team's own is this shifted.
       const shift = f.server ? logit(clamp(weServe ? base : 1 - base)) - logit(clamp(model.serverWins)) : 0
       if (!points.length) push({ p: setP(score, weServe), rally: base, score }) // the set's start (later rallies start where the last ended)
+      from = base
       const cs = contacts(f)
+      // Serves that were received, attacks that were dug or blocked, and the block touches on the way: the chance before that is known.
+      const open = new Map<Play, number>()
+      if (f.server) for (const [i, a] of cs.entries()) {
+        const r = receptionOf(cs, i)
+        if (r) { open.set(a, model.served(a, r, f.server)); continue }
+        const touches = touchesOf(cs, i)
+        if (a.skill === 'A' && a.effect === '#') { for (const b of touches) open.set(b, model.at(a, f.server)); continue }
+        if (a.skill === 'A' && a.effect === '/' && touches[0]?.effect === '#') { open.set(a, model.blocked(a, f.server)); continue }
+        const d = digOf(cs, i)
+        if (!d || d.dig.effect === '=') continue
+        open.set(a, model.reached(a, f.server, false))
+        for (const b of d.touches) open.set(b, model.reached(a, f.server, true))
+      }
       cs.forEach((p, i) => {
         if (i === cs.length - 1 || !f.server) return // the last contact ends the rally: its point is the end below
         if (p.skill === 'E') return // a set moves nothing until the attack (one that ends the rally is the end below)
-        const srv = unlogit(logit(clamp(model.at(p, f.server))) + shift)
+        const srv = unlogit(logit(clamp(open.get(p) ?? model.at(p, f.server))) + shift)
         const rally = weServe ? srv : 1 - srv
         push({ p: blend(score, rally), rally, score, play: p })
       })
@@ -257,18 +343,47 @@ export interface WinFrame { team: string; set: number; values: number[]; pos: nu
 export interface WinPop { at: Pt; delta: number; age: number } // age 0..1 through POP_SEC
 const stepOf = (x: number, n: number) => Math.min(1, Math.floor(Math.max(0, x) * n) / n)
 const changeOf = (w: WinOverlay, k: number) => w.steps[k].p - w.steps[k - 1].p
-export function winFrameAt(w: WinOverlay, t: number): { frame: WinFrame; pops: WinPop[] } {
+// A pop's room in the picture, in 720ths of its height at 100%: its text and how far it rises (drawWinPops).
+export const POP_LINE = 36, POP_WIDE = 95, POP_RISE = 26
+// Where each touch's change pops up. One that would cover an earlier one still showing (a blocked attack and
+// its kill block, at the same net) moves a line away from it: below, as the earlier one is rising, or above
+// if they come at the same moment and its player stands higher. Set from the whole rally, so none moves
+// when another goes. size: the pops' size (1: 100%); aspect: the picture's width over its height.
+export function popSpots(w: WinOverlay, size = 1, aspect = 16 / 9): (Pt | null)[] {
+  const line = (POP_LINE / 720) * size, wide = ((POP_WIDE / 720) * size) / aspect, rise = (POP_RISE / 720) * size
+  const out: (Pt | null)[] = []
+  w.steps.forEach((s, j) => {
+    if (!j || !s.spot || !Number.isFinite(s.at) || !Math.round(changeOf(w, j) * 100)) { out.push(null); return }
+    let y = s.spot.y, up: boolean | null = null
+    const x = s.spot.x
+    for (let tries = 0; tries < j; tries++) {
+      const i = out.findIndex((o, k) => {
+        const ago = s.at - w.steps[k].at
+        return !!o && ago < POP_SEC && Math.abs(o.x - x) < wide && y - o.y < line - 1e-9 && o.y - y < line + rise * (ago / POP_SEC) - 1e-9
+      })
+      if (i < 0) break
+      const o = out[i]!
+      up ??= w.steps[i].at === s.at && s.spot.y < w.steps[i].spot!.y && o.y - line > 0.03
+      y = up ? o.y - line - rise * ((s.at - w.steps[i].at) / POP_SEC) : o.y + line
+    }
+    out.push({ x, y })
+  })
+  return out
+}
+export function winFrameAt(w: WinOverlay, t: number, size = 1, aspect = 16 / 9): { frame: WinFrame; pops: WinPop[] } {
   const n = winShownAt(w, t), k = n - 1, at = w.steps[k].at
   const fresh = k >= 1 && Number.isFinite(at)
   // From the last touch before this moment (touches scouted at the same time move the marker together).
   const from = fresh ? w.steps.findIndex(s => s.at === at) - 1 : k
   const pos = w.past.length + from + (k - from) * (fresh ? stepOf((t - at) / GLIDE_SEC, GLIDE_STEPS) : 1)
   const delta = fresh && t - at < POP_SEC ? changeOf(w, k) : null
+  const spots = popSpots(w, size, aspect)
   const pops = w.steps.flatMap((s, j): WinPop[] => {
-    if (!j || !s.spot || !Number.isFinite(s.at) || t < s.at || t - s.at >= POP_SEC) return []
+    const at = spots[j]
+    if (!at || t < s.at || t - s.at >= POP_SEC) return []
     // By the player's own team: what lowers the drawn team's chance raises the other's by as much.
     const d = s.opp ? -changeOf(w, j) : changeOf(w, j)
-    return Math.round(d * 100) ? [{ at: s.spot, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }] : []
+    return [{ at, delta: d, age: stepOf((t - s.at) / POP_SEC, POP_STEPS) }]
   })
   return { frame: { team: w.team, set: w.set, values: [...winLineOf(w, w.steps.length), ...w.rest], pos, p: w.steps[k].p, delta }, pops }
 }

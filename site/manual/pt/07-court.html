@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sobreposições na quadra — SyncScout Video Editor Manual</title>
+<meta name="description" content="Zonas, trajetórias, mapas de calor, cones, distribuição de levantamentos, sobreposições automáticas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Site do produto</a>
+      <a href="../../index.html#download">Baixar</a>
+      <a href="../ja/07-court.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/07-court.html" hreflang="en" lang="en">English</a>
+      <a href="../es/07-court.html" hreflang="es" lang="es">Español</a>
+      <a href="../it/07-court.html" hreflang="it" lang="it">Italiano</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capítulos">
+    <h2>Sumário</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Primeiros passos</a></li>
+        <li><a href="02-import.html">2. Importar partidas</a></li>
+        <li><a href="03-project.html">3. Criar um projeto</a></li>
+        <li><a href="04-find.html">4. Encontrar jogadas</a></li>
+        <li><a href="05-scene.html">5. Cenas e vídeos</a></li>
+        <li><a href="06-draw.html">6. Desenhar no vídeo</a></li>
+        <li><a href="07-court.html" aria-current="page">7. Sobreposições na quadra</a></li>
+        <li><a href="08-data.html">8. Slides de dados e relatórios</a></li>
+        <li><a href="09-compare.html">9. Vídeos de comparação</a></li>
+        <li><a href="10-export.html">10. Exportação em detalhes</a></li>
+        <li><a href="11-help.html">11. Solução de problemas</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>7. Sobreposições na quadra</h1>
+<p class="m-lead">Em partidas com a grade ajustada, as posições do arquivo de scout podem ser desenhadas na quadra. As opções ficam na aba <span class="ui">Exibir</span>, abaixo do vídeo. Ela tem duas metades: <span class="ui">Quadra e efeitos</span>, para o que é desenhado na quadra, e <span class="ui">Placar e legendas</span>, para o placar e o resto.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="A aba Exibir: esta jogada, depois da queda e as tendências do jogador. A configuração da quadra fica recolhida embaixo." loading="lazy"><figcaption>A aba Exibir: esta jogada, depois da queda e as tendências do jogador. A configuração da quadra fica recolhida embaixo.</figcaption></figure>
+<h2 id="prepare">Configuração da quadra</h2>
+<p>Recolhida no fim de <span class="ui">Quadra e efeitos</span>. Depois de ajustada para a partida, quase não é necessária.</p>
+<p>Ajuste os cantos da grade e a <b>Equipe próxima (1º set)</b> (<a href="03-project.html#court">capítulo 3</a>). Se a grade aparece, sua intensidade e seu alcance (quadra inteira, metade de cima ou de baixo) ficam no topo da aba <span class="ui">Exibir</span>. ⚙ muda a cor e a espessura.</p>
+
+<h2 id="one">Esta jogada</h2>
+<p>O que é desenhado para a jogada selecionada na lista ou na cena.</p>
+<ul class="dots">
+  <li><b>Zona</b>: a zona de início em verde e a de fim em vermelho, unidas por uma seta. Dá para mostrar subzonas ou os pontos clicados no scout.</li>
+  <li><b>Efeito no ponto de queda</b>: um efeito, como um anel que se abre, onde o saque ou o ataque cai. Ajuste o momento à bola no vídeo.</li>
+  <li><b>Avaliação</b>: com uma recepção ou defesa selecionada, o símbolo da avaliação (# + ! − / =) aparece colorido sobre o lugar do toque, por cerca de 3 segundos a partir dele.</li>
+  <li><b>Depois da queda</b>: <b>Selo de resultado</b> mostra um ícone do resultado (estrela para ace ou ponto, xis para erro, escudo para bloqueado). <b>Colorir pelo resultado</b> colore a trajetória.</li>
+</ul>
+<figure class="m-shot"><img src="../../img/court-zone.jpg" alt="A zona de início (verde) e a de fim (vermelho) de um ataque, unidas por uma seta." loading="lazy"><figcaption>A zona de início (verde) e a de fim (vermelho) de um ataque, unidas por uma seta.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="A trajetória de um ataque, da altura do golpe até onde caiu." loading="lazy"><figcaption>A trajetória de um ataque, da altura do golpe até onde caiu.</figcaption></figure>
+<h2 id="all">Tendências deste jogador</h2>
+<p>Com um saque, ataque, levantamento, recepção ou defesa selecionado, as jogadas desse jogador em todas as partidas são desenhadas juntas. Saque, ataque, levantamento, e recepção e defesa guardam cada um as próprias opções. <b>Jogadas</b> escolhe todas as partidas, ou só esta partida, cena, marcador ou rali.</p>
+<div class="m-scroll"><table class="m-table">
+  <thead><tr><th>Sobreposição</th><th>O que mostra</th></tr></thead>
+  <tbody>
+    <tr><td>Mapa de calor</td><td>Para onde o jogador bateu, pela força da cor. Clique na quadra para listar os cinco mais próximos.</td></tr>
+    <tr><td>Trajetórias de saque</td><td>Todos os saques do jogador voam junto com o selecionado.</td></tr>
+    <tr><td>Pontos de queda</td><td>Os pontos de queda como pontinhos. Clique num ponto para ir à jogada.</td></tr>
+    <tr><td>Cones</td><td>Cinco direções abertas a partir do ponto de ataque, com a parte de cada uma.</td></tr>
+    <tr><td>Gráfico</td><td>O gráfico de direções do jogador, colorido pelo resultado, num canto.</td></tr>
+    <tr><td>Avaliação no toque</td><td>Com uma recepção ou defesa selecionada, as recepções (defesas) do jogador em todas as partidas como símbolos de avaliação no lugar do toque.</td></tr>
+    <tr><td>Avaliação por zona</td><td>A parte de # e + de cada zona e a contagem de cada símbolo, no chão: mais verde quando a parte é maior, mais vermelho quando é menor. Separado por <b>Onde foi jogada</b> (a zona do toque: áreas fortes e fracas) ou <b>De onde veio</b> (a zona de onde saiu o saque, mostrada do outro lado). Defesas sempre vão pelo lugar onde foram jogadas.</td></tr>
+    <tr><td>Filtros</td><td>Para os dois acima. Recepções pelo tipo de <b>saque</b> (em suspensão, flutuante em suspensão, flutuante); defesas pelo <b>toque no bloqueio</b> (deixadas de fora, como padrão; ou incluídas, ou só as tocadas) e pelo <b>golpe do ataque</b> (ataques fortes, ou largadas e golpes leves). Toque no bloqueio é o bloqueio da própria equipe lançado logo antes da defesa.</td></tr>
+    <tr><td>Distribuição de levantamentos</td><td>Com um levantamento ou o ataque seguinte selecionado, para onde esse levantador distribuiu naquela rotação, na quadra ou como gráfico.</td></tr>
+  </tbody>
+</table></div>
+<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="As trajetórias de saque de um jogador com um mapa de calor das quedas." loading="lazy"><figcaption>As trajetórias de saque de um jogador com um mapa de calor das quedas.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Cinco cones a partir do ponto de ataque de um atacante, com as partes." loading="lazy"><figcaption>Cinco cones a partir do ponto de ataque de um atacante, com as partes.</figcaption></figure>
+<h2 id="auto">Sobreposições automáticas</h2>
+<p>Em <span class="ui">Placar e legendas</span>, escolha o que aparece nos clipes. <b>Vídeo inteiro</b> vale para todos os clipes do vídeo, e <b>Este clipe</b> só para o selecionado.</p>
+<ul class="dots">
+  <li><b>Placar</b>: pontos e sets antes do rali. A nossa equipe fica à esquerda.</li>
+  <li><b>Legenda</b>: número, nome, fundamento e avaliação do jogador. O nome pode ser reescrito para todos os vídeos, este vídeo ou este clipe.</li>
+  <li><b>Sobreposições de análise</b>: se "Esta jogada" e "Tendências deste jogador" aparecem naquele clipe.</li>
+  <li><b>Velocidade do saque</b>: marque o golpe do saque e o toque do receptor na aba <span class="ui">Corrigir dados</span> para mostrar a velocidade média.</li>
+  <li><b>Rotação</b>: os seis jogadores de cada equipe numa quadra pequena, a equipe próxima embaixo.</li>
+  <li><b>Prob. vit.</b>: a chance de a equipe analisada ganhar o set, como número e linha que se movem a cada toque. Coloque a posição em <span class="ui">Base da imagem, largura total (monitor)</span> nas configurações do vídeo para mostrar a linha do set inteiro na base da imagem, com uma linha vertical no momento atual. Com o monitor, marque <span class="ui">Mostrar a variação perto da jogada</span> para ver cada variação acima do jogador que tocou na bola (em partidas com grade da quadra). O <a href="08-data.html#winprob">capítulo 8</a> explica os números.</li>
+</ul>
+<p>A aba decide se aparecem. Lugar, tamanho, design e cores mudam em <span class="ui">Configurações do vídeo</span> (<a href="10-export.html">capítulo 10</a>).</p>
+<p>As opções da aba Exibir são salvas com cada vídeo.</p>
+    <nav class="m-pager" aria-label="Capítulo anterior e próximo"><a class="prev" href="06-draw.html"><small>Anterior</small>Desenhar no vídeo</a><a class="next" href="08-data.html"><small>Próximo</small>Slides de dados e relatórios</a></nav>
+  </main>
+</div>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { distinctMatches } from '../../shared/projectSelection'
-import { loadSeasons, setCurrentSeason, useSeasons } from './seasons'
+import { mainSeason } from '../../shared/matchSeason'
+import { loadSeasons, refreshSeasons, setCurrentSeason, useSeasons } from './seasons'
 import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
@@ -57,6 +58,9 @@ import { PlayerPhotos } from './components/PlayerPhotos'
 import { ExportPanel, type ExportTarget } from './components/ExportPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { ServeRoster } from './components/ServeRoster'
+import { AttackDialog } from './components/AttackDialog'
+import { AttackRoster } from './components/AttackRoster'
 import { PresetDialog } from './components/PresetDialog'
 import { RallyCutDialog } from './components/RallyCutDialog'
 import { rallyBoards } from './rallyBoards'
@@ -74,7 +78,7 @@ import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
-import { VideoPane, type PlayRange } from './components/VideoPane'
+import { VideoPane, type PaneRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
 import { CourtBar } from './components/CourtBar'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
@@ -127,6 +131,7 @@ import { AskHost } from './components/AskDialog'
 import { ExportConfirmHost } from './components/ExportConfirm'
 import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
+import { ScoutCheckPanel } from './components/ScoutCheckPanel'
 import { OffsetBar } from './components/OffsetBar'
 import { cleanLook, type VideoLook } from '../../shared/videoLook'
 import { CodeEditDialog } from './components/CodeEditDialog'
@@ -245,7 +250,7 @@ export function App() {
   } = useSceneStore({ latest, setActiveClipId, setProject, setError })
   const { staleSlides, checkSlideFiles, laterSlides, reloadSlideFiles } = useSlideFiles(() => latest.current.reels, updateReel, setProgress, setNotice)
   const {
-    library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
+    setMatchSeason, library, setLibrary, recent, scan, setScan, picker, setPicker, loadProject,
     openProject, openMatch, goHome, chooseLibrary, scanFolders, importPairs, relocate, importOne, deleteMatch, deleteProject, pickerDone, projectTeams, libraryTeams, saveSettings, renameProject, renameRecent,
   } = useProjectFlow({
     latest, project, setProject, setDvws, setSceneMatches, setMatchId, setMatchIds, setFilter, setSelected, setActiveClipId, setReels, setReelId, setVideos, setVideoId,
@@ -299,6 +304,7 @@ export function App() {
   }
   const cmp = useCompare(setError)
   useEffect(() => { if (library) loadSeasons() }, [library?.path])
+  useEffect(() => { if (library) refreshSeasons() }, [library])
   // The library shows the open project's season (main/index.ts): its logos, colours and rosters are read
   // again when the project or its season changes.
   const seen = useRef<{ path?: string; season?: string }>({})
@@ -349,10 +355,8 @@ export function App() {
     else setLocalGridStyle(own)
   }, [updateVideo, saveSettings])
   const [courtFitting, setCourtFitting] = useState(false)
+  const [playingNow, setPlayingNow] = useState<PaneRange['now']>(null) // the through-play running, for the transport
   // The right column's tab, kept on this computer.
-  // What the ▶ under the video plays (the match video, the open scene, the whole video), kept between runs.
-  const [playRange, setPlayRangeState] = useState<PlayRange>(() => { try { const r = localStorage.getItem('vr.playRange'); return r === 'scene' || r === 'video' ? r : 'match' } catch { return 'match' } })
-  const setPlayRange = (r: PlayRange) => { setPlayRangeState(r); try { localStorage.setItem('vr.playRange', r) } catch { /* not kept */ } }
   const [rightTab, setRightTab] = useState<RightTab>(() => { try { const r = localStorage.getItem('vr.rightTab'); return RIGHT_TABS.find(x => x === r) ?? 'scene' } catch { return 'scene' } })
   useEffect(() => { try { localStorage.setItem('vr.rightTab', rightTab) } catch { /* not kept */ } }, [rightTab])
   // The right column folded to a thin strip, for a bigger video; kept on this computer.
@@ -383,7 +387,7 @@ export function App() {
       const corners = await api.detectCourt(id)
       if (!corners) { setNotice(t('コートを見つけられませんでした。四隅を手で合わせてください')); return }
       const old = matches[id]?.court
-      setCourt(id, { corners, nearSet1: old?.nearSet1 ?? '*', ...(old?.changeRule ? { changeRule: old.changeRule } : {}), ...(old?.noSet5Change ? { noSet5Change: true } : {}), ...(old?.set5Start ? { set5Start: old.set5Start } : {}) })
+      setCourt(id, { corners, nearSet1: old?.nearSet1 ?? '*', ...(old?.changeRule ? { changeRule: old.changeRule } : {}), ...(old?.noSet5Change ? { noSet5Change: true } : {}), ...(old?.set5Start ? { set5Start: old.set5Start } : {}), ...(old?.set3Change ? { set3Change: old.set3Change } : {}) })
       if (courtGuidesRef.current[id]) setGuide(id, { status: 'found' })
       setCourtFitting(true)
       setNotice(t('コートの候補を置きました。線に合っているか確かめて、ずれていれば四隅を直してください'))
@@ -393,12 +397,12 @@ export function App() {
   }
   // A match on screen without a court grid, the first time this computer shows it: the court is looked for
   // in the video and, when found, left in fitting mode with a bar asking to check it; when not, the bar
-  // offers to fit it by hand. Once the corners are done, which team is near is asked by the first serve
-  // of set 1 played on the video. Each match keeps its own step, so moving to another match and back
+  // offers to fit it by hand. Which team is near is read from the first serves of each set meanwhile; where
+  // they don't settle it, it is asked by the first serve of set 1 played on the video, once the corners are done. Each match keeps its own step, so moving to another match and back
   // goes on where it was; a match counts as asked (vr.courtAsked) only once its steps are done or put
   // off with あとで, so "later" stays later. Started but not done: vr.courtPending, kept over a restart.
   // fit: being fitted by hand.
-  type CourtGuide = { status: 'finding' | 'found' | 'fit' | 'missing' | 'near'; serve?: Play }
+  type CourtGuide = { status: 'finding' | 'found' | 'fit' | 'missing' | 'reading' | 'near'; serve?: Play }
   const [courtGuides, setCourtGuides] = useState<Record<string, CourtGuide>>({})
   const courtGuidesRef = useRef(courtGuides)
   courtGuidesRef.current = courtGuides
@@ -439,6 +443,7 @@ export function App() {
     }
     pend(id, true)
     setGuide(id, { status: 'finding' })
+    api.courtSides(id).catch(() => {}) // begun now, wanted after the corners (settleNear)
     api.detectCourt(id).then(corners => {
       if (!corners) { setGuide(id, { status: 'missing' }); return }
       setCourt(id, { corners, nearSet1: '*' })
@@ -462,10 +467,26 @@ export function App() {
     if (fit) setCourt(id, { ...fit, nearSet1: nearFromServe(serve.side, servedNear) })
     finishGuide(id)
   }
+  // After the corners: the near team and the change rule as the serves in the video show them, else the question.
+  const settleNear = async (id: string) => {
+    setGuide(id, { status: 'reading' })
+    const sides = await api.courtSides(id).catch(() => null)
+    if (courtGuidesRef.current[id]?.status !== 'reading') return // answered by hand meanwhile
+    const fit = latest.current.matches[id]?.court, d = latest.current.dvwsRef?.[id]
+    if (!sides || !fit || !d) {
+      // Asking plays the serve, so not while another match is on screen: back to the corners step until this one is.
+      if (shownMatch.current === id) askNear(id, true); else setGuide(id, { status: 'found' })
+      return
+    }
+    setCourt(id, { ...fit, ...sides })
+    finishGuide(id)
+    const team = d.teams[sides.nearSet1 === '*' ? 0 : 1]
+    setNotice(t('動画のサーブから判定しました。第1セットの手前は {0} です。違うときは「コートの準備」の「サーブで確かめる」で直せます', team.name || team.code))
+  }
   // 完了 on the corners (the bar's or the court tab's): a match at its corners step goes on to the near team.
   const endFitting = (id: string) => {
     setCourtFitting(false)
-    if (isFitStep(courtGuidesRef.current[id])) askNear(id, true)
+    if (isFitStep(courtGuidesRef.current[id])) void settleNear(id)
   }
   // The project's other matches with a step left, to be opened from the bar.
   const guidesLeft = (project?.matches ?? []).filter(m => m.id !== matchId && (courtGuides[m.id] || courtPending.includes(m.id)) && !project?.missing[m.id]?.includes('video'))
@@ -516,6 +537,9 @@ export function App() {
   const [subZoom, setSubZoom] = useState(() => { try { const v = Number(localStorage.getItem('vr.subZoom')); return v >= SUB_ZOOM_MIN && v <= SUB_ZOOM_MAX ? v : 1 } catch { return 1 } })
   const [courtFixZones, setCourtFixZones] = useState(false)
   const [filterModal, setFilterModal] = useState(false) // while the small court is open the filter lives in a modal
+  // The representative clips dialog: for the search's results, added to a marker, or for a marker's own clips.
+  const [picking, setPicking] = useState<{ mode: 'search' | Marker; marker: Marker; serve: boolean } | null>(null)
+  useEffect(() => setPicking(null), [project?.path])
   const [resultMarker, setResultMarker] = useState<Marker | null>(null)
   useEffect(() => setResultMarker(null), [project?.path])
   const [clickFixing, setClickFixing] = useState(false) // dragging on the video's court to correct the selected play's clicks
@@ -597,7 +621,8 @@ export function App() {
     setProject(p => p && { ...p, matches: p.matches.map(m => { if (m.id !== id) return m; const { look: _old, ...rest } = m; return clean ? { ...rest, look: clean } : rest }) })
     matchWrites.schedule('look:' + id, 400, () => api.setMatchLook(id, clean))
   }
-  const season = useSeasons().find(x => x.id === project?.settings.codeTable)
+  const seasons = useSeasons()
+  const season = seasons.find(x => x.id === project?.settings.codeTable)
   setSeason(season) // the season's colours, over the project's
   setCurrentSeason(project?.settings.codeTable ?? '') // and its type rules (keys.ts)
   const chartColors = { lines: overChart(project?.settings.lineColors, 'lines'), points: overChart(project?.settings.pointColors, 'points'), pointScale: season?.colors?.pointScale ?? project?.settings.pointScale }
@@ -824,6 +849,8 @@ export function App() {
     else setNotice(mark === 'flights' ? t('サーブ軌道はサーブを選ぶと載せられます') : mark === 'cones' ? t('コーンはアタックを選ぶと載せられます') : t('サーブかアタックを選ぶと載せられます'))
   }
   // A shot on the court: the row it has in the list of its match.
+  // A play's code opened from データ修正, whether the list's search shows the play or not.
+  const editPlay = (id: string, p: Play) => { const r = refsByMatch[id]?.[p.id]; if (r) setCodeEditing({ ref: r, mode: 'edit' }) }
   const goToShot = (p: Play) => {
     setShotPick(null)
     for (const id of Object.keys(dvws)) if (dvws[id].plays[p.id] === p) { const r = refsByMatch[id]?.[p.id]; if (r) jump(r); return }
@@ -911,7 +938,7 @@ export function App() {
   }, [listRefs]) // eslint-disable-line react-hooks/exhaustive-deps
   // The league the insights are set beside, for an insight video made again too (once it is loaded).
   const leagueRef = useRef<League | null>(null)
-  const { presetOpen, setPresetOpen, presetLook, makePresetVideo, remakePresetVideo, insightOpen, setInsightOpen, makeInsightVideo } = usePresetVideos({
+  const { addMadeVideo, presetOpen, setPresetOpen, presetLook, makePresetVideo, remakePresetVideo, insightOpen, setInsightOpen, makeInsightVideo } = usePresetVideos({
     latest, dvws, leagueRef, dress: { headline: settings?.headline, courtOf: id => matches[id]?.court }, roles: settings?.roles, team: settings?.ourTeamCodes[0] ?? '', matchIds: projectMatchIds, scopeRefs, results,
     addScenes, addVideo, putVideo, scenesOnlyIn, removeScenes, showScene, setNotice, record, sceneSnap, videoSnap,
   })
@@ -1078,6 +1105,8 @@ export function App() {
       // On a title card, the clip after it is the one the panels follow.
       const at = i === null ? null : clipAt[i] ?? clipAt[i + 1] ?? null
       setPlayingClipId(at?.clip.id ?? null)
+      // Counted in clips: a card counts as the clip after it.
+      setPlayingNow(i === null ? null : { what: target, clip: Math.min(clipNo, clipAt.slice(0, i).filter(Boolean).length + 1), clips: clipNo })
       if (at) { setReelId(at.sceneId); setActiveClipId(at.clip.id); setActiveGroup(at.group); setSelected({ matchId: at.clip.matchId, playId: at.clip.playId }); setMatchId(at.clip.matchId) }
     }, Math.max(0, startItem))
     }
@@ -1602,6 +1631,12 @@ export function App() {
               <button className="primary" onClick={() => endFitting(match.id)}>{t('完了')}</button>
             </>
           )}
+          {courtGuide.status === 'reading' && (
+            <>
+              <span>{t('各セットの最初のサーブから、手前のチームを判定しています…')}</span>
+              <button onClick={() => askNear(match.id, true)}>{t('自分で答える')}</button>
+            </>
+          )}
           {courtGuide.status === 'near' && courtGuide.serve && (() => {
             const serve = courtGuide.serve
             return (
@@ -1641,7 +1676,7 @@ export function App() {
       ) : !project ? (
         <Home library={library} recent={recent} busy={!!progress} onChooseLibrary={chooseLibrary} onScan={scanFolders}
           onImportOne={importOne} onNewProject={rows => { setFromSearch(rows ?? null); setPicker('create') }} onOpenProject={p => void openProject(p)} onOpenMatch={(id, code) => void openMatch(id, code)}
-          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onRallyCut={setRallyCutLib} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
+          onRelocate={(id, part, replace) => void relocate(id, part, replace)} onDeleteMatch={m => void deleteMatch(m)} onExportScout={id => void exportScout(id, 'pick')} onRallyCut={setRallyCutLib} onSeason={(ids, season) => void setMatchSeason(ids, season)} onDeleteProject={r => void deleteProject(r)} onRenameProject={(r, n) => void renameRecent(r, n)} />
       ) : !project.matches.length ? (
         <div className="empty"><h2>{t('試合を選びましょう')}</h2>
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
@@ -1716,7 +1751,7 @@ export function App() {
           </aside>
           <section className="stage">
             {match && (
-              <VideoPane key={match.id} match={match} range={{ value: playRange, onChange: setPlayRange, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
+              <VideoPane key={match.id} match={match} range={{ now: playingNow, onStart: r => playThrough(r, 0), can: { scene: order.length > 0 || !!reel?.slides?.length, video: videoCanPlay } }} onLook={look => setLook(match.id, look)} editMode={{ on: focusEdit, onToggle: () => setFocusEdit(f => !f), tools: focusEdit && (
                 <PaletteButton disabled={!cardEditCard && !(active && activeInfo?.range)} selection={paletteSelection} onUse={putPaletteItem}
                   clipIn={cardEditCard ? null : activeInfo?.range?.in ?? null} />
               ) }} zoom={paneZoom}
@@ -1861,11 +1896,16 @@ export function App() {
                       : <span className="muted small">{t('コートのグリッドを合わせると、動画の上で直せます')}</span>}
                     <button className={`small${courtFix ? ' on' : ''}`} onClick={() => { if (!courtFix) { setClickFixing(false); setSubMode('normal') } setCourtFix(!courtFix) }}
                       title={t('上から見たコートに線を引いて、Enter で次のプレーへ。座標だけを続けて直せます')}>{courtFix ? t('サブコートを閉じる') : t('サブコートで続けて直す')}</button>
-                    <button className="small" onClick={() => { const r = results.find(x => x.matchId === match.id && x.play.id === selectedPlay.id); if (r) setCodeEditing({ ref: r, mode: 'edit' }) }}>{t('コート図で直す…')}</button>
+                    <button className="small" onClick={() => editPlay(match.id, selectedPlay)}>{t('コート図で直す…')}</button>
                   </div>
                 )}
                 <p className="stage-sec-head">{t('この試合のすべてのプレー')}</p>
                 <OffsetBar key={match.id} play={selectedPlay} offsetSec={match.offsetSec} onOffset={sec => setOffset(match.id, sec)} skillShift={match.skillShift} baseShift={shift} onSkillShift={own => setMatchShift(match.id, own)} />
+                {dvws[match.id] && <>
+                  <p className="stage-sec-head">{t('入力の確認')}</p>
+                  <ScoutCheckPanel key={`check:${match.id}`} match={match} dvw={dvws[match.id]} selectedId={selectedPlay.id}
+                    onPick={play => jump({ matchId: match.id, play })} onEdit={play => { jump({ matchId: match.id, play }); editPlay(match.id, play) }} />
+                </>}
               </div>
             )}
             {focusEdit && courtFixPanel()}
@@ -2005,7 +2045,7 @@ export function App() {
             <div className="right-pane" hidden={rightTab !== 'scene'}>
             <ReelPanel
               reels={reels} reel={reel} onSelectReel={id => { closeCard(); setReelId(id); setActiveClipId(null) }}
-              onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteSceneUndoable} onChange={updateReel}
+              onRepresentative={(m, serve) => setPicking({ mode: m, marker: m, serve })} onNewReel={() => { closeCard(); makeScene() }} onDeleteReel={deleteSceneUndoable} onChange={updateReel}
               info={clipInfo} missing={missing} offTarget={offTarget} activeClipId={activeClipId} playingClipId={playingClipId}
               onActivate={activateClip}
               orderCount={order.length} orderSec={orderSec} overlaps={overlaps} usedIn={reel ? videos.filter(v => v.sceneIds.includes(reel.id)).length : 0}
@@ -2063,7 +2103,14 @@ export function App() {
       {rallyCutOpen && project && <RallyCutDialog matches={project.matches} matchId={matchId} reels={reels} boards={boardsFor} onMoveClips={moveClipsToRallyCut} onMade={addRallyCutMatch} onClose={() => setRallyCutOpen(false)} />}
       {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]} boards={boardsFor}
         onMoveClips={noClips} onMade={refreshLibrary} onClose={() => setRallyCutLib(null)} />}
-      {presetOpen && <PresetDialog results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
+      {presetOpen && <PresetDialog serveStep={(rows, back) =>
+        <ServeRoster rows={rows} dvws={dvws} matches={matches} role={presetLook.roleOf} close={back}
+          make={(name, scenes) => { addMadeVideo(name, scenes, {}); setPresetOpen(false) }} />}
+        attackStep={(rows, back) =>
+        <AttackRoster rows={rows} matches={matches}
+          target={settings?.ourTeamCodes[0] ?? ''} role={presetLook.roleOf} close={back}
+          make={(name, scenes) => { addMadeVideo(name, scenes, {}); setPresetOpen(false) }} />}
+        results={results} scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} roles={settings?.roles ?? {}} rosterRoleOf={r => dvws[r.matchId]?.players[`${r.play.side}${r.play.jersey}`]?.role} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} onMake={makePresetVideo} onClose={() => setPresetOpen(false)} />}
       {insightOpen && <InsightDialog scope={scopeRefs} targetCode={settings?.ourTeamCodes[0] ?? ''} look={presetLook} league={league.league} leagueStatus={league.status} onMake={makeInsightVideo} onClose={() => setInsightOpen(false)} />}
       {scan && <ScanDialog result={scan} onImport={p => void importPairs(p)} onClose={() => setScan(null)} />}
       {picker && library && (
@@ -2078,6 +2125,9 @@ export function App() {
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
       {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} codeCharts={settings?.attackCodeCharts ?? {}} onCodeCharts={c => { if (settings) void saveSettings({ ...settings, attackCodeCharts: c }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={async x => { const current = latest.current.settings; if (!current) throw new Error("Report project is no longer open"); await saveSettings({ ...current, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {picking && project && <AttackDialog serve={picking.serve} initialMarker={picking.marker} mode={picking.mode} reel={reel} matches={matches} refs={refsByMatch} rows={resultRefs}
+        target={settings?.ourTeamCodes[0] ?? ''} cut={() => ({ mode: extractRef.current, keySec: soleSecRef.current })} close={() => setPicking(null)}
+        commit={fn => { withReel(fn); setRightTab('scene'); setPicking(null) }} />}
       {resultMarker !== null && project && (
         <div className="modal-backdrop" onClick={() => setResultMarker(null)}>
           <form className="modal result-dialog" role="dialog" aria-modal="true" aria-label={t('結果をマーカーに追加')}
@@ -2097,6 +2147,8 @@ export function App() {
             <div className="modal-actions">
               {pin && <button type="button" disabled={!resultRefs.length} onClick={makeResultVideo}>{t('この結果から動画を作る')}</button>}
               <span className="spacer" />
+              {resultRefs.some(r => r.play.skill === 'S') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: true }); setResultMarker(null) }}>{t('サーブのピックアップ')}</button>}
+              {resultRefs.some(r => r.play.skill === 'A') && <button type="button" onClick={() => { setPicking({ mode: 'search', marker: resultMarker, serve: false }); setResultMarker(null) }}>{t('アタックのピックアップ')}</button>}
               <button type="button" onClick={() => setResultMarker(null)}>{t('キャンセル')}</button>
               <button className="primary" disabled={!resultRefs.length}>{t('追加')}</button>
             </div>
@@ -2104,7 +2156,7 @@ export function App() {
         </div>
       )}
       {analysisOpen && project && (
-        <AnalysisDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
+        <AnalysisDialog season={season ?? mainSeason(analysisMatches, seasons)} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} onClose={() => setAnalysisOpen(false)}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
@@ -2131,7 +2183,7 @@ export function App() {
           onImport={m => { setBoardOpen(false); setBoardEdit(null); if (reel) void putSlide(spotAt(groupRows(reel, m), m, 0), 'file') }} />
       )}
       {settingsOpen && (settings || !project) && (
-        <SettingsDialog settings={settings ?? null} library={!!library} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
+        <SettingsDialog settings={settings ?? null} libraryPath={library?.path ?? null} {...(project ? {} : { onChooseLibrary: () => void chooseLibrary() })} shared={project?.shared ?? {}} teams={project ? projectTeams : libraryTeams} teamColors={teamColors} onTeamColors={setTeamColors} onSave={saveSettings} onClose={() => { setSettingsOpen(false); void window.api.narrationOn().then(on => { setNarrationEnabled(on); setNarrationOn(on) }); void window.api.originalSoundOn().then(on => { setSoundEnabled(on); setSoundOn(on) }); setSkillSecs(skillSec()); setShift(s => { const n = skillShift(); return JSON.stringify(n) === JSON.stringify(s) ? s : n }) }} onRoster={() => { if (project) void reparseAll() }}
           onLanguage={async l => { if (latest.current.exportState?.status === 'running' || latest.current.exportState?.status === 'preparing') throw new Error(t('書き出し中は言語を変更できません。')); if (!await flushAll()) return false; await api.setLanguage(l); location.reload(); return true }} />
       )}
       <AskHost />

@@ -81,8 +81,8 @@ export function startUpdates(win: BrowserWindow): void {
   autoUpdater.on('error', e => log('error', e))
   void autoUpdater.checkForUpdates().catch(e => log('error', e))
   // Quitting with an update downloaded (あとで): install it quietly; the next start is the new version.
-  app.on('will-quit', () => {
-    if (installing || test) return
+  app.on('will-quit', e => {
+    if (e.defaultPrevented || installing || test) return // held: it comes again once the models have stopped
     if (downloaded && existsSync(downloaded)) startInstaller(downloaded, false)
     else if (stagedAppExists(staged)) { try { swapMac(staged, false) } catch (e) { log('error', e) } }
   })

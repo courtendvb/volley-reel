@@ -63,12 +63,12 @@ describe('where a coded ball is drawn', () => {
 describe('a chart part\'s own look', () => {
   it('keeps only known choices, and a fan only on an attack part', () => {
     const [t] = readTemplates([{ id: 'x', name: 'x', pages: [[
-      { id: 'a', type: 'attack', width: 4, look: { fan: true, cone: 'none', heat: 'yes', odd: 1 } },
-      { id: 's', type: 'serve', width: 1, look: { fan: true, cone: 'triangle' } },
+      { id: 'a', type: 'attack', width: 4, look: { fan: true, cone: 'none', heat: 'yes', fanClear: 0.4, odd: 1 } },
+      { id: 's', type: 'serve', width: 1, look: { fan: true, cone: 'triangle', fanClear: 0.4 } },
       { id: 't', type: 'text', width: 2, look: { cone: 'none' } },
       { id: 'u', type: 'serve', width: 1, look: { cone: 'square' } },
     ]] }])
-    expect(t.pages[0].map(b => b.look)).toEqual([{ fan: true, cone: 'none' }, { cone: 'triangle' }, undefined, undefined])
+    expect(t.pages[0].map(b => b.look)).toEqual([{ fan: true, cone: 'none', fanClear: 0.4 }, { cone: 'triangle' }, undefined, undefined])
   })
   it('lays what was changed over the report\'s look', () => {
     const fanLook = { ...COURT_LOOK, fan: true, lines: false, dots: false, heat: false, cone: 'none' as const }
@@ -78,6 +78,8 @@ describe('a chart part\'s own look', () => {
     expect(partLook(serve, COURT_LOOK).cone).toBe('polygon')
     expect(partLook({ ...attack, look: { fan: false } }, COURT_LOOK, fanLook)).toMatchObject({ fan: false, lines: true, cone: 'polygon' })
     expect(partLook({ ...attack, look: { fan: true, lines: true } }, COURT_LOOK)).toMatchObject({ fan: true, lines: false, cone: 'none' })
+    expect(partLook({ ...attack, look: { fan: true, heat: true, fanClear: 0.4 } }, COURT_LOOK)).toMatchObject({ fan: true, heat: true, fanClear: 0.4, dots: false })
+    expect(partLook({ ...attack, look: { heat: false } }, COURT_LOOK, { ...fanLook, heat: true })).toMatchObject({ fan: true, heat: false })
     expect(partLook(serve, COURT_LOOK, fanLook).fan).toBeUndefined()
   })
 })

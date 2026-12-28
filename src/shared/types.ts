@@ -9,7 +9,10 @@ import type { TeamLogo } from './logo'
 import type { AccountState, PlanPrices, PortalResult, TeamAction, WebAccess } from './account'
 import type { Annotation, HeadlineStyle } from './annotation'
 import type { CourtFit, StrikeHeights, TabLook } from './court'
+import type { CourtSides } from './serveSide'
 import type { CodeEdit, ScoutInsert } from './codeEdit'
+import type { DefenceAverage } from './defenceReport'
+import type { WinFactorsAverage } from './winFactors'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
@@ -152,6 +155,8 @@ export interface Match {
   codeInserts?: ScoutInsert[] // plays put in by hand (codeEdit.ts)
   look?: VideoLook // the picture's brightness / contrast / saturation, corrected in the preview and the export (videoLook.ts)
   rallyCut?: RallyCutMark // the video is a rallies-only cut of another (its .segments.json beside it); missing: a full video
+  season?: string // the season it is in, by id (matchSeason.ts); '' set to none by hand; missing: not decided yet
+  seasonAuto?: true // the season was given by the app: it follows the match's projects until one is picked by hand
   result?: MatchResult // sets won and each set's points (matchResult.ts), kept so the library's rows need not read the scout file
 }
 
@@ -297,6 +302,10 @@ export interface Api {
   codeTables(): Promise<CodeTable[]>
   saveCodeTables(tables: CodeTable[]): Promise<void>
   useSeason(id: string): Promise<void>
+  copySeason(from: string, to: string): Promise<void> // what the library keeps for a season (logos, colours, positions, rosters), for a copy of it
+  setMatchSeason(ids: string[], season: string): Promise<LibraryInfo> // '' none
+  defenceAverage(season: string): Promise<DefenceAverage> // over the library's matches of the season (shared/defenceReport.ts)
+  winFactorsAverage(season: string): Promise<WinFactorsAverage> // the same matches (shared/winFactors.ts)
   pickCodeFiles(): Promise<(CodeRows & { failed: string[] }) | null>
   listReels(): Promise<Reel[]>
   saveReel(r: Reel): Promise<void>
@@ -384,6 +393,7 @@ export interface Api {
   slideFileTimes(paths: string[]): Promise<Record<string, number | null>>
   grabFrame(matchId: string, sec: number): Promise<string>
   detectCourt(matchId: string): Promise<CourtCorners | null> // the court found in the video
+  courtSides(matchId: string): Promise<CourtSides | null> // the near team and the change rule, read from the serves; null when they don't settle it
   smokePickSlides?: (paths: string[]) => Promise<SlideFile[]> // copies them into the project first
   smokeTouch?: (path: string) => Promise<void> // a file in the project: marked as just changed
   // Team logos (library, by team code) for title cards. Each returns the codes that have one.

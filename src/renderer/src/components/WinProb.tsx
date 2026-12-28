@@ -1,15 +1,18 @@
-import { useContext, useMemo, useState } from 'react'
+import { Fragment, useContext, useMemo, useState } from 'react'
 import type { ReportMatch } from '../../../shared/report'
 import { t } from '../../../shared/i18n'
 import { skillName } from '../../../shared/labels'
 import { pinPick } from '../../../shared/analysisPick'
-import { bigSwings, contactModel, teamOdds, winLine, type WinPoint, type WinSet } from '../../../shared/winProb'
-import type { ParsedDVW, Play } from '../../../shared/types'
-import { JumpContext } from './AnalysisJump'
+import { bigSwings, contactModel, teamOdds, winLine, type ContactModel, type WinPoint, type WinSet } from '../../../shared/winProb'
+import { byPosition, WIN_PARTS, winTotals, type WinPart, type WinPartTotal } from '../../../shared/winTotals'
+import { roleName } from '../../../shared/roles'
+import type { ParsedDVW, Play, PlayerRole } from '../../../shared/types'
+import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析 › 勝率の推移: the target team's chance of winning each set of a match, after every contact
 // (shared/winProb.ts). Above the middle line the team is ahead in the chances; a click on the line
-// shows that contact in the play list. Below, the contacts that moved it the most.
+// shows that contact in the play list. Below, the contacts that moved it the most, then what each player's
+// touches came to over every match (shared/winTotals.ts).
 const W = 960, H = 170, PAD = { l: 34, r: 8, t: 8, b: 22 }
 const pct = (v: number) => `${Math.round(v * 100)}%`
 const signed = (v: number) => { const r = Math.round(v * 100); return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)}` }
@@ -69,7 +72,45 @@ function SetChart({ s, m, team, opp }: { s: WinSet; m: ReportMatch; team: string
   )
 }
 
-export function WinProb({ list, team }: { list: ReportMatch[]; team: string }) {
+const points = (v: number) => { const r = Math.round(v * 100) / 100; return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toFixed(2)}` }
+const partName = (k: WinPart) => (k === 'EF' ? `${skillName('E')}・${skillName('F')}` : skillName(k))
+
+// What each player's touches came to over all the matches, per set played: by position, never ranked by it.
+function PlayerTotals({ list, model, roles }: { list: ReportMatch[]; model: ContactModel; roles?: Record<string, PlayerRole> }) {
+  const groups = useMemo(() => byPosition(winTotals(list, model, roles)), [list, model, roles])
+  const order = list.flatMap(m => m.id ?? []), n = list.filter(m => !m.d.allHome).length
+  if (!groups.length) return null
+  return (
+    <>
+      <table className="analysis-table">
+        <caption>{t('選手ごとの貢献 — 全 {0} 試合の合計（1 セットあたりの点数）', n)}</caption>
+        <thead><tr><th /><th>{t('出たセット')}</th><th>{t('触った回数')}</th><th className="key">TOTAL</th>{WIN_PARTS.map(k => <th key={k} title={k === 'EF' ? t('トスとフリーボール') : undefined}>{partName(k)}</th>)}</tr></thead>
+        <tbody>
+          {groups.map(g => (
+            <Fragment key={g.role ?? ''}>
+              <tr className="lead"><th>{roleName(g.role)}</th><td colSpan={3 + WIN_PARTS.length} /></tr>
+              {g.players.map(x => {
+                const cell = (c: WinPartTotal, head: string, text: string | number, cls?: string) => <JTd key={head} cls={cls} pick={pinPick(c.pin, order)} label={`${t('勝率の推移')} — ${x.name} — ${head}`}>{text}</JTd>
+                return (
+                  <tr key={x.key} className="sub">
+                    <th title={x.name}>{x.name}</th>
+                    <td>{x.sets}</td>
+                    {cell(x.all, t('触った回数'), x.all.n)}
+                    <td className="key">{points(x.all.points / x.sets)}</td>
+                    {WIN_PARTS.map(k => cell(x.parts[k], partName(k), x.parts[k].n ? points(x.parts[k].points / x.sets) : ''))}
+                  </tr>
+                )
+              })}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      <p className="hint">{t('その選手が触ったことで、ラリーを取る確率がどれだけ動いたかを全試合で足し、出たセットの数で割った値です。1.00 でラリー 1 本分（1 点）です。どのプレーで点に貢献したかを見る表で、選手の優劣を比べる表ではありません。よく触る選手ほど大きくなり、拾えなかったディグはほとんど引かれず、セットはミスだけが引かれます。比べるなら、同じポジションで触った回数も合わせて見てください')}</p>
+    </>
+  )
+}
+
+export function WinProb({ list, team, roles }: { list: ReportMatch[]; team: string; roles?: Record<string, PlayerRole> }) {
   const jump = useContext(JumpContext)
   const [pick, setPick] = useState(list.length - 1) // the latest match first
   const model = useMemo(() => contactModel(list), [list])
@@ -106,7 +147,8 @@ export function WinProb({ list, team }: { list: ReportMatch[]; team: string }) {
           </tbody>
         </table>
       )}
-      <p className="hint">{t('{0} がそのセットを取る確率を、ボールに触るたびに計算します。スコアと、そのチームのサーブ時・レシーブ時にラリーを取る割合（プロジェクト全体）からセットの勝率を出し、ラリーの途中は、直前のプレー（サーブ側かレシーブ側か・スキル・評価）のあとにラリーを取った割合（プロジェクトの全試合の両チーム）で動かします。終盤の接戦ほど、1 本で大きく動きます。「変化」は、そのプレーでセットの勝率が何ポイント動いたか', team)}</p>
+      <p className="hint">{t('{0} がそのセットを取る確率を、ボールに触るたびに計算します。スコアと、そのチームのサーブ時・レシーブ時にラリーを取る割合（プロジェクト全体）からセットの勝率を出し、ラリーの途中は、直前のプレー（サーブ側かレシーブ側か・スキル・評価）のあとにラリーを取った割合（プロジェクトの全試合の両チーム）で動かします。拾われたアタックはディグが触れたアタックの平均に置き、良し悪しはディグのほうに付けます。ブロックで止められた分はアタックとブロックで、レセプションの良し悪しはサーブとレセプションで、半分ずつ分けます（エースは 7 割をサーブに）。終盤の接戦ほど、1 本で大きく動きます。「変化」は、そのプレーでセットの勝率が何ポイント動いたか', team)}</p>
+      <PlayerTotals list={list} model={model} roles={roles} />
     </div>
   )
 }

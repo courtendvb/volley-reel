@@ -43,7 +43,7 @@
 /* Screenshots */
 .m-shot { margin: 8px 0 26px; }
 .m-shot img { border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); background: var(--surface); }
-.m-shot.narrow img { max-width: 520px; }
+.m-shot.narrow img { max-width: min(520px, 100%); }
 .m-shot figcaption { font-size: 15px; color: var(--sub); margin-top: 8px; }
 
 /* Notes */

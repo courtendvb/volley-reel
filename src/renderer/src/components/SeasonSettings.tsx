@@ -36,8 +36,17 @@ export function SeasonSettings({ selected, onSelect }: {
   const put = (next: CodeTable) => onTables(tables.some(x => x.id === next.id) ? tables.map(x => (x.id === next.id ? next : x)) : [...tables, next])
   const fresh = (): CodeTable => ({ id: crypto.randomUUID(), name: t('シーズン {0}', tables.length + 1), attacks: [], calls: [] })
   const make = () => { const next = fresh(); put(next); pick(next.id) }
+  // A copy, for another competition of the same year: its codes, colours, logos, positions and rosters. Its matches stay.
+  const copy = async () => {
+    if (!table) return
+    try {
+      const next = { ...structuredClone(table), id: crypto.randomUUID(), name: t('{0} のコピー', table.name) }
+      await api.copySeason(table.id, next.id)
+      put(next); pick(next.id)
+    } catch (e) { setMessage(errorText(e)) }
+  }
   const remove = async () => {
-    if (!table || !(await askYes({ title: t('シーズン「{0}」を削除しますか？', table.name), body: t('このシーズンを使っているプロジェクトは、シーズンなし（倉庫の共通の設定と、ファイルの名前）に戻ります'), yes: t('削除'), danger: true }))) return
+    if (!table || !(await askYes({ title: t('シーズン「{0}」を削除しますか？', table.name), body: t('このシーズンを使っているプロジェクトは、シーズンなし（倉庫の共通の設定と、ファイルの名前）に戻ります') + '\n' + t('このシーズンに入れた試合は、シーズン未設定になります'), yes: t('削除'), danger: true }))) return
     onTables(tables.filter(x => x.id !== table.id)); pick('')
   }
   // Without a table yet, the files make one.
@@ -74,6 +83,7 @@ export function SeasonSettings({ selected, onSelect }: {
           {table && <input value={table.name} aria-label={t('シーズンの名前')} onChange={e => put({ ...table, name: e.target.value })} />}
           <button onClick={make}>{t('新しいシーズン')}</button>
           <button onClick={() => void fill()} title={t('DVW・VSM ファイルに入っているコード表を取り込みます。書いてある欄は変えません')}>{t('ファイルから取り込む…')}</button>
+          {table && <button onClick={() => void copy()} title={t('コード表・色・ロゴ・ポジション・選手表を引き継いだ、別のシーズンを作ります（試合は移りません）')}>{t('複製')}</button>}
           {table && <button className="danger" onClick={() => void remove()}>{t('削除')}</button>}
         </div>
         {message && <p className="small" role="status">{message}</p>}

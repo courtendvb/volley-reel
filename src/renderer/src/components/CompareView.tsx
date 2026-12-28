@@ -73,7 +73,7 @@ export function CompareView({ initial, library, onExit, onError, onOpened }: Pro
   }
   const plays = { left: useMemo(() => playRows(s.left.source), [s.left.source, dvws, library]), right: useMemo(() => playRows(s.right.source), [s.right.source, dvws, library]) } // eslint-disable-line react-hooks/exhaustive-deps
   const nearOf = (src: CompareSource | null) => (src?.kind === 'match' ? matches.find(x => x.id === src.matchId)?.court?.nearSet1 ?? null : null)
-  const ruleOf = (src: CompareSource | null) => { const c = src?.kind === 'match' ? matches.find(x => x.id === src.matchId)?.court : undefined; return c ? { changeRule: c.changeRule, noSet5Change: c.noSet5Change, set5Start: c.set5Start } : undefined }
+  const ruleOf = (src: CompareSource | null) => { const c = src?.kind === 'match' ? matches.find(x => x.id === src.matchId)?.court : undefined; return c ? { changeRule: c.changeRule, noSet5Change: c.noSet5Change, set5Start: c.set5Start, set3Change: c.set3Change } : undefined }
   const loading = (side: Side) => { const src = s[side].source; return src?.kind === 'file' && !files[src.path] }
 
   // ---- saving: the state as it is, with where each side was left

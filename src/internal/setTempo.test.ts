@@ -47,6 +47,23 @@ describe('セットのタイミング', () => {
     })
   })
 
+  it('tells how far off the net a far-side set was by its flight, and leaves the near side to the feet', () => {
+    const plays = Array.from({ length: 3 }, (_, r) => {
+      const s = 10 + r * 30, id = r * 5
+      return [play(id, 'S', 'a', s + 0.8, r, 'a01SM+'), play(id + 1, 'R', '*', s + 2, r, '*02RM+'), play(id + 2, 'E', '*', s + 3.5, r, '*03EM+'),
+        play(id + 3, 'A', '*', s + 4.6, r, '*04AM#X5~4'), play(id + 4, 'D', 'a', s + 5, r, 'a05DM=')]
+    }).flat()
+    const rows = (nearSet1: '*' | 'a') => {
+      const c = { ...court, nearSet1 }, f = frameOf(c.corners)
+      return tempoRows({ plays }, measure(tempoRallies({ plays }, c, 0).map((r, i) => { const { from, count } = rallyFrames(r); return readRally(r, placesOf(from, count, 10 + i * 30), from, f) }), f, c.corners))
+    }
+    const far = rows('a')
+    expect(far).toHaveLength(3)
+    // drawn in the net's plane: at the net, give or take what the air does to a flight
+    for (const r of far) { expect(r.flight).toBeDefined(); expect(Math.abs(r.flight!.off)).toBeLessThan(2.5) }
+    expect(rows('*').every(r => r.flight === undefined)).toBe(true)
+  })
+
   it('finds a set no attack followed too', () => {
     const plays = Array.from({ length: 3 }, (_, r) => {
       const s = 10 + r * 30, id = r * 5

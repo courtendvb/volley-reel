@@ -6,6 +6,7 @@
 // Everything is in metres in the net's plane (x from the middle as the camera sees it, y up from the floor).
 import { nearSide, type CourtFit, type Pt } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Side } from '../shared/types'
+import { flightDepth, type Depth, type Seen } from './setFlight.ts'
 
 export const FPS = 30000 / 1001 // frames are read at this rate, whatever the video's own
 export const NET = 9
@@ -32,6 +33,7 @@ export interface SetSpot {
   near: boolean // the setting team is on the near side
   place?: Place | null // the floor under the set (setPlace.ts); null: not found
   setAt: Pt // the ball in the picture, 0..1
+  flight?: Depth // far side: how far off the net by the ball's flight (setFlight.ts)
 }
 // A set and its attack.
 export interface TempoRow extends SetSpot {
@@ -562,7 +564,7 @@ export function hitMoment(b: Ball, set: number, kind: string): { at: number; x: 
 
 // ---- a match ---------------------------------------------------------------------------------------------------
 
-export interface ReadRally { contacts: Contact[]; ball: Ball; prep: Prep; from: number } // contacts' times and the ball's frames counted from frame `from`
+export interface ReadRally { contacts: Contact[]; ball: Ball; prep: Prep; from: number; path?: ReturnType<typeof ballPath> } // contacts' times and the ball's frames counted from frame `from`
 
 // A rally's detections, made ready: the slow part, the same whatever the match's delays turn out to be.
 export function readRally(r: TempoRally, places: Float32Array, from: number, f: Frame): ReadRally {
@@ -570,8 +572,23 @@ export function readRally(r: TempoRally, places: Float32Array, from: number, f: 
   return { contacts: withUnscouted(contacts), ball, prep: prepare(ball, f, contacts), from }
 }
 
-export interface Measured { set: number; attack: number; setPlay: number; attackPlay: number; x: number; near: boolean; sure: boolean; setSure: boolean; setAt: Pt; hitAt: Pt | null } // plays: Contact.at; attackPlay -1: a set no attack followed
-export function measure(rallies: ReadRally[], f: Frame): Measured[] {
+export interface Measured { set: number; attack: number; setPlay: number; attackPlay: number; x: number; near: boolean; sure: boolean; setSure: boolean; setAt: Pt; hitAt: Pt | null; flight?: Depth | null } // flight: far side, how far off the net by the ball's flight; plays: Contact.at; attackPlay -1: a set no attack followed
+// How far off the net the ball's flights in and out put a set (setFlight.ts). set, hit: seconds in the rally.
+function depthOf(r: ReadRally, f: Frame, corners: CourtFit['corners'], near: boolean, set: number, hit: number, code: string): Depth | null {
+  const { ball } = r, path = (r.path ??= ballPath(ball, f))
+  const seen = (from: number, to: number): Seen[] => {
+    const out: Seen[] = []
+    for (let i = Math.max(0, from); i <= to && i < ball.n; i++) {
+      const own = [0, 1, 2].some(c => ball.c[i * 3 + c] >= GO_ON && Math.hypot(ball.x[i * 3 + c] - path.x[i], ball.y[i * 3 + c] - path.y[i]) < 0.01) // detected there, not filled in
+      if (own) out.push({ t: i / FPS - set, x: f.cx + path.x[i] * f.mm, y: f.cy - path.y[i] * f.mm })
+    }
+    return out
+  }
+  const at = set * FPS
+  return flightDepth(corners, near, seen(Math.ceil(at + 1.5), Math.floor(hit * FPS - 1.5)), seen(Math.ceil(at - 50), Math.floor(at - 2)), hit - set, !'234'.includes(code[9] || '~'))
+}
+
+export function measure(rallies: ReadRally[], f: Frame, corners?: CourtFit['corners']): Measured[] {
   const lags = fitLags(rallies)
   return rallies.flatMap(r => {
     const o = solve(r.contacts, r.prep, lags)
@@ -581,6 +598,7 @@ export function measure(rallies: ReadRally[], f: Frame): Measured[] {
     return {
       set: start + set, attack: start + (hit?.at ?? a.at), setPlay: p.set.at, attackPlay: p.attack.at, x: s.x, near: p.set.near,
       sure: p.setMargin > SURE && !!hit?.sure, setSure: p.setMargin > SURE, setAt: inPicture(f, s.x, s.y), hitAt: hit ? inPicture(f, hit.x, hit.y) : null,
+      ...(corners && !p.set.near && p.setMargin > SURE ? { flight: depthOf(r, f, corners, false, set, hit?.at ?? a.at, p.attack.code) } : {}),
     }
   }), ...(o?.lone ?? []).filter(p => p.set.at >= 0).map(p => {
     const s = r.prep.breaks[p.i], set = r.from / FPS + setMoment(r.ball, s.at, Math.max(p.next, s.at + 0.6), s.x, s.y), sure = p.setMargin > SURE
@@ -591,7 +609,7 @@ export function measure(rallies: ReadRally[], f: Frame): Measured[] {
 
 const spotOf = (dvw: Pick<ParsedDVW, 'plays'>, o: Measured): SetSpot => {
   const e = dvw.plays[o.setPlay]
-  return { setFp: e.fingerprint, setNum: e.setNum, score: e.score, side: e.side, setter: e.jersey, set: o.set, along: clamp(NET / 2 + (o.near ? o.x : -o.x), 0, NET), sure: o.sure, setSure: o.setSure, near: o.near, setAt: o.setAt }
+  return { setFp: e.fingerprint, setNum: e.setNum, score: e.score, side: e.side, setter: e.jersey, set: o.set, along: clamp(NET / 2 + (o.near ? o.x : -o.x), 0, NET), sure: o.sure, setSure: o.setSure, near: o.near, setAt: o.setAt, ...(o.flight ? { flight: o.flight } : {}) }
 }
 export const loneSets = (dvw: Pick<ParsedDVW, 'plays'>, found: Measured[]): SetSpot[] => found.filter(o => o.attackPlay < 0).map(o => spotOf(dvw, o))
 export function tempoRows(dvw: Pick<ParsedDVW, 'plays'>, found: Measured[]): TempoRow[] {

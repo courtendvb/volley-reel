@@ -11,13 +11,20 @@ import type { Segment } from '../shared/rallyCut'
 import type { Match, ParsedDVW } from '../shared/types'
 import { carryReception, SLIP_SEC } from './receptionCarry.ts'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
-import { pendingReceptions, receptionTargets, settle, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import { contactSpot, COURT_W, HALF_L, pendingReceptions, receptionPaths, receptionTargets, settle, spotAt, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
+import type { ServeRead } from './serveRead'
 import { receptionTimingHint, serveTimingHint } from './serveTimingHint'
 
 interface Stored { stamp: string; rows: ReceptionRow[] }
 
 // What the rows were read with: another court or offset makes them another picture's.
 const stampOf = (m: Match) => JSON.stringify([m.court?.corners, m.court?.nearSet1, m.court?.changeRule, m.offsetSec, ...(m.court?.set3Change ? [m.court.set3Change] : [])])
+
+// 「トラッキング」's serves, each with the marks it was read under.
+interface KeptServes { stamp: string; serves: Record<string, { mark: string; read: ServeRead | null }> }
+const SERVES_VERSION = 1 // raise when the reading changes
+const servesStamp = (m: Match) => `${SERVES_VERSION}|${ROW_VERSION}|${stampOf(m)}`
+const markKey = (m: Match, fp: string) => JSON.stringify([m.serveMarks?.[fp]?.hit, m.serveMarks?.[fp]?.touch])
 
 // The full match a rallies-only cut was made from, its scout, and the stretches the cut kept.
 export interface CutSource { match: Match; dvw: Pick<ParsedDVW, 'plays'>; segs: Segment[] }
@@ -139,6 +146,50 @@ export class ReceptionJob {
     if (!three) return hint
     return receptionTimingHint({ ffmpeg: ffmpegBin(), match: m, k, three, track, hint }).catch(() => hint)
   }
+
+  // A serve for 「トラッキング」: its two moments and where the receiver stood at the touch, kept once read. null: the
+  // video gave nothing. undefined: the run through the match has not come to it yet.
+  async serve(m: Match, dvw: ParsedDVW, fp: string): Promise<ServeRead | null | undefined> {
+    if (!m.court) return null
+    const { rows } = await this.load(m)
+    const targets = receptionTargets(dvw, m.court, m.offsetSec, undefined, m.serveMarks, rows), k = targets.find(o => o.fp === fp)
+    if (!k) return null
+    if (pendingReceptions([k], rows).length) return undefined
+    const kept = await this.serves(m)
+    if (kept[fp] !== undefined) return kept[fp]
+    const three = settle(targets, rows).get(fp), slot = k.receiver
+    // Followed first: the touch is looked for round the three as they move.
+    const track = three && slot ? await this.track(m, dvw, fp).catch(() => null) : null
+    const mark = m.serveMarks?.[fp], hint = await this.timing(m, dvw, fp)
+    const hit = mark?.hit ?? hint?.hit, touch = mark?.touch ?? hint?.touch
+    let read: ServeRead | null = null
+    if (hit !== undefined && touch !== undefined) {
+      let spot: ServeRead['spot'] = null
+      if (track && three && slot && !three[slot].guess && touch >= track.from && touch <= track.from + (track.frames.length - 1) * track.step) {
+        const paths = receptionPaths(track, three, k), p = k.near ? spotAt(paths[slot], track, touch) : contactSpot(paths, slot, track, three, touch)
+        spot = { u: Math.max(0, Math.min(1, p.x / COURT_W)), v: Math.max(0, Math.min(0.4999, 0.5 - p.d / (2 * HALF_L))) }
+      }
+      read = { hit, touch, source: hint?.source ?? 'scout', contact: !!hint?.contact, ...(hint?.contact?.receiver !== undefined ? { receiver: hint.contact.receiver } : {}), spot }
+    }
+    const save = this.saving.catch(() => {}).then(async () => {
+      const file = this.servesFile(m.id), had = await readJSONOr<KeptServes>(file)
+      await mkdir(join(this.store(), 'reception'), { recursive: true })
+      await writeJSON(file, { stamp: servesStamp(m), serves: { ...(had?.stamp === servesStamp(m) ? had.serves : {}), [fp]: { mark: markKey(m, fp), read } } })
+    })
+    this.saving = save
+    await save
+    return read
+  }
+
+  // Those read so far, but for the ones marked otherwise since.
+  async serves(m: Match): Promise<Record<string, ServeRead | null>> {
+    const kept = await readJSONOr<KeptServes>(this.servesFile(m.id))
+    if (kept?.stamp !== servesStamp(m)) return {}
+    return Object.fromEntries(Object.entries(kept.serves).filter(([fp, s]) => s.mark === markKey(m, fp)).map(([fp, s]) => [fp, s.read]))
+  }
+
+  private saving: Promise<unknown> = Promise.resolve()
+  private servesFile(matchId: string) { return this.file(matchId).replace(/\.json$/, '.serves.json') }
 
   // The match's serves that are not read yet.
   async run(m: Match, dvw: ParsedDVW, emit: (e: ReceptionEvent) => void): Promise<void> {

@@ -31,7 +31,7 @@ import { saveFile } from './saveFile'
 import { needsPrepare, prepare, probe } from './media'
 import { archiveJSON, fmt, liveNames, readJSON, safeId, writeJSON } from './store'
 import { t } from '../shared/i18n'
-import { withServeMark } from '../shared/serveMark'
+import { withServeMark, type MarkPatch } from '../shared/serveMark'
 import { playerIndex, unifyPlayers } from '../shared/players'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
 import { cleanMatchShift } from '../shared/skillShift'
@@ -731,8 +731,8 @@ export class Library {
     await this.setCodeEdits(id, [{ line, from, ...patch }])
   }
 
-  // Several at once: saved together, or, when one is not in order, none.
-  async setCodeEdits(id: string, list: CodePatch[]): Promise<void> {
+  // Several at once, and serve marks with them: saved together, or, when one is not in order, none.
+  async setCodeEdits(id: string, list: CodePatch[], marks: Record<string, MarkPatch> = {}): Promise<void> {
     const m = this.matches.get(id)
     if (!m) throw new Error(t('試合が見つかりません: {0}', id))
     let edits = m.codeEdits ?? []
@@ -742,7 +742,8 @@ export class Library {
       if ([patch.start, patch.end].some(c => typeof c === 'string' && !/^(\d{4})?$/.test(c))) throw new Error(t('座標が正しくありません'))
       edits = withLineEdit(edits, line, from, patch)
     }
-    const { codeEdits: _old, ...rest } = m
+    const marked = Object.entries(marks).reduce((o, [fp, mark]) => withServeMark(o, fp, mark), m)
+    const { codeEdits: _old, ...rest } = marked
     await this.saveMatch(edits.length ? { ...rest, codeEdits: edits } : rest)
   }
 

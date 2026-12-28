@@ -100,7 +100,8 @@ it.runIf(windows)('replaces a file another program held for a moment', async () 
   const { dir, source } = await fixture()
   const staged = join(dir, 'new')
   await writeFile(staged, 'new video')
-  const h = await hold(source, 300)
+  const h = await hold(source, 15000)
+  setTimeout(() => void h.release(), 300) // let go from here: on a busy machine PowerShell's own wait ran past the retries
   expect(await publishOrKeep([{ staged, target: source }], () => { throw new Error('no other name is needed') })).toEqual([source])
   await h.closed
   expect(await readFile(source, 'utf8')).toBe('new video')

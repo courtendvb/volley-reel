@@ -188,9 +188,20 @@ export function setItems(dvw: Pick<ParsedDVW, 'plays'>, rows: SetSpot[], lone: S
 }
 
 // Whether the video says something else than the code, if only another sub-zone; and whether that is written
-// unless it is unticked: when it is clear, and never over a zone in a code already corrected by hand.
+// unless it is unticked: when it is clear, and never over a zone in a code already corrected by hand, nor over one
+// the reading is hardly outside of: that near an edge the scout is as likely to be right.
 export const readsOther = (i: SetItem) => i.kind !== 'fixed' && !!i.has && i.has !== i.had
-export const takenAsRead = (i: SetItem) => readsOther(i) && i.clear && !(i.play.original && i.had)
+export const takenAsRead = (i: SetItem) => readsOther(i) && i.clear && (!i.had || (!i.play.original && !!i.row?.place && outsideCell(i.had, i.row.place) >= CLEAR))
+
+// Metres from a place to the nearest point of a zone, or of its sub-zone when it has one.
+function outsideCell(zone: string, p: Place): number {
+  const col = LEFT.includes(zone[0]) ? 0 : MIDDLE.includes(zone[0]) ? 1 : 2, row = '432'.includes(zone[0]) ? 0 : '789'.includes(zone[0]) ? 1 : 2, sub = zone[1]
+  const beyond = (v: number, from: number, second: boolean) => { // second: the sub-zone is the further half
+    const a = from + (sub && second ? 1.5 : 0), b = from + (sub && !second ? 1.5 : 3), x = Math.max(0, Math.min(HALF, v))
+    return Math.max(a - x, x - b, 0)
+  }
+  return Math.hypot(beyond(p.across, col * 3, 'AB'.includes(sub)), beyond(p.off, row * 3, 'AD'.includes(sub)))
+}
 
 // A floor point as the setting team sees its half (codeEdit.ts pointOf), from one of the whole court as the
 // camera sees it, and back. It may be off the court as far as a scout's click goes (cellOf: 1.4 m); its zone is then

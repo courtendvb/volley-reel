@@ -1,15 +1,16 @@
 // セットのタイミング (チーム専用): where on the floor each set was made, and with it the scout codes that lack the
 // zone or have another. The ball says how far along the net (setTempo.ts); how far off it, the setter's feet:
-// of the people round the set (setPlaceDetect.ts), the one under the ball in the setting team's shirt.
+// of the people round the set (setPlaceDetect.ts), the one under the ball in the setting team's shirt. On the far
+// side, where feet are often hidden, the head and the height of the ball too.
 import { codeParts, partsCode, cellOf, zoneOfClick } from '../shared/codeEdit.ts'
-import { floorAt, floorUnder, type CourtFit, type Pt } from '../shared/courtGeometry.ts'
+import { floorAt, floorUnder, homography, type CourtFit, type Pt } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Play, Side } from '../shared/types'
 import { NET, type Place, type SetSpot } from './setTempo.ts'
 
 export const PLACE_W = 1280, PLACE_H = 720 // boxes are in pixels of a picture this size
 export const PLACE_FROM = -0.3, PLACE_STEP = 0.1, PLACE_FRAMES = 6, AT = 3 // frames round the set; AT: the set's own
 export interface Body { x0: number; y0: number; x1: number; y1: number; color: number[] } // color: the shirt's
-export interface Around { side: Side; near: boolean; ball: Pt; frames: Body[][] } // ball: 0..1 of the picture
+export interface Around { side: Side; near: boolean; ball: Pt; frames: Body[][]; high?: boolean; libero?: boolean } // ball: 0..1 of the picture; high: a high ball, or no attack followed; libero: made by one
 
 const mid = (v: number[]) => { const s = [...v].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2 }
 const unlike = (p: number[], q: number[]) => p.reduce((sum, v, c) => sum + Math.abs(v - q[c]), 0)
@@ -17,6 +18,12 @@ const HALF = 9
 // Metres from the net into the setting team's half.
 const offNet = (v: number, near: boolean) => (v - 0.5) * 2 * HALF * (near ? 1 : -1)
 const floor = (court: CourtFit, x: number, y: number) => floorAt(court, { x: x / PLACE_W, y: y / PLACE_H })
+
+// What the scout file tells of a set that bears on where it was made.
+export function setKinds(dvw: Pick<ParsedDVW, 'plays' | 'players'>): (set: Pick<SetSpot, 'setFp' | 'side' | 'setter'>) => { high: boolean; libero: boolean } {
+  const hit = new Map(dvw.plays.map(p => [p.fingerprint, p.code[4]])), liberos = new Set(Object.values(dvw.players).filter(p => p.libero).map(p => `${p.side}${p.jersey}`))
+  return s => ({ high: 'HO'.includes(hit.get(s.setFp) ?? 'O'), libero: liberos.has(`${s.side}${s.setter}`) })
+}
 
 export type Shirts = Record<Side, number[]>
 // Each team's shirt: the usual colour of those well inside its half. null: too few seen to tell.
@@ -35,47 +42,90 @@ export function teamShirts(court: CourtFit, sets: Around[]): Shirts | null {
 }
 
 const HEAD = 1.85 // metres: about how high a setter's head is, standing
-const HIDDEN = 1 // metres: feet this much further from the net than the head says are hidden ones
-const DOUBT = 0.5 // a cost from here up: maybe someone else, an opponent or the referee
-const FOLLOWED = 4 // far side: seen in fewer frames than this, the feet on the floor were likely missed
+const DOUBT = 0.5 // near side: a cost from here up: maybe someone else, an opponent or the referee
 
-// Where the set was made. null: no one under the ball. On the far side the net and the players at it often hide
-// the feet, and the box ends too high: too far from the net. The head tells: there the nearer of the two is
-// taken, and the place is not clear. Nor is it when it may be someone else, or was seen too briefly.
-// On 84 sets of 4 matches not used to choose these: of the clear ones 7 in 64 over a metre out, before them 13 in 77.
-// Looking back 0.6 s instead of 0.3 did not help.
-export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Place | null {
-  const bx = s.ball.x * PLACE_W, by = s.ball.y * PLACE_H, other: Side = s.side === '*' ? 'a' : '*'
-  let best = Infinity, at = AT, who: Body | null = null
+interface Candidate { cost: number; x: number; feet: number; head: number; frames: number; at: Pt } // x: the picture's column; feet, head: metres off the net by each; frames: seen in; at: the floor under the feet
+
+// Everyone who may have made the set, each followed just before and after it: the feet at their lowest are the
+// feet on the floor. cost: how far from being under the ball in the setting team's shirt.
+function candidates(court: CourtFit, s: Around, shirts: Shirts | null): Candidate[] {
+  const bx = s.ball.x * PLACE_W, by = s.ball.y * PLACE_H, other: Side = s.side === '*' ? 'a' : '*', out: Candidate[] = []
   for (let k = AT - 1; k <= AT + 1; k++) for (const p of s.frames[k] ?? []) {
-    const h = p.y1 - p.y0, f = floor(court, (p.x0 + p.x1) / 2, p.y1)
-    if (!f || h < 40) continue
-    const off = offNet(f.y, s.near)
+    const h = p.y1 - p.y0, on = floor(court, (p.x0 + p.x1) / 2, p.y1)
+    if (!on || h < 40) continue
+    const off = offNet(on.y, s.near)
     if (off < -1.5 || off > 10) continue
     const dx = Math.max(p.x0 - bx, bx - p.x1, 0) / h, dy = (by - p.y0) / h // dy: how far below the top of the box the ball is
     let cost = dx * 4 + Math.max(-dy - 0.05, 0) * 3 + Math.max(dy - 0.15, 0) * 2 + (k === AT ? 0 : 0.15) + Math.max(-0.3 - off, 0) * 0.2
-    if (shirts) cost += 0.8 * Math.max(0, Math.min(1, (unlike(p.color, shirts[s.side]) - unlike(p.color, shirts[other])) / Math.max(1, unlike(shirts['*'], shirts.a))))
-    if (cost < best) { best = cost; at = k; who = p }
-  }
-  if (!who || best > 1) return null
-  // The same person just before and after: the feet at their lowest are the feet on the floor.
-  let low = who.y1, top = who.y0, seen = 1
-  for (const way of [-1, 1]) {
-    let b = who
-    for (let k = at + way; k >= 0 && k < s.frames.length; k += way) {
-      const next = s.frames[k].filter(r => Math.abs((r.x0 + r.x1 - b.x0 - b.x1) / 2) < 0.35 * (b.x1 - b.x0) + 12 && Math.abs(r.y0 - b.y0) < 0.3 * (b.y1 - b.y0)
-        && (r.y1 - r.y0) / (b.y1 - b.y0) > 0.75 && (r.y1 - r.y0) / (b.y1 - b.y0) < 1.33)
-      if (!next.length) break
-      b = next.reduce((p, r) => (Math.abs(r.x0 - b.x0) + Math.abs(r.x1 - b.x1) < Math.abs(p.x0 - b.x0) + Math.abs(p.x1 - b.x1) ? r : p))
-      seen++; low = Math.max(low, b.y1); top = Math.max(top, b.y0)
+    // A libero's shirt has to stand out from the team's, so there it is the team's own that tells against.
+    if (shirts) cost += 0.8 * Math.max(0, Math.min(1, (s.libero && !s.near ? unlike(shirts['*'], shirts.a) / 2 - unlike(p.color, shirts[s.side])
+      : unlike(p.color, shirts[s.side]) - unlike(p.color, shirts[other])) / Math.max(1, unlike(shirts['*'], shirts.a) / (s.libero && !s.near ? 2 : 1))))
+    if (cost > 1.2) continue
+    let low = p.y1, top = p.y0, frames = 1
+    for (const way of [-1, 1]) {
+      let b = p
+      for (let q = k + way; q >= 0 && q < s.frames.length; q += way) {
+        const next = s.frames[q].filter(r => Math.abs((r.x0 + r.x1 - b.x0 - b.x1) / 2) < 0.35 * (b.x1 - b.x0) + 12 && Math.abs(r.y0 - b.y0) < 0.3 * (b.y1 - b.y0)
+          && (r.y1 - r.y0) / (b.y1 - b.y0) > 0.75 && (r.y1 - r.y0) / (b.y1 - b.y0) < 1.33)
+        if (!next.length) break
+        b = next.reduce((m, r) => (Math.abs(r.x0 - b.x0) + Math.abs(r.x1 - b.x1) < Math.abs(m.x0 - b.x0) + Math.abs(m.x1 - b.x1) ? r : m))
+        frames++; low = Math.max(low, b.y1); top = Math.max(top, b.y0)
+      }
     }
+    const x = Math.max(p.x0, Math.min(p.x1, bx)) / 2 + (p.x0 + p.x1) / 4 // a box may hold two people: half by the ball
+    const f = floor(court, x, low), up = floorUnder(court.corners, PLACE_W, PLACE_H, { x: x / PLACE_W, y: top / PLACE_H }, HEAD)
+    if (!f) continue
+    const feet = offNet(f.y, s.near)
+    out.push({ cost, x, feet, head: up ? offNet(up.y, s.near) : feet, frames, at: f })
   }
-  const x = Math.max(who.x0, Math.min(who.x1, bx)) / 2 + (who.x0 + who.x1) / 4 // a box may hold two people: half by the ball
-  const f = floor(court, x, low)
-  if (!f) return null
-  const feet = offNet(f.y, s.near), up = floorUnder(court.corners, PLACE_W, PLACE_H, { x: x / PLACE_W, y: top / PLACE_H }, HEAD)
-  const head = up ? offNet(up.y, s.near) : feet, showing = s.near || feet - head <= HIDDEN
-  return { across: (s.near ? f.x : 1 - f.x) * NET, off: Math.max(0, Math.min(HALF, showing ? feet : head)), clear: showing && best < DOUBT && (s.near || seen >= FOLLOWED) }
+  return out.sort((p, q) => p.cost - q.cost)
+}
+
+// How high the ball was if the set was made this far off the net: over the floor its line of sight moves evenly
+// with the height. null: the corners can't tell the camera.
+export function ballHeight(court: CourtFit, s: Pick<Around, 'ball' | 'near'>): ((off: number) => number) | null {
+  const at = (z: number) => floorUnder(court.corners, PLACE_W, PLACE_H, s.ball, z), one = at(1), two = at(2)
+  if (!one || !two) return null
+  const from = offNet(one.y, s.near), each = offNet(two.y, s.near) - from
+  return Math.abs(each) < 0.1 ? null : off => 1 + (off - from) / each
+}
+
+// Far side: how likely each depth is, by three things that go wrong separately.
+// Metres: how high sets are met, by the feet of 160 sets of 18 matches; low: the share met lower, from the knees or
+// with the forearms. High balls come from worse passes, and are met lower and less alike.
+const MET = { at: 2.31, spread: 0.17, low: 0.15 }, MET_HIGH = { at: 2.05, spread: 0.3, low: 0.25 }
+const FEET = 0.6, HEADS = 1.2 // metres: how far off the feet and the head are, mostly
+const HEAD_OFF = 0.65 // metres: the head puts them this much further off the net than the feet, arms up as they are
+const LIKELY = 0.8 // the share that has to lie within a metre of the best depth for the place to be clear
+const STEP = 0.1
+const bell = (d: number, spread: number) => Math.exp(-d * d / 2 / spread / spread) / spread
+
+// Where the set was made. null: no one under the ball.
+// Near side: the feet of the one under the ball. Far side: the net and the players at it hide the feet, and a
+// teammate in front is easily taken for the setter. So everyone who may be the one counts, by the feet (which can
+// only seem too far off, when hidden) and the head, along with the height the ball would have had. When these
+// leave more than one place, it is not clear.
+export function placeOf(court: CourtFit, s: Around, shirts: Shirts | null): Place | null {
+  const who = candidates(court, s, shirts), best = who[0]
+  if (!best || best.cost > 1) return null
+  if (s.near) return { across: best.at.x * NET, off: Math.max(0, Math.min(HALF, best.feet)), clear: best.cost < DOUBT }
+  const height = ballHeight(court, s), met = s.high ? MET_HIGH : MET, by = who.map(p => Math.exp(-p.cost / 0.2) * (p.frames >= 4 ? 1 : 0.6))
+  const fits = (p: Candidate, off: number) => (0.85 * bell(off - p.feet, FEET) + (p.feet > off ? 0.15 * Math.exp((off - p.feet) / 2) : 0)) * (0.7 * bell(off + HEAD_OFF - p.head, HEADS) + 0.15)
+  const likely = Array.from({ length: HALF / STEP + 1 }, (_, i) => {
+    const off = i * STEP, z = height?.(off)
+    const ball = z === undefined ? 1 : (1 - met.low) * bell(z - met.at, met.spread) + (z > 0.8 && z < 2.4 ? met.low * 0.6 : 0) + 0.004
+    return ball * who.reduce((sum, p, k) => sum + by[k] * fits(p, off), 0.03)
+  })
+  const top = likely.indexOf(Math.max(...likely)), off = top * STEP, sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
+  const one = who.reduce((m, p, k) => (by[k] * fits(p, off) > by[m] * fits(who[m], off) ? k : m), 0)
+  const across = floorOnRow(court, who[one].x / PLACE_W, 0.5 - off / (2 * HALF))
+  return { across: (1 - across) * NET, off, clear: sum(likely.slice(Math.max(0, top - 10), top + 11)) > LIKELY * sum(likely) }
+}
+
+// The court's u where a column of the picture meets the row v.
+function floorOnRow(court: CourtFit, x: number, v: number): number {
+  const H = homography(court.corners)
+  return (x * (H.h * v + 1) - H.b * v - H.c) / (H.a - x * H.g)
 }
 
 // ---- the scout's codes ---------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import { ffmpegBin } from '../main/ffmpegPath'
 import { writeJSON } from '../main/store'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
-import { teamShirts, placeOf, type Body } from './setPlace.ts'
+import { setKinds, teamShirts, placeOf, type Body } from './setPlace.ts'
 import { openPlaces } from './setPlaceDetect.ts'
 import { openBallReader, type BallReader } from './ballDetect.ts'
 import { runtimePath } from './blockDetect.ts'
@@ -22,7 +22,7 @@ import makeWorker from './setTempoWorker?nodeWorker'
 
 interface Stored extends TempoData { stamp: string }
 interface People { [fp: string]: { time: number; x: number; frames: Body[][] } } // round each set: when, and where across the picture the ball was
-const VERSION = 4 // of the way the sets are worked out
+const VERSION = 5 // of the way the sets are worked out
 // What there is so far can be checked while the rest is read: worked out after the first rally, then every so often.
 const EVERY_MS = 20_000
 
@@ -82,7 +82,7 @@ export class SetTempoJob {
 
   // Where each set whose moment is sure was made, from the people round it, those kept first. final: every rally is
   // in; before that the shirts may not be told apart yet, and then no place is clear.
-  private async place<T extends SetSpot>(m: Match, sets: T[], final: boolean, open: () => ReturnType<typeof openPlaces>, signal: AbortSignal): Promise<T[]> {
+  private async place<T extends SetSpot>(m: Match, dvw: ParsedDVW, sets: T[], final: boolean, open: () => ReturnType<typeof openPlaces>, signal: AbortSignal): Promise<T[]> {
     const sure = sets.filter(r => r.setSure), file = this.file(m.id, '.people.json')
     const people: People = await readFile(file, 'utf8').then(x => JSON.parse(x) as People, () => ({}))
     const short = (v: number) => Math.round(v * 10) / 10
@@ -97,7 +97,7 @@ export class SetTempoJob {
         unsaved++
       }
     } finally { if (unsaved) await writeJSON(file, people) }
-    const around = (r: SetSpot) => ({ side: r.side, near: r.near, ball: r.setAt, frames: people[r.setFp].frames }), shirts = teamShirts(m.court!, sure.map(around))
+    const how = setKinds(dvw), around = (r: SetSpot) => ({ side: r.side, near: r.near, ball: r.setAt, frames: people[r.setFp].frames, ...how(r) }), shirts = teamShirts(m.court!, sure.map(around))
     return sets.map(r => {
       const place = r.setSure ? placeOf(m.court!, around(r), shirts) : null
       return { ...r, place: place && !final && !shirts ? { ...place, clear: false } : place }
@@ -132,7 +132,7 @@ export class SetTempoJob {
       let working: Promise<unknown> = Promise.resolve() // on the rally before, while the next one's frames are read
       const show = async (read: number) => {
         const found = await ask('measure'), sets = tempoRows(dvw, found), alone = loneSets(dvw, found), placed = read === total
-        const all = await this.place<SetSpot>(m, [...sets, ...alone], placed, () => (look ??= openPlaces(d)), ctl.signal)
+        const all = await this.place<SetSpot>(m, dvw, [...sets, ...alone], placed, () => (look ??= openPlaces(d)), ctl.signal)
         const rows = all.slice(0, sets.length) as TempoRow[], lone = all.slice(sets.length)
         await this.change(m, s => { Object.assign(s, { rows, lone, read, total, placed }) })
         shown = Date.now()

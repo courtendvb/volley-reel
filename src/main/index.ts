@@ -39,6 +39,7 @@ import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { ffmpegBin } from './ffmpegPath'
+import { stopThreads, threadsRunning, threadsStopping } from './modelThreads'
 import { ballModel, canReadServes, readSides } from './serveSides'
 import { CompareStore } from './compare'
 import { Project } from './project'
@@ -264,6 +265,13 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => app.quit())
+// A model at work on a frame would crash the process as it ends: its thread stops first, then the app goes.
+// (The updater, which also acts on will-quit, leaves the held one alone.)
+app.on('will-quit', e => {
+  if (!threadsRunning() || threadsStopping()) return
+  e.preventDefault()
+  void stopThreads().finally(() => app.quit())
+})
 
 function registerIpc(): void {
   // The library shows the open project's season: its logos, colours, positions and rosters.

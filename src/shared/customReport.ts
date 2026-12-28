@@ -90,14 +90,16 @@ export const commentKey = (block: string, player: string, slot: ChartSlot = EVER
 // part drawn as each fifth of the court's share (true) or as each attack's line (false).
 export const PART_CONES = ['polygon', 'triangle', 'none'] as const
 export type PartCone = typeof PART_CONES[number]
-export interface PartLook { fan?: boolean; grid?: boolean; lines?: boolean; dots?: boolean; heat?: boolean; cone?: PartCone; dotSize?: number }
+export interface PartLook { fan?: boolean; grid?: boolean; lines?: boolean; dots?: boolean; heat?: boolean; cone?: PartCone; dotSize?: number; fanClear?: number }
 export const LOOK_SWITCHES = ['grid', 'lines', 'heat', 'dots'] as const
+export const FAN_SWITCHES: readonly (typeof LOOK_SWITCHES[number])[] = ['grid', 'heat'] // those a fan has too
 function readLook(v: unknown, attack: boolean): PartLook | undefined {
   const l = (v ?? {}) as Record<string, unknown>, out: PartLook = {}
   if (attack && typeof l.fan === 'boolean') out.fan = l.fan
   for (const k of LOOK_SWITCHES) if (typeof l[k] === 'boolean') out[k] = l[k] as boolean
   if (PART_CONES.includes(l.cone as PartCone)) out.cone = l.cone as PartCone
   if (typeof l.dotSize === 'number' && l.dotSize >= DOT_SIZE.min && l.dotSize <= DOT_SIZE.max) out.dotSize = l.dotSize
+  if (attack && typeof l.fanClear === 'number' && l.fanClear >= 0 && l.fanClear <= 1) out.fanClear = l.fanClear
   return Object.keys(out).length ? out : undefined
 }
 

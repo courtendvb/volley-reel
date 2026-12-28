@@ -2965,6 +2965,8 @@ export const EN: Record<string, string> = {
   "図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合": "Chart view: a line and landing spot for each attack from the DVW coordinates, or the share by course in five equal angles from where they were hit",
   "表示: 座標": "View: coordinates",
   "表示: コーン配分": "View: cone shares",
+  "コーンの透明度": "Cone transparency",
+  "コーンの塗りの透明度。上げると、下のヒートマップがはっきり見えます。割合の数字と境界の線は残ります": "How see-through the cones' fill is. Raise it to see the heatmap under them more clearly. The shares and the border lines stay",
   "サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。": "Jump and float serve colours on the serve report (court lines, landing dots, cones, type boxes, legend; the Excel file too). Used for all projects on this computer (saved at once, applied when a report is opened).",
   "資料を作る": "Reports",
   "資料を作成しています…": "Making the report…",

@@ -8,10 +8,10 @@ import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { ZoomField } from './ZoomField'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
-import { DOT_SIZE, type CourtLook } from '../../../shared/serveScoutHtml'
+import { DOT_SIZE, FAN_CLEAR, type CourtLook } from '../../../shared/serveScoutHtml'
 import { MAX_CHARTS, resizeSplit, SPLIT_BY, splitValues, startSplit, unsplit } from '../../../shared/serveSplit'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
 import type { SheetPlayer } from '../../../shared/playerSheet'
@@ -493,7 +493,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             const putLook = (part: PartLook) => {
               const next: PartLook = { ...b.look, ...part }
               for (const k of Object.keys(part) as (keyof PartLook)[]) if (part[k] === (k === 'fan' ? !!base.fan : base[k])) delete next[k]
-              if (part.fan !== undefined) for (const k of [...LOOK_SWITCHES.filter(x => x !== 'grid'), 'cone'] as const) delete next[k]
+              if (part.fan !== undefined) for (const k of [...LOOK_SWITCHES.filter(x => !FAN_SWITCHES.includes(x)), 'cone'] as const) delete next[k]
               putBlock({ look: Object.keys(next).length ? next : undefined })
             }
             const switchName = { grid: t('コートの線'), lines: b.type === 'attack' ? t('打球の線') : t('サーブの線'), heat: t('ヒートマップ'), dots: t('落下点') }
@@ -504,8 +504,12 @@ export function CustomReportEditor({ templates, template, content, players: allP
                 <option value="fan">{t('表示: コーン配分')}</option>
               </select>}
               <div className="columns">
-                {LOOK_SWITCHES.filter(k => k === 'grid' || !now.fan).map(k => <label key={k} className="check"><input type="checkbox" checked={now[k]} onChange={e => putLook({ [k]: e.target.checked })} /> {switchName[k]}</label>)}
+                {LOOK_SWITCHES.filter(k => !now.fan || FAN_SWITCHES.includes(k)).map(k => <label key={k} className="check"><input type="checkbox" checked={now[k]} onChange={e => putLook({ [k]: e.target.checked })} /> {switchName[k]}</label>)}
               </div>
+              {now.fan && now.heat && <label className="top" title={t('コーンの塗りの透明度。上げると、下のヒートマップがはっきり見えます。割合の数字と境界の線は残ります')}>{t('コーンの透明度')}
+                <input className="grow" type="range" min={0} max={1} step={0.05} value={now.fanClear ?? FAN_CLEAR} onChange={e => putLook({ fanClear: e.target.valueAsNumber })} />
+                <span>{`${Math.round((now.fanClear ?? FAN_CLEAR) * 100)}%`}</span>
+              </label>}
               {!now.fan && now.dots && <label className="top" title={t('落下点の大きさ。小さくすると、点が多い図でも重なりが減ります')}>{t('点の大きさ')}
                 <input className="grow" type="range" min={DOT_SIZE.min} max={DOT_SIZE.max} step={DOT_SIZE.step} value={now.dotSize ?? 1} onChange={e => putLook({ dotSize: e.target.valueAsNumber })} />
                 <span>{`${Math.round((now.dotSize ?? 1) * 100)}%`}</span>

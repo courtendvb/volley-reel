@@ -120,11 +120,16 @@ export type ConeShape = 'polygon' | 'triangle' | 'none'
 // heat: a heat map of where the balls landed, under the rest.
 // fan: the share of the shots in each of five equal angles from where they were hit, as the video's
 // overlay draws them (the attack sheet's).
+// fanClear: how see-through the fan's fills are over a heat map, 0–1 (missing: FAN_CLEAR); without a
+// heat map they are always drawn in full.
 // shape: the court's perspective (CourtShape; missing: the usual).
 // typeColors: the colours of the jump and float serves (missing: TYPE_COLOR).
-export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; shape?: CourtShape; dotSize?: number; typeColors?: TypeColors } // dotSize: the landing points' size, DOT_SIZE.min–max times the usual (none: 1)
+export interface CourtLook { grid: boolean; lines: boolean; dots: boolean; cone: ConeShape; heat: boolean; fan?: boolean; fanClear?: number; shape?: CourtShape; dotSize?: number; typeColors?: TypeColors } // dotSize: the landing points' size, DOT_SIZE.min–max times the usual (none: 1)
 export const DOT_SIZE = { min: 0.5, max: 2, step: 0.1 }
 export const COURT_LOOK: CourtLook = { grid: true, lines: true, dots: true, cone: 'polygon', heat: false }
+export const FAN_CLEAR = 0.5
+// The look as a fan: no lines, dots or cones; the grid and the heat map stay as they are.
+export const asFan = (look: CourtLook): CourtLook => ({ ...look, fan: true, lines: false, dots: false, cone: 'none' })
 
 // A heat map of the landings on the defending half: how many landed near each small cell (each landing
 // spread as a soft blob), from pale yellow where few did to deep red where most did. Cells with next to
@@ -214,21 +219,65 @@ export function courses<T>(items: T[], angleOf: (t: T) => number): T[][] {
   return groups.filter(g => g.length >= 3 && g.length >= items.length / 6)
 }
 
+// Where each cone's share is written over a heat map: the one of its spots (the first: the usual one)
+// that covers the least heat, inside its cone and clear of the other shares, the net and the drawing's
+// edge. Each is placed in turn, then again now that the others have their places.
+const SHARE_OVER_HEAT = 5.4 // the shares' font size there
+interface ShareLabel { text: string; outline: [number, number][]; spots: [number, number][] }
+function sharePlaces(labels: ShareLabel[], heat: { at: [number, number]; v: number }[]): [number, number][] {
+  const h = SHARE_OVER_HEAT / 2, half = (l: ShareLabel) => (l.text.length * 0.56 + 0.33) * h + 0.6
+  const inside = (ps: [number, number][], x: number, y: number) => ps.reduce((odd, a, i) => {
+    const b = ps[(i + 1) % ps.length]
+    return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? !odd : odd
+  }, false)
+  const own = labels.map(l => l.spots.map(([x, y]) => {
+    const w = half(l)
+    let covered = 0, out = 0
+    for (const c of heat) if (Math.abs(c.at[0] - x) < w && Math.abs(c.at[1] - y) < h) covered = Math.max(covered, c.v)
+    for (const i of [-1, -0.5, 0, 0.5, 1]) for (const j of [-0.8, 0, 0.8]) if (!inside(l.outline, x + i * w, y + j * h)) out++
+    const off = x - w < 0 || x + w > W || y + h > G.height || y - h < NET_Y() + 0.8
+    return covered + out / 15 + (off ? 5 : 0) + Math.hypot(x - l.spots[0][0], y - l.spots[0][1]) / 300
+  }))
+  const places = labels.map(() => null as [number, number] | null)
+  for (let round = 0; round < 3; round++) labels.forEach((l, i) => {
+    const costs = l.spots.map(([x, y], k) => own[i][k] + labels.reduce((sum, o, j) => {
+      const p = places[j]
+      return j !== i && p && Math.abs(p[0] - x) < half(l) + half(o) && Math.abs(p[1] - y) < 2 * h ? sum + 3 : sum
+    }, 0))
+    places[i] = l.spots[costs.indexOf(Math.min(...costs))]
+  })
+  return places as [number, number][]
+}
+
 // The video overlay's cones (court.ts) on this court: the shots from where they were hit (on average),
 // their share in each of five equal angles, filled thicker where more went. y there is u here (place).
-function fan(lines: ServeLine[]): { under: string; over: string } {
+// clear: how see-through the fills are (0–1); the borders and the shares stay, so they can still be read.
+// heat: over a heat map, each share is written where its cone has the least heat (sharePlaces).
+function fan(lines: ServeLine[], clear = 0, heat = false): { under: string; over: string } {
   const f = coneShares(lines.map(l => ({ start: { x: l.from, y: 0.5 + l.fromDepth / 2 }, end: { x: l.x, y: 0.5 - l.depth / 2 } })))
   if (!f) return { under: '', over: '' }
   const top = Math.max(...f.shares), show = (p: { x: number; y: number }) => place(p.x, p.y)
   let under = '', over = ''
+  const labels: ShareLabel[] = []
   f.shares.forEach((share, i) => {
     const from = f.rays[i], to = f.rays[i + 1]
     const spans = Array.from({ length: 17 }, (_, k) => coneSpan(f, from + ((to - from) * k) / 16)).filter(s => !!s)
-    if (spans.length >= 2) under += `<polygon points="${[...spans.map(s => s[0]), ...spans.map(s => s[1]).reverse()].map(p => pt(show(p))).join(' ')}" fill="${FAN_COLOR}" fill-opacity="${(0.04 + (0.45 * share) / top).toFixed(2)}" stroke="none"/>`
+    const outline = [...spans.map(s => s[0]), ...spans.map(s => s[1]).reverse()].map(show)
+    if (spans.length >= 2) under += `<polygon points="${outline.map(pt).join(' ')}" fill="${FAN_COLOR}" fill-opacity="${((0.04 + (0.45 * share) / top) * (1 - clear)).toFixed(2)}" stroke="none"/>`
     const mid = coneSpan(f, (from + to) / 2)
     if (!mid || !Math.round(share * 100)) return // no 0% on paper: an empty cone says it
-    const [x, y] = show({ x: mid[0].x + (mid[1].x - mid[0].x) * 0.62, y: mid[0].y + (mid[1].y - mid[0].y) * 0.62 })
-    over += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="6" font-weight="700" fill="#7F1D1D" stroke="#FFFFFF" stroke-width="1.6" paint-order="stroke">${Math.round(share * 100)}%</text>`
+    const along = ([a, b]: typeof mid, t: number) => show({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+    const spots = [along(mid, 0.62)]
+    if (heat) for (const across of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+      const span = coneSpan(f, from + (to - from) * across)
+      if (span) for (let t = 0.1; t < 0.99; t += 0.08) spots.push(along(span, t))
+    }
+    labels.push({ text: `${Math.round(share * 100)}%`, outline, spots })
+  })
+  const places = heat ? sharePlaces(labels, heatCells(lines).map(c => ({ at: at(c.x, c.d), v: c.v }))) : labels.map(l => l.spots[0])
+  labels.forEach(({ text }, i) => {
+    const [x, y] = places[i]
+    over += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="${heat ? SHARE_OVER_HEAT : 6}" font-weight="700" fill="#7F1D1D" stroke="#FFFFFF" stroke-width="1.6" paint-order="stroke">${text}</text>`
   })
   for (const angle of f.rays) {
     const s = coneSpan(f, angle)
@@ -265,7 +314,7 @@ function drawCourt(lines: ServeLine[], id: string, look: CourtLook, withCones: b
     return (look.lines ? `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-opacity="${op}" stroke-width="0.8"/>` : '')
       + (!look.dots ? '' : `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${((l.ace ? (n > 120 ? 1.5 : 2.2) : n > 120 ? 0.8 : 1.3) * (look.dotSize ?? 1)).toFixed(2)}" fill="${l.dot ?? c}" fill-opacity="${l.ace ? 0.95 : Math.min(1, op + 0.25)}"${l.ace ? ' stroke="#0F172A" stroke-width="0.5"' : ''}/>`)
   }).join('')
-  const shares = look.fan ? fan(lines) : { under: '', over: '' }
+  const shares = look.fan ? fan(lines, look.heat ? look.fanClear ?? FAN_CLEAR : 0, look.heat) : { under: '', over: '' }
   return `<svg class="court" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${G.height}"${G.beyond ? ` data-beyond="${G.beyond}"` : ''} aria-label="${esc(id)}">`
     + `<polygon points="${far}" fill="#FAFAFA" stroke="#94A3B8" stroke-width="0.6"/><polygon points="${corners}" fill="#FFFFFF" stroke="#0F172A" stroke-width="0.8"/>`
     + `<polygon points="${short}" fill="#F1F5F9"/>${look.heat ? heatMap(lines) : ''}${shares.under}${cone}${zones}`

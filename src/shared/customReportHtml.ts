@@ -8,7 +8,7 @@ import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
 import { GRADES as PASS_GRADES, GRADE_POINTS, receptionScore, attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
 import type { Calls } from './rotationScout'
-import { card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
+import { asFan, card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
 import { SET_PLACES, zeroDist, type SetCounts } from './setScout'
 import { SET_TABLE_CSS, setTable } from './setScoutHtml'
 import { serveEfficiency, type Server } from './serveTable'
@@ -319,12 +319,11 @@ const inked = (html: string, inks: Record<string, string> = {}) => html.replace(
   return picture ? `${open}<img class="ink" src="${esc(picture)}" alt="">` : open
 })
 // How a chart part is drawn: the report's look (look; an attack part's attackLook, a fan or not), with
-// what was changed for the part laid over it. A part drawn as a fan has no lines, dots, heat or cone.
-const FAN: Partial<CourtLook> = { fan: true, lines: false, dots: false, heat: false, cone: 'none' }
+// what was changed for the part laid over it. A part drawn as a fan has no lines, dots or cone (asFan).
 export function partLook(b: Block, look: CourtLook, attackLook: CourtLook = look): CourtLook {
   const { fan, ...own } = b.look ?? {}
   if (b.type !== 'attack') return { ...look, ...own }
-  if (fan ?? !!attackLook.fan) return { ...look, ...(own.grid !== undefined ? { grid: own.grid } : {}), ...FAN }
+  if (fan ?? !!attackLook.fan) return asFan({ ...look, ...own })
   return { ...look, fan: false, ...own }
 }
 function cells(b: Block, x: CustomReportInput): string {

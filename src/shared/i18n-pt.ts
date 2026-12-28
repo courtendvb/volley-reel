@@ -2956,6 +2956,8 @@ export const PT: Record<string, string> = {
   "図の表示: DVW の座標の 1 本ごとの線と落下点か、打った位置から 5 等分したコースごとの割合": "Visão do gráfico: uma linha e um ponto de queda por ataque das coordenadas do DVW, ou a parte por direção em cinco ângulos iguais de onde bateu",
   "表示: 座標": "Visão: coordenadas",
   "表示: コーン配分": "Visão: cones com partes",
+  "コーンの透明度": "Transparência dos cones",
+  "コーンの塗りの透明度。上げると、下のヒートマップがはっきり見えます。割合の数字と境界の線は残ります": "Transparência do preenchimento dos cones. Aumente para ver melhor o mapa de calor embaixo. As porcentagens e as linhas das bordas continuam",
   "サーブの資料の、ジャンプとフローターの色（コートの線・落下点・コーン・種類の枠・凡例、Excel も同じ）。このパソコンのすべてのプロジェクトに使います（すぐ保存され、資料を開くと反映されます）。": "Cores do saque viagem e flutuante no relatório de saque (linhas, pontos, cones, caixas de tipo, legenda; no Excel também). Valem para todos os projetos neste computador (salvas na hora, aplicadas ao abrir um relatório).",
   "資料を作る": "Relatórios",
   "資料を作成しています…": "Criando o relatório…",

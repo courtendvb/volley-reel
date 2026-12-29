@@ -1,4 +1,4 @@
-import { applySelection, key, lastMeeting, type Attack } from './attackSelection'
+import { applySelection, key, MEETING_SHARE, meetings, type Attack } from './attackSelection'
 import type { PlayRef } from './filter'
 import { matchAges } from './matchOrder'
 import { MARKERS, newReel, type Marker, type Reel } from './reel'
@@ -49,7 +49,7 @@ export const mostServes = (pool: Attack[]) => pool.length - Math.max(0, aceCount
 
 // Largest remainders preserve the observed start/end column pairs. Replacements
 // for surplus aces use the same route first, then any remaining legal route.
-export function pickServes(pool: Attack[], limit: number, pins: Attack[], far: boolean, own = '', matches: Record<string, Match> = {}) {
+export function pickServes(pool: Attack[], limit: number, pins: Attack[], far: boolean, own = '', matches: Record<string, Match> = {}, share = MEETING_SHARE) {
   const size = Math.min(limit, mostServes(pool))
   const chosen: Attack[] = []
   const groups = new Map<number, Attack[]>()
@@ -76,7 +76,7 @@ export function pickServes(pool: Attack[], limit: number, pins: Attack[], far: b
     const mix = Math.min(2, types.get(type(p))! * size / pool.length - (used.get(type(p)) ?? 0))
     return (p.kill ? 5 : '-!+/'.indexOf(p.r.play.effect)) + direction + mix - Math.min(AGE_MOST, AGE_LOSS * p.age) - .2 * index.get(p)! / pool.length
   }
-  const meeting = lastMeeting(pool, own, matches, size)
+  const meeting = meetings(pool, own, matches, size, share)
   while (chosen.length < size) {
     const kept = chosen.filter(p => meeting.plays.has(p)).length < meeting.count && [...meeting.plays].some(p => !chosen.includes(p))
     let best: Attack | undefined, priority = -Infinity
@@ -92,12 +92,13 @@ export function pickServes(pool: Attack[], limit: number, pins: Attack[], far: b
     add(best)
   }
   while (aceCount(chosen) > MAX_ACES) {
+    const tight = chosen.filter(p => meeting.plays.has(p)).length <= meeting.count // none of the direct meetings' to spare
     let change: { i: number, p: Attack, value: number } | undefined
     chosen.forEach((old, i) => {
       if (!old.kill || pins.includes(old)) return
       for (const p of pool) {
         if (p.kill || chosen.includes(p)) continue
-        const value = (meeting.plays.has(old) && !meeting.plays.has(p) ? -200 : 0) + (route(p) === route(old) ? 100 : 0) + (type(p) === type(old) ? 10 : 0) + score(p) - score(old)
+        const value = (tight && meeting.plays.has(old) && !meeting.plays.has(p) ? -200 : 0) + (route(p) === route(old) ? 100 : 0) + (type(p) === type(old) ? 10 : 0) + score(p) - score(old)
         if (!change || value > change.value) change = { i, p, value }
       }
     })
@@ -174,7 +175,7 @@ export function lineup(players: Server[]) {
   return [...states.values()].sort((a, b) => b.score - a.score)[0].slots
 }
 // count: how many serves of a player, when set by hand.
-export function serveScenes(main: (Server | undefined)[], reserves: Server[], far: boolean, count: Record<string, number> = {}, own = '', matches: Record<string, Match> = {}) {
+export function serveScenes(main: (Server | undefined)[], reserves: Server[], far: boolean, count: Record<string, number> = {}, own = '', matches: Record<string, Match> = {}, share = MEETING_SHARE) {
   const scenes: Reel[] = []
   function create(name: string, list: (Server | undefined)[], order: Marker[], reserve: boolean) {
     let reel = newReel(name)
@@ -183,7 +184,7 @@ export function serveScenes(main: (Server | undefined)[], reserves: Server[], fa
       if (!s?.pool.length) return
       const m = order[i], limit = count[s.id] ?? (reserve ? RESERVE_SERVES : serveLimit(s.pool))
       reel.markerNames[m] = (reserve ? '' : 'S' + m + '  ') + s.name
-      reel = applySelection(reel, m, s.pool, pickServes(s.pool, limit, [], far, own, matches), { limit, own, far }, [], false)
+      reel = applySelection(reel, m, s.pool, pickServes(s.pool, limit, [], far, own, matches, share), { limit, own, far, share }, [], false)
     })
     if (Object.keys(reel.clips).length) scenes.push(reel)
   }

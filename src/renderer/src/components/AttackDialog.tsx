@@ -11,6 +11,7 @@ import { movedTo } from '../../../shared/reorder'
 import { backTo, matchesOf } from '../../../shared/matchOrder'
 import { MatchScope } from './MatchScope'
 import { CountInput } from './CountInput'
+import { MeetingShare, useMeetingShare } from './MeetingShare'
 import { useReorder } from './useReorder'
 import './attackDialog.css'
 
@@ -75,9 +76,10 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
   // Serves have no field for it, so theirs is always the project's team.
   const [own, setOwn] = useState((serving ? undefined : saved?.own) ?? (full.some(q => q.r.teamRole === 'opp') ? p.target : ''))
   const [far, setFar] = useState(saved?.far ?? true)
+  const [share, setShare] = useMeetingShare(saved?.share)
   // A pinned clip stays, from a match left out too.
   const choose = (fixed: Attack[], limit: number, plays = pool) => pickFrom([...plays, ...fixed.filter(q => !plays.includes(q))], fixed, limit)
-  const pickFrom = (pool: Attack[], fixed: Attack[], limit: number) => serving ? pickServes(pool, limit, fixed, far, own, p.matches) : select(pool, limit, fixed, p.matches, own, far)
+  const pickFrom = (pool: Attack[], fixed: Attack[], limit: number) => serving ? pickServes(pool, limit, fixed, far, own, p.matches, share) : select(pool, limit, fixed, p.matches, own, far, share)
   const [chosen, setChosen] = useState(() => {
     // The pick made before comes back as it is, unless the marker's serves no longer fit the rules.
     const fits = !serving || (current.length <= MAX_CLIPS && current.filter(r => r?.play.effect === '#').length <= MAX_ACES && current.every(r => r?.play.effect !== '='))
@@ -193,6 +195,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
         <details><summary>{t('詳しい設定')}</summary><div className="rc-row">
           <label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
           {!serving && <label className="check">{t('対戦を優先するチーム')} <select value={own} onChange={e => setOwn(e.target.value)}><option value="">—</option>{teamsOf(p.matches).map(c => <option key={c}>{c}</option>)}</select></label>}
+          {own && <MeetingShare value={share} onChange={setShare} />}
           <span className="hint">{t('変更は再選定で反映します')}</span>
           <label className="check rc-end">{t('コートの表示')} <select value={layer} onChange={e => setLayer(e.target.value as CourtLayer)}>
             {([['both', t('全体と選定')], ['all', t('全体のみ')], ['chosen', t('選定のみ')], ['recent', t('直近と比較')]] as const).map(([k, s]) => <option key={k} value={k}>{s}</option>)}
@@ -267,7 +270,7 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
         {saved && <button onClick={() => p.commit(r => restoreSelection(r, marker, p.refs))}>{t('選定前に戻す')}</button>}
         <span className="spacer" />
         <button autoFocus data-esc onClick={p.close}>{t('キャンセル')}</button>
-        <button className="primary" disabled={!chosen.length || blocked} onClick={() => p.commit(r => applySelection(r, marker, full, chosen, { limit, own, far, since }, pins, edit, edit ? undefined : p.cut()))}>{edit ? t('適用') : t('追加')}</button>
+        <button className="primary" disabled={!chosen.length || blocked} onClick={() => p.commit(r => applySelection(r, marker, full, chosen, { limit, own, far, share, since }, pins, edit, edit ? undefined : p.cut()))}>{edit ? t('適用') : t('追加')}</button>
       </div>
     </div>
   </div>

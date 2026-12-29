@@ -39,18 +39,20 @@ describe('attack selection', () => {
     const pool = attacks([at('new', 1, .1), at('old', 2, .13), at('old', 3, .13), at('old', 5, .13), at('old', 4, .9)], matches)
     expect(select(pool, 2, [], matches).map(p => p.r.play.id).sort()).toEqual([1, 4])
   })
-  it('keeps three clips of ten for the last match against the team to be played next', () => {
+  it('keeps seven clips of ten for the matches against the team to be played next', () => {
     const teams = (code: string) => [{ code: 'A' }, { code }]
     const matches = { new: { date: '2026-10-09', teams: teams('C') }, met: { date: '2026-10-05', teams: teams('B') }, before: { date: '2026-10-01', teams: teams('B') } } as unknown as Record<string, Match>
     const at = (matchId: string, id: number, u: number, v: number) => { const r = { ...row(id, 4, 'M', 'X1', u), matchId }; r.play.endClick = { u, v }; return r }
     const spots = [.1, .3, .5, .7, .9].flatMap(u => [.65, .8, .95].map(v => [u, v]))
     const pool = attacks(['new', 'met', 'before'].flatMap((m, k) => spots.map(([u, v], i) => at(m, 100 * k + i, u, v))), matches)
-    const from = (own: string, limit = 10, pins = pool.slice(0, 0), list = pool) => select(list, limit, pins, matches, own).filter(p => p.r.matchId === 'met').length
-    expect(from('')).toBe(0)
-    expect(from('B')).toBe(3)
+    const from = (own: string, limit = 10, pins = pool.slice(0, 0), list = pool) => select(list, limit, pins, matches, own).filter(p => p.r.matchId !== 'new').length
+    expect(from('')).toBeLessThan(5)
+    expect(from('B')).toBe(7)
+    expect(select(pool, 10, [], matches, 'B', true, 0)).toEqual(select(pool, 10, [], matches))
+    expect(select(pool, 10, [], matches, 'B', true, 100).every(p => p.r.matchId !== 'new')).toBe(true)
     expect(select(pool, 10, [], matches, 'B')).toHaveLength(10)
-    // One attack in that match: the other matches fill the rest.
-    const one = pool.filter(p => p.r.matchId !== 'met' || p.r.play.id === 100)
+    // One attack in those matches: the other matches fill the rest.
+    const one = pool.filter(p => p.r.matchId === 'new' || p.r.play.id === 100)
     expect(from('B', 10, [], one)).toBe(1)
     expect(select(one, 10, [], matches, 'B')).toHaveLength(10)
   })

@@ -20,6 +20,8 @@ export const PT: Record<string, string> = {
   "再選定": "Selecionar novamente",
   "奥から手前を優先": "Priorizar jogadas em direção à câmera",
   "対戦を優先するチーム": "Priorizar jogos contra",
+  "直接対戦の割合 %": "Confrontos diretos %",
+  "入れる本数のうち、直接対戦から先に選ぶ割合。足りない分はほかの試合で埋めます": "Parte dos clipes escolhida primeiro dos confrontos diretos. As outras partidas completam o que faltar",
   "変更は再選定で反映します": "Selecione novamente para aplicar",
   "該当するアタックがありません": "Nenhum ataque encontrado",
   "アタックだけのマーカーを選んでください": "Escolha um marcador só com ataques",

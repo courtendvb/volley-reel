@@ -38,20 +38,22 @@ describe('representative serves', () => {
     const courses = serves([at('d4', 1, '+'), at('d4', 2, '+'), at('d1', 3, '-', .85), at('d1', 4, '-', .85)], matches)
     expect(pickServes(courses, 2, [], true).map(p => p.r.matchId).sort()).toEqual(['d1', 'd4'])
   })
-  it('keeps two serves of five for the last match against the team to be played next', () => {
+  it('keeps four serves of five for the matches against the team to be played next', () => {
     const teams = (code: string) => [{ code: 'T' }, { code }]
     const matches = { new: { date: '2026-10-09', teams: teams('C') }, met: { date: '2026-10-05', teams: teams('B') }, before: { date: '2026-10-01', teams: teams('B') } } as unknown as Record<string, Match>
     const at = (matchId: string, id: number, effect = '+') => ({ ...row(id, effect), matchId })
     const list = ['new', 'met', 'before'].flatMap((m, k) => [0, 1, 2, 3, 4, 5].map(i => at(m, 10 * k + i, i < 2 ? '#' : m === 'new' ? '+' : '-')))
-    const pool = serves(list, matches), met = (own: string, from = pool) => pickServes(from, 5, [], true, own, matches).filter(p => p.r.matchId === 'met').length
+    const pool = serves(list, matches), met = (own: string, from = pool, share = 70) => pickServes(from, 5, [], true, own, matches, share).filter(p => p.r.matchId !== 'new').length
     expect(met('')).toBe(0)
-    expect(met('B')).toBe(2)
+    expect(met('B')).toBe(4)
+    expect(met('B', pool, 40)).toBe(2)
+    expect(met('B', pool, 0)).toBe(0)
     expect(met('X')).toBe(0)
     expect(aceCount(pickServes(pool, 5, [], true, 'B', matches))).toBe(2)
     // Over the ace cap, the older aces go first.
     expect(pickServes(pool, 5, [], true).filter(p => p.kill).map(p => p.r.matchId)).toEqual(['new', 'new'])
-    // One serve in that match: the other matches fill the rest.
-    const one = pool.filter(p => p.r.matchId !== 'met' || p.r.play.id === 10)
+    // One serve in those matches: the other matches fill the rest.
+    const one = pool.filter(p => p.r.matchId === 'new' || p.r.play.id === 10)
     expect(met('B', one)).toBe(1)
     expect(pickServes(one, 5, [], true, 'B', matches)).toHaveLength(5)
     // The team's own serves are not against it.

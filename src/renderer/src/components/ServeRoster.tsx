@@ -8,6 +8,7 @@ import { inOrder, movedTo } from '../../../shared/reorder'
 import { backTo, matchesOf } from '../../../shared/matchOrder'
 import { MatchScope } from './MatchScope'
 import { CountInput } from './CountInput'
+import { MeetingShare, useMeetingShare } from './MeetingShare'
 import { useReorder } from './useReorder'
 import './attackDialog.css'
 
@@ -51,7 +52,8 @@ function Roster(p: Props & { team: string }) {
   const slots = set ?? usual
   const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [far, setFar] = useState(true)
-  const own = all.some(r => r.teamRole === 'opp') ? p.target : '' // whose last match against them some clips come from
+  const [share, setShare] = useMeetingShare()
+  const own = all.some(r => r.teamRole === 'opp') ? p.target : '' // the team whose direct meetings come first
   const [counts, setCounts] = useState<Record<string, number>>({}) // set by hand
   const [order, setOrder] = useState<string[]>([]) // the substitutes as dragged; the rest follow, most serves first
   const main = slots.map(id => players.find(x => x.id === id))
@@ -93,10 +95,11 @@ function Roster(p: Props & { team: string }) {
         {picked(s, RESERVE_SERVES)}
       </div>)}
     </div>
-    <details><summary>{t('詳しい設定')}</summary><div className="rc-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
+    <details><summary>{t('詳しい設定')}</summary><div className="rc-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
+      {own && <MeetingShare value={share} onChange={setShare} />}</div></details>
     <div className="modal-actions">
       <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>
-      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far, counts, own, p.matches))}>{t('作る')} ({count})</button>
+      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far, counts, own, p.matches, share))}>{t('作る')} ({count})</button>
     </div>
   </>
 }

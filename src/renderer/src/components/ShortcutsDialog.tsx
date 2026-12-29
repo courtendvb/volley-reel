@@ -3,7 +3,7 @@ import { t } from '../../../shared/i18n'
 import { IS_MAC, keyName } from '../../../shared/keys'
 import { arrowSec, ctrlArrowSec, setArrowSec, setCtrlArrowSec } from '../keys'
 
-// Every keyboard shortcut in one place, by what they are for. Keep in sync with useShortcuts.
+// Every keyboard shortcut in one place, by what they are for. Keep in sync with useShortcuts (and AttackDialog's own).
 const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
   {
     title: t('再生'),
@@ -34,6 +34,14 @@ const groups = (): { title: string; keys: [string, ReactNode][] }[] => [
       [t('Shift + 1 〜 6'), t('メモを付ける / 外す')],
       ['Shift + 0', t('メモを外す')],
       ['[ / ]', t('再生位置を IN / OUT にする')],
+    ],
+  },
+  {
+    title: t('サーブ・アタックのピックアップ'), // AttackDialog: the keys above, on the clip looked at there
+    keys: [
+      ['↑ / ↓', t('前 / 次の候補へ')],
+      ['D / F', t('前 / 次の選んだ映像へ')],
+      [t('1 〜 6'), t('選定中のマーカーの番号: 映像を選定に入れる / 外す。ほかの番号: そのマーカーも付ける / 外す')],
     ],
   },
   {

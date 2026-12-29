@@ -12,7 +12,7 @@ import type { TimingHint } from './serveTiming.ts'
 // start: where along the end line the server stood (serveStart.ts).
 export interface ServeRead { hit: number; touch: number; source: TimingHint['source']; contact: boolean; receiver?: number; spot: Spot | null; start?: ServeStart | null }
 
-export interface ServeEdit { hit?: number; touch?: number; zone?: string; spot?: Spot | null; start?: string }
+export interface ServeEdit { hit?: number; touch?: number; zone?: string; spot?: Spot | null; start?: string; startU?: number } // startU: where in the start zone, when taken from the video
 
 // had, hadStart: the places in the code, where it was received and hit from. waiting: not read yet; unread: the video gave nothing; doubt: read, but a moment is only
 // reckoned or someone else seems to receive; read: both moments seen; marked: both moments are marked already.
@@ -36,13 +36,24 @@ export function serveItems(dvw: Pick<ParsedDVW, 'plays'>, marks: Record<string, 
 // What stands for a serve now: put by hand here, else marked, else read. The places in the code stay unless missing or
 // put right by hand: against the scout's clicks the feet read are over a metre off as often as not, and where it was
 // hit from is the same of the five zones for 67 serves in 96, the next one for 26 (6 matches not used to choose the rules).
-export function serveValues(i: ServeItem, e: ServeEdit = {}): { hit?: number; touch?: number; zone: string; spot: Spot | null; start: string } {
+export function serveValues(i: ServeItem, e: ServeEdit = {}): { hit?: number; touch?: number; zone: string; spot: Spot | null; start: string; startU?: number } {
   const read = i.read?.spot ?? null
+  const stood = i.read?.start?.u, startAt = e.start !== undefined ? e.startU : i.hadStart ? undefined : stood
   const zone = e.zone ?? (i.had || (read ? placeName(read) : ''))
   return { hit: e.hit ?? i.mark?.hit ?? i.read?.hit, touch: e.touch ?? i.mark?.touch ?? i.read?.touch, zone, spot: e.zone !== undefined ? e.spot ?? null : i.had ? null : read,
-    start: e.start ?? (i.hadStart || (i.read?.start ? startZone(i.read.start.u) : '')) }
+    start: e.start ?? (i.hadStart || (stood !== undefined ? startZone(stood) : '')), ...(startAt !== undefined ? { startU: startAt } : {}) }
 }
 const placeName = (s: Spot) => { const z = zoneOfClick(s); return `${z.zone}${z.sub}` }
+
+// The serve's path as the video has it, from where it was hit to where it was received ('': that end was not seen), and
+// the edit that takes it: only the ends in another zone than now, as within one the scout's own click is as good.
+// null: nothing read, or nothing that differs.
+export function readPath(i: ServeItem, e?: ServeEdit): { from: string; to: string; edit: ServeEdit } | null {
+  const now = serveValues(i, e), u = i.read?.start?.u, spot = i.read?.spot ?? null
+  const from = u === undefined ? '' : startZone(u), to = spot ? placeName(spot) : ''
+  const edit: ServeEdit = { ...(from && from !== now.start ? { start: from, startU: u } : {}), ...(to && to !== now.zone ? { zone: to, spot } : {}) }
+  return Object.keys(edit).length ? { from, to, edit } : null
+}
 
 // The scout's click on where it was received, as the receiver sees it: often only the serve has one.
 export const scoutSpot = ({ play, reception }: ServeItem): Spot | null =>
@@ -74,7 +85,7 @@ export function serveFix(i: ServeItem, e: ServeEdit | undefined, clicks: { S: bo
     // reception's are where it was received, as the receiver does, and where the pass went, which stays.
     if (served && clicks.S) {
       if (at) cells.end = cellOf({ u: 1 - at.u, v: 1 - at.v })
-      if (from) cells.start = cellOf({ u: startU(from), v: pointOf(play.cells?.start)?.v ?? -0.01 })
+      if (from) cells.start = cellOf({ u: v.startU ?? startU(from), v: pointOf(play.cells?.start)?.v ?? -0.01 })
     } else if (!served && clicks.R && at) cells.start = cellOf(at)
     const code = partsCode(parts)
     return code === play.code && (cells.start ?? play.cells?.start) === play.cells?.start && (cells.end ?? play.cells?.end) === play.cells?.end ? [] : [{ play, to: code, ...cells }]

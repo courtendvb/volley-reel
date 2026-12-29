@@ -202,11 +202,10 @@ export const INTERNAL_ES: Record<string, string> = {
   "映像では #{0} が受けたように見えます": "En el vídeo parece recibir el #{0}",
   "時刻はサーブの印に、位置はサーブとレセプションのコードに書きます": "Los tiempos se escriben en las marcas del saque; la posición, en los códigos del saque y la recepción",
   "印あり": "Marcado",
-  "映像の位置 {0}": "Posición del vídeo {0}",
-  "映像で受けた人の足元があった所です。1m以上ずれることもあります": "Donde estaban los pies del receptor en el vídeo. Puede desviarse más de un metro",
+  "映像の軌道 {0} → {1}": "Trayectoria del vídeo {0} → {1}",
+  "打つ約1秒前に立っていた所と、受けた人の足元があった所を入れます。打った位置は隣のゾーンに、受けた位置は1m以上ずれることもあります": "Pone dónde estaba el sacador un segundo antes del golpe y dónde estaban los pies del receptor. El origen puede ser la zona contigua y la recepción puede desviarse más de un metro",
   "{0} 本のサーブを書き込みました": "Se escribieron {0} saques",
   "サーバー": "Sacador",
   "打った位置": "Posición de saque",
   "受けた位置": "Posición de recepción",
-  "打つ約1秒前に立っていた所です。隣のゾーンになることもあります": "Donde estaba el sacador un segundo antes del golpe. Puede ser la zona contigua",
 }

@@ -1,5 +1,6 @@
 import { attackLine } from './attackScout'
 import type { PlayRef } from './filter'
+import { matchAges } from './matchOrder'
 import { addClipsToMarker, MARKERS, parseFingerprint, removeClip, type Clip, type ClipMode, type KeySec, type Marker, type Reel } from './reel'
 import type { Match, PlayerRole } from './types'
 
@@ -37,7 +38,13 @@ export function resolve(s: Source, refs: Record<string, PlayRef[]>) {
   return all[s.playId]?.play.fingerprint === s.fingerprint ? all[s.playId] : all.find(r => r.play.fingerprint === s.fingerprint)
 }
 
+// An attack's score is multiplied by this for each match day older than the newest it is picked with, down to
+// the floor: an older match gives a clip where the newer ones have nothing like it.
+export const AGE_KEEP = .93
+export const AGE_FLOOR = .4
+
 export function attacks(refs: PlayRef[], matches: Record<string, Match>) {
+  const ages = matchAges(refs, matches)
   return [...new Map(refs.filter(r => r.play.skill === 'A').map(r => [key(r), r])).values()]
     .sort((a, b) => (matches[b.matchId]?.date ?? '').localeCompare(matches[a.matchId]?.date ?? '') || b.play.id - a.play.id)
     .map(r => {
@@ -46,7 +53,7 @@ export function attacks(refs: PlayRef[], matches: Record<string, Match>) {
       const x = l ? [9 * (1 - l.x), 9 + 9 * l.depth, 4 * (1 - l.from), 4 * (1 - l.fromDepth), 2 * Math.atan2(l.from - l.x, l.depth + l.fromDepth)] : null
       const kill = p.effect === '#', error = ['=', '/'].includes(p.effect)
       const dig = !kill && !error && p.after.some(c => c[3] === 'D' && c[0] !== p.side && ['#', '+', '!', '-'].includes(c[5]))
-      return { r, x, kill, dig, eff: kill ? 1 : error ? -1 : 0 }
+      return { r, x, kill, dig, eff: kill ? 1 : error ? -1 : 0, age: ages[r.matchId] }
     })
 }
 export type Attack = ReturnType<typeof attacks>[number]
@@ -54,6 +61,16 @@ function distance(a: Attack, b: Attack) {
   if (!a.x || !b.x) return a.x !== b.x || a.r.combo !== b.r.combo || a.r.hit !== b.r.hit || a.r.play.effect !== b.r.play.effect ? 3 : 0
   const x = a.x, y = b.x
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2], x[3] - y[3], x[4] - y[4])
+}
+
+// The plays of the last match day (among these) against `own`, the team to be played next, and how many of
+// `size` clips are kept for them whatever their age. Too few of them: the other matches fill the rest.
+export const MEETING_SHARE = .3
+export function lastMeeting(pool: Attack[], own: string, matches: Record<string, Match>, size: number) {
+  const against = own ? pool.filter(p => p.r.teamCode !== own && matches[p.r.matchId]?.teams.some(t => t.code === own)) : []
+  const newest = Math.min(...against.map(p => p.age))
+  const plays = new Set(against.filter(p => p.age === newest))
+  return { plays, count: Math.min(plays.size, Math.round(MEETING_SHARE * size)) }
 }
 
 // Greedy marginal coverage, with local efficiency shrunk towards a six-play prior.
@@ -73,22 +90,26 @@ export function select(a: Attack[], limit: number, pins: Attack[], matches: Reco
   const nearest = a.map(p => Math.min(5, ...chosen.map(q => distance(p, q))))
   // Each additional clip can only reduce marginal gain.
   const upper = a.map(() => Infinity)
+  const meeting = lastMeeting(a, own, matches, Math.min(limit, a.length))
+  let kept = meeting.count - chosen.filter(p => meeting.plays.has(p)).length // places still kept for the last meeting
   while (chosen.length < limit) {
     let best = 0, pick: Attack | undefined
     for (const [i, p] of a.entries()) {
+      if (kept > 0 && !meeting.plays.has(p)) continue
       if (nearest[i] < 1.15 || upper[i] <= best) continue
       let gain = 0
       for (let k = 0; k < sample.length; k++) {
         const j = sample[k]
         gain += weight[k] * Math.max(0, Math.min(2.5, nearest[j]) - distance(a[j], p))
       }
-      const home = own && own !== p.r.teamCode && matches[p.r.matchId]?.teams.some(t => t.code === own)
-      const score = gain * (1 + .15 * (1 - i / a.length) + .35 * Number(p.dig) + .06 * Number(p.kill) + (home ? .35 : 0)) *
+      const score = gain * Math.max(AGE_FLOOR, AGE_KEEP ** p.age) * (1 + .15 * (1 - i / a.length) + .35 * Number(p.dig) + .06 * Number(p.kill)) *
         (far && p.r.dir ? p.r.dir === 'down' ? 1.65 : .76 : 1)
       upper[i] = score
       if (score > best) { best = score; pick = p }
     }
+    if (!pick && kept > 0) { kept = 0; continue } // the rest of them are like those chosen
     if (!pick) break
+    kept--
     chosen.push(pick)
     for (let j = 0; j < a.length; j++) nearest[j] = Math.min(nearest[j], distance(a[j], pick))
   }

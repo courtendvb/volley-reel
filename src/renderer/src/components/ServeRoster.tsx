@@ -15,6 +15,7 @@ interface Props {
   rows: PlayRef[]
   dvws: Record<string, ParsedDVW>
   matches: Record<string, Match>
+  target: string // the project's team
   role: (r: PlayRef) => PlayerRole | undefined
   close: () => void
   make: (name: string, scenes: Reel[]) => void
@@ -50,6 +51,7 @@ function Roster(p: Props & { team: string }) {
   const slots = set ?? usual
   const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [far, setFar] = useState(true)
+  const own = all.some(r => r.teamRole === 'opp') ? p.target : '' // whose last match against them some clips come from
   const [counts, setCounts] = useState<Record<string, number>>({}) // set by hand
   const [order, setOrder] = useState<string[]>([]) // the substitutes as dragged; the rest follow, most serves first
   const main = slots.map(id => players.find(x => x.id === id))
@@ -94,7 +96,7 @@ function Roster(p: Props & { team: string }) {
     <details><summary>{t('詳しい設定')}</summary><div className="rc-row"><label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label></div></details>
     <div className="modal-actions">
       <button autoFocus data-esc onClick={p.close}>{t('戻る')}</button>
-      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far, counts))}>{t('作る')} ({count})</button>
+      <button className="primary" disabled={!count} onClick={() => p.make(p.team + ' · Serve', serveScenes(main, chosen, far, counts, own, p.matches))}>{t('作る')} ({count})</button>
     </div>
   </>
 }

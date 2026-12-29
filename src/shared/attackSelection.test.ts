@@ -28,7 +28,31 @@ describe('attack selection', () => {
   })
   it('prefers a chosen opponent for equivalent attacks', () => {
     const pool = attacks([row(1), { ...row(2, 4, 'M', 'X1', .1), matchId: 'other' }], {})
-    expect(select(pool, 1, [], { m: { teams: [{ code: 'B' }, { code: 'A' }] } as Match }, 'B')[0].r.matchId).toBe('m')
+    expect(select(pool, 2, [], { m: { teams: [{ code: 'B' }, { code: 'A' }] } as Match }, 'B')[0].r.matchId).toBe('m')
+  })
+  it('prefers the newer match for alike attacks, and an older one for a course only it has', () => {
+    const matches = { new: { date: '2026-10-08' }, mid: { date: '2026-10-05' }, old: { date: '2026-10-01' } } as unknown as Record<string, Match>
+    const at = (matchId: string, id: number, u: number) => ({ ...row(id, 4, 'M', 'X1', u), matchId })
+    const alike = attacks([at('old', 9, .1), at('mid', 8, .1), at('new', 1, .1)], matches)
+    expect(alike.map(p => p.age)).toEqual([0, 1, 2])
+    // The older plays sit nearer the middle of the group, which alone would win them the pick.
+    const pool = attacks([at('new', 1, .1), at('old', 2, .13), at('old', 3, .13), at('old', 5, .13), at('old', 4, .9)], matches)
+    expect(select(pool, 2, [], matches).map(p => p.r.play.id).sort()).toEqual([1, 4])
+  })
+  it('keeps three clips of ten for the last match against the team to be played next', () => {
+    const teams = (code: string) => [{ code: 'A' }, { code }]
+    const matches = { new: { date: '2026-10-09', teams: teams('C') }, met: { date: '2026-10-05', teams: teams('B') }, before: { date: '2026-10-01', teams: teams('B') } } as unknown as Record<string, Match>
+    const at = (matchId: string, id: number, u: number, v: number) => { const r = { ...row(id, 4, 'M', 'X1', u), matchId }; r.play.endClick = { u, v }; return r }
+    const spots = [.1, .3, .5, .7, .9].flatMap(u => [.65, .8, .95].map(v => [u, v]))
+    const pool = attacks(['new', 'met', 'before'].flatMap((m, k) => spots.map(([u, v], i) => at(m, 100 * k + i, u, v))), matches)
+    const from = (own: string, limit = 10, pins = pool.slice(0, 0), list = pool) => select(list, limit, pins, matches, own).filter(p => p.r.matchId === 'met').length
+    expect(from('')).toBe(0)
+    expect(from('B')).toBe(3)
+    expect(select(pool, 10, [], matches, 'B')).toHaveLength(10)
+    // One attack in that match: the other matches fill the rest.
+    const one = pool.filter(p => p.r.matchId !== 'met' || p.r.play.id === 100)
+    expect(from('B', 10, [], one)).toBe(1)
+    expect(select(one, 10, [], matches, 'B')).toHaveLength(10)
   })
   it('keeps all effects and identifies opponent digs', () => {
     const rows = ['#', '/', '=', '+', '-', '!'].map((effect, i) => { const r = row(i); r.play.effect = effect; r.play.side = '*'; r.play.after = ['a02DH+']; return r })

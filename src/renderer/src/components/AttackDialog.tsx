@@ -72,11 +72,12 @@ function SelectionDialog(p: Props & { serverPicker?: React.ReactNode }) {
   const maximum = Math.max(1, Math.min(MAX_CLIPS, serving ? mostServes(pool) : pool.length))
   const locate = (r?: PlayRef) => full.find(q => r && key(q.r) === key(r))
 
-  const [own, setOwn] = useState(saved?.own ?? (p.rows.some(r => r.teamRole === 'opp' && r.play.skill === 'A') ? p.target : ''))
+  // Serves have no field for it, so theirs is always the project's team.
+  const [own, setOwn] = useState((serving ? undefined : saved?.own) ?? (full.some(q => q.r.teamRole === 'opp') ? p.target : ''))
   const [far, setFar] = useState(saved?.far ?? true)
   // A pinned clip stays, from a match left out too.
   const choose = (fixed: Attack[], limit: number, plays = pool) => pickFrom([...plays, ...fixed.filter(q => !plays.includes(q))], fixed, limit)
-  const pickFrom = (pool: Attack[], fixed: Attack[], limit: number) => serving ? pickServes(pool, limit, fixed, far) : select(pool, limit, fixed, p.matches, own, far)
+  const pickFrom = (pool: Attack[], fixed: Attack[], limit: number) => serving ? pickServes(pool, limit, fixed, far, own, p.matches) : select(pool, limit, fixed, p.matches, own, far)
   const [chosen, setChosen] = useState(() => {
     // The pick made before comes back as it is, unless the marker's serves no longer fit the rules.
     const fits = !serving || (current.length <= MAX_CLIPS && current.filter(r => r?.play.effect === '#').length <= MAX_ACES && current.every(r => r?.play.effect !== '='))

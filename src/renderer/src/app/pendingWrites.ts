@@ -14,7 +14,12 @@ export class PendingWrites {
   constructor(private onError: (message: string) => void, private status?: (state: 'pending' | 'saved' | 'error') => void) {}
 
   schedule(key: string, delay: number, write: Entry['write']) {
-    clearTimeout(this.pending.get(key)?.timer)
+    // Replace the snapshot without moving the first edit's deadline.
+    const waiting = this.pending.get(key)
+    if (waiting?.timer !== undefined) {
+      waiting.write = write
+      return
+    }
     const entry: Entry = { write }
     this.pending.set(key, entry)
     this.status?.('pending')
@@ -24,6 +29,7 @@ export class PendingWrites {
   private start(key: string, entry: Entry): Promise<boolean> {
     if (entry.running) return entry.running
     clearTimeout(entry.timer)
+    entry.timer = undefined
     entry.running = this.tail.then(async () => {
       try {
         await entry.write()

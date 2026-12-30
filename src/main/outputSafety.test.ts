@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { afterEach, expect, it } from 'vitest'
 import { link, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -78,7 +79,7 @@ it('restores the previous video and chapters if cancelled during publication', a
   const files = [{ staged, target: source }, { staged: stagedText, target: text }]
   let moves = 0
   await expect(publishOrKeep(files, () => [], () => {
-    if (++moves === 4) throw new Error('cancelled') // the video is in place and the old text has been moved aside
+    if (++moves === 3) throw new Error('cancelled') // the new text is in place, just before the video rename
   })).rejects.toThrow('cancelled')
   expect(await readFile(source, 'utf8')).toBe('original')
   expect(await readFile(text, 'utf8')).toBe('old text')
@@ -150,4 +151,39 @@ it('replaces a single video in one move without a gap at the target path', async
   expect(moves).toBe(1)
   expect(await readFile(source, 'utf8')).toBe('new')
   expect(await readdir(dir)).toEqual(['source.mp4'])
+})
+
+it.each([1, 2, 3, 4, 5])('keeps the video available and rolls back companions at step %i', async stop => {
+  const { dir, source, alias } = await fixture()
+  const scout = join(dir, 'source.dvw'), report = join(dir, 'report.json')
+  const files = [
+    { staged: alias, target: source },
+    { staged: join(dir, 'new.dvw'), target: scout },
+    { staged: join(dir, 'new.json'), target: report },
+  ]
+  await writeFile(scout, 'old scout')
+  await writeFile(report, 'old report')
+  for (const f of files) await writeFile(f.staged, 'new')
+  let step = 0
+  await expect(publishFiles(files, 1, () => {
+    expect(readFileSync(source, 'utf8')).toBe('original')
+    expect(readFileSync(scout, 'utf8')).toBe(step < 2 ? 'old scout' : 'new')
+    expect(readFileSync(report, 'utf8')).toBe(step < 4 ? 'old report' : 'new')
+    if (++step === stop) throw new Error('cancelled')
+  })).rejects.toThrow('cancelled')
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(scout, 'utf8')).toBe('old scout')
+  expect(await readFile(report, 'utf8')).toBe('old report')
+  for (const f of files) expect(await readFile(f.staged, 'utf8')).toBe('new')
+  expect(await readdir(dir)).toHaveLength(6)
+})
+
+it('takes a newly created companion back when the final video move fails', async () => {
+  const { dir, source, alias } = await fixture()
+  const text = join(dir, 'chapters.txt')
+  await writeFile(alias, 'new')
+  await expect(publishFiles([{ staged: alias, target: source }, { staged: alias, target: text }])).rejects.toThrow()
+  expect(await readFile(source, 'utf8')).toBe('original')
+  expect(await readFile(alias, 'utf8')).toBe('new')
+  expect(await readdir(dir)).toHaveLength(2)
 })

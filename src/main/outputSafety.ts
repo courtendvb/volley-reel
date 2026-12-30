@@ -1,6 +1,6 @@
-import { realpath, stat, lstat, rename, rm } from 'node:fs/promises'
+import { copyFile, realpath, stat, lstat, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { constants, existsSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { t } from '../shared/i18n'
 import { rallyCutReportPath } from '../shared/rallyCut'
@@ -58,7 +58,7 @@ export async function assertNotInUse(outputs: readonly (string | null)[]): Promi
   }
 }
 
-// All staged files are complete before any old output is moved. Roll back a partial publish.
+// The first file is the video. Replace it last so its path never disappears during publication.
 // If rollback itself fails, leave the backups beside the outputs for recovery, never delete them.
 // tries: how often a file that is held open is tried again (store.ts: retryBusy).
 // Check before each forward move, including retries. A cancellation must never interrupt rollback.
@@ -75,30 +75,42 @@ export async function publishFiles(files: readonly { staged: string; target: str
       e.hadOld = true
     } catch (error) { if (!missing(error)) throw error }
   }
-  // A single rename never leaves the target missing if the app exits mid-publish.
-  if (entries.length === 1) return move(entries[0].staged, entries[0].target)
-  const moved: typeof entries = []
+  if (!entries.length) return
+  const [video, ...sidecars] = entries
+  const backups: typeof entries = []
   try {
-    for (const e of entries) {
-      if (e.hadOld) await move(e.target, e.backup)
-      moved.push(e)
+    // Back up only small companion files, keeping their original paths intact until replacement.
+    for (const e of sidecars) {
+      if (e.hadOld) {
+        await retryBusy(() => {
+          checkCancelled?.()
+          return copyFile(e.target, e.backup, constants.COPYFILE_EXCL)
+        }, tries)
+        backups.push(e)
+      }
       await move(e.staged, e.target)
       e.published = true
     }
+    // No cancellable work after this rename. A locked video leaves the old video in place.
+    await move(video.staged, video.target)
   } catch (error) {
     const failures: string[] = []
-    for (const e of moved.reverse()) {
+    for (const e of sidecars.reverse()) {
+      if (!e.published) continue
       try {
-        // The new file back where it was staged first, so the caller still has it.
-        if (e.published) await retryBusy(() => rename(e.target, e.staged)).catch(() => {})
+        // Keep the staged file available for a retry under another name.
+        await retryBusy(() => rename(e.target, e.staged))
         if (e.hadOld) await retryBusy(() => rename(e.backup, e.target))
-        else if (e.published) await rm(e.target, { force: true })
-      } catch { failures.push(e.hadOld ? e.backup : e.target) }
+      } catch {
+        failures.push(e.hadOld ? e.backup : e.target)
+      }
     }
     if (failures.length) throw new Error(`${(error as Error).message}\n${t('元のファイルを戻せませんでした。次のファイルを確認してください: {0}', failures.join(', '))}`)
     throw error
+  } finally {
+    await Promise.all(backups.filter(e => !e.published).map(e => rm(e.backup, { force: true }).catch(() => {})))
   }
-  await Promise.all(entries.filter(e => e.hadOld).map(e => rm(e.backup, { force: true }).catch(() => {})))
+  await Promise.all(backups.map(e => rm(e.backup, { force: true }).catch(() => {})))
 }
 
 // publishFiles, but the new files are never lost to an old one that another program has open (a player, a sync

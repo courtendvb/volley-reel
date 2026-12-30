@@ -8,10 +8,11 @@
 // No Electron imports, so the tests can drive it: index.ts passes in the folder, the OS encryption
 // and the browser opener.
 import { createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { hostname } from 'node:os'
 import { getLang } from '../shared/i18n'
+import { readFileNow, replaceFileNow } from './safeFile'
 import {
   EDITOR_APP, gate, leaseState, refreshDue, splitLease, type Gate, type GateRefusal,
   type AccountError, type AccountState, type LeasePayload, type PlanPrices, type LeaseResponse, type LeaseTeam, type TeamAction, type WebAccess,
@@ -74,7 +75,7 @@ export class Account {
 
   private load(): Saved {
     try {
-      const s = JSON.parse(readFileSync(this.file(), 'utf8')) as Saved
+      const s = JSON.parse(readFileNow(this.file())) as Saved
       if (typeof s.deviceId === 'string' && s.deviceId) return s
     } catch { /* first start, or unreadable: a new device id */ }
     return { deviceId: randomUUID() }
@@ -89,7 +90,8 @@ export class Account {
   private save(): void {
     // Keep the latest time seen, so a clock turned back doesn't stretch the lease.
     this.saved.seen = Math.max(this.saved.seen ?? 0, this.now())
-    writeFileSync(this.file(), JSON.stringify(this.saved, null, 2))
+    // No .bak: it would keep the sign-in of someone who has signed out.
+    replaceFileNow(this.file(), JSON.stringify(this.saved, null, 2))
   }
 
   // The verified lease in hand, or null.

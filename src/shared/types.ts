@@ -357,6 +357,8 @@ export interface Api {
   onUpdateEvent(cb: (e: UpdateEvent) => void): () => void
   checkUpdate(): Promise<UpdateCheck> // look for a newer version now
   installUpdate(): Promise<void> // after saving: restart into the downloaded version
+  logError(kind: 'page' | 'drawing', text: string): void // into error.log on this computer (main/errorLog.ts)
+  showErrorLog(): Promise<void> // error.log in its folder
   updateHelp(what: 'page' | 'log'): Promise<void> // the releases page in the browser, or update.log in its folder
   openManual(page?: string): Promise<void> // the manual shipped with the app, in the browser (a chapter's file name with an optional #section, or the index)
   appVersion(): Promise<string>

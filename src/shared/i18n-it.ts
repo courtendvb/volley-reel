@@ -3594,4 +3594,9 @@ export const IT: Record<string, string> = {
   "{0} 位 {1} {2}（{3} 試合）": "{0}. {1} {2} ({3} {3:partita|partite})",
   "{0} 試合以上のチームの中での順位": "Posizione tra le squadre con almeno {0} partite",
   "順位の数字に使った {0} の試合数": "Partite di {0} usate per la posizione",
+  "画面が続けて停止しました。": "La schermata si è bloccata più volte di seguito.",
+  "保存された状態から開き直すか、終了してください。続くときは、記録（error.log）を送ってもらえると原因を調べられます。": "Riapri da quanto salvato oppure esci. Se continua a succedere, inviaci il registro (error.log) per trovare la causa.",
+  "画面が停止したため、保存された状態で開き直しました。直前の操作が残っているか確かめてください。": "La schermata si è bloccata ed è stata riaperta da quanto salvato. Controlla che l'ultima modifica ci sia.",
+  "開き直す": "Riapri",
+  "終了": "Esci",
 }

@@ -20,7 +20,7 @@ import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
-import { assertNotInUse, assertSafeOutputs, publishOrKeep } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, OutputRecoveryError, publishOrKeep } from './outputSafety'
 import { checkSpace, exportMessage, flushOutput, outOfSpace, verifyVideo } from './exportCheck'
 import { blankPng, layerRuns, pictureList } from './layerRuns'
 
@@ -183,7 +183,7 @@ export class Exporter {
         result = { type: 'done', ...made, elapsedSec: elapsed(), footageSec: total, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
       }
     } catch (e) {
-      if (e instanceof ExportCancelled || this.cancelled) {
+      if (!(e instanceof OutputRecoveryError) && (e instanceof ExportCancelled || this.cancelled)) {
         result = { type: 'cancelled' }
       } else {
         result = { type: 'error', message: exportMessage(e) }
@@ -218,7 +218,7 @@ export class Exporter {
       await check()
       result = { type: 'done', ...await this.publish(temp, run.outPath), elapsedSec: elapsed(), footageSec: run.durationSec }
     } catch (e) {
-      if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }
+      if (!(e instanceof OutputRecoveryError) && (e instanceof ExportCancelled || this.cancelled)) result = { type: 'cancelled' }
       else result = { type: 'error', message: exportMessage(e) }
     } finally {
       this.child = null

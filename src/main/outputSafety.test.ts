@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { afterEach, expect, it } from 'vitest'
 import { link, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertNotInUse, assertSafeOutputs, publishFiles, publishOrKeep } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, OutputRecoveryError, publishFiles, publishOrKeep } from './outputSafety'
 
 const dirs: string[] = []
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
@@ -114,7 +114,7 @@ it.runIf(windows)('keeps the new files under a free name while an old one stays 
   await writeFile(text, 'old text'); await writeFile(staged, 'new video'); await writeFile(stagedText, 'new text')
   await writeFile(join(dir, 'source (2).txt'), 'taken')
   const names = (n: number) => [join(dir, `source (${n}).mp4`), join(dir, `source (${n}).txt`)]
-  const h = await hold(text, 15000) // the second of the two: the video was in place already and comes back out
+  const h = await hold(text, 15000)
   try {
     expect(await publishOrKeep([{ staged, target: source }, { staged: stagedText, target: text }], names)).toEqual(names(3))
   } finally { await h.release() }
@@ -186,4 +186,43 @@ it('takes a newly created companion back when the final video move fails', async
   expect(await readFile(source, 'utf8')).toBe('original')
   expect(await readFile(alias, 'utf8')).toBe('new')
   expect(await readdir(dir)).toHaveLength(2)
+})
+
+it('restores the original even when the retry path has been taken', async () => {
+  const { dir, source, alias } = await fixture()
+  const text = join(dir, 'chapter.txt'), staged = join(dir, 'new.txt')
+  await writeFile(text, 'old'); await writeFile(staged, 'new'); await writeFile(alias, 'video')
+  let step = 0, retries = 0
+  await expect(publishOrKeep([{ staged: alias, target: source }, { staged, target: text }], () => {
+    retries++
+    return [join(dir, 'other.mp4'), join(dir, 'other.txt')]
+  }, () => {
+    if (++step >= 3) {
+      if (step === 3) writeFileSync(staged, 'unrelated')
+      throw Object.assign(new Error('locked video'), { code: 'EBUSY' })
+    }
+  })).rejects.toThrow('locked video')
+  expect(retries).toBe(0)
+  expect(await readFile(text, 'utf8')).toBe('old')
+  expect(await readFile(staged, 'utf8')).toBe('unrelated')
+  expect(await readFile(source, 'utf8')).toBe('original')
+}, 15000)
+
+it('keeps the backup and reports its path if the target becomes a directory during cancellation', async () => {
+  const { dir, source, alias } = await fixture()
+  const text = join(dir, 'chapter.txt'), staged = join(dir, 'new.txt')
+  await writeFile(text, 'old'); await writeFile(staged, 'new'); await writeFile(alias, 'video')
+  let step = 0
+  const result = await publishFiles([{ staged: alias, target: source }, { staged, target: text }], 1, () => {
+    if (++step === 3) {
+      renameSync(text, join(dir, 'moved.txt'))
+      mkdirSync(text)
+      throw new Error('cancelled')
+    }
+  }).catch(e => e)
+  expect(result).toBeInstanceOf(OutputRecoveryError)
+  const backup = (await readdir(dir)).find(name => name.startsWith('chapter.txt.vr-backup-'))!
+  expect(result.message).toContain(join(dir, backup))
+  expect(await readFile(join(dir, backup), 'utf8')).toBe('old')
+  expect(await readFile(source, 'utf8')).toBe('original')
 })

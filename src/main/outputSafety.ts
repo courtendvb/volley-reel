@@ -75,6 +75,8 @@ export async function publishFiles(files: readonly { staged: string; target: str
       e.hadOld = true
     } catch (error) { if (!missing(error)) throw error }
   }
+  // A single rename never leaves the target missing if the app exits mid-publish.
+  if (entries.length === 1) return move(entries[0].staged, entries[0].target)
   const moved: typeof entries = []
   try {
     for (const e of entries) {

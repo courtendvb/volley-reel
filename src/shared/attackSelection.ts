@@ -1,5 +1,6 @@
 import { attackLine } from './attackScout'
 import type { PlayRef } from './filter'
+import { matchAges } from './matchOrder'
 import { addClipsToMarker, MARKERS, parseFingerprint, removeClip, type Clip, type ClipMode, type KeySec, type Marker, type Reel } from './reel'
 import type { Match, PlayerRole } from './types'
 
@@ -18,6 +19,7 @@ export interface Selection {
   limit: number
   own: string
   far: boolean
+  share?: number // the % kept for matches against `own`; missing: made before there was one
   since?: string // the oldest match picked from (its id); missing or empty: every match of the pool
 }
 export const source = (r: PlayRef): Source => ({ matchId: r.matchId, playId: r.play.id, fingerprint: r.play.fingerprint })
@@ -37,7 +39,13 @@ export function resolve(s: Source, refs: Record<string, PlayRef[]>) {
   return all[s.playId]?.play.fingerprint === s.fingerprint ? all[s.playId] : all.find(r => r.play.fingerprint === s.fingerprint)
 }
 
+// An attack's score is multiplied by this for each match day older than the newest it is picked with, down to
+// the floor: an older match gives a clip where the newer ones have nothing like it.
+export const AGE_KEEP = .93
+export const AGE_FLOOR = .4
+
 export function attacks(refs: PlayRef[], matches: Record<string, Match>) {
+  const ages = matchAges(refs, matches)
   return [...new Map(refs.filter(r => r.play.skill === 'A').map(r => [key(r), r])).values()]
     .sort((a, b) => (matches[b.matchId]?.date ?? '').localeCompare(matches[a.matchId]?.date ?? '') || b.play.id - a.play.id)
     .map(r => {
@@ -46,7 +54,7 @@ export function attacks(refs: PlayRef[], matches: Record<string, Match>) {
       const x = l ? [9 * (1 - l.x), 9 + 9 * l.depth, 4 * (1 - l.from), 4 * (1 - l.fromDepth), 2 * Math.atan2(l.from - l.x, l.depth + l.fromDepth)] : null
       const kill = p.effect === '#', error = ['=', '/'].includes(p.effect)
       const dig = !kill && !error && p.after.some(c => c[3] === 'D' && c[0] !== p.side && ['#', '+', '!', '-'].includes(c[5]))
-      return { r, x, kill, dig, eff: kill ? 1 : error ? -1 : 0 }
+      return { r, x, kill, dig, eff: kill ? 1 : error ? -1 : 0, age: ages[r.matchId] }
     })
 }
 export type Attack = ReturnType<typeof attacks>[number]
@@ -56,8 +64,16 @@ function distance(a: Attack, b: Attack) {
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2], x[3] - y[3], x[4] - y[4])
 }
 
+// The plays (among these) of the matches against `own`, the team to be played next, and how many of `size`
+// clips are kept for them: `share` %. Too few of them: the other matches fill the rest.
+export const MEETING_SHARE = 70
+export function meetings(pool: Attack[], own: string, matches: Record<string, Match>, size: number, share = MEETING_SHARE) {
+  const plays = new Set(own ? pool.filter(p => p.r.teamCode !== own && matches[p.r.matchId]?.teams.some(t => t.code === own)) : [])
+  return { plays, count: Math.min(plays.size, Math.round(share * size / 100)) }
+}
+
 // Greedy marginal coverage, with local efficiency shrunk towards a six-play prior.
-export function select(a: Attack[], limit: number, pins: Attack[], matches: Record<string, Match>, own = '', far = true) {
+export function select(a: Attack[], limit: number, pins: Attack[], matches: Record<string, Match>, own = '', far = true, share = MEETING_SHARE) {
   const chosen = [...new Set(pins.filter(p => a.includes(p)))]
   // For broad searches, cap the density sample, keeping every attack eligible to be picked.
   const sample = Array.from({ length: Math.min(600, a.length) }, (_, i) => Math.floor(i * a.length / Math.min(600, a.length)))
@@ -73,22 +89,26 @@ export function select(a: Attack[], limit: number, pins: Attack[], matches: Reco
   const nearest = a.map(p => Math.min(5, ...chosen.map(q => distance(p, q))))
   // Each additional clip can only reduce marginal gain.
   const upper = a.map(() => Infinity)
+  const meeting = meetings(a, own, matches, Math.min(limit, a.length), share)
+  let kept = meeting.count - chosen.filter(p => meeting.plays.has(p)).length // places still kept for the direct meetings
   while (chosen.length < limit) {
     let best = 0, pick: Attack | undefined
     for (const [i, p] of a.entries()) {
+      if (kept > 0 && !meeting.plays.has(p)) continue
       if (nearest[i] < 1.15 || upper[i] <= best) continue
       let gain = 0
       for (let k = 0; k < sample.length; k++) {
         const j = sample[k]
         gain += weight[k] * Math.max(0, Math.min(2.5, nearest[j]) - distance(a[j], p))
       }
-      const home = own && own !== p.r.teamCode && matches[p.r.matchId]?.teams.some(t => t.code === own)
-      const score = gain * (1 + .15 * (1 - i / a.length) + .35 * Number(p.dig) + .06 * Number(p.kill) + (home ? .35 : 0)) *
+      const score = gain * Math.max(AGE_FLOOR, AGE_KEEP ** p.age) * (1 + .15 * (1 - i / a.length) + .35 * Number(p.dig) + .06 * Number(p.kill)) *
         (far && p.r.dir ? p.r.dir === 'down' ? 1.65 : .76 : 1)
       upper[i] = score
       if (score > best) { best = score; pick = p }
     }
+    if (!pick && kept > 0) { kept = 0; continue } // the rest of them are like those chosen
     if (!pick) break
+    kept--
     chosen.push(pick)
     for (let j = 0; j < a.length; j++) nearest[j] = Math.min(nearest[j], distance(a[j], pick))
   }
@@ -126,7 +146,7 @@ export function buckets(rows: PlayRef[], role: PlayerRole | undefined, cfg = def
 
 // Keep the full source outside playback groups. A clip shared with another marker stays live.
 // cut: how a clip made here is cut (one there already keeps its own).
-export function applySelection(reel: Reel, m: Marker, pool: Attack[], chosen: Attack[], prefs: Pick<Selection, 'limit' | 'own' | 'far' | 'since'>, pins: Attack[], replace: boolean, cut: { mode?: ClipMode; keySec?: KeySec } = { mode: 'keyplay' }) {
+export function applySelection(reel: Reel, m: Marker, pool: Attack[], chosen: Attack[], prefs: Pick<Selection, 'limit' | 'own' | 'far' | 'share' | 'since'>, pins: Attack[], replace: boolean, cut: { mode?: ClipMode; keySec?: KeySec } = { mode: 'keyplay' }) {
   const old = reel.attackSelections?.[m]
   const original = reel.groups[m].map(id => reel.clips[id])
   const archived = new Map((old?.archived ?? []).map(c => [c.id, c]))

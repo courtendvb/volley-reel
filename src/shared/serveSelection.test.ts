@@ -3,6 +3,7 @@ import { aceCount, lineup, mostServes, pickServes, rotation, serveLimit, serveSc
 import { applySelection, restoreSelection } from './attackSelection'
 import type { PlayRef } from './filter'
 import { addClipsToMarker, newReel } from './reel'
+import type { Match } from './types'
 
 function row(id: number, effect = '-', u = .15, tempo = 'Q', player = 1, rotation = 1) {
   return { matchId: 'm', personKey: String(player), teamCode: 'T', name: 'P' + player, tempo, play: { side: '*', id, jersey: player, homeRot: rotation, skill: 'S', effect, code: '*01S' + tempo + effect, fingerprint: 'f' + id, startClick: { u: .2, v: 0 }, endClick: { u, v: .9 } } } as PlayRef
@@ -28,6 +29,35 @@ describe('representative serves', () => {
     expect(pickServes(pool, 2, [], true).map(p => p.r.play.effect)).toEqual(['#', '/'])
     pool[0].r.dir = 'down'; pool[1].r.dir = 'up'
     expect(pickServes(pool.slice(0, 2), 1, [], true)[0]).toBe(pool[0])
+  })
+  it('takes the newer match over a slightly better old serve, and keeps the share of each course', () => {
+    const matches = Object.fromEntries([1, 2, 3, 4].map(d => ['d' + d, { date: '2026-10-0' + d }])) as unknown as Record<string, Match>
+    const at = (matchId: string, id: number, effect: string, u = .15) => ({ ...row(id, effect, u), matchId })
+    const pool = serves([at('d1', 1, '+'), at('d2', 2, '-'), at('d3', 3, '-'), at('d4', 4, '!')], matches)
+    expect(pickServes(pool, 1, [], true)[0].r.matchId).toBe('d4')
+    const courses = serves([at('d4', 1, '+'), at('d4', 2, '+'), at('d1', 3, '-', .85), at('d1', 4, '-', .85)], matches)
+    expect(pickServes(courses, 2, [], true).map(p => p.r.matchId).sort()).toEqual(['d1', 'd4'])
+  })
+  it('keeps four serves of five for the matches against the team to be played next', () => {
+    const teams = (code: string) => [{ code: 'T' }, { code }]
+    const matches = { new: { date: '2026-10-09', teams: teams('C') }, met: { date: '2026-10-05', teams: teams('B') }, before: { date: '2026-10-01', teams: teams('B') } } as unknown as Record<string, Match>
+    const at = (matchId: string, id: number, effect = '+') => ({ ...row(id, effect), matchId })
+    const list = ['new', 'met', 'before'].flatMap((m, k) => [0, 1, 2, 3, 4, 5].map(i => at(m, 10 * k + i, i < 2 ? '#' : m === 'new' ? '+' : '-')))
+    const pool = serves(list, matches), met = (own: string, from = pool, share = 70) => pickServes(from, 5, [], true, own, matches, share).filter(p => p.r.matchId !== 'new').length
+    expect(met('')).toBe(0)
+    expect(met('B')).toBe(4)
+    expect(met('B', pool, 40)).toBe(2)
+    expect(met('B', pool, 0)).toBe(0)
+    expect(met('X')).toBe(0)
+    expect(aceCount(pickServes(pool, 5, [], true, 'B', matches))).toBe(2)
+    // Over the ace cap, the older aces go first.
+    expect(pickServes(pool, 5, [], true).filter(p => p.kill).map(p => p.r.matchId)).toEqual(['new', 'new'])
+    // One serve in those matches: the other matches fill the rest.
+    const one = pool.filter(p => p.r.matchId === 'new' || p.r.play.id === 10)
+    expect(met('B', one)).toBe(1)
+    expect(pickServes(one, 5, [], true, 'B', matches)).toHaveLength(5)
+    // The team's own serves are not against it.
+    expect(met('T')).toBe(0)
   })
   it('adds a clip for each frequent secondary type up to seven', () => {
     const pool = serves(['Q', 'Q', 'Q', 'Q', 'M', 'M', 'T', 'T'].map((x, i) => row(i, '-', .2, x)), {})

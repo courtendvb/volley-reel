@@ -11,6 +11,7 @@ import { MatchScope } from './MatchScope'
 import { inOrder, movedTo } from '../../../shared/reorder'
 import { useReorder } from './useReorder'
 import { CountInput } from './CountInput'
+import { MeetingShare, useMeetingShare } from './MeetingShare'
 import './attackDialog.css'
 
 // A team's attackers for a video of representative attacks: a scene each, a marker per kind of attack.
@@ -56,6 +57,7 @@ function Roster(p: Props & { team: string }) {
   const [cfg, setCfg] = useState(() => readConfig(p.team))
   const [own, setOwn] = useState(p.rows.some(r => r.teamRole === 'opp') ? p.target : '')
   const [far, setFar] = useState(true)
+  const [share, setShare] = useMeetingShare()
   const [excluded, setExcluded] = useState<string[]>([])
   const [roles, setRoles] = useState<Record<string, PlayerRole>>({})
   const names: Record<keyof Config, string> = { normal: 'In System', high: 'High Ball', pipe: 'Pipe', percent: 'Pipe ≥ %', combos: t('コンビ数'), mb: t('MB のコンビごと') }
@@ -88,7 +90,7 @@ function Roster(p: Props & { team: string }) {
   function make() {
     const scenes = active.map(player => player.parts.reduce((scene, part, i) => {
       const m = MARKERS[i], pool = attacks(part.rows, p.matches), { limit } = part
-      return applySelection({ ...scene, markerNames: { ...scene.markerNames, [m]: part.name } }, m, pool, select(pool, limit, [], p.matches, own, far), { limit, own, far }, [], false)
+      return applySelection({ ...scene, markerNames: { ...scene.markerNames, [m]: part.name } }, m, pool, select(pool, limit, [], p.matches, own, far, share), { limit, own, far, share }, [], false)
     }, newReel(player.name)))
     try { localStorage.setItem(storeKey(p.team), JSON.stringify(cfg)) } catch { /* not kept */ }
     if (scenes.length) p.make(p.team + ' · Attack', scenes)
@@ -110,6 +112,7 @@ function Roster(p: Props & { team: string }) {
     <details><summary>{t('詳しい設定')}</summary><div className="rc-row">
       <label className="check"><input type="checkbox" checked={far} onChange={e => setFar(e.target.checked)} />{t('奥から手前を優先')}</label>
       <label className="check">{t('対戦を優先するチーム')} <select value={own} onChange={e => setOwn(e.target.value)}><option value="">—</option>{[...new Set(Object.values(p.matches).flatMap(m => m.teams.map(x => x.code)))].map(c => <option key={c}>{c}</option>)}</select></label>
+      {own && own !== p.team && <MeetingShare value={share} onChange={setShare} />}
       {KEYS.filter(k => !COUNTS.includes(k)).map(number)}
     </div></details>
     <div className="modal-actions">

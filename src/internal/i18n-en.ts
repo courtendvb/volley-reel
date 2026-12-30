@@ -236,11 +236,10 @@ export const INTERNAL_EN: Record<string, string> = {
   "映像では #{0} が受けたように見えます": "In the video #{0} seems to receive it",
   "時刻はサーブの印に、位置はサーブとレセプションのコードに書きます": "The times are written to the serve's marks, the position to the serve and reception codes",
   "印あり": "Marked",
-  "映像の位置 {0}": "Video position {0}",
-  "映像で受けた人の足元があった所です。1m以上ずれることもあります": "Where the receiver's feet were in the video. It can be over a metre off",
+  "映像の軌道 {0} → {1}": "Video path {0} → {1}",
+  "打つ約1秒前に立っていた所と、受けた人の足元があった所を入れます。打った位置は隣のゾーンに、受けた位置は1m以上ずれることもあります": "Fills in where the server stood about a second before the hit and where the receiver's feet were. The start can be the zone next to it, the reception over a metre off",
   "{0} 本のサーブを書き込みました": "Wrote {0} serves",
   "サーバー": "Server",
   "打った位置": "Served from",
   "受けた位置": "Received at",
-  "打つ約1秒前に立っていた所です。隣のゾーンになることもあります": "Where the server stood about a second before the hit. It can be the zone next to it",
 }

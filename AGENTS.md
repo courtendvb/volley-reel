@@ -32,7 +32,7 @@
 ### 他の作業を壊さない
 - `git worktree list` に多数の worktree がある（`.claude/worktrees/*`、`../volley-reel-*`）。
   **自分が作っていない worktree・ブランチ・未コミットの変更に触らない**（編集・削除・`reset`・`checkout --`・`stash` しない）。
-- 追跡されていないファイル（例: `scripts/blocker-spots.mjs`、`scripts/reception-spots.mjs`、`scripts/serve-onset.mjs`、`promo-reports/`）はユーザーの実験物。消さない、勝手にコミットしない。
+- 追跡されていないファイル（例: `promo-reports/`）はユーザーの実験物。消さない、勝手にコミットしない。
 - `C:\video\` 以下はユーザーの素材と正解データ（`blocker-truth` など）。読むのはよいが、書き換え・削除しない。
 - `main` へ直接 push しない。force push しない。PR を自分の判断でマージしない（マージはユーザーの指示か「リリースして」のときだけ）。
 

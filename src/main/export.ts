@@ -21,6 +21,7 @@ import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
 import { assertNotInUse, assertSafeOutputs, publishOrKeep } from './outputSafety'
+import { checkSpace, exportMessage, flushOutput, outOfSpace, verifyVideo } from './exportCheck'
 import { blankPng, layerRuns, pictureList } from './layerRuns'
 
 class ExportCancelled extends Error {
@@ -50,6 +51,10 @@ export class Exporter {
     const { size } = await stat(temp)
     if (!size) throw new Error(t('動画ファイルが空です。'))
     const checkCancelled = () => { if (this.cancelled) throw new ExportCancelled() }
+    checkCancelled()
+    await flushOutput(temp)
+    if (chapters) await flushOutput(chapters.staged)
+    await verifyVideo(temp)
     checkCancelled()
     const [outPath, chaptersPath] = await publishOrKeep([{ staged: temp, target }, ...(chapters ? [chapters] : [])], n => {
       const other = target.replace(/(\.mp4)?$/i, (ext = '') => ` (${n})${ext}`)
@@ -85,6 +90,8 @@ export class Exporter {
       const total = job.items.reduce((s, it) => s + dur(it), 0)
       // Never clear a pre-existing folder (it may contain files the user has saved there).
       await clearOldWork(dirname(workDir))
+      await checkSpace(dirname(workDir))
+      await checkSpace(dirname(temp))
       workDir = await mkdtemp(join(dirname(workDir), WORK))
       cleanWork = true
       if (!job.items.length) throw new Error(t('書き出すクリップがありません'))
@@ -101,6 +108,7 @@ export class Exporter {
       }
       const segments: string[] = []
       const segStart: number[] = [0] // with chapters: where each segment starts in the joined file
+      let segmentBytes = 0
       let doneSec = 0
       for (const [i, it] of job.items.entries()) {
         const seg = join(workDir, `seg${String(i).padStart(4, '0')}.mp4`)
@@ -122,6 +130,7 @@ export class Exporter {
           }
         }
         segments.push(seg)
+        segmentBytes += (await stat(seg)).size
         // With chapters, each segment's real length (whole frames) times them, so they match the file.
         if (it.kind === 'clip' && it.sound) {
           const src = files.sound(it.matchId)
@@ -153,6 +162,9 @@ export class Exporter {
           return { lenSec: segStart[i + 1] - segStart[i], file: voices.get(i), orig: origs.get(i), origLoop: looped }
         }), sound), () => {})
       }
+      // Stream copy keeps the payload but replaces the individual containers.
+      const bytes = segmentBytes + (withSound ? (await stat(sound)).size : 0)
+      await checkSpace(dirname(temp), Math.floor(bytes * 0.95))
       const metaAt = withSound ? 2 : 1 // the chapters' input follows the sound's
       await this.ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, ...(withSound ? ['-i', sound] : []), ...(chapterList ? ['-i', meta] : []),
         ...(withSound ? ['-map', '0:v', '-map', '1:a'] : chapterList ? ['-map', '0'] : []),
@@ -174,7 +186,7 @@ export class Exporter {
       if (e instanceof ExportCancelled || this.cancelled) {
         result = { type: 'cancelled' }
       } else {
-        result = { type: 'error', message: (e as Error).message }
+        result = { type: 'error', message: exportMessage(e) }
       }
     } finally {
       this.child = null
@@ -200,13 +212,14 @@ export class Exporter {
       const check = () => assertSafeOutputs([run.outPath], [run.left.file, run.right.file, ...protectedPaths()])
       await check()
       await assertNotInUse([run.outPath])
+      await checkSpace(dirname(temp))
       emit({ type: 'progress', ratio: 0, item: 0, items: 1, elapsedSec: 0 })
       await this.ffmpeg(compareArgs({ ...run, outPath: temp }), sec => emit({ type: 'progress', ratio: Math.min(1, sec / run.durationSec), item: 0, items: 1, elapsedSec: elapsed() }))
       await check()
       result = { type: 'done', ...await this.publish(temp, run.outPath), elapsedSec: elapsed(), footageSec: run.durationSec }
     } catch (e) {
       if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }
-      else result = { type: 'error', message: (e as Error).message }
+      else result = { type: 'error', message: exportMessage(e) }
     } finally {
       this.child = null
       await rm(temp, { force: true }).catch(() => {})
@@ -227,13 +240,14 @@ export class Exporter {
     return new Promise((resolve, reject) => {
       const p = spawn(ffmpegBin(), ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], { windowsHide: true, cwd })
       this.child = p
-      let err = ''
+      let err = '', full = false
       p.stdout.on('data', d => { for (const m of String(d).matchAll(/out_time_us=(\d+)/g)) onSec(+m[1] / 1e6) })
-      p.stderr.on('data', d => { err = (err + String(d)).slice(-4000) })
+      p.stderr.on('data', d => { const log = err + String(d); full ||= outOfSpace(log); err = log.slice(-4000) })
       p.on('error', reject)
       p.on('close', code => {
         this.child = null
         if (this.cancelled) reject(new ExportCancelled())
+        else if (full) reject(Object.assign(new Error(), { code: 'ENOSPC' }))
         else if (code === 0) resolve()
         else reject(new Error(t('ffmpeg が失敗しました: {0}', err.trim().split('\n').slice(-10).join(' / '))))
       })

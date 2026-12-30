@@ -337,6 +337,8 @@ export const IT: Record<string, string> = {
   "書き出すクリップがありません": "Non ci sono clip da esportare",
   "動画が見つかりません（試合 {0}）": "Video non trovato (partita {0})",
   " チャプター.txt": " capitoli.txt",
+  "空き容量が足りません。保存先とプロジェクトのドライブの空き容量を増やして、もう一度書き出してください。": "Spazio insufficiente. Libera spazio sulle unità di destinazione e del progetto e riprova a esportare.",
+  "書き出した動画を確認できなかったため、保存を中止しました。": "Impossibile verificare il video esportato. Salvataggio interrotto.",
   "ffmpeg が失敗しました: {0}": "ffmpeg non riuscito: {0}",
   "倉庫にするフォルダを選択（空のフォルダか、既存の倉庫）": "Scegli una cartella per la libreria (vuota, o una libreria esistente)",
   "先に倉庫を選んでください": "Scegli prima una libreria",

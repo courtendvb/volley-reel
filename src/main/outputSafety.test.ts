@@ -141,3 +141,13 @@ it.runIf(windows)('refuses an output another program has open, and leaves it as 
   expect(await readFile(source, 'utf8')).toBe('original')
   await expect(assertNotInUse([source, join(dir, 'not-there.mp4'), null])).resolves.toBeUndefined()
 }, 30000)
+
+it('replaces a single video in one move without a gap at the target path', async () => {
+  const { dir, source, alias } = await fixture()
+  await writeFile(alias, 'new')
+  let moves = 0
+  await publishFiles([{ staged: alias, target: source }], 1, () => { moves++ })
+  expect(moves).toBe(1)
+  expect(await readFile(source, 'utf8')).toBe('new')
+  expect(await readdir(dir)).toEqual(['source.mp4'])
+})

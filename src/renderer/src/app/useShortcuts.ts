@@ -2,7 +2,7 @@ import { hasVisibleModal } from './settingsWorkflow'
 // The keyboard shortcuts (the list in ShortcutsDialog). The handler is registered once and reads
 // what it acts on from `h`, as of the last render.
 import { useEffect, useRef, type RefObject } from 'react'
-import { chronological, type Clip, type Group, type Marker, type Reel } from '../../../shared/reel'
+import { type Clip, type Group, type Marker, type Reel } from '../../../shared/reel'
 import { mergeScoped, type ScopedAnnotations } from '../../../shared/annotationScope'
 import { translate, withGroups, type Annotation } from '../../../shared/annotation'
 import type { PlayRef } from '../../../shared/filter'
@@ -10,6 +10,7 @@ import type { Tool } from '../components/AnnotationLayer'
 import { arrowSec, composing, ctrlArrowSec } from '../keys'
 import { playback } from '../playback'
 import { stepRally } from '../../../shared/rallyStep'
+import { stepScene, trackPlace, type ScenePlace } from '../../../shared/sceneStep'
 import { isMaximized, setMaximized, toggleMaximized } from '../maximize'
 import type { AppLatest } from './appState'
 
@@ -54,17 +55,17 @@ const TOOLS: Record<string, Tool> = { v: 'select', t: 'text', a: 'arrow', b: 'cu
 export function useShortcuts(handlers: ShortcutHandlers) {
   const hRef = useRef(handlers)
   hRef.current = handlers
+  // The open clip's row, kept after the clip is moved out of it (sceneStep.ts).
+  const placeRef = useRef<ScenePlace | null>(null)
+  const { reel, activeClipId, activeGroup } = handlers.latest.current
+  placeRef.current = trackPlace(placeRef.current, reel, activeClipId, activeGroup)
   useEffect(() => {
-    // The clip below (down) or above in the scene editor's rows, opened like a click on it.
+    // The clip below (down) or above in the scene editor's rows, opened like a click on it;
+    // from where the open clip was, when it has since been moved to another marker or to none.
     const stepClip = (down: boolean) => {
       const h = hRef.current, r = h.latest.current.reel
       if (!r) return
-      const rows = [...r.groupOrder.flatMap(g => r.groups[g].map(id => ({ id, g: g as Group }))),
-        ...chronological(r, r.groups.none, h.whenIn(r)).map(c => ({ id: c.id, g: 'none' as Group }))]
-      const a = h.latest.current.activeClipId, ag = h.latest.current.activeGroup
-      let i = rows.findIndex(x => x.id === a && (ag === null || x.g === ag))
-      if (i < 0) i = rows.findIndex(x => x.id === a)
-      const next = rows[down ? i + 1 : i < 0 ? 0 : i - 1]
+      const next = stepScene(r, placeRef.current, down, h.whenIn)
       if (next) h.activateClip(r.clips[next.id], next.g)
     }
     const onKey = (e: KeyboardEvent) => {

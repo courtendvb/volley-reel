@@ -44,3 +44,16 @@ it('waits for a running write and serializes later edits to the same match', asy
   expect(await leaving).toBe(true)
   expect(next).toHaveBeenCalledOnce()
 })
+
+it('writes the latest match edit at the first deadline even during continuous edits', async () => {
+  vi.useFakeTimers()
+  try {
+    const writes = new PendingWrites(vi.fn()), saved = vi.fn()
+    for (let i = 0; i < 8; i++) {
+      writes.schedule('look:a', 400, async () => saved(i))
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(saved.mock.calls).toEqual([[3], [7]])
+    expect(writes.dirty).toBe(false)
+  } finally { vi.useRealTimers() }
+})

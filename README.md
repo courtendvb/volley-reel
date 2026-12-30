@@ -310,6 +310,7 @@ npm run dist
 - 先に `vendor/ffmpeg/bin` に ffmpeg.exe と ffprobe.exe を置いておく（「準備」参照）。インストーラーには `resources/ffmpeg` として入る（ffmpeg は GPL のビルド）
 - アイコンは `build/icon.png`。ffmpeg の LICENSE（GPL v3）と README は `resources/ffmpeg` に同梱する。GPL のため、配布するときは ffmpeg のソースの入手先（ビルド元の配布ページ）も案内すること
 - `npm run dist` は手元に作るだけ（公開しない）
+- 起動の確認: `npm run build` のあと `npm run check:start` で、リリースと同じ形に固めたアプリ（`release/start-check/`、インストーラーは作らない）を実際に起動し、必要なモジュールが入っているか、画面が出るか、`error.log` にエラーがないか、普通に終了するかを確かめる。CI も毎回行う。設定は一時フォルダを使い、更新元の情報を入れずに固めるので、この PC のインストール版や設定には触れない。更新元の情報（`app-update.yml`）が入ったアプリは起動しない。ffmpeg と検出モデルは CI にはないので、動画の処理は確かめない
 - コード署名はしていないので、初回は Windows SmartScreen の「Windows によって PC が保護されました」が出る。「詳細情報」→「実行」で進める
 - 設定（倉庫の場所・最近のプロジェクト）は開発版と同じ場所に保存されるので、インストール版でも同じ倉庫・プロジェクトを開ける
 

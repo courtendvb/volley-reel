@@ -339,6 +339,8 @@ export const EN: Record<string, string> = {
   "書き出すクリップがありません": "There are no clips to export",
   "動画が見つかりません（試合 {0}）": "Video not found (match {0})",
   " チャプター.txt": " chapters.txt",
+  "空き容量が足りません。保存先とプロジェクトのドライブの空き容量を増やして、もう一度書き出してください。": "Not enough disk space. Free up space on the destination and project drives, then export again.",
+  "書き出した動画を確認できなかったため、保存を中止しました。": "The exported video could not be verified. Saving was stopped.",
   "ffmpeg が失敗しました: {0}": "ffmpeg failed: {0}",
   "倉庫にするフォルダを選択（空のフォルダか、既存の倉庫）": "Choose a folder for the library (an empty folder, or an existing library)",
   "先に倉庫を選んでください": "Choose a library first",

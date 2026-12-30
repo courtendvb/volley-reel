@@ -5,12 +5,13 @@ import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:f
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { clearOldWork, Exporter } from './export'
+import * as checks from './exportCheck'
 import { stopWork } from './closeWork'
 import type { ExportJob } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 const dirs: string[] = []
-afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
+afterEach(async () => { vi.restoreAllMocks(); for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }) })
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'vr-export-'))
@@ -49,6 +50,7 @@ it('releases the exporter and reports a failed setup', async () => {
 
 it.each(['done', 'error', 'cancelled'])('publishes a comparison only on success (%s)', async status => {
   const { exporter, events, compare, dir, outPath } = await fixture()
+  vi.spyOn(checks, 'verifyVideo').mockResolvedValue(undefined)
   Object.assign(exporter, { ffmpeg: async (args: string[]) => {
     await writeFile(args[args.length - 1], 'new')
     if (status === 'error') throw Error('encoder failed')
@@ -150,6 +152,7 @@ it.runIf(process.platform === 'win32')('stops before encoding when another progr
 it.runIf(process.platform === 'win32')('cancels while waiting to replace a locked output without publishing under another name', async () => {
   const { exporter, events, compare, dir, outPath } = await fixture()
   let release: (() => Promise<void>) | undefined
+  vi.spyOn(checks, 'verifyVideo').mockResolvedValue(undefined)
   Object.assign(exporter, { ffmpeg: async (args: string[]) => {
     await writeFile(args[args.length - 1], 'new')
     release = await holdOutput(outPath)
@@ -172,3 +175,45 @@ it.runIf(process.env.FFMPEG_DIR)('leaves nothing half made when an encode is sto
   await pending
   expect(await readdir(dir)).toEqual(['old.mp4'])
 }, 20000)
+
+it.each(['ENOSPC', 'EDQUOT'])('keeps the old movie on a write failure (%s)', async code => {
+  const { exporter, run, outPath, dir, events } = await fixture()
+  Object.assign(exporter, { ffmpeg: async (args: string[]) => {
+    await writeFile(args.at(-1)!, 'partial')
+    throw Object.assign(new Error('write failed'), { code })
+  } })
+  await run()
+  expect(events).toHaveBeenLastCalledWith({ type: 'error', message: expect.stringContaining('空き容量') })
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('rechecks destination space after encoding and stops before concatenation', async () => {
+  const { exporter, run, outPath, dir, events } = await fixture()
+  const encode = vi.fn(async (args: string[]) => writeFile(args.at(-1)!, Buffer.alloc(10000)))
+  Object.assign(exporter, { ffmpeg: encode })
+  vi.spyOn(checks, 'checkSpace').mockImplementation(async (_, bytes) => {
+    if (bytes && bytes > 8000) throw Object.assign(new Error(), { code: 'ENOSPC' })
+  })
+  await run()
+  expect(encode).toHaveBeenCalledTimes(1)
+  expect(events).toHaveBeenLastCalledWith({ type: 'error', message: expect.stringContaining('空き容量') })
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it.runIf(process.env.FFMPEG_DIR)('rejects a nonempty but unreadable MP4 even when the encoder reports success', async () => {
+  const { exporter, compare, outPath, dir, events } = await fixture()
+  Object.assign(exporter, { ffmpeg: async (args: string[]) => writeFile(args.at(-1)!, 'broken') })
+  await compare()
+  expect(events).toHaveBeenLastCalledWith({ type: 'error', message: expect.stringContaining('確認できなかった') })
+  expect(await readFile(outPath, 'utf8')).toBe('original')
+  expect(await readdir(dir)).toEqual(['old.mp4'])
+})
+
+it('reports insufficient capacity and recognizes encoder disk errors', async () => {
+  const { dir } = await fixture()
+  await expect(checks.checkSpace(dir, Number.MAX_SAFE_INTEGER)).rejects.toThrow('空き容量')
+  expect(checks.outOfSpace('Error writing trailer: No space left on device')).toBe(true)
+  expect(checks.outOfSpace('Error opening input: Invalid data')).toBe(false)
+})

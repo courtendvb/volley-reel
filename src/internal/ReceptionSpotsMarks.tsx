@@ -7,6 +7,7 @@ import { COURT_W, receptionPaths, HALF_L, receptionTargets, settle, SLOTS, spotA
 import { usePacks } from '../renderer/src/packs'
 import { HeadPhoto, headPhotoOf, labelAbove } from './HeadMark.tsx'
 import { SLOT_COLORS } from './ReceptionSpotsView.tsx'
+import { useReadingAsked } from './readAsked.ts'
 import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 
@@ -38,7 +39,16 @@ export function ReceptionSpotsMarks({ match, dvw, roles, size }: { match: Match;
   // The movement of the serve coming up, or on screen.
   const [tracks, setTracks] = useState<Record<string, ReceptionTrack>>({})
   const asked = useRef(new Map<string, string>())
-  const coming = view.marks && view.follow ? targets.find(o => time > o.at - AHEAD && time < o.at + trackAfter(o.earlyScout) && (!view.nearOnly || o.near) && three.has(o.fp)) : undefined
+  // Until 「トラッキング」 has been opened, only movement read before is shown.
+  const reading = useReadingAsked()
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (reading) return
+    let gone = false
+    void window.api.receptionTracked(match.id).then(fps => { if (!gone) setKept(new Set(fps)) }, () => {})
+    return () => { gone = true }
+  }, [reading, match.id, match.court, match.offsetSec, match.serveMarks])
+  const coming = view.marks && view.follow ? targets.find(o => time > o.at - AHEAD && time < o.at + trackAfter(o.earlyScout) && (!view.nearOnly || o.near) && three.has(o.fp) && (reading || kept.has(o.fp))) : undefined
   useEffect(() => {
     const fp = coming?.fp
     if (!fp) return

@@ -35,6 +35,7 @@ import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
 import { SetTempoJob } from '../internal/setTempoJob'
 import { gridModel } from '../internal/ballDetect'
+import { halfOf } from '../internal/modelThread'
 import type { TempoEvent } from '../internal/setTempo'
 import { holdBackground } from '../internal/modelThread'
 import { asUserWork, userWorkRunning } from './userWork'
@@ -100,7 +101,7 @@ const serveBallModel = () => (app.isPackaged ? ballModel(detectorDir()) : join(a
 // ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
 holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
-const setTempoJob = new SetTempoJob(detectorDir, () => (app.isPackaged ? gridModel(detectorDir()) : join(app.getAppPath(), 'vendor', 'dl', 'ball-grid.onnx')), () => lib().dir)
+const setTempoJob = new SetTempoJob(detectorDir, () => (app.isPackaged ? gridModel(detectorDir()) : halfOf(join(app.getAppPath(), 'vendor', 'dl', 'ball-grid.onnx'))), () => lib().dir)
 const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
 let preparingExport = false // the page is drawing an export's overlays, or is between the videos of a run
 let preparingCompare = false // a comparison's videos are being made playable before its export

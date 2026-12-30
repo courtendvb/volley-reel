@@ -5,6 +5,7 @@ import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { blockTargets, follow, NET, standsAt, stepAt, TRACK_AFTER, TRACK_BEFORE, type BlockRead } from './blockSpots.ts'
 import { usePacks } from '../renderer/src/packs'
 import { HeadPhoto, headPhotoOf, labelAbove } from './HeadMark.tsx'
+import { useReadingAsked } from './readAsked.ts'
 import { useBlockView } from './useBlockSpots.ts'
 
 // The three at the defending side's net as circles on the court in the picture, moving with them, round each
@@ -29,11 +30,14 @@ export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw
 
   const [reads, setReads] = useState<Record<string, BlockRead>>({})
   const [excluded, setExcluded] = useState<string[]>([])
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const asked = useRef(new Set<string>())
   // A court or offset since changed makes what was read another picture's.
   const stamp = JSON.stringify([match.court, match.offsetSec])
   useEffect(() => { asked.current.clear(); setReads({}) }, [match.id, stamp])
-  const next = coming.find(o => !asked.current.has(o.fp))?.fp
+  // Until 「トラッキング」 has been opened, only attacks read before are shown.
+  const reading = useReadingAsked()
+  const next = coming.find(o => !asked.current.has(o.fp) && (reading || kept.has(o.fp)))?.fp
   useEffect(() => {
     if (!next) return
     let gone = false
@@ -44,7 +48,7 @@ export function BlockSpotsMarks({ match, dvw, roles, size }: { match: Match; dvw
     }).catch(e => console.error(e))
     return () => { gone = true }
   }, [match.id, stamp, next])
-  useEffect(() => { void window.api.blockSpotsState(match.id).then(s => setExcluded(s.excluded), () => {}) }, [match.id, k?.fp])
+  useEffect(() => { void window.api.blockSpotsState(match.id).then(s => { setExcluded(s.excluded); setKept(new Set(s.rows.map(r => r.fp))) }, () => {}) }, [match.id, stamp, k?.fp])
 
   const made = k && !excluded.includes(k.fp) ? reads[k.fp] : undefined
   const three = useMemo(() => (made && k ? follow(k, made.track, made.row) : []), [made, k?.fp])

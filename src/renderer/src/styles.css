@@ -2093,7 +2093,6 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .setdist-share { fill: var(--text); font-variant-numeric: tabular-nums; }
 .setdist-share.high { fill: #dc2626; }
 .setdist-share.low { fill: #2563eb; }
-.setdist-extra { fill: var(--sub); font-weight: 600; }
 .setdist-label { stroke: var(--surface); stroke-width: 5px; paint-order: stroke; }
 .setdist-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: var(--space-3); }
 .analysis-table td.setdist-high { color: #dc2626; font-weight: 700; }

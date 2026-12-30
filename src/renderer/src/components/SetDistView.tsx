@@ -48,9 +48,9 @@ function Court({ rows, shown, of, zones, usual, area, flip, small, onArea }: { r
     const next = on.includes(z) ? on.filter(x => x !== z) : [...on, z]
     onArea?.(next.length ? { zones: next } : null)
   }
-  // The rows by zone: all of them, or beside the dots only those with no click.
+  // The rows by zone.
   const zoned = new Map<number, number>()
-  for (const r of rows) { const z = zoneOf(r, of); if (z && (zones || !r[of])) zoned.set(z, (zoned.get(z) ?? 0) + 1) }
+  for (const r of rows) { const z = zoneOf(r, of); if (z) zoned.set(z, (zoned.get(z) ?? 0) + 1) }
   const known = [...zoned.values()].reduce((a, n) => a + n, 0)
   // What the zones are coloured by: where the sets went, or on the reception's court where it was taken.
   const heat = new Map<number, number>()
@@ -96,7 +96,6 @@ function Court({ rows, shown, of, zones, usual, area, flip, small, onArea }: { r
           </g>
         )
       })}
-      {!zones && [...zoned].map(([z, n]) => { const c = zoneCentre(z)!; return <text key={`z${z}`} className="setdist-label setdist-extra" x={px(c.x)} y={py(c.y) + 5} textAnchor="middle" pointerEvents="none" fontSize={small ? 26 : 16}>+{n}</text> })}
       {b && !zones && <rect x={Math.min(px(b[0].x), px(b[1].x))} y={Math.min(py(b[0].y), py(b[1].y))} width={Math.abs(px(b[0].x) - px(b[1].x))} height={Math.abs(py(b[0].y) - py(b[1].y))} fill="#2563eb22" stroke="#2563eb" strokeDasharray="4 3" />}
       {/* By zones: the same shares past the net, in the colour of standing out from the usual ones. */}
       {!small && zones && SET_PLACES.map(p => {
@@ -255,12 +254,14 @@ export function SetDistribution({ list, roles }: { list: ReportMatch[]; roles?: 
   const noRec = rows.filter(r => r.set.phase === 'r' && !r.recZone).length
   const total = tally(shown)
   const conds = [sets.length, ...Object.values(filter).map(v => v?.length), points, diff, picked].filter(Boolean).length
+  // Sets that have no dot but count in the shares and tables: said under the court, when there are any.
+  const zoneOnly = (of: CourtOf) => { const n = rows.filter(r => !r[of] && zoneOf(r, of)).length; return n ? ` / ${t('座標がなくゾーンだけがわかるセット（点なし）: {0} 本', n)}` : '' }
   const atHint = zones.at
     ? t('割合は、どのゾーンから打つセットだったか。ゾーンをクリックすると、そこから上げたセットだけの配分になります（緑の枠）。上の数字の赤・青は、このセッターの全体の配分よりはっきり多い・少ないもの。上げた場所の記録がないセット: {0} 本', noSpot)
-    : t('点はセットを上げた位置（●決定 ○継続 ×ミス・被ブロック）。＋の数字は、ゾーンだけがわかるセット。位置の記録がないセット: {0} 本', noSpot)
+    : t('点はセットを上げた位置（●決定 ○継続 ×ミス・被ブロック）。位置の記録がないセット: {0} 本', noSpot) + zoneOnly('at')
   const recHint = zones.rec
     ? t('数字は、そのゾーンで受けた割合と本数。位置の記録がないレセプションからのセット: {0} 本', noRec)
-    : t('点の色は上げた先。位置の記録がないレセプションからのセット: {0} 本', noRec)
+    : t('点の色は上げた先。位置の記録がないレセプションからのセット: {0} 本', noRec) + zoneOnly('rec')
   const tiles: [string, string][] = [
     [t('打数'), String(total.all.length)],
     [t('決定率'), percent(total.k.length, total.all.length)],

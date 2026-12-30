@@ -1,6 +1,7 @@
 // This computer's settings for the app (settings.json in the user data folder): where the library
 // is, the recent projects, the interface language, whether the start record is sent (ping.ts). A self-check never writes them.
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { readFileNow, replaceFileNow } from './safeFile'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { RecentProject } from '../shared/types'
@@ -13,40 +14,77 @@ export interface AppSettings { libraryPath?: string; recentProjects?: RecentProj
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
-// The file, else its .bak; null when neither can be read (a half-written or damaged file).
-function readStored(): AppSettings | null {
-  for (const f of [settingsFile(), `${settingsFile()}.bak`]) {
-    try { return JSON.parse(readFileSync(f, 'utf8')) } catch { /* the next one */ }
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown): v is string => typeof v === 'string'
+const recent = (v: unknown): v is RecentProject => object(v) && text(v.path) && !!v.path.trim() && text(v.name) && text(v.openedAt)
+
+// Keep unknown keys for other versions. Only damaged fields may inherit older values.
+function decode(raw: string, fallback: AppSettings = {}) {
+  let value: unknown
+  try { value = JSON.parse(raw) } catch { /* damaged */ }
+  if (!object(value)) return { settings: fallback, damaged: true }
+  const settings = { ...value }
+  let damaged = false
+  function repair(key: keyof AppSettings, salvaged?: unknown) {
+    damaged = true
+    const replacement = salvaged ?? fallback[key]
+    if (replacement === undefined) delete settings[key]
+    else settings[key] = replacement
   }
-  return null
+  for (const key of ['libraryPath', 'lang'] as const) {
+    if (key in value && !text(value[key])) repair(key)
+  }
+  for (const key of ['usagePing', 'narration', 'originalSound'] as const) {
+    if (key in value && typeof value[key] !== 'boolean') repair(key)
+  }
+  for (const key of ['recentProjects', 'scanFolders'] as const) {
+    const list = value[key]
+    if (!(key in value)) continue
+    if (!Array.isArray(list)) { repair(key); continue }
+    const valid = list.filter(key === 'recentProjects' ? recent : text)
+    if (valid.length !== list.length) repair(key, valid.length ? valid : undefined)
+  }
+  const folders = value.exportFolders
+  if ('exportFolders' in value && (!object(folders) || !Object.values(folders).every(f =>
+    object(f) && (!('video' in f) || text(f.video)) && (!('docs' in f) || text(f.docs))
+  ))) repair('exportFolders')
+  return { settings: settings as AppSettings, damaged }
+}
+
+function optionalFile(path: string): string | undefined {
+  try { return readFileNow(path) } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+}
+
+function load(file: string, saving: boolean): AppSettings {
+  let raw: string | undefined
+  try { raw = optionalFile(file) } catch (e) { if (saving) throw e }
+  if (raw !== undefined) {
+    const result = decode(raw)
+    if (!result.damaged) {
+      if (saving) replaceFileNow(file + '.bak', raw)
+      return result.settings
+    }
+  }
+  let backup: string | undefined
+  try { backup = optionalFile(file + '.bak') } catch (e) { if (saving) throw e }
+  const fallback = backup === undefined ? {} : decode(backup).settings
+  if (raw === undefined) return fallback
+  if (saving) replaceFileNow(file + '.broken', raw)
+  return decode(raw, fallback).settings
 }
 
 export function readSettings(): AppSettings {
-  return readStored() ?? {}
+  try { return load(settingsFile(), false) } catch { return {} }
 }
 
-// Written whole to a temp file and renamed into place, the old one kept as .bak: a crash mid-write can't
-// leave a half file. A file that exists but can't be read is never written over from nothing (that would
-// drop the library's place and every recent project): it is set aside as .broken first.
 export function saveSettings(patch: Partial<AppSettings>): void {
-  if (process.env.VR_SMOKE) return // smoke runs never touch the user's settings
+  if (process.env.VR_SMOKE) return
   const file = settingsFile()
-  let stored: AppSettings | null = null
-  if (existsSync(file)) {
-    const raw = readFileSync(file, 'utf8') // an access error must not be treated as corrupt data
-    try { stored = JSON.parse(raw) } catch { /* preserve and recover below */ }
-    if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
-      copyFileSync(file, `${file}.bak.tmp`)
-      renameSync(`${file}.bak.tmp`, `${file}.bak`)
-    } else {
-      copyFileSync(file, `${file}.broken`)
-      stored = null
-    }
-  }
-  if (!stored && existsSync(`${file}.bak`)) stored = JSON.parse(readFileSync(`${file}.bak`, 'utf8'))
-  writeFileSync(`${file}.tmp`, JSON.stringify({ ...stored, ...patch }, null, 2))
-  renameSync(`${file}.tmp`, file)
+  replaceFileNow(file, JSON.stringify({ ...load(file, true), ...patch }, null, 2))
 }
+
 
 // How many projects the list remembers: a project pushed off it is still on disk, but gone from the home screen.
 const RECENT_LIMIT = 100

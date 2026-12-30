@@ -61,6 +61,8 @@ import { DETECT_H, DETECT_W, detectCourt } from '../shared/courtDetect'
 import { getLang, setLang, systemLang, t, type Lang } from '../shared/i18n'
 import { stripDevEnv } from './devEnv'
 import { PING_EVERY_MS, sendPing } from './ping'
+import { ErrorLog } from './errorLog'
+import { ScreenRecovery } from './screenRecovery'
 
 // An installed copy ignores the development-only variables (devEnv.ts): no self-check mode, no
 // accounts switched off, no other lease key, no other page in the window. Nothing reads them before
@@ -109,8 +111,19 @@ let win: BrowserWindow | null = null
 // instead. Two copies also fetched the same update into the same folder at once and spoiled each
 // other's download. Development runs aren't held to it: they share the settings folder with an
 // installed copy and run beside it.
-if (app.isPackaged && !app.requestSingleInstanceLock()) app.exit(0)
+const onlyCopy = !app.isPackaged || app.requestSingleInstanceLock()
+if (!onlyCopy) app.exit(0)
 else app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.focus() })
+// What goes wrong goes to error.log (errorLog.ts). A development run, which shares the folder, has its own.
+const errors = new ErrorLog(join(app.getPath('logs'), app.isPackaged ? 'error.log' : 'error-dev.log'))
+if (onlyCopy) { // the second copy, on its way out, is not a run
+  errors.start(`${app.getVersion()} ${process.platform} ${process.getSystemVersion()} ${process.arch}`)
+  app.on('quit', () => errors.end())
+}
+process.on('uncaughtExceptionMonitor', e => errors.write('main', e)) // only listens: what follows (Electron's message) stays as it was
+process.on('unhandledRejection', e => { console.error(e); errors.write('main promise', e) })
+// The graphics process and the like: Chromium starts them again by itself.
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') errors.write('process gone', `${d.type} ${d.name ?? ''} ${d.reason} ${d.exitCode}`) })
 let account: Account // made when the app is ready (it needs the user data folder)
 // Exports, imports and new projects ask first (shared/account.ts: gate); a yes until accounts are on.
 const mayExport = () => {
@@ -225,12 +238,14 @@ app.whenReady().then(async () => {
       })
       return answer === 0 ? 'retry' : answer === 2 ? 'discard' : 'stay'
     },
-    () => {
-      flushed = true
-      void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }])
-        .then(() => { if (!current.isDestroyed()) current.close() })
-    },
+    () => leave(),
   )
+  // Out without asking the page anything: it has saved, or it is gone.
+  const leave = () => {
+    flushed = true
+    void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }])
+      .then(() => { if (!current.isDestroyed()) current.close() })
+  }
   const question = new CloseQuestion(
     () => exporter.running || preparingExport || preparingCompare || rallyCutter.running,
     async () => (await dialog.showMessageBox(current, {
@@ -249,6 +264,25 @@ app.whenReady().then(async () => {
     e.preventDefault()
     void question.request()
   })
+  const recovery = new ScreenRecovery(
+    () => { if (!current.isDestroyed()) current.webContents.reload() },
+    async () => (await dialog.showMessageBox(current, {
+      type: 'error', message: t('画面が続けて停止しました。'), detail: t('保存された状態から開き直すか、終了してください。続くときは、記録（error.log）を送ってもらえると原因を調べられます。'),
+      buttons: [t('開き直す'), t('終了')], defaultId: 0, cancelId: 1, noLink: true,
+    })).response === 0 ? 'reload' : 'quit',
+    leave,
+  )
+  current.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit') return
+    errors.write('screen gone', `${d.reason} ${d.exitCode}`)
+    if (process.env.VR_SMOKE || flushed || updating) return
+    preparingExport = false // the page was drawing it
+    startupNotices.push(t('画面が停止したため、保存された状態で開き直しました。直前の操作が残っているか確かめてください。'))
+    void recovery.gone()
+  })
+  current.on('session-end', () => errors.end()) // Windows is shutting down or signing out: no quit follows
+  current.on('unresponsive', () => errors.write('screen', `not answering at ${new Date().toISOString()}`))
+  current.on('responsive', () => errors.write('screen', `answering again at ${new Date().toISOString()}`))
   // ?smoke makes the renderer load its self-check code (smoke.ts); a normal start never does.
   const query = process.env.VR_SMOKE ? '?smoke' : ''
   if (process.env.ELECTRON_RENDERER_URL) await win.loadURL(process.env.ELECTRON_RENDERER_URL + query)
@@ -748,6 +782,8 @@ function registerIpc(): void {
     const lang = getLang()
     return shell.openExternal(pathToFileURL(join(site, 'manual', lang, name)).href + hash)
   })
+  ipcMain.on('app:error', (_e, kind: string, text: string) => errors.write(kind === 'drawing' ? 'drawing' : 'page', String(text)))
+  ipcMain.handle('app:errorLog', () => { errors.touch(); shell.showItemInFolder(errors.file) })
   ipcMain.handle('update:help', (_e, what: 'page' | 'log') => (what === 'page' ? shell.openExternal(RELEASES_PAGE) : shell.showItemInFolder(updateLogPath())))
 
   ipcMain.handle('palette:get', () => library?.palette() ?? { colors: [], items: [] })

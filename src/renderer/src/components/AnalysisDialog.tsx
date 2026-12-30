@@ -11,7 +11,7 @@ import { serveKind } from '../../../shared/insightStats'
 import { Block } from '../../../internal/BlockView'
 import { Defence } from './DefenceView'
 import { ChronoDist } from '../../../internal/ChronoDistView'
-import { SetDistribution } from '../../../internal/SetDistView'
+import { SetDistribution } from './SetDistView'
 import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
@@ -70,7 +70,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : internal && report === 'block' ? <Block list={ours} team={team} />
             : report === 'setShift' ? <SetShift list={ours} team={team} />
             : internal && report === 'chrono' ? <ChronoDist list={ours} team={team} />
-            : internal && report === 'setDist' ? <SetDistribution list={ours} roles={roles} />
+            : report === 'setDist' ? <SetDistribution list={ours} roles={roles} />
             : report === 'serve' ? <Serves list={ours} team={team} />
             : report === 'sideOut' ? <SideOut list={ours} team={team} />
             : report === 'recAttack' ? <RecAttack list={ours} team={team} />

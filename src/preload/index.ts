@@ -67,6 +67,8 @@ const api: Api = {
   },
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  logError: (kind, text) => ipcRenderer.send('app:error', kind, text),
+  showErrorLog: () => ipcRenderer.invoke('app:errorLog'),
   updateHelp: what => ipcRenderer.invoke('update:help', what),
   openManual: page => ipcRenderer.invoke('app:manual', page),
   appVersion: () => ipcRenderer.invoke('app:version'),

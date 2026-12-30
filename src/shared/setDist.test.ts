@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { byCall, byHitter, byPass, byPlace, efficiencyOf, inBox, keptRows, playersOn, playsOf, setRows, spotOf, tally } from './setDist'
-import type { ReportMatch } from '../shared/report'
-import type { Play } from '../shared/types'
+import { byCall, byHitter, byPass, byPlace, byZones, efficiencyOf, inArea, inBox, keptRows, playersOn, playsOf, setRows, spotOf, standsOut, tally, toZone, zoneCentre, zoneOfSpot, ZONES } from './setDist'
+import type { ReportMatch } from './report'
+import type { Play } from './types'
 
 let rally = 0
 // A reception, the setter's set (from a click) and the attack after it.
@@ -48,6 +48,38 @@ describe('set distribution report', () => {
   it('crosses with where the reception was taken', () => {
     expect(inBox(rows, { x: 0, y: 0 }, { x: 0.5, y: 1 }, 'rec').map(r => r.place)).toEqual(['right'])
     expect(rows[3].rec).toBeNull() // a dump in transition
+  })
+  it('names the zone of a place, and the middle of a zone', () => {
+    expect(zoneOfSpot({ x: 0.1, y: 0 })).toBe(4)
+    expect(zoneOfSpot({ x: 1.05, y: 1.1 })).toBe(1) // just off the court
+    for (const z of ZONES.flat()) expect(zoneOfSpot(zoneCentre(z)!)).toBe(z)
+    expect(zoneCentre(0)).toBeNull()
+  })
+  it('goes by the coded zones when the scout did not click', () => {
+    const coded = (set: number | null, rec: number) => sideOut('#', 1, 0.5, 0.45, 5, 4, '#').map(p => (p.skill === 'E' ? { ...p, startClick: null, endZone: set } : p.skill === 'R' ? { ...p, endClick: null, endZone: rec } : p))
+    const plain = setRows([match([...coded(3, 1), ...coded(2, 5), ...coded(null, 5)])])
+    expect(plain.map(r => [r.at, r.atZone, r.recZone])).toEqual([[null, 3, 1], [null, 2, 5], [null, null, 5]])
+    expect(byZones(plain, 'at')).toBe(true)
+    expect(inArea(plain, { zones: [3, 2] }, 'at')).toHaveLength(2)
+    expect(inArea(plain, { zones: [5] }, 'rec')).toHaveLength(2)
+    expect(inBox(plain, { x: 0.4, y: 0 }, { x: 0.6, y: 0.3 })).toHaveLength(1) // the middle of zone 3
+  })
+  it('says where the sets went without knowing where from', () => {
+    const none = sideOut('#', 1, 0.5, 0.45, 5, 4, '#').map(p => ({ ...p, startClick: null, endClick: null }))
+    const plain = setRows([match([...none, dump(1)])])
+    expect(plain.map(r => [r.atZone, toZone(r)])).toEqual([[null, 4], [2, null]])
+    expect(byZones(plain, 'at')).toBe(true)
+  })
+  it('calls a share high or low only when there are enough sets', () => {
+    expect(standsOut(14, 35, 0.22)).toBe(1) // 40% against 22%
+    expect(standsOut(6, 36, 0.379)).toBe(-1)
+    expect(standsOut(8, 43, 0.289)).toBe(0) // 19% against 29%, of 43
+    expect(standsOut(5, 5, 0.2)).toBe(0)
+  })
+  it('keeps to dots when most places were clicked, or none is known', () => {
+    expect(byZones(rows, 'at')).toBe(false)
+    expect(rows[0].atZone).toBe(3) // from the click, with no zone coded
+    expect(byZones([], 'at')).toBe(false)
   })
   it('keeps to the conditions', () => {
     expect(keptRows(rows, [m], { filter: { recs: ['#'] } })).toHaveLength(2)

@@ -12,6 +12,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   componentDidCatch(error: Error, info: { componentStack?: string | null }) {
     console.error('画面の表示中にエラー', error, info.componentStack)
+    window.api.logError('drawing', `${error.stack || error.message}\n${info.componentStack ?? ''}`)
   }
 
   render() {
@@ -25,6 +26,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
         <div className="home-actions" style={{ justifyContent: 'center' }}>
           <button className="primary" onClick={() => location.reload()}>{t('再読み込み')}</button>
           <button onClick={() => this.setState({ error: null })}>{t('このまま続ける')}</button>
+          <button className="link" onClick={() => void window.api.showErrorLog()}>{t('記録を見る')}</button>
         </div>
       </div>
     )

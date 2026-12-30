@@ -5,6 +5,7 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { BlockSpots } from './BlockSpotsView'
+import { askReading } from './readAsked'
 import { ReceptionSpots } from './ReceptionSpotsView'
 import { ServeCodes, type OnFix } from './ServeCodes'
 import { SetTempo } from './SetTempoView'
@@ -25,6 +26,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   onPick: (p: AnalysisPick, label: string) => void // show these plays in the play list
   onFix: OnFix // corrections to a match's codes, and serve marks; false: not written
 }) {
+  useEffect(askReading, []) // from here on the video is read
   // Each needs its model on this computer; null: not known yet.
   const [has, setHas] = useState<Partial<Record<Tab, boolean>> | null>(null)
   useEffect(() => {

@@ -14,9 +14,17 @@ import { STOP, threadsStopping, watchThread } from '../main/modelThreads'
 
 // The model's file in `dir`: the half-precision copy (yolox_s_fp16.onnx) where there is one, else the plain one.
 // About twice as fast on the graphics chip; on the 60 marked attacks 266 of 282 circles right against 269.
-export const modelFile = (dir: string) => {
-  const half = join(dir, 'model', 'yolox_s_fp16.onnx')
-  return process.env.VR_MODEL_FULL || !existsSync(half) ? join(dir, 'model', 'yolox_s.onnx') : half
+export const modelFile = (dir: string) => halfOf(join(dir, 'model', 'yolox_s.onnx'))
+
+// The half-precision copy beside a model's file, where there is one (scripts/half-model.mjs makes them), else the file.
+export const halfOf = (file: string) => {
+  const half = file.replace(/\.onnx$/, '_fp16.onnx')
+  return process.env.VR_MODEL_FULL || !existsSync(half) ? file : half
+}
+// The processor is no faster with halves, so there the plain file is used when it is there.
+export const plainOf = (file: string) => {
+  const plain = file.replace(/_fp16\.onnx$/, '.onnx')
+  return existsSync(plain) ? plain : file
 }
 
 const THREADS = 4 // of the processor's, when it comes to that
@@ -26,7 +34,7 @@ const { parentPort, workerData } = require('node:worker_threads')
 const ort = require('node:module').createRequire(workerData.from)('onnxruntime-node')
 // The graphics chip when it can be had (the same boxes to the pixel, in the one clip tried), else the processor.
 // VR_MODEL_CPU=1 keeps to the processor.
-const cpu = () => ort.InferenceSession.create(workerData.model, { intraOpNumThreads: workerData.threads, interOpNumThreads: 1 })
+const cpu = () => ort.InferenceSession.create(workerData.plain, { intraOpNumThreads: workerData.threads, interOpNumThreads: 1 })
 const open = (process.env.VR_MODEL_CPU
   ? cpu()
   : ort.InferenceSession.create(workerData.model, { executionProviders: ['dml'], executionMode: 'sequential', enableMemPattern: false }).catch(cpu)
@@ -92,7 +100,7 @@ export function openModel(from: string, model: string): Promise<Model> {
 
 async function start(from: string, model: string): Promise<Model> {
   if (threadsStopping()) throw new Error('the app is leaving')
-  const worker = new Worker(CODE, { eval: true, workerData: { from, model, threads: THREADS } })
+  const worker = new Worker(CODE, { eval: true, workerData: { from, model, plain: plainOf(model), threads: THREADS } })
   watchThread(worker)
   const waiting = new Map<number, Waiting>()
   let n = 0, gone: Error | null = null

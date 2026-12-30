@@ -10,6 +10,7 @@ import { t } from '../shared/i18n'
 import type { Segment } from '../shared/rallyCut'
 import type { Match, ParsedDVW } from '../shared/types'
 import { carryReception, SLIP_SEC } from './receptionCarry.ts'
+import { lookAhead } from './lookAhead.ts'
 import { modelPath, openDetector, runtimePath } from './receptionDetect.ts'
 import { contactSpot, COURT_W, HALF_L, pendingReceptions, receptionPaths, receptionTargets, settle, spotAt, trackFrom, ROW_VERSION, type ReceptionEvent, type ReceptionRow, type ReceptionState, type ReceptionTrack } from './receptionSpots.ts'
 import type { ServeRead } from './serveRead'
@@ -221,7 +222,8 @@ export class ReceptionJob {
       this.now = { matchId: m.id, done: 0, total: todo.length }
       const detector = await this.open()
       await mkdir(join(this.store(), 'reception'), { recursive: true })
-      for (const [i, k] of todo.entries()) {
+      // The next serve's hit and frames are looked for while the model is at this one's.
+      const read = async (k: (typeof todo)[number]): Promise<ReceptionRow> => {
         ctl.signal.throwIfAborted()
         if (!k.manual && !k.auto) {
           const hint = await serveTimingHint(ffmpegBin(), m, dvw, k.fp, false, { signal: ctl.signal })
@@ -236,16 +238,21 @@ export class ReceptionJob {
         const old = saved.get(k.fp)
         const positions = old?.v === ROW_VERSION && old.at === k.at ? old
           : await detector.detect(ffmpegBin(), m.videoPath, court, k, ctl.signal)
+        return { ...positions, auto: k.auto }
+      }
+      let done = 0
+      for await (const [, row] of lookAhead(todo, 1, read)) {
         ctl.signal.throwIfAborted()
-        const row = { ...positions, auto: k.auto }
+        done++
         stored.rows = [...stored.rows.filter(r => r.fp !== row.fp), row]
         await writeJSON(this.file(m.id), stored)
-        this.now = { matchId: m.id, done: i + 1, total: todo.length }
-        emit({ kind: 'row', matchId: m.id, done: i + 1, total: todo.length, row })
+        this.now = { matchId: m.id, done, total: todo.length }
+        emit({ kind: 'row', matchId: m.id, done, total: todo.length, row })
       }
     } catch (e) {
       if (!ctl.signal.aborted) error = (e as Error).message
     } finally {
+      ctl.abort() // the serve read ahead of where it stopped goes no further
       this.ctl = null
       this.now = null
       emit({ kind: 'end', matchId: m.id, ...(error ? { error } : {}) })

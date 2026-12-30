@@ -6,7 +6,8 @@ import { execSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { halfModel } from './half-model.mjs'
 
 const ORT = '1.31.1'
 const MODEL_URL = 'https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx'
@@ -43,6 +44,12 @@ async function download(url, sha256, name) {
 const model = await download(MODEL_URL, MODEL_SHA256, 'yolox_s.onnx')
 const ball = await download(BALL_URL, BALL_SHA256, 'ball.onnx')
 const grid = await download(GRID_URL, GRID_SHA256, 'ball-grid.onnx')
+// The half-precision copies, for the graphics chip (DirectML, Windows only). The plain ones go along for PCs without.
+const halves = process.platform === 'win32' ? [model, grid].map(file => {
+  const half = file.replace(/\.onnx$/, '_fp16.onnx')
+  writeFileSync(half, halfModel(readFileSync(file)))
+  return half
+}) : []
 
 const tmp = mkdtempSync(join(tmpdir(), 'detector-'))
 writeFileSync(join(tmp, 'package.json'), '{"private":true}')
@@ -57,6 +64,7 @@ for (const target of TARGETS) {
   cpSync(model, join(dir, 'model', 'yolox_s.onnx'))
   cpSync(ball, join(dir, 'model', 'ball.onnx'))
   cpSync(grid, join(dir, 'model', 'ball-grid.onnx'))
+  for (const half of halves) cpSync(half, join(dir, 'model', basename(half)))
   const modules = join(dir, 'runtime', 'node_modules')
   mkdirSync(join(dir, 'runtime'), { recursive: true })
   writeFileSync(join(dir, 'runtime', 'package.json'), '{"private":true}')

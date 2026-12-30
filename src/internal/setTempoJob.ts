@@ -14,6 +14,7 @@ import { t } from '../shared/i18n'
 import type { Match, ParsedDVW } from '../shared/types'
 import { setKinds, teamShirts, placeOf, type Body } from './setPlace.ts'
 import { askThread, ThreadGone } from './askThread.ts'
+import { lookAhead } from './lookAhead.ts'
 import { openPlaces } from './setPlaceDetect.ts'
 import { openBallReader, type BallReader } from './ballDetect.ts'
 import { runtimePath } from './blockDetect.ts'
@@ -89,11 +90,12 @@ export class SetTempoJob {
     const short = (v: number) => Math.round(v * 10) / 10
     let unsaved = 0
     try {
-      for (const r of sure) {
-        signal.throwIfAborted()
+      const todo = sure.filter(r => {
         const had = people[r.setFp]
-        if (had && Math.abs(had.time - r.set) <= 0.02 && Math.abs(had.x - r.setAt.x) <= 0.02) continue
-        const frames = await (await open())(ffmpegBin(), m.videoPath, r.set, r.setAt, signal)
+        return !(had && Math.abs(had.time - r.set) <= 0.02 && Math.abs(had.x - r.setAt.x) <= 0.02)
+      })
+      for await (const [r, frames] of lookAhead(todo, 2, async r => (await open())(ffmpegBin(), m.videoPath, r.set, r.setAt, signal))) {
+        signal.throwIfAborted()
         people[r.setFp] = { time: r.set, x: r.setAt.x, frames: frames.map(f => f.map(b => ({ x0: short(b.x0), y0: short(b.y0), x1: short(b.x1), y1: short(b.y1), color: b.color }))) }
         unsaved++
       }
@@ -121,7 +123,7 @@ export class SetTempoJob {
       const ask = askThread<Measured[]>(w)
       ctl.signal.addEventListener('abort', () => void w.terminate(), { once: true }) // 中止 waits for no answer
       const d = this.dir()!
-      const open = () => (reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model()))
+      const open = () => { ctl.signal.throwIfAborted(); return (reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model())) }
 
       let look: ReturnType<typeof openPlaces> | null = null
       const before = (await this.load(m)).read // a reading taken up again: nothing new to show until it is past this
@@ -135,13 +137,16 @@ export class SetTempoJob {
         shown = Date.now()
         emit({ kind: 'rows', matchId: m.id })
       }
-      for (const [i, r] of rallies.entries()) {
-        ctl.signal.throwIfAborted()
+      let done = 0
+      const read = async (r: (typeof rallies)[number]) => {
         const { from, count } = rallyFrames(r)
-        const places = await this.places(m, r.key, from, count, open, ctl.signal)
+        return { from, places: await this.places(m, r.key, from, count, open, ctl.signal) }
+      }
+      for await (const [r, { from, places }] of lookAhead(rallies, 1, read)) {
+        ctl.signal.throwIfAborted()
         await working
-        const done = i + 1
-        working = ask({ rally: r, places, from }).then(() => (done === total || (done > before && Date.now() - shown > EVERY_MS) ? show(done) : undefined))
+        const now = ++done
+        working = ask({ rally: r, places, from }).then(() => (now === total || (now > before && Date.now() - shown > EVERY_MS) ? show(now) : undefined))
         working.catch(() => {}) // heard of when its turn comes
         this.now = { matchId: m.id, done, total }
         emit({ kind: 'progress', ...this.now })
@@ -153,6 +158,7 @@ export class SetTempoJob {
         error = e instanceof ThreadGone ? t('解析の処理が止まりました。もう一度解析し、それでも止まるときはアプリを開き直してください') : (e as Error).message
       }
     } finally {
+      ctl.abort() // the rally read ahead of where it stopped goes no further
       ;(reader as BallReader | null)?.close()
       void (worker as Worker | null)?.terminate()
       this.ctl = null

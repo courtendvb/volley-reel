@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { BLOCK_ROW_VERSION, blockTargets } from './blockSpots.ts'
 import { pendingReceptions, receptionTargets } from './receptionSpots.ts'
+import { useReadingAsked } from './readAsked.ts'
 import { useReceptionView } from './useReceptionSpots.ts'
 
-// Reads serves (レセプション位置) and attacks (ブロック位置) by itself, so nobody has to ask for it from the
-// analysis dialog, one match and one kind at a time: the open match first, its serves then its attacks,
+// Once 「トラッキング」 has been opened (readAsked.ts), reads serves (レセプション位置) and attacks (ブロック位置) by
+// itself, one match and one kind at a time: the open match first, its serves then its attacks,
 // then its movement round each serve (for the circles that follow); after it every match in the library whose court is fitted, the newest first, all their serves before
 // any attacks (those take several times as long). A match just added has no corners, and no saying which
 // team is near, so it waits for those.
@@ -48,6 +49,7 @@ const api = {
 
 // open: the match on screen and its scout, when its court is confirmed and its video is there.
 export function useAutoRead(on: boolean, open: { match: Match; dvw: ParsedDVW } | null, roles?: Record<string, PlayerRole>): void {
+  const asked = useReadingAsked()
   const id = open?.match.id ?? null
   const stamp = open?.match.court ? stampOf(open.match) : null
   const [turn, setTurn] = useState(0) // a read ending lets the next one start
@@ -60,7 +62,7 @@ export function useAutoRead(on: boolean, open: { match: Match; dvw: ParsedDVW } 
   }, [])
   const seen = useRef('')
   useEffect(() => {
-    if (!on) return
+    if (!on || !asked) return
     let gone = false // another match, court or setting: the reading ahead starts over
     const moved = seen.current !== `${id}|${stamp}|${!!open?.dvw}`
     seen.current = `${id}|${stamp}|${!!open?.dvw}`
@@ -131,5 +133,5 @@ export function useAutoRead(on: boolean, open: { match: Match; dvw: ParsedDVW } 
       })().catch(e => console.error(e))
     }, moved ? SETTLE_MS : NEXT_MS)
     return () => { gone = true; clearTimeout(timer); showTracking(null) }
-  }, [on, id, stamp, turn, follows, !!open?.dvw])
+  }, [on, asked, id, stamp, turn, follows, !!open?.dvw])
 }

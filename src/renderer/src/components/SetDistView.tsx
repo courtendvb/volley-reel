@@ -1,18 +1,21 @@
 import { useContext, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { pinPick } from '../shared/analysisPick'
-import { JTd, JumpContext } from '../renderer/src/components/AnalysisJump'
-import { CheckPicker } from '../renderer/src/components/CheckPicker'
-import type { ReportMatch } from '../shared/report'
-import type { PlayerRole } from '../shared/types'
-import { t } from '../shared/i18n'
-import { percent } from '../shared/analysis'
-import { REC_EFFECTS, SET_COLORS, setterCall, type SetFilter, type SetPhase } from '../shared/setChart'
-import { PLACE_NAMES, SET_PLACES } from '../shared/setterBoard'
-import { byCall, byHitter, byPass, byPlace, efficiencyOf, inBox, keptRows, playersOn, playsOf, setRows, tally, type SetRow, type Slot, type Spot, type Tally } from './setDist'
+import { pinPick } from '../../../shared/analysisPick'
+import { JTd, JumpContext } from './AnalysisJump'
+import { CheckPicker } from './CheckPicker'
+import type { ReportMatch } from '../../../shared/report'
+import type { PlayerRole } from '../../../shared/types'
+import { t } from '../../../shared/i18n'
+import { percent } from '../../../shared/analysis'
+import { REC_EFFECTS, SET_COLORS, setterCall, type SetFilter, type SetPhase } from '../../../shared/setChart'
+import { PLACE_NAMES, SET_PLACES } from '../../../shared/setterBoard'
+import { byCall, byHitter, byPass, byPlace, byZones, efficiencyOf, inArea, keptRows, playersOn, playsOf, setRows, standsOut, tally, toZone, zoneCentre, zoneOf, ZONES, type Area, type CourtOf, type SetRow, type Slot, type Spot, type Tally } from '../../../shared/setDist'
 
-// The 分析 window's セット配分 tab (the team's own, for the accounts allowed it). The court has a dot
-// where each set was given from, the small one beside it where its reception was taken; dragging a box on
-// either keeps the courts' shares and the tables below to those sets (both boxes: the sets in both).
+// The 分析 window's セット配分 tab. The court has a dot where each set was given from, the small one beside
+// it where its reception was taken; dragging a box on either keeps the courts' shares and the tables below
+// to those sets (both boxes: the sets in both). Matches scouted without clicks have the coded zones only
+// (setDist.ts byZones). There the big court has where the sets went instead, by the zone they were hit from,
+// and a click on a zone keeps to the sets given from it (outlined in green); shares notably over or under
+// the setter's usual ones are coloured. The small court counts the receptions by zone.
 const C = 300 // the team's half court, 9 m square
 const PAD = 30, W = C + PAD * 2, PADY = 72, H = C + PADY * 2 // room past the end line for the labels
 // Where each place's share is written, around the end line as if it were the attack line: across (0–1 of
@@ -22,7 +25,8 @@ const LABEL_AT: Record<SetRow['place'], [number, 1 | -1]> = { left: [5 / 6, 1], 
 const ORDER = (k: string) => SET_PLACES.indexOf(k as SetRow['place'])
 
 // of: which place a dot stands for; small: the reception's court, drawn at half the size with no labels.
-function Court({ rows, shown, of, box, flip, small, onBox }: { rows: SetRow[]; shown: SetRow[]; of: 'at' | 'rec'; box: [Spot, Spot] | null; flip: boolean; small?: boolean; onBox?: (b: [Spot, Spot] | null) => void }) { // no onBox: nothing to pick
+// zones: by zone, with no dots; usual: the sets its shares are compared with.
+function Court({ rows, shown, of, zones, usual, area, flip, small, onArea }: { rows: SetRow[]; shown: SetRow[]; of: CourtOf; zones: boolean; usual?: SetRow[]; area: Area | null; flip: boolean; small?: boolean; onArea?: (a: Area | null) => void }) { // no onArea: nothing to pick
   const [drag, setDrag] = useState<[Spot, Spot] | null>(null)
   // A place on the half to the picture and back: the net at the top, or (flip) turned round.
   const px = (x: number) => PAD + (flip ? 1 - x : x) * C
@@ -33,37 +37,83 @@ function Court({ rows, shown, of, box, flip, small, onBox }: { rows: SetRow[]; s
     return { x: flip ? 1 - x : x, y: flip ? 1 - y : y }
   }
   const up = () => {
-    if (!drag || !onBox) return
+    if (!drag || !onArea) return
     // A click without a drag clears the box.
-    onBox(Math.abs(drag[0].x - drag[1].x) < 0.02 && Math.abs(drag[0].y - drag[1].y) < 0.02 ? null : drag)
+    onArea(Math.abs(drag[0].x - drag[1].x) < 0.02 && Math.abs(drag[0].y - drag[1].y) < 0.02 ? null : { box: drag })
     setDrag(null)
   }
-  const b = drag ?? box
+  const b = drag ?? (area && 'box' in area ? area.box : null)
+  const on = area && 'zones' in area ? area.zones : []
+  const toggle = (z: number) => {
+    const next = on.includes(z) ? on.filter(x => x !== z) : [...on, z]
+    onArea?.(next.length ? { zones: next } : null)
+  }
+  // The rows by zone: all of them, or beside the dots only those with no click.
+  const zoned = new Map<number, number>()
+  for (const r of rows) { const z = zoneOf(r, of); if (z && (zones || !r[of])) zoned.set(z, (zoned.get(z) ?? 0) + 1) }
+  const known = [...zoned.values()].reduce((a, n) => a + n, 0)
+  // What the zones are coloured by: where the sets went, or on the reception's court where it was taken.
+  const heat = new Map<number, number>()
+  if (zones && of === 'at') for (const r of shown) { const z = toZone(r); if (z) heat.set(z, (heat.get(z) ?? 0) + 1) }
+  const filled = of === 'at' ? heat : zoned, total = of === 'at' ? shown.length : known
   const picked = new Set(shown)
   const net = py(0), three = py(1 / 3)
   return (
-    <svg className={['setdist-court', small && 'small', !onBox && 'still'].filter(Boolean).join(' ')} viewBox={`0 0 ${W} ${H}`}
-      onPointerDown={e => { if (!onBox) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); setDrag([p, p]) }}
+    <svg className={['setdist-court', small && 'small', (zones || !onArea) && 'still'].filter(Boolean).join(' ')} viewBox={zones ? `0 ${flip ? PADY - 16 : 0} ${W} ${H - PADY + 16}` : `0 0 ${W} ${H}`}
+      onPointerDown={e => { if (!onArea || zones) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); setDrag([p, p]) }}
       onPointerMove={e => { if (drag) setDrag([drag[0], at(e)]) }} onPointerUp={up}>
       <rect className="setdist-floor" x={PAD} y={PADY} width={C} height={C} />
       <rect className="setdist-front" x={PAD} y={Math.min(net, three)} width={C} height={C / 3} />
       <line className="setdist-line" x1={PAD} x2={PAD + C} y1={three} y2={three} />
       <line className="setdist-net" x1={PAD - 12} x2={PAD + C + 12} y1={net} y2={net} />
-      {rows.map((r, i) => {
+      {zones && ZONES.flat().map(z => {
+        const c = zoneCentre(z)!, n = filled.get(z) ?? 0, from = zoned.get(z) ?? 0, x = px(c.x), y = py(c.y), k = small ? 1.6 : 1
+        const picks = onArea && (from > 0 || on.includes(z))
+        return (
+          <g key={z} className={['setdist-zone', picks && 'pick', on.includes(z) && 'on'].filter(Boolean).join(' ')} opacity={small && on.length && !on.includes(z) ? 0.45 : 1}
+            {...(picks ? {
+              role: 'button', tabIndex: 0, 'aria-pressed': on.includes(z), 'aria-label': of === 'at' ? t('ゾーン{0}から上げたセット: {1} 本', z, from) : t('ゾーン{0}で受けたセット: {1} 本', z, from), onClick: () => toggle(z),
+              onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(z) } },
+            } : {})}>
+            <rect x={x - C / 6} y={y - C / 6} width={C / 3} height={C / 3} />
+            <rect className="setdist-zone-fill" x={x - C / 6} y={y - C / 6} width={C / 3} height={C / 3} fillOpacity={total ? Math.min(0.6, (n / total) * 1.4) : 0} />
+            <text className="setdist-zone-no" x={x - C / 6 + 6} y={y - C / 6 + 12 * k} fontSize={11 * k}>{z}</text>
+            {n > 0 && <text x={x} y={y + 6 * k} textAnchor="middle" fontSize={20 * k} fontWeight={700}>{percent(n, total)}</text>}
+            {small && n > 0 && <text x={x} y={y + 23 * k} textAnchor="middle" fontSize={12 * k}>{n}</text>}
+            {!small && from > 0 && <text className="setdist-zone-no" x={x} y={y + C / 6 - 8} textAnchor="middle" fontSize={12}>{t('ここから {0}', from)}</text>}
+          </g>
+        )
+      })}
+      {!zones && rows.map((r, i) => {
         const s = r[of]
         if (!s) return null
-        const x = px(s.x), y = py(s.y), col = SET_COLORS[r.place], on = picked.has(r), k = small ? 1.6 : 1
+        const x = px(s.x), y = py(s.y), col = SET_COLORS[r.place], k = small ? 1.6 : 1
         return (
-          <g key={i} opacity={on ? 0.8 : 0.2}>
+          <g key={i} opacity={picked.has(r) ? 0.8 : 0.2}>
             {r.attack.effect === '=' || r.attack.effect === '/'
               ? <path d={`M${x - 4 * k} ${y - 4 * k}l${8 * k} ${8 * k}M${x + 4 * k} ${y - 4 * k}l${-8 * k} ${8 * k}`} stroke={col} strokeWidth={2 * k} />
               : <circle cx={x} cy={y} r={4 * k} fill={r.attack.effect === '#' ? col : 'none'} stroke={col} strokeWidth={1.5 * k} />}
           </g>
         )
       })}
-      {b && <rect x={Math.min(px(b[0].x), px(b[1].x))} y={Math.min(py(b[0].y), py(b[1].y))} width={Math.abs(px(b[0].x) - px(b[1].x))} height={Math.abs(py(b[0].y) - py(b[1].y))} fill="#2563eb22" stroke="#2563eb" strokeDasharray="4 3" />}
+      {!zones && [...zoned].map(([z, n]) => { const c = zoneCentre(z)!; return <text key={`z${z}`} className="setdist-label setdist-extra" x={px(c.x)} y={py(c.y) + 5} textAnchor="middle" pointerEvents="none" fontSize={small ? 26 : 16}>+{n}</text> })}
+      {b && !zones && <rect x={Math.min(px(b[0].x), px(b[1].x))} y={Math.min(py(b[0].y), py(b[1].y))} width={Math.abs(px(b[0].x) - px(b[1].x))} height={Math.abs(py(b[0].y) - py(b[1].y))} fill="#2563eb22" stroke="#2563eb" strokeDasharray="4 3" />}
+      {/* By zones: the same shares past the net, in the colour of standing out from the usual ones. */}
+      {!small && zones && SET_PLACES.map(p => {
+        const n = shown.filter(r => r.place === p).length, was = usual?.length ? usual.filter(r => r.place === p).length / usual.length : null
+        if (!n && !was) return null
+        const out = was === null ? 0 : standsOut(n, shown.length, was)
+        const across = p === 'left' || p === 'dump' ? 1 / 6 : p === 'right' ? 5 / 6 : 0.5, row = p === 'pipe' || p === 'dump' ? 1 : 0
+        return (
+          <text key={p} className={['setdist-share', out > 0 && 'high', out < 0 && 'low'].filter(Boolean).join(' ')} textAnchor="middle" fontSize={13}
+            x={px(across)} y={flip ? py(0) + 22 + row * 20 : py(0) - 12 - row * 20}>
+            <tspan fill={SET_COLORS[p]}>●</tspan> {PLACE_NAMES[p]} <tspan fontWeight={700}>{percent(n, shown.length) || '—'}</tspan>
+            {was !== null && <title>{t('全体では {0}', `${Math.round(was * 100)}%`)}</title>}
+          </text>
+        )
+      })}
       {/* The share of the picked sets by where they went, around the end line; turned round with the court. */}
-      {!small && SET_PLACES.map(p => {
+      {!small && !zones && SET_PLACES.map(p => {
         const [across, side] = LABEL_AT[p]
         const x = PAD + C * (flip ? across : 1 - across), y = py(1) + (flip ? side : -side) * 38
         return (
@@ -156,12 +206,22 @@ export function SetDistribution({ list, roles }: { list: ReportMatch[]; roles?: 
   const [flip, setFlip] = useState(false)
   const [view, setView] = useState<'all' | 'rot' | 'call'>('all') // rot, call: a court each, with nothing to pick on them
   const split = view !== 'all'
-  const [box, setBox] = useState<[Spot, Spot] | null>(null)
-  const [recBox, setRecBox] = useState<[Spot, Spot] | null>(null)
+  const [atArea, setAtArea] = useState<Area | null>(null)
+  const [recArea, setRecArea] = useState<Area | null>(null)
   const rows = useMemo(() => keptRows(all, list, { setter, matches, sets, filter, points, diff, who }), [all, list, setter, matches, sets, filter, points, diff, who])
-  // The pass table follows the reception's box only; everything else, both.
-  const taken = useMemo(() => (recBox && !split ? inBox(rows, recBox[0], recBox[1], 'rec') : rows), [rows, recBox, split])
-  const shown = useMemo(() => (box && !split ? inBox(taken, box[0], box[1]) : taken), [taken, box, split])
+  // Dots or zones: by the setter and matches, so that a court doesn't change with every condition. What was
+  // picked on a court the other way is left aside.
+  const base = useMemo(() => keptRows(all, list, { setter, matches }), [all, list, setter, matches])
+  const zones = useMemo(() => ({ at: byZones(base, 'at'), rec: byZones(base, 'rec') }), [base])
+  // Zones stay picked over the courts by rotation and call: each has them to click.
+  const area = atArea && (!split || zones.at) && 'zones' in atArea === zones.at ? atArea : null
+  const recPick = recArea && !split && 'zones' in recArea === zones.rec ? recArea : null
+  // The pass table follows what is picked on the reception's court only; everything else, both.
+  const taken = useMemo(() => (recPick ? inArea(rows, recPick, 'rec') : rows), [rows, recPick])
+  const shown = useMemo(() => (area ? inArea(taken, area, 'at') : taken), [taken, area])
+  // What the shares are held against: all of the setter's sets in these matches, of the same phases.
+  const phases = filter.phases
+  const usual = useMemo(() => (phases?.length ? keptRows(base, list, { filter: { phases } }) : base), [base, list, phases])
 
   // One group of the conditions, as chips to switch on; none on: all.
   function chips<T extends string | number>(label: string, of: readonly T[], on: readonly T[], set: (v: T[]) => void, name: (v: T) => string = String) {
@@ -191,10 +251,16 @@ export function SetDistribution({ list, roles }: { list: ReportMatch[]; roles?: 
   const heads = <><th>{t('決定')}</th><th>{t('ミス')}</th><th>{t('被ブロック')}</th><th>{t('打数')}</th><th>{t('効果率')}</th><th>{t('決定率')}</th><th title={t('ミスと被ブロックの割合')}>{t('失点率')}</th></>
   const places = byPlace(shown).sort((a, b) => ORDER(a.place) - ORDER(b.place))
   const picked = Object.values(who).filter(Boolean).length
-  const noSpot = rows.filter(r => !r.at).length
-  const noRec = rows.filter(r => r.set.phase === 'r' && !r.rec).length
+  const noSpot = rows.filter(r => !r.atZone).length
+  const noRec = rows.filter(r => r.set.phase === 'r' && !r.recZone).length
   const total = tally(shown)
-  const narrowed = sets.length > 0 || Object.values(filter).some(v => v?.length) || !!points || !!diff || Object.values(who).some(Boolean)
+  const conds = [sets.length, ...Object.values(filter).map(v => v?.length), points, diff, picked].filter(Boolean).length
+  const atHint = zones.at
+    ? t('割合は、どのゾーンから打つセットだったか。ゾーンをクリックすると、そこから上げたセットだけの配分になります（緑の枠）。上の数字の赤・青は、このセッターの全体の配分よりはっきり多い・少ないもの。上げた場所の記録がないセット: {0} 本', noSpot)
+    : t('点はセットを上げた位置（●決定 ○継続 ×ミス・被ブロック）。＋の数字は、ゾーンだけがわかるセット。位置の記録がないセット: {0} 本', noSpot)
+  const recHint = zones.rec
+    ? t('数字は、そのゾーンで受けた割合と本数。位置の記録がないレセプションからのセット: {0} 本', noRec)
+    : t('点の色は上げた先。位置の記録がないレセプションからのセット: {0} 本', noRec)
   const tiles: [string, string][] = [
     [t('打数'), String(total.all.length)],
     [t('決定率'), percent(total.k.length, total.all.length)],
@@ -217,11 +283,11 @@ export function SetDistribution({ list, roles }: { list: ReportMatch[]; roles?: 
         </div>
         <span className="muted setdist-total">{tiles.map(([name, value]) => `${name} ${value}`).join('・')}</span>
       </div>
-      <section className="setdist-settings">
-        <div className="setdist-title">
-          <h4>{t('詳しい設定')}</h4>
-          {narrowed && <button onClick={() => { setFilter({}); setSets([]); setPoints(null); setDiff(null); setWho({}) }}>{t('条件をすべて外す')}</button>}
-        </div>
+      <div className="setdist-settings">
+        {/* Folded, it still says that something is narrowing the numbers, and takes it off. */}
+        {conds > 0 && <button className="setdist-clear" onClick={() => { setFilter({}); setSets([]); setPoints(null); setDiff(null); setWho({}) }}>{t('条件をすべて外す')}</button>}
+        <details className="setdist-more">
+        <summary>{t('詳しい設定')}{conds > 0 && <span>{t('{0} 件の条件で絞り込み中', conds)}</span>}</summary>
         <div className="setdist-conds">
           {chips(t('レセプション'), REC_EFFECTS.slice(0, 4), filter.recs ?? [], v => change({ recs: v }))}
           {chips<SetPhase>(t('フェイズ'), ['r', 't'], filter.phases ?? [], v => change({ phases: v }), v => (v === 'r' ? t('レセプション') : t('トランジション')))}
@@ -257,38 +323,41 @@ export function SetDistribution({ list, roles }: { list: ReportMatch[]; roles?: 
         </div>
         <p className="hint">{t('Z4・Z3・Z2 は各チームから見た前衛の位置です。こちらのレフトをブロックするのは相手の Z2 の選手です。位置は選手のポジション（OH・MB・S・OP）で決めます')}</p>
         </details>
-      </section>
+        </details>
+      </div>
       {!rows.length ? <p className="muted">{t('条件に合うセットがありません')}</p> : <>
         {split ? <>
           <div className="setdist-six">
             {(view === 'rot'
               ? [1, 6, 5, 4, 3, 2].map(n => ({ id: `P${n}`, name: `P${n}`, of: rows.filter(r => r.rot === n) }))
               : byCall(rows).map(c => ({ id: c.call, name: c.call ? [c.call, callNames[c.call]].filter(Boolean).join('　') : t('コールなし'), of: c.rows }))
-            ).map(c => {
+            ).map(c => ({ ...c, all: c.of, of: area ? inArea(c.of, area, 'at') : c.of })).map(c => {
               const x = tally(c.of)
               return (
                 <section key={c.id}>
                   <div className="setdist-title"><h4>{c.name}</h4><span>{t('{0} 本・決定率 {1}・効果率 {2}', c.of.length, percent(x.k.length, c.of.length), efficiencyOf(x)?.toFixed(3) ?? '—')}</span></div>
-                  <Court rows={c.of} shown={c.of} of="at" box={null} flip={flip} />
+                  <Court rows={c.all} shown={c.of} of="at" zones={zones.at} usual={usual} area={area} flip={flip} onArea={zones.at ? setAtArea : undefined} />
                 </section>
               )
             })}
           </div>
-          <p className="hint">{t('点はセットを上げた位置（●決定 ○継続 ×ミス・被ブロック）。位置の記録がないセット: {0} 本', noSpot)}</p>
+          <p className="hint">{atHint}</p>
         </> : <>
         <div className="setdist-row">
           <section className="setdist-side">
-            <div className="setdist-title"><h4>{t('セットを上げた位置')}</h4></div>
-            <Court rows={rows} shown={shown} of="at" box={box} flip={flip} onBox={setBox} />
-            <p className="hint">{t('点はセットを上げた位置（●決定 ○継続 ×ミス・被ブロック）。位置の記録がないセット: {0} 本', noSpot)}</p>
+            <div className="setdist-title"><h4>{zones.at ? t('上げた先') : t('セットを上げた位置')}</h4>{zones.at && <span className="muted">{t('{0} 本のセット', shown.length)}</span>}</div>
+            <Court rows={rows} shown={shown} of="at" zones={zones.at} usual={usual} area={area} flip={flip} onArea={setAtArea} />
+            <p className="hint">{atHint}</p>
           </section>
           <section className="setdist-rec">
             <div className="setdist-title"><h4>{t('レセプションした位置')}</h4></div>
-            <Court rows={rows} shown={shown} of="rec" box={recBox} flip={flip} small onBox={setRecBox} />
-            <p className="hint">{t('点の色は上げた先。位置の記録がないレセプションからのセット: {0} 本', noRec)}</p>
+            <Court rows={rows} shown={shown} of="rec" zones={zones.rec} area={recPick} flip={flip} small onArea={setRecArea} />
+            <p className="hint">{recHint}</p>
           </section>
         </div>
-        <p className="hint">{box || recBox ? t('選んだ範囲の {0} 本を表にしています。コートをクリックすると解除します', shown.length) : t('どちらのコートもドラッグすると、その範囲のセットだけを表にします。両方選ぶと、両方に当てはまるセットです')}</p>
+        <p className="hint">{area || recPick
+          ? zones.at || zones.rec ? t('選んだ範囲の {0} 本を表にしています。ゾーンはもう一度クリック、点のコートはどこかをクリックすると解除します', shown.length) : t('選んだ範囲の {0} 本を表にしています。コートをクリックすると解除します', shown.length)
+          : zones.at || zones.rec ? t('ゾーンはクリック、点のコートはドラッグすると、その範囲のセットだけを表にします。両方選ぶと、両方に当てはまるセットです') : t('どちらのコートもドラッグすると、その範囲のセットだけを表にします。両方選ぶと、両方に当てはまるセットです')}</p>
         </>}
         <div className="analysis-pair">
             <table className="analysis-table">

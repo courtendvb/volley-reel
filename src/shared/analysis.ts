@@ -7,7 +7,7 @@ import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'defence' | 'block' | 'chrono' | 'setShift' | 'setDist' | 'winProb' | 'winFactors'
 // The tabs' order: winning and losing as a whole first, then as a rally runs: serve, reception, attack and sets, defence.
 export const ANALYSIS_REPORTS: AnalysisReportId[] = ['winFactors', 'winProb', 'pointError', 'sideOut', 'rotation', 'runs', 'serve', 'recAttack', 'attackDetail', 'setDist', 'chrono', 'setShift', 'defence', 'block']
-export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'chrono', 'setDist']
+export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'chrono']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.
 export const percent = (n: number, of: number, places = 0) => (of ? `${((n / of) * 100).toFixed(places)}${places ? '' : '%'}` : '')

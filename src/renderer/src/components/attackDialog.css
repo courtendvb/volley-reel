@@ -59,6 +59,10 @@
 .rc-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); font-variant-numeric: tabular-nums; }
 .rc-badge { min-width: 22px; padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--primary-fill); color: #fff; font-size: var(--fs-label); line-height: 20px; text-align: center; }
 .rc-badge.candidate { background: var(--sub); color: var(--surface); }
+.rc-note { padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-label); color: var(--sub); }
+.attack-choice .rc-side:fullscreen { padding: var(--space-5); background: var(--surface); }
+.rc-side:fullscreen .rc-video { flex: 1; min-height: 0; }
+.rc-side:fullscreen .rc-video video { height: 100%; }
 .rc-video { position: relative; }
 .rc-video video { display: block; width: 100%; height: var(--view); object-fit: contain; background: #000; border-radius: var(--radius-md); }
 .rc-video p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: #E2E8F0; pointer-events: none; }

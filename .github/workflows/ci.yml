@@ -1,5 +1,6 @@
-# Type check, unit tests and a production build on every push and pull request. Windows, like the
-# app's users; Electron's own binary isn't needed for any of these, so it isn't downloaded.
+# Type check, unit tests and a production build on every push and pull request, then the app packed as for a
+# release and started (scripts/start-check.mjs). Windows, like the app's users. Electron's own binary isn't needed
+# by npm ci, so it isn't downloaded there; the packing gets its copy, kept between runs.
 name: CI
 on:
   push:
@@ -20,3 +21,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: packing-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm run check:start
+        timeout-minutes: 8

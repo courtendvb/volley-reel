@@ -58,6 +58,9 @@ export async function assertNotInUse(outputs: readonly (string | null)[]): Promi
   }
 }
 
+// Callers must surface incomplete recovery even when the user requested cancellation.
+export class OutputRecoveryError extends Error {}
+
 // The first file is the video. Replace it last so its path never disappears during publication.
 // If rollback itself fails, leave the backups beside the outputs for recovery, never delete them.
 // tries: how often a file that is held open is tried again (store.ts: retryBusy).
@@ -95,17 +98,27 @@ export async function publishFiles(files: readonly { staged: string; target: str
     await move(video.staged, video.target)
   } catch (error) {
     const failures: string[] = []
+    let retryLost = false
     for (const e of sidecars.reverse()) {
       if (!e.published) continue
       try {
-        // Keep the staged file available for a retry under another name.
-        await retryBusy(() => rename(e.target, e.staged))
-        if (e.hadOld) await retryBusy(() => rename(e.backup, e.target))
+        if (e.hadOld) {
+          // Do not move the current file out of the way. Even a failed retry copy must
+          // not prevent the old file from being restored in one rename.
+          try {
+            await retryBusy(() => copyFile(e.target, e.staged, constants.COPYFILE_EXCL))
+          } catch { retryLost = true }
+          await retryBusy(() => rename(e.backup, e.target))
+        } else {
+          await retryBusy(() => rename(e.target, e.staged))
+        }
       } catch {
         failures.push(e.hadOld ? e.backup : e.target)
       }
     }
-    if (failures.length) throw new Error(`${(error as Error).message}\n${t('元のファイルを戻せませんでした。次のファイルを確認してください: {0}', failures.join(', '))}`)
+    if (failures.length) throw new OutputRecoveryError(`${(error as Error).message}\n${t('元のファイルを戻せませんでした。次のファイルを確認してください: {0}', failures.join(', '))}`)
+    // A numbered retry must never pick up a missing or unrelated staged file.
+    if (retryLost && isBusy(error)) throw new Error((error as Error).message)
     throw error
   } finally {
     await Promise.all(backups.filter(e => !e.published).map(e => rm(e.backup, { force: true }).catch(() => {})))

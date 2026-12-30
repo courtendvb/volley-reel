@@ -5,8 +5,8 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { MarkPatch } from '../shared/serveMark'
 import type { Match, Play } from '../shared/types'
-import { scoutSpot, serveFix, serveItems, servesHaveClicks, serveValues, type ServeEdit, type ServeItem } from './serveRead.ts'
-import { START_ZONES, startZone } from './serveStart.ts'
+import { readPath, scoutSpot, serveFix, serveItems, servesHaveClicks, serveValues, type ServeEdit, type ServeItem } from './serveRead.ts'
+import { START_ZONES } from './serveStart.ts'
 import { spotIn, validPlace, zoneOfSpot, type CodeFix, type Spot } from './setPlace.ts'
 import { HalfCourt, TrackVideo, useKeys } from './TrackStage'
 import { useReceptionRows } from './useReceptionSpots.ts'
@@ -32,7 +32,9 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
   const [draft, change] = useServeDraft(match.id)
   const clicks = useMemo(() => servesHaveClicks(m.d), [m.d])
   const fps = useMemo(() => (match.court ? serveItems(m.d, match.serveMarks, {}).filter(i => i.kind !== 'marked').map(i => i.play.fingerprint) : []), [m.d, match.serveMarks, match.court])
-  const { reads, error } = useServeReads(match.id, fps, picked)
+  // One marked already is read too once it is looked at: its times stand, but its path may still be wanted.
+  const ask = useMemo(() => (match.court && picked && !fps.includes(picked) ? [...fps, picked] : fps), [fps, picked, match.court])
+  const { reads, error } = useServeReads(match.id, ask, picked)
   const { running } = useReceptionRows([match.id])
   const every = useMemo(() => serveItems(m.d, match.serveMarks, reads), [m.d, match.serveMarks, reads])
 
@@ -74,8 +76,7 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
   const near = !item || !match.court || nearSide(match.court, item.reception) === item.reception.side
   const spot = v && validPlace(v.zone) ? spotIn(v.zone, v.spot ?? (item ? scoutSpot(item) : null)) : null
   const hit = v?.hit ?? (item ? scout(item) : 0), touch = v?.touch ?? hit + 1
-  const seen = item?.read?.spot ?? null, seenZone = seen ? zoneOfSpot(seen) : ''
-  const stood = item?.read?.start ? startZone(item.read.start.u) : ''
+  const path = item ? readPath(item, mine || undefined) : null
   const serverNear = !item || !match.court || nearSide(match.court, item.play) === item.play.side
   const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
   const time = (i: ServeItem, sec: number | undefined, own: boolean) => <td className={`num${own ? ' mine' : ''}`}>{sec === undefined ? <span className="track-none">–</span> : signed(sec - scout(i))}</td>
@@ -143,9 +144,8 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
                   <span className="field-label">{t('打った位置')}</span>
                   {/* As the video shows them: a server on the far side has zone 1 at the picture's left. */}
                   <span className="segmented" role="radiogroup" aria-label={t('打った位置')}>
-                    {(serverNear ? START_ZONES : [...START_ZONES].reverse()).map(z => <button key={z} role="radio" aria-checked={v.start === z} className={v.start === z ? 'on' : ''} onClick={() => edit(item, { start: z })}>{z}</button>)}
+                    {(serverNear ? START_ZONES : [...START_ZONES].reverse()).map(z => <button key={z} role="radio" aria-checked={v.start === z} className={v.start === z ? 'on' : ''} onClick={() => edit(item, { start: z, startU: undefined })}>{z}</button>)}
                   </span>
-                  {stood && stood !== v.start && <button onClick={() => edit(item, { start: stood })} title={t('打つ約1秒前に立っていた所です。隣のゾーンになることもあります')}>{t('映像の位置 {0}', stood)}</button>}
                 </div>
                 <div className="track-change">
                   <span className="field-label">{t('受けた位置')}</span>
@@ -154,7 +154,7 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
                   <input className={!v.zone || validPlace(v.zone) ? '' : 'bad'} aria-label={t('レセプションの位置')} value={v.zone} maxLength={2} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) { take(); e.currentTarget.blur() } }}
                     onChange={e => edit(item, { zone: e.target.value.toUpperCase(), spot: v.spot })} />
                   <button disabled={!fix(item)} onClick={take} title={t('書き込む方に入れて、次のサーブへ (Enter)')}>{t('選んで次へ')}</button>
-                  {seen && seenZone !== v.zone && <button onClick={() => put(seen)} title={t('映像で受けた人の足元があった所です。1m以上ずれることもあります')}>{t('映像の位置 {0}', seenZone)}</button>}
+                  {path && <button onClick={() => edit(item, path.edit)} title={t('打つ約1秒前に立っていた所と、受けた人の足元があった所を入れます。打った位置は隣のゾーンに、受けた位置は1m以上ずれることもあります')}>{t('映像の軌道 {0} → {1}', path.from || '–', path.to || '–')}</button>}
                   {mine && <button className="link" onClick={() => change(d => withoutPlays(d, new Set([fp(item)])))}>{t('読み取りに戻す')}</button>}
                 </div>
                 {v.hit !== undefined && v.touch !== undefined && v.touch <= v.hit && <p className="error">{t('タッチがヒットより前です')}</p>}

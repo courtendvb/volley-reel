@@ -2036,6 +2036,53 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 
 /* 時系列の配分: a column per rotation of small courts, the newest at the top. */
 .chrono-bar { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
+/* セット配分, laid out as the other reports: a line of controls, the conditions in two columns, the courts, the tables. */
+.setdist { display: flex; flex-direction: column; gap: var(--space-6); align-items: stretch; max-width: 1120px; }
+.setdist > * { flex: none; }
+.setdist-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); }
+.setdist-bar label { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--sub); font-size: var(--fs-label); }
+.setdist-matches { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--sub); font-size: var(--fs-label); }
+.setdist-matches .check-picker { flex: none; width: 240px; }
+.setdist-total { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.setdist-settings { border-block: 1px solid var(--border); padding-block: var(--space-4); }
+.setdist-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); }
+.setdist-title h4 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
+.setdist-conds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-7); }
+.setdist-group { display: flex; align-items: center; gap: var(--space-4); min-height: var(--control-md); }
+.setdist-group > span { flex: none; width: 10em; color: var(--sub); font-size: var(--fs-label); }
+.setdist .segmented { flex-wrap: wrap; }
+.setdist-conds .segmented button { min-width: 34px; }
+.setdist-who { margin-top: var(--space-4); }
+.setdist-who summary { cursor: pointer; font-size: var(--fs-title); font-weight: 600; }
+.setdist-who summary span { margin-left: var(--space-5); color: var(--primary); font-size: var(--fs-label); }
+.setdist-who[open] summary { margin-bottom: var(--space-4); }
+.setdist-six { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+.setdist-six .setdist-title span { color: var(--sub); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.setdist-court.still { cursor: default; }
+.setdist-slots { display: flex; flex-direction: column; gap: var(--space-3); }
+.setdist-group select { flex: 1; min-width: 0; }
+/* A marked track with two handles; the padding keeps the handles and end numbers inside it. */
+.setdist-range { flex: 1; min-width: 0; padding: 0 9px; height: 40px; touch-action: none; user-select: none; cursor: pointer; }
+.setdist-track { position: relative; height: 4px; margin-top: 11px; background: var(--border); }
+.setdist-track i { position: absolute; top: 0; bottom: 0; background: var(--text); }
+.setdist-track em { position: absolute; top: 9px; width: 1px; height: 4px; background: var(--faint); font-style: normal; }
+.setdist-track em.major, .setdist-track em.zero { display: flex; justify-content: center; height: 7px; line-height: 1; padding-top: 9px; font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.setdist-track em.zero { color: var(--text); font-weight: 700; background: var(--text); }
+.setdist-track b { position: absolute; top: -6px; width: 8px; height: 16px; margin-left: -5px; border-radius: 2px; background: var(--surface); border: 1.5px solid var(--text); cursor: grab; }
+.setdist-range-value { flex: none; width: 10em; white-space: nowrap; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-3); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.setdist-row { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: stretch; }
+.setdist-side { width: 420px; }
+.setdist-rec { width: 250px; }
+.setdist-side .hint, .setdist-rec .hint { margin: var(--space-3) 0 0; }
+.setdist-court { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
+.setdist-floor { fill: var(--surface); stroke: var(--faint); stroke-width: 1.5; }
+.setdist-front { fill: var(--soft); }
+.setdist-line { stroke: var(--faint); }
+.setdist-net { stroke: var(--text); stroke-width: 3; }
+.setdist-label { stroke: var(--surface); stroke-width: 5px; paint-order: stroke; }
+.setdist-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: var(--space-3); }
+.analysis-table td.setdist-high { color: #dc2626; font-weight: 700; }
+.analysis-table td.setdist-low { color: #2563eb; }
 .chrono-cols { display: grid; grid-template-columns: repeat(6, minmax(100px, 1fr)); gap: var(--space-3); align-items: start; }
 .chrono-col { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
 .chrono-col h4 { margin: 0; }

@@ -23,6 +23,8 @@ export const EN: Record<string, string> = {
   "再選定": "Reselect",
   "奥から手前を優先": "Prefer plays towards the camera",
   "対戦を優先するチーム": "Prefer games against",
+  "直接対戦の割合 %": "Direct meetings %",
+  "入れる本数のうち、直接対戦から先に選ぶ割合。足りない分はほかの試合で埋めます": "Share of the clips picked from direct meetings first. Other matches fill what is missing",
   "変更は再選定で反映します": "Reselect to apply changes",
   "該当するアタックがありません": "No matching attacks",
   "アタックだけのマーカーを選んでください": "Choose a marker with attacks only",

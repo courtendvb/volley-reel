@@ -2138,7 +2138,7 @@ export function App() {
       {rallyCutLib && library && !project && <RallyCutDialog where="library" matches={library.matches.filter(m => m.id === rallyCutLib)} matchId={rallyCutLib} reels={[]} boards={boardsFor}
         onMoveClips={noClips} onMade={refreshLibrary} onClose={() => setRallyCutLib(null)} />}
       {presetOpen && <PresetDialog serveStep={(rows, back) =>
-        <ServeRoster rows={rows} dvws={dvws} matches={matches} role={presetLook.roleOf} close={back}
+        <ServeRoster rows={rows} dvws={dvws} matches={matches} target={settings?.ourTeamCodes[0] ?? ''} role={presetLook.roleOf} close={back}
           make={(name, scenes) => { addMadeVideo(name, scenes, {}); setPresetOpen(false) }} />}
         attackStep={(rows, back) =>
         <AttackRoster rows={rows} matches={matches}

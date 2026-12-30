@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { codeWithClickZones, pointOf, zoneOfClick } from '../shared/codeEdit'
 import type { Play } from '../shared/types'
-import { readNext, serveFix, serveItems, serveValues, type ServeRead } from './serveRead'
+import { readNext, readPath, serveFix, serveItems, serveValues, type ServeRead } from './serveRead'
 
 const play = (id: number, code: string, rallyId: number, end = '', start = '') => ({
   id, code, rallyId, fingerprint: `f${id}`, line: id, skill: code[3], side: code[0], jersey: Number(code.slice(1, 3)), time: id,
@@ -69,6 +69,24 @@ describe('serves to check', () => {
     expect(serveValues(item(seen)).start).toBe('1')
     const blank = item(seen, {}, play(0, '*04SM-~~~~8D', 0))
     expect(serveFix(blank, undefined, both)!.codes.map(c => c.to)).toEqual(['*04SM-~~~98D']) // the reception has its own
+  })
+
+  it('takes the path read from the video, both ends at once, at the very spots', () => {
+    const i = item({ ...read, start: { u: 0.65 } }), path = readPath(i)!
+    expect([path.from, path.to]).toEqual(['9', '5C'])
+    const codes = serveFix(i, path.edit, both)!.codes
+    expect(codes.map(c => c.to)).toEqual(['*04SM-~~~95C', 'a11RM+~~~95CL'])
+    expect(pointOf(codes[0].start)!.u).toBeCloseTo(0.65, 1)
+    expect(pointOf(codes[0].start)!.u).toBeLessThan(0.69) // not the zone's middle, 0.7
+    expect(pointOf(codes[1].start)!.u).toBeCloseTo(0.1, 1)
+    expect(readPath(i, path.edit)).toBeNull() // taken
+  })
+
+  it('takes only the end that differs, and gives a marked serve its path without touching the times', () => {
+    const i = item({ ...read, start: { u: 0.95 } }, { f0: { hit: 9, touch: 10 } }), path = readPath(i)!
+    expect(path.edit).toEqual({ zone: '5C', spot: read.spot })
+    expect(serveFix(i, path.edit, both)).toMatchObject({ mark: null, codes: [{ to: '*04SM-~~~15C' }, { to: 'a11RM+~~~15CL' }] })
+    expect(readPath(item(null))).toBeNull()
   })
 
   it('writes nothing that is not in order', () => {

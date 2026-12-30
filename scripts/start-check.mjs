@@ -84,10 +84,10 @@ async function start(exe) {
 }
 
 // The process that reads the video (src/main/modelProcess.ts) loads from inside the asar and answers. There is no
-// model to open here, so what it answers is that.
+// model to open here, so what it answers is that. (In plain JSON: Node here and Electron's differ in the other form.)
 async function readingProcess(exe, asar) {
   if (!existsSync('src/main/modelHost.ts')) return []
-  const p = fork(join(asar, 'out', 'main', 'modelHost.js'), [], { execPath: exe, execArgv: [], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, serialization: 'advanced', stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
+  const p = fork(join(asar, 'out', 'main', 'modelHost.js'), [], { execPath: exe, execArgv: [], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
   let err = ''
   p.stderr.on('data', b => { err += b })
   p.send({ id: 1, setup: { kind: 'people', from: join(asar, 'package.json'), model: 'none', plain: 'none', threads: 1, cpu: true } }, () => {})

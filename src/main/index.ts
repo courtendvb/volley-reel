@@ -11,7 +11,7 @@ import { folderName, uniqueName } from '../shared/folderName'
 import { cleanLook, type VideoLook } from '../shared/videoLook'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, app, clipboard, dialog, ipcMain, nativeImage, protocol, safeStorage, shell, utilityProcess } from 'electron'
+import { BrowserWindow, app, clipboard, dialog, ipcMain, nativeImage, protocol, safeStorage, shell } from 'electron'
 import { APP_NAME } from '../shared/edition'
 import { Account, AccountFailure, ENFORCED, LEASE_PUBLIC_KEY } from './account'
 import { FREE_MATCHES, WEB_ADMIN_URL, WEB_URL, type PortalResult, type TeamAction } from '../shared/account'
@@ -44,7 +44,7 @@ import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { ffmpegBin } from './ffmpegPath'
-import { modelsRunning, modelsStopping, onModelTrouble, setModelLauncher, stopModels } from './modelProcess'
+import { modelsRunning, modelsStopping, onModelTrouble, processHost, setModelLauncher, stopModels } from './modelProcess'
 import { ballModel, canReadServes, readSides } from './serveSides'
 import { CompareStore } from './compare'
 import { Project } from './project'
@@ -114,7 +114,6 @@ let win: BrowserWindow | null = null
 const onlyCopy = !app.isPackaged || app.requestSingleInstanceLock()
 if (!onlyCopy) app.exit(0)
 else app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.focus() })
-const READING = 'SyncScout reading' // the processes that read the video (modelProcess.ts), as the task manager names them
 // What goes wrong goes to error.log (errorLog.ts). A development run, which shares the folder, has its own.
 const errors = new ErrorLog(join(app.getPath('logs'), app.isPackaged ? 'error.log' : 'error-dev.log'))
 if (onlyCopy) { // the second copy, on its way out, is not a run
@@ -124,16 +123,9 @@ if (onlyCopy) { // the second copy, on its way out, is not a run
 process.on('uncaughtExceptionMonitor', e => errors.write('main', e)) // only listens: what follows (Electron's message) stays as it was
 process.on('unhandledRejection', e => { console.error(e); errors.write('main promise', e) })
 // The graphics process and the like: Chromium starts them again by itself.
-// The ones that read the video tell for themselves, and are ended on purpose too.
-app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && d.name !== READING) errors.write('process gone', `${d.type} ${d.name ?? ''} ${d.reason} ${d.exitCode}`) })
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') errors.write('process gone', `${d.type} ${d.name ?? ''} ${d.reason} ${d.exitCode}`) })
 onModelTrouble(what => { console.warn(`[reading] ${what}`); errors.write('reading', what) })
-setModelLauncher(() => {
-  const p = utilityProcess.fork(join(__dirname, 'modelHost.js'), [], { serviceName: READING })
-  return {
-    postMessage: m => p.postMessage(m), onMessage: cb => { p.on('message', cb) }, onGone: cb => { p.on('exit', code => cb(`ended (${code})`)) },
-    end: () => { p.kill() },
-  }
-})
+setModelLauncher(() => processHost(join(__dirname, 'modelHost.js')))
 let account: Account // made when the app is ready (it needs the user data folder)
 // Exports, imports and new projects ask first (shared/account.ts: gate); a yes until accounts are on.
 const mayExport = () => {

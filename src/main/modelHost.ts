@@ -3,7 +3,7 @@
 // Built as a file of its own (electron.vite.config.ts); outside Electron the same file runs as a thread.
 // It is told first which model to open, then given inputs, which it takes one at a time.
 import { createRequire } from 'node:module'
-import { parentPort as threadPort } from 'node:worker_threads'
+import { isMainThread, parentPort as threadPort } from 'node:worker_threads'
 import type { InferenceSession, Ort, ModelSetup } from './modelProcess.ts'
 
 type Work = (input: Uint8Array) => Promise<unknown>
@@ -89,8 +89,8 @@ async function open(setup: ModelSetup): Promise<{ work: Work; cpu: boolean }> {
   return { work: KINDS[setup.kind](ort, s, setup), cpu }
 }
 
-const processPort = process.parentPort as typeof process.parentPort | undefined // Electron's, in a process of its own
-const answer = (m: unknown) => (processPort ?? threadPort)?.postMessage(m)
+const alone = isMainThread // in a process of its own, else a thread
+const answer = (m: object) => { if (alone) process.send?.(m); else threadPort?.postMessage(m) }
 let work: Work | null = null
 async function take(m: { id: number; setup?: ModelSetup; input?: Uint8Array }): Promise<void> {
   const { id } = m
@@ -100,5 +100,9 @@ async function take(m: { id: number; setup?: ModelSetup; input?: Uint8Array }): 
   } catch (e) { answer({ id, error: String((e as Error).message || e) }) }
 }
 let line = Promise.resolve()
-if (processPort) processPort.on('message', e => { line = line.then(() => take(e.data)) })
-else threadPort?.on('message', m => { if (m === 'stop') threadPort?.close(); else line = line.then(() => take(m)) }) // a thread ends by itself; a process is just ended
+if (alone) {
+  process.on('message', m => { line = line.then(() => take(m as Parameters<typeof take>[0])) })
+  // The app is gone, perhaps without a word. Ended outright, not by winding down through the graphics runtime:
+  // what is left behind would hold memory and the files an update has to replace.
+  process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'))
+} else threadPort?.on('message', m => { if (m === 'stop') threadPort?.close(); else line = line.then(() => take(m)) }) // a thread ends by itself

@@ -5,6 +5,7 @@
 // A process that ends, answers with an error or doesn't answer is replaced and given the same input again. When
 // that happens twice running on the graphics chip, or now and again but too often, the model goes on with the
 // processor until the app is closed: slower, but it gets there. On the processor it gives up after the second.
+import { fork } from 'node:child_process'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { t } from '../shared/i18n.ts'
@@ -28,6 +29,23 @@ export interface Host {
   onGone(cb: (why: string) => void): void
   end(): void
   busy?(on: boolean): void // a thread at rest doesn't keep a script or a test from ending
+}
+
+// `file` (modelHost.js) in a process of its own: this same program, started as plain Node. Not Electron's
+// utilityProcess, which gives its script no word when the app is gone (modelHost.ts: 'disconnect').
+export function processHost(file: string): Host {
+  const p = fork(file, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, execArgv: [], serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true })
+  let gone = false
+  return {
+    postMessage: m => { p.send(m as object, () => {}) }, // one that can't be sent: its end is heard of below
+    onMessage: cb => { p.on('message', m => cb(m as Parameters<typeof cb>[0])) },
+    onGone: cb => {
+      const once = (why: string) => { if (!gone) { gone = true; cb(why) } }
+      p.on('error', e => { if (p.pid === undefined) once(String(e)) }) // it never started
+      p.on('exit', (code, signal) => once(`ended (${signal ?? code})`))
+    },
+    end: () => { p.kill('SIGKILL') },
+  }
 }
 
 // Outside Electron (tests, scripts): a thread. index.ts puts a real process in its place.

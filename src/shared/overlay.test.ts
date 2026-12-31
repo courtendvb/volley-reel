@@ -51,8 +51,23 @@ describe('the points before a rally', () => {
 })
 
 describe('scoreboard data', () => {
+  it('gives both rotations at the serve, ours on the left, and who serves', () => {
+    const d = parseDVW(`[3TEAMS]
+OPP;OPPONENT;;;;
+HTH;HIROSHIMA;;;;
+[3SCOUT]
+*09SQ-~~~16A;;;;;;;;1;1;4;1;100;;
+a01RQ#~~~16AR;;;;;;;;1;1;4;1;102;;
+ap00:01;;;;;;;;1;1;4;1;110;;
+a02SQ#~~~16A;;;;;;;;1;1;3;1;120;;
+ap00:02;;;;;;;;1;1;3;1;130;;
+`)
+    expect(scoreboardData(d, d.plays[1], OURS).rot).toEqual({ left: 4, right: 1, serving: 'R' }) // on the reception too
+    expect(scoreboardData(d, d.plays[2], OURS).rot).toEqual({ left: 3, right: 1, serving: 'L' })
+    expect(scoreboardData(d, d.plays[2], []).rot).toEqual({ left: 1, right: 3, serving: 'R' })
+  })
   it('puts our team on the left even when we are away, with the score before the rally', () => {
-    expect(scoreboardData(D, D.plays[2], OURS)).toEqual({ left: 'HTH', right: 'OPP', ptsL: 1, ptsR: 0, setsL: 0, setsR: 0, winner: 'L', points: [{ side: 'L', n: 1 }] })
+    expect(scoreboardData(D, D.plays[2], OURS)).toEqual({ left: 'HTH', right: 'OPP', ptsL: 1, ptsR: 0, setsL: 0, setsR: 0, winner: 'L', rot: { left: 1, right: 1, serving: 'L' }, points: [{ side: 'L', n: 1 }] })
   })
 
   it('carries sets won and the rally winner per side', () => {

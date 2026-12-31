@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TELOP_LOOKS, lookTheme, winForm, type Anchor, type BoardPoint, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
+import { type BoardRotation, TELOP_LOOKS, lookTheme, winForm, type Anchor, type BoardPoint, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
 import { cardBackground, drawCaption, drawParts, figuresPart, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
@@ -164,7 +164,14 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
 
             {tab === 'parts' && <>
               {part('scoreboard', t('スコアボード'), [t('スコアボードの位置'), t('スコアボードのサイズ')], undefined,
-                <><div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}</div>
+                <><div className="filter-row indent">{check(t('セット数'), s.scoreboard.showSets, v => set('scoreboard', { showSets: v }))}
+                  <label className="check" title={t('ラリーごとに、サーブ側を S4、レセプション側を R1 のように出す（数字はセッターの位置）')}>{t('ローテ番号（S4・R1）')}
+                    <select value={s.scoreboard.rotation ?? ''} onChange={e => set('scoreboard', { rotation: (e.target.value || undefined) as BoardRotation | undefined })}>
+                      <option value="">{t('ローテ番号なし')}</option>
+                      <option value="chip">{t('点数の隣')}</option>
+                      <option value="ends">{t('ボードの両端')}</option>
+                      <option value="tabs">{t('チーム名の下のタブ')}</option>
+                    </select></label></div>
                 <div className="filter-row indent">
                   {check(t('接戦はサーブ前に強調'), s.scoreboard.pulse, v => set('scoreboard', { pulse: v }))}
                   {s.scoreboard.pulse && <>

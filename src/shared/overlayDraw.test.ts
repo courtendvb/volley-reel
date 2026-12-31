@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type TelopLook } from './overlay'
+import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type BoardRotation, type TelopLook } from './overlay'
 import { drawParts, figuresPart, drawTitleCard, maxTitleScale, type ScreenParts } from './overlayDraw'
 
 // A 2D context that does nothing but measure text (0.5 × font px per character) and note where
@@ -310,5 +310,31 @@ describe('the score progress', () => {
   it('stands above the win probability monitor', () => {
     const box = draw({ winProb: { enabled: true, monitor: true } }).box
     expect(box.y + box.h).toBeLessThanOrEqual(720 * 0.75)
+  })
+})
+
+describe('the rotations on the scoreboard', () => {
+  const board = { left: 'HTH', right: 'OPP', ptsL: 12, ptsR: 10, setsL: 1, setsR: 0, winner: null, rot: { left: 4, right: 1, serving: 'L' as const } }
+  const draw = (rotation: BoardRotation | undefined, scoreboard: ScreenParts['scoreboard'] = board) => {
+    const { ctx, texts } = paintCtx(), boxes: { x: number; y: number; w: number; h: number }[] = []
+    const o = overlaySettings({ scoreboard: { ...DEFAULT_OVERLAY.scoreboard, rotation } })
+    drawParts(ctx, 1280, 720, { scoreboard }, o, lookTheme(o), undefined, boxes)
+    return { texts: texts.map(t => t.s).join(''), box: boxes[0] }
+  }
+  const plain = draw(undefined)
+  it('is off until chosen, and adds nothing for a file without rotations', () => {
+    expect(plain.texts).not.toContain('S4')
+    for (const r of ['chip', 'ends', 'tabs'] as const) expect(draw(r, { ...board, rot: undefined })).toEqual(plain)
+  })
+  it('shows S and R with the numbers, its place counted in the board', () => {
+    for (const r of ['chip', 'ends', 'tabs'] as const) {
+      expect(draw(r).texts).toContain('S4')
+      expect(draw(r).texts).toContain('R1')
+      expect(draw(r, { ...board, rot: { ...board.rot, serving: 'R' } }).texts).toContain('R4')
+    }
+    expect(draw('chip').box.w).toBeGreaterThan(plain.box.w)
+    expect(draw('ends').box.w).toBeGreaterThan(draw('chip').box.w)
+    expect(draw('tabs').box.w).toBe(plain.box.w)
+    expect(draw('tabs').box.h).toBeGreaterThan(plain.box.h)
   })
 })

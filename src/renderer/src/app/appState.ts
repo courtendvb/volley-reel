@@ -44,7 +44,7 @@ export function missingOf(r: Reel, dvws: Record<string, ParsedDVW>): Set<string>
 export function overlaySample(d: OverlayData | null, r: Reel | null) {
   const m = r?.groupOrder.find(g => r.groups[g].length) ?? 1
   return {
-    scoreboard: d?.scoreboard ?? { left: 'HTH', right: 'OPP', ptsL: 17, ptsR: 9, setsL: 1, setsR: 0, winner: 'L' as const },
+    scoreboard: d?.scoreboard ?? { left: 'HTH', right: 'OPP', ptsL: 17, ptsR: 9, setsL: 1, setsR: 0, winner: 'L' as const, rot: { left: 4, right: 1, serving: 'L' as const } },
     caption: d?.caption ?? { number: 1, name: 'PLAYER', line: 'SERVE · ACE' },
     card: { marker: m, name: r?.markerNames[m] ?? '', match: null },
   }

@@ -30,13 +30,17 @@ export const TELOP_LOOKS: { look: TelopLook; name: string }[] = [
 ]
 export type LookTheme = OverlayTheme & { look?: TelopLook }
 
+// Where the scoreboard shows each team's rotation at the serve (S4: serving, R1: receiving): a chip by
+// the score, a block at each end, or a tab under each team's plate.
+export type BoardRotation = 'chip' | 'ends' | 'tabs'
+
 export interface OverlaySettings {
   theme: OverlayTheme
   look?: TelopLook // missing = slant
   // Where the telops' colors come from. Missing: the project's 配色, with each team's color (the
   // library's) as the accent of its telops. 'video': this video's own 配色 (theme), for every team.
   palette?: 'video'
-  scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean; pulse: boolean; pulseFrom: number; pulseGap: number } // pulse: swells before a serve once a team has pulseFrom points and they are within pulseGap
+  scoreboard: { enabled: boolean; anchor: Anchor; scale: number; showSets: boolean; pulse: boolean; pulseFrom: number; pulseGap: number; rotation?: BoardRotation } // rotation: missing = not shown. pulse: swells before a serve once a team has pulseFrom points and they are within pulseGap
   // photo: the player's photo from the player packs, above a caption at the bottom (below one at the top).
   playerCaption: { enabled: boolean; anchor: Anchor; scale: number; showNumber: boolean; showName: boolean; showSkill: boolean; showEvaluation: boolean; photo: boolean; showStats?: boolean; showTypes?: boolean } // showStats / showTypes: the figures inside the caption
   // The same figures on a plate of their own, placed apart from the caption: the statistics, the type shares (typeShare.ts) or both.
@@ -196,6 +200,7 @@ export interface ScoreboardData {
   ptsL: number; ptsR: number
   setsL: number; setsR: number
   winner: 'L' | 'R' | null // who took this rally
+  rot?: { left: number; right: number; serving: 'L' | 'R' } // both rotations at the serve (the DVW's: where the setter stands); missing: the file has none
   colorL?: string; colorR?: string // each team's color (the library's), #RRGGBB: a stripe on its plate
   lineup?: LineupData | null // who is on court (the lineups at the serve); missing: the file has none
   burned?: boolean // the video already shows the board (a rally cut made with it): its place is kept, nothing drawn
@@ -288,11 +293,15 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
   const [home, away] = dvw.teams
   const rally = play.rallyId !== null ? dvw.rallies[play.rallyId] : null
   const won = rally?.wonBy ?? null
+  const serve = rally ? dvw.plays.find(p => p.rallyId === rally.id && p.skill === 'S') : undefined
+  const isRot = (n: number | null | undefined): n is number => !!n && n >= 1 && n <= 6
+  const hr = serve?.homeRot, ar = serve?.awayRot
   return {
     left: (homeLeft ? home : away).code, right: (homeLeft ? away : home).code,
     ptsL: homeLeft ? play.score.home : play.score.away, ptsR: homeLeft ? play.score.away : play.score.home,
     setsL: homeLeft ? play.setsBefore.home : play.setsBefore.away, setsR: homeLeft ? play.setsBefore.away : play.setsBefore.home,
     winner: won === null ? null : (won === '*') === homeLeft ? 'L' : 'R',
+    ...(serve && isRot(hr) && isRot(ar) ? { rot: { left: homeLeft ? hr : ar, right: homeLeft ? ar : hr, serving: (serve.side === '*') === homeLeft ? 'L' as const : 'R' as const } } : {}),
     ...(rally?.court?.home.length === 6 && rally.court.away.length === 6
       ? { lineup: { left: { code: (homeLeft ? home : away).code, jerseys: homeLeft ? rally.court.home : rally.court.away }, right: { code: (homeLeft ? away : home).code, jerseys: homeLeft ? rally.court.away : rally.court.home },
           ...(fit ? { near: (nearSide(fit, play) === '*') === homeLeft ? 'left' as const : 'right' as const } : {}) } }

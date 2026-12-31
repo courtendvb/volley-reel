@@ -51,7 +51,8 @@ export interface OverlaySettings {
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
   // The set's last points as tiles, a row (halfway up a side: a column) for each team (drawProgress).
-  progress: { enabled: boolean; anchor: Anchor; scale: number }
+  // whole: every point of the set, in smaller tiles; missing: the last PROGRESS_POINTS.
+  progress: { enabled: boolean; anchor: Anchor; scale: number; whole?: boolean }
   // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
   // monitor: across the bottom of the picture instead (winMonitor), the plate's place kept for going back to it.
   winProb: { enabled: boolean; anchor: Anchor; scale: number; monitor: boolean }
@@ -211,7 +212,7 @@ export interface ScoreboardData {
   rot?: { left: number; right: number; serving: 'L' | 'R' } // both rotations at the serve (the DVW's: where the setter stands); missing: the file has none
   colorL?: string; colorR?: string // each team's color (the library's), #RRGGBB: a stripe on its plate
   lineup?: LineupData | null // who is on court (the lineups at the serve); missing: the file has none
-  points?: BoardPoint[] // the set's last PROGRESS_POINTS points before this rally, oldest first; missing: the play is in no rally
+  points?: BoardPoint[] // the set's points before this rally, oldest first; missing: the play is in no rally
   burned?: boolean // the video already shows the board (a rally cut made with it): its place is kept, nothing drawn
 }
 
@@ -328,7 +329,7 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
     ptsL: homeLeft ? play.score.home : play.score.away, ptsR: homeLeft ? play.score.away : play.score.home,
     setsL: homeLeft ? play.setsBefore.home : play.setsBefore.away, setsR: homeLeft ? play.setsBefore.away : play.setsBefore.home,
     winner: won === null ? null : (won === '*') === homeLeft ? 'L' : 'R',
-    ...(rally ? { points: pointsBefore(dvw, play).slice(-PROGRESS_POINTS).map(p => ({ side: (p.side === '*') === homeLeft ? 'L' as const : 'R' as const, n: p.n })) } : {}),
+    ...(rally ? { points: pointsBefore(dvw, play).map(p => ({ side: (p.side === '*') === homeLeft ? 'L' as const : 'R' as const, n: p.n })) } : {}),
     ...(serve && isRot(hr) && isRot(ar) ? { rot: { left: homeLeft ? hr : ar, right: homeLeft ? ar : hr, serving: (serve.side === '*') === homeLeft ? 'L' as const : 'R' as const } } : {}),
     ...(rally?.court?.home.length === 6 && rally.court.away.length === 6
       ? { lineup: { left: { code: (homeLeft ? home : away).code, jerseys: homeLeft ? rally.court.home : rally.court.away }, right: { code: (homeLeft ? away : home).code, jerseys: homeLeft ? rally.court.away : rally.court.home },

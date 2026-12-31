@@ -307,6 +307,48 @@ describe('the score progress', () => {
     const alone = draw({ progress: { anchor: 'ml' } }).box // nothing beside it: in the middle, at its own size
     expect(alone.y + alone.h / 2).toBeCloseTo(360)
   })
+  const long = (n: number) => ({ ...board, points: Array.from({ length: n }, (_, i) => ({ side: i % 2 ? 'R' as const : 'L' as const, n: (i >> 1) + 1 })) })
+  it('shows the last ten points, or the whole set when chosen', () => {
+    const numbers = (whole: boolean, anchor: 'bc' | 'mr') => draw({ progress: { anchor, whole } }, { progress: long(30) }).texts.filter(s => /^\d+$/.test(s))
+    for (const anchor of ['bc', 'mr'] as const) {
+      expect(numbers(false, anchor)).toEqual(['11', '11', '12', '12', '13', '13', '14', '14', '15', '15'])
+      expect(numbers(true, anchor)).toHaveLength(30)
+    }
+  })
+  it('gives the whole set the same room from the first point, and stays in the picture in a long one', () => {
+    for (const anchor of ['bc', 'tl', 'mr'] as const) for (const scale of [1, 1.6]) {
+      const box = (n: number) => draw({ progress: { anchor, whole: true, scale } }, { progress: long(n) }).box
+      expect(box(0)).toEqual(box(48))
+      for (const n of [48, 70]) {
+        const b = box(n)
+        expect(b.x).toBeGreaterThanOrEqual(0)
+        expect(b.y).toBeGreaterThanOrEqual(0)
+        expect(b.x + b.w).toBeLessThanOrEqual(1280)
+        expect(b.y + b.h).toBeLessThanOrEqual(720)
+      }
+    }
+  })
+  it('as a column leaves the serve speed its room under the lineup', () => {
+    const six = { code: 'HTH', jerseys: [1, 2, 3, 4, 5, 6] }
+    for (const whole of [false, true]) {
+      const { ctx } = paintCtx(), boxes: { x: number; y: number; w: number; h: number }[] = []
+      const o = overlaySettings({ scoreboard: { anchor: 'tr' }, lineup: { enabled: true, anchor: 'tr' }, serveSpeed: { anchor: 'tr' }, progress: { enabled: true, anchor: 'mr', whole } })
+      drawParts(ctx, 1280, 720, { scoreboard: board, lineup: { left: six, right: six }, speed: { kmh: 98 }, progress: long(48) }, o, lookTheme(o), undefined, boxes)
+      const [column, speed] = boxes.slice(-2)
+      expect(speed.y + speed.h).toBeLessThanOrEqual(column.y)
+    }
+  })
+  it('as the whole set\'s row covers no other part on its edge', () => {
+    const six = { code: 'HTH', jerseys: [1, 2, 3, 4, 5, 6] }
+    const parts: ScreenParts = { scoreboard: board, lineup: { left: six, right: six }, caption: { number: 1, name: 'PLAYER', line: 'SERVE' }, count: { n: 1, total: 3, marker: 1 }, speed: { kmh: 98 } }
+    for (const v of ['t', 'b'] as const) for (const monitor of [false, true]) for (const c of ['l', 'c', 'r'] as const) {
+      const { ctx } = paintCtx(), boxes: { x: number; y: number; w: number; h: number }[] = []
+      const o = overlaySettings({ scoreboard: { anchor: `${v}l` }, lineup: { enabled: true, anchor: `${v}l` }, playerCaption: { anchor: `${v}r` }, clipCount: { enabled: true, anchor: `${v}c` }, serveSpeed: { anchor: `${v}l` }, progress: { enabled: true, anchor: `${v}${c}`, whole: true }, winProb: { enabled: monitor, monitor } })
+      drawParts(ctx, 1280, 720, { ...parts, progress: long(48) }, o, lookTheme(o), undefined, boxes)
+      expect(boxes).toHaveLength(6)
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => expect(a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01).toBe(false)))
+    }
+  })
   it('stands above the win probability monitor', () => {
     const box = draw({ winProb: { enabled: true, monitor: true } }).box
     expect(box.y + box.h).toBeLessThanOrEqual(720 * 0.75)

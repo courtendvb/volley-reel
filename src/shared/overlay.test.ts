@@ -44,9 +44,9 @@ describe('the points before a rally', () => {
     expect(of(2)).toBe('R1 R2')
     expect(of(12)).toBe('')
   })
-  it('keeps the last ten, a point given without a serve among them', () => {
+  it('has every point of the set, one given without a serve among them', () => {
     expect(of(6)).toBe('R1 R2 R3 R4 R5 R6 L1')
-    expect(of(11)).toBe('R3 R4 R5 R6 L1 R7 R8 R9 R10 R11')
+    expect(of(11)).toBe('R1 R2 R3 R4 R5 R6 L1 R7 R8 R9 R10 R11')
   })
 })
 

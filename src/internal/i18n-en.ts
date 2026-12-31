@@ -94,6 +94,8 @@ export const INTERNAL_EN: Record<string, string> = {
   "サーブが見つかりません": "The serve was not found",
   "ブロック位置": "Block positions",
   "ブロック位置の印": "Block position marks",
+  "割れと移動": "Gaps and movement",
+  "跳んだブロッカーがトスから動いた距離を矢印で、2人の間が1.4m以上空いたブロックをその間を光らせて示します。間隔は体の中心どうしで測ります": "An arrow shows how far each jumping blocker moved from the set. Where two of them are 1.4 m or more apart, the space between them lights up. Measured between the middles of their bodies",
   "ブロックする前衛の3人を映像に示します。書き出しにも同じ印が入ります": "Marks the three blocking front-row players on the video. Exports have the same marks",
   "トス時": "At the set",
   "ブロックする側": "Blocking side",

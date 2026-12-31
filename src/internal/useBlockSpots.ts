@@ -4,10 +4,10 @@ import { HEAD_KINDS, PHOTO_SIZES, type HeadKind, type PhotoSize } from './headPh
 
 export const SHAPES = ['disc', 'ring', 'link', 'none'] as const // on the floor; link: rings joined by lines, with the distances
 export const LABELS = ['number', 'name', 'none'] as const
-export interface BlockView { marks: boolean; shape: (typeof SHAPES)[number]; label: (typeof LABELS)[number]; head: boolean; headKind: HeadKind; photoSize: PhotoSize } // head: a mark over each one's head, a triangle or the pack's photo
+export interface BlockView { marks: boolean; shape: (typeof SHAPES)[number]; label: (typeof LABELS)[number]; head: boolean; headKind: HeadKind; photoSize: PhotoSize; play: boolean } // play: how far the jumpers came and where the block is open (blockGap.ts); head: a mark over each one's head, a triangle or the pack's photo
 const KEY = 'vr.blockMarks'
 const listeners = new Set<(v: BlockView) => void>()
-const FIRST: BlockView = { marks: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
+const FIRST: BlockView = { marks: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium', play: true }
 export const blockView = (): BlockView => {
   try {
     const v: BlockView = { ...FIRST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<BlockView>) }

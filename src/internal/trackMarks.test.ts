@@ -8,7 +8,7 @@ import type { BlockView } from './useBlockSpots.ts'
 import type { ReceptionView } from './useReceptionSpots.ts'
 
 const rv: ReceptionView = { marks: true, nearOnly: false, follow: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
-const bv: BlockView = { marks: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
+const bv: BlockView = { marks: true, play: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
 const serve = (at: number) => ({ fp: `s${at}`, at, near: true, side: '*', outsides: [] }) as unknown as ServeTarget
 const attack = (time: number) => ({ fp: `a${time}`, time, near: true, side: '*' }) as unknown as BlockTarget
 const dot = (x: number, d: number): Dot => ({ x, d, box: [0, 0, 0, 0] })

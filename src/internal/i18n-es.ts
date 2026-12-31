@@ -94,6 +94,8 @@ export const INTERNAL_ES: Record<string, string> = {
   "サーブが見つかりません": "No se encuentra el saque",
   "ブロック位置": "Posiciones de bloqueo",
   "ブロック位置の印": "Marcas de posición de bloqueo",
+  "割れと移動": "Huecos y desplazamiento",
+  "跳んだブロッカーがトスから動いた距離を矢印で、2人の間が1.4m以上空いたブロックをその間を光らせて示します。間隔は体の中心どうしで測ります": "Una flecha muestra cuánto se movió cada bloqueador que salta desde la colocación. Si dos están a 1,4 m o más, se ilumina el espacio entre ellos. Se mide entre los centros de sus cuerpos",
   "ブロックする前衛の3人を映像に示します。書き出しにも同じ印が入ります": "Marca en el vídeo a los tres delanteros que bloquean. Las exportaciones llevan las mismas marcas",
   "トス時": "En la colocación",
   "ブロックする側": "Equipo que bloquea",

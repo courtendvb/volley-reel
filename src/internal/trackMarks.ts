@@ -1,11 +1,13 @@
 // The circles that follow the three passers and the three at the net (レセプション位置・ブロック位置の印):
 // where they are at a moment, and how they are drawn. The player and the export both draw them here, so a
 // written video looks like the screen.
-import { homography, project } from '../shared/courtGeometry.ts'
+import { homography, project, shownAbove } from '../shared/courtGeometry.ts'
+import { NET_TOP_Z } from '../shared/court.ts'
 import type { CourtFit } from '../shared/court'
 import type { PackInfo } from '../shared/pack'
 import type { ParsedDVW } from '../shared/types'
-import { follow, NET, standsAt, stepAt, TRACK_AFTER as BLOCK_AFTER, TRACK_BEFORE as BLOCK_BEFORE, type BlockRead, type BlockTarget, type Followed } from './blockSpots.ts'
+import { defendersAtNet, follow, NET, standsAt, stepAt, TRACK_AFTER as BLOCK_AFTER, TRACK_BEFORE as BLOCK_BEFORE, type BlockRead, type BlockTarget, type Followed } from './blockSpots.ts'
+import { blockPlay, gapLight, movedAt, type BlockPlay } from './blockGap.ts'
 import { headPhotoOf, PHOTO_GAP, PHOTO_RADIUS, type HeadPhotoRef, type PhotoSize } from './headPhoto.ts'
 import { COURT_W, HALF_L, SLOTS, spotAt, swapping, trackAfter, TRACK_BEFORE, type Paths, type ReceptionTrack, type ServeTarget, type Slot, type Spot, type Three } from './receptionSpots.ts'
 import type { BlockView } from './useBlockSpots.ts'
@@ -239,8 +241,11 @@ export function drawReception(ctx: Ctx, size: Size, s: ReceptionScene, time: num
 
 // ---- the three at the net
 
-export interface BlockScene { k: BlockTarget; court: CourtFit; read: BlockRead; three: Followed[] }
-export const blockScene = (k: BlockTarget, court: CourtFit, read: BlockRead): BlockScene => ({ k, court, read, three: follow(k, read.track, read.row) })
+export interface BlockScene { k: BlockTarget; court: CourtFit; read: BlockRead; three: Followed[]; play: BlockPlay }
+export const blockScene = (k: BlockTarget, court: CourtFit, read: BlockRead): BlockScene => {
+  const three = follow(k, read.track, read.row)
+  return { k, court, read, three, play: blockPlay(three, read.track, read.row, defendersAtNet(k, read.track)) }
+}
 
 const defenders = (k: BlockTarget) => (k.side === '*' ? 'a' : '*') // the side not attacking
 const blockPhoto = (s: BlockScene, jersey: number | undefined, dvw: ParsedDVW, view: BlockView, packs: PackInfo[]) =>
@@ -253,17 +258,85 @@ const blockFloor = (s: BlockScene, size: Size) => {
   return (across: number, off: number): Pt => { const q = project(h, across / NET, 0.5 + (side * off) / 18); return [q.x * size.w, q.y * size.h] }
 }
 
+// Off the net where the arrows run: on the line the circles stay at (standsAt).
+const ARROW_OFF = 0.5
+const GAP_COLOR = '#FF4D2E', GAP_OVER = 0.6 // metres the light rises over the net
+const SHOULDER = 0.25 // metres from the middle of a body to its side
+// The open part of the net: its two ends on the floor and as high as the light goes (left bottom, right bottom, right top, left top).
+const gapWall = (s: BlockScene, size: Size, g: { from: number; to: number }): Pt[] => {
+  const a = (g.from + SHOULDER) / NET, b = (g.to - SHOULDER) / NET, z = NET_TOP_Z + GAP_OVER
+  return ([[a, 0], [b, 0], [b, z], [a, z]] as const).map(([u, up]) => { const p = shownAbove(s.court.corners, size.w, size.h, u, 0.5, up); return [p.x * size.w, p.y * size.h] })
+}
+
+// Where the open part and the arrows are drawn at a moment.
+function playBox(size: Size, s: BlockScene, time: number): MarkBox | null {
+  const u = markUnit(size), floor = blockFloor(s, size), points: Pt[] = []
+  if (gapLight(s.play, time)) for (const g of s.play.gaps) points.push(...gapWall(s, size, g))
+  if (movedAt(s.play, time)) for (const m of s.play.moves) points.push(floor(m.from, ARROW_OFF), floor(m.to, ARROW_OFF))
+  if (!points.length) return null
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1])
+  return { left: Math.min(...xs) - 50 * u, right: Math.max(...xs) + 50 * u, top: Math.min(...ys) - 40 * u, bottom: Math.max(...ys) + 16 * u }
+}
+
+function drawGaps(ctx: Ctx, size: Size, s: BlockScene, time: number): void {
+  const light = gapLight(s.play, time), u = markUnit(size)
+  if (!light) return
+  for (const g of s.play.gaps) {
+    const [lb, rb, rt, lt] = gapWall(s, size, g)
+    ctx.save()
+    ctx.globalAlpha *= light
+    const shade = ctx.createLinearGradient(0, Math.max(lb[1], rb[1]), 0, Math.min(lt[1], rt[1]))
+    shade.addColorStop(0, `${GAP_COLOR}73`)
+    shade.addColorStop(1, `${GAP_COLOR}26`)
+    shape(ctx, [lb, rb, rt, lt])
+    fill(ctx, shade)
+    for (const side of [[lb, lt], [rb, rt]]) { shape(ctx, side, false); stroke(ctx, '#FFF', 2.5 * u, { alpha: 0.9 }) }
+    label(ctx, `${g.metres.toFixed(1)}m`, (lt[0] + rt[0]) / 2, Math.min(lt[1], rt[1]) - 8 * u, 24, u)
+    ctx.restore()
+  }
+}
+
+// From where each jumper stood at the set to where they went up; the metres once they are there.
+function drawMoves(ctx: Ctx, size: Size, s: BlockScene, time: number): void {
+  const now = movedAt(s.play, time), u = markUnit(size), floor = blockFloor(s, size)
+  if (!now) return
+  for (const m of s.play.moves) {
+    const way = Math.sign(m.to - m.from), color = BLOCK_COLORS[m.who]
+    // With the player, and up to the circle's edge.
+    const here = now.done < 1 ? stepAt(s.three[m.who].path, s.read.track, time).across : m.to
+    const tip = here - way * BLOCK_RADIUS
+    if ((tip - m.from) * way < 0.15) continue
+    const a = floor(m.from, ARROW_OFF), b = floor(tip, ARROW_OFF), w = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const dx = (b[0] - a[0]) / w, dy = (b[1] - a[1]) / w, head = Math.min(13 * u, w), half = 7 * u
+    const neck: Pt = [b[0] - dx * head, b[1] - dy * head]
+    ctx.save()
+    ctx.globalAlpha *= now.alpha
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    const tri: Pt[] = [b, [neck[0] - dy * half, neck[1] + dx * half], [neck[0] + dy * half, neck[1] - dx * half]]
+    shape(ctx, [a, neck], false); stroke(ctx, '#000', 8 * u, { alpha: 0.45 })
+    shape(ctx, tri); stroke(ctx, '#000', 3 * u, { alpha: 0.45 })
+    shape(ctx, [a, neck], false); stroke(ctx, color, 5 * u)
+    shape(ctx, tri); fill(ctx, color)
+    if (now.done >= 1) label(ctx, `${m.metres.toFixed(1)}m`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 10 * u, 16, u)
+    ctx.restore()
+  }
+}
+
 export function blockBox(size: Size, s: BlockScene, time: number, dvw: ParsedDVW, view: BlockView): MarkBox {
   const floor = blockFloor(s, size)
-  return boxOf(s.three.map(x => {
+  const people = boxOf(s.three.map(x => {
     const at = stepAt(x.path, s.read.track, time), on = standsAt(s.court, s.k.near, at)
     return standing(circle((dx, dy) => floor(on.across + dx, on.off + dy), BLOCK_RADIUS), floor(on.across, on.off)[0], view.head ? at.top * size.h : Infinity)
   }), dvw, view, markUnit(size))
+  return view.play ? joinBoxes(people, playBox(size, s, time))! : people
 }
 
 // Those who jump are filled in from the jump, the others fade.
 export function drawBlock(ctx: Ctx, size: Size, s: BlockScene, time: number, dvw: ParsedDVW, view: BlockView, packs: PackInfo[], photos: PhotoLookup): void {
   const { k, court, read } = s, u = markUnit(size), floor = blockFloor(s, size)
+  // Behind the circles: they and the numbers stay in front.
+  if (view.play) { drawGaps(ctx, size, s, time); drawMoves(ctx, size, s, time) }
   const jumping = time >= read.row.blockTime - JUMP_SHOWN
   const shown = s.three.map((x, i) => {
     const at = stepAt(x.path, read.track, time)

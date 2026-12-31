@@ -207,7 +207,7 @@ const frontAt = (k: BlockTarget, n: number) => k.front?.[k.near ? n : 2 - n]
 
 // x: the box's middle, of the picture's width; top, height: the box's, of the picture's height.
 export interface Step { across: number; x: number; depth: number; top: number; height: number; seen: boolean }
-export interface Followed { path: Step[]; jumped: boolean; jersey?: number } // a step a frame
+export interface Followed { path: Step[]; jumped: boolean; rose?: boolean; jersey?: number } // a step a frame; rose: seen to come up, not only counted among the scout's blockers
 
 const REACH = 0.5, SPEED = 4 // metres a blocker may be off where expected, and more a second for each one unseen
 const AT_NET = 0.5, DROPPED = [1, 2] // metres off the net the circles stay at; how far back one is before the circle goes to the feet
@@ -311,7 +311,15 @@ export function follow(k: BlockTarget, track: BlockTrack, row: Pick<BlockRow, 's
   const up = new Set(risen.length ? counted(k, risen, paths.map(path => stepAt(path, track, row.blockTime).across), rise) : [])
   // A box off the floor reads as further from (or nearer) the net: a jumper is at it.
   for (const m of up) for (const [f, p] of paths[m].entries()) if (Math.abs(track.from + f * track.step - row.blockTime) <= IN_AIR) p.depth = AT_NET
-  return paths.map((path, m) => ({ path, jumped: up.has(m), ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
+  return paths.map((path, m) => ({ path, jumped: up.has(m), rose: rise[m] >= JUMP, ...(paths.length === 3 ? number(frontAt(k, m)) : undefined) }))
+}
+
+// The defending side's people at the net in each frame, by where along it: whoever the three were taken for, one
+// of them in a gap closes it.
+export function defendersAtNet(k: BlockTarget, track: BlockTrack): number[][] {
+  if (!track.frames.length) return []
+  const { ours } = sides(k, track)
+  return track.frames.map(frame => frame.filter(p => atNet(p, -AIR, 1.5) && ours(p)).map(p => p.across))
 }
 
 // Those who jumped, held to the scout's count. A block of two is neighbours, so where the

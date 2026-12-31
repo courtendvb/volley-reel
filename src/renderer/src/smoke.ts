@@ -1,5 +1,7 @@
 // Dev self-checks (VR_SMOKE): scripted runs through the real UI that report what they saw.
 import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { blockPlay } from '../../internal/blockGap'
+import { defendersAtNet, follow } from '../../internal/blockSpots'
 import { EMPTY_FILTER, sameFilter, type PlayFilter, type PlayRef } from '../../shared/filter'
 import { winShownAt } from '../../shared/winProb'
 import { addClips, findClip, groupOf, groupRows, newReel, rangeDefaults, relink, setAnnotations, setOverlayOverride, toggleMarker, trimClip, type Clip, type ClipMode, type Group, type Marker, type Reel, type SlideSpot , markersOf } from '../../shared/reel'
@@ -1685,20 +1687,26 @@ export function installSmoke(h: SmokeHost): void {
     const matchId = res[0].matchId, m = latest.current.matches[matchId]
     const [followed, blocks] = await Promise.all([api.receptionTracked(matchId), api.blockSpotsState(matchId)])
     const have = new Set(blocks.rows.map(r => r.fp))
+    let blockAt = 0
     const serve = res.filter(r => r.matchId === matchId && r.play.skill === 'S' && followed.includes(r.play.fingerprint))[5]
-    const attack = res.filter(r => r.matchId === matchId && r.play.skill === 'A' && have.has(r.play.fingerprint))[8]
+    // An attack whose block was open and whose blockers moved, so that both are drawn.
+    let attack: PlayRef | undefined
+    for (const r of res.filter(r => r.matchId === matchId && r.play.skill === 'A' && have.has(r.play.fingerprint))) {
+      const read = await api.blockSpotsTrack(matchId, r.play.fingerprint, {}), play = blockPlay(follow(read.row, read.track, read.row), read.track, read.row, defendersAtNet(read.row, read.track))
+      if (play.gaps.length && play.moves.length) { attack = r; blockAt = play.blockTime + 0.2; break }
+    }
     if (!serve || !attack) throw new Error(`nothing read: ${followed.length} serves, ${have.size} attacks`)
     const { reel: added, ids } = addClips(newReel('marks smoke'), [serve, attack].map(r => ({ matchId, play: r.play })))
-    const hold = attack.play.time + m.offsetSec + 0.5
+    const hold = blockAt
     const built = { ...added, scope: 'all' as const, clips: { ...added.clips, [ids[1]]: { ...added.clips[ids[1]], timing: { holds: [{ at: hold, sec: 1 }] } } } }
     const v = newVideo('marks smoke', [built.id])
     setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
     await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'marks reel')
     const seen: Record<string, unknown> = {}
-    for (const [i, name, after] of [[0, 'reception', 0.5], [1, 'block', 0.5]] as const) {
+    for (const [i, name, when] of [[0, 'reception', serve.play.time + m.offsetSec + 0.5], [1, 'block', blockAt]] as const) {
       const c = latest.current.reel!.clips[ids[i]], play = [serve, attack][i].play
       activateClip(c); await sleep(800); playback.pause()
-      const at = await playback.seekAndWait(play.time + m.offsetSec + after)
+      const at = await playback.seekAndWait(when)
       await waitFor(() => document.querySelector(`[data-testid=${i ? 'block-marks' : 'reception-canvas-marks'}]`), 20000, name)
       await sleep(1500)
       await api.smokeShot!(`marks-${name}.png`)

@@ -94,6 +94,8 @@ export const INTERNAL_IT: Record<string, string> = {
   "サーブが見つかりません": "Battuta non trovata",
   "ブロック位置": "Posizioni a muro",
   "ブロック位置の印": "Segni posizione a muro",
+  "割れと移動": "Varchi e spostamento",
+  "跳んだブロッカーがトスから動いた距離を矢印で、2人の間が1.4m以上空いたブロックをその間を光らせて示します。間隔は体の中心どうしで測ります": "Una freccia mostra quanto si è spostato ogni muratore che salta dall’alzata. Se due distano 1,4 m o più, lo spazio tra loro si illumina. Misurato tra i centri dei corpi",
   "ブロックする前衛の3人を映像に示します。書き出しにも同じ印が入ります": "Segna sul video i tre muratori in prima linea. Le esportazioni hanno gli stessi segni",
   "トス時": "All'alzata",
   "ブロックする側": "Lato a muro",

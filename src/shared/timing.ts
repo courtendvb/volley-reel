@@ -64,6 +64,18 @@ export function playedAt(ps: Piece[], t: number, edge: 'start' | 'end'): number 
   return acc
 }
 
+// The video time on screen at a moment of the played clip (the other way round from playedAt).
+export function videoAt(ps: Piece[], played: number): number {
+  let acc = 0
+  for (const p of ps) {
+    const sec = pieceSec(p)
+    if (played < acc + sec) return p.kind === 'hold' ? p.at : p.from + Math.max(0, played - acc) * p.rate
+    acc += sec
+  }
+  const last = ps[ps.length - 1]
+  return !last ? 0 : last.kind === 'hold' ? last.at : last.to
+}
+
 // The slow rate at a video time (1 outside every slow stretch).
 export function rateAt(timing: ClipTiming | undefined, t: number): number {
   return Math.min(1, ...(timing?.slows ?? []).filter(s => s.rate > 0 && s.from <= t && t < s.to).map(s => s.rate))

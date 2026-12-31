@@ -1,6 +1,6 @@
 // レセプション位置: what the screen shares between the analysis tab and the marks on the video.
 import { useEffect, useState } from 'react'
-import { HEAD_KINDS, PHOTO_SIZES, type HeadKind, type PhotoSize } from './HeadMark.tsx'
+import { HEAD_KINDS, PHOTO_SIZES, type HeadKind, type PhotoSize } from './headPhoto.ts'
 import type { ReceptionRow, ReceptionState } from './receptionSpots.ts'
 
 // All kept on this computer: whether the marks show on the video, and whether only the camera's near side
@@ -11,7 +11,7 @@ export interface ReceptionView { marks: boolean; nearOnly: boolean; follow: bool
 const KEY = 'vr.receptionSpots'
 const listeners = new Set<(v: ReceptionView) => void>()
 const FIRST: ReceptionView = { marks: true, nearOnly: false, follow: true, shape: 'disc', label: 'number', head: false, headKind: 'triangle', photoSize: 'medium' }
-const read = (): ReceptionView => {
+export const receptionView = (): ReceptionView => {
   try {
     const v: ReceptionView = { ...FIRST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ReceptionView>) }
     // A choice an earlier build offered and this one does not is the first one again.
@@ -20,10 +20,10 @@ const read = (): ReceptionView => {
 }
 
 export function useReceptionView(): [ReceptionView, (v: Partial<ReceptionView>) => void] {
-  const [view, setView] = useState(read)
+  const [view, setView] = useState(receptionView)
   useEffect(() => { listeners.add(setView); return () => { listeners.delete(setView) } }, [])
   return [view, part => {
-    const next = { ...read(), ...part }
+    const next = { ...receptionView(), ...part }
     try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* this time only */ }
     listeners.forEach(l => l(next))
   }]

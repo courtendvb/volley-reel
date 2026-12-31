@@ -1318,7 +1318,7 @@ export function App() {
         if (!at.scene) { if (v) updateVideo({ ...v, cardTitle: value, updatedAt: now }); return }
         const s = rs.find(x => x.id === at.scene)
         if (s) updateReel({ ...nameByCard(s, at.marker, value), updatedAt: now })
-      } })
+      } }, internal)
   // 通し in the list, as an MP4: the rally of the play picked, as the list plays it (same start and end, same windows).
   const exportListRally = () => {
     const d = match ? dvws[match.id] : null, p = selectedPlay

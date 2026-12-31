@@ -25,6 +25,9 @@ it('keeps apart layers seen together, and those that fade, blink or are always o
   expect(shape([at(0, 1), { png }, at(1, 2)], 3)).toEqual(['one', 'one', 'one'])
   // Another size cannot share a list.
   expect(shape([at(0, 1), { ...at(1, 2), png: blankPng(head(8, 8)) }], 2)).toEqual(['one', 'one'])
+  // Nor can one laid elsewhere on the picture; a list keeps where its pictures go.
+  expect(shape([at(0, 1), at(1, 2, { x: 4, y: 2 })], 2)).toEqual(['one', 'one'])
+  expect(layerRuns([at(0, 1, { x: 4, y: 2 }), at(1, 2, { x: 4, y: 2 })], 2)).toMatchObject([{ kind: 'list', x: 4, y: 2 }])
 })
 
 it('writes the list with a millisecond clock', () => {

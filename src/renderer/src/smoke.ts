@@ -56,6 +56,8 @@ export interface SmokeOpts {
   direction?: boolean // the court fitted, then the 向き buttons: up and down split the plays, the list shows ↑ ↓
   win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
+  marks?: boolean // the circles that follow the passers and the blockers: a serve's and an attack's clip on screen, then exported with a hold
+  marksTimes?: number // with marks: the two clips this many times over, for how a long video holds up
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
   flightStill?: boolean // with courtPoints: the animation off, the whole curve on one layer
@@ -197,6 +199,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.zoom) return smokeZoom(opts.zoom, opts.exportTo, opts.ball)
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.win) return smokeWin(res, opts.exportTo)
+    if (opts.marks) return smokeMarks(res, opts)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
     if (opts.maximize) return smokeMaximize(res)
@@ -1675,6 +1678,53 @@ export function installSmoke(h: SmokeHost): void {
     await api.smokeShot!('look-dialog.png')
     setOverlayOpen(false)
     return { serveTouch: { play: r.play.code, before, mark, measured, caption, flight, cleared, list, saved, exported, looks } }
+  }
+
+  const smokeMarks = async (res: PlayRef[], opts: SmokeOpts) => {
+    const exportTo = opts.exportTo
+    const matchId = res[0].matchId, m = latest.current.matches[matchId]
+    const [followed, blocks] = await Promise.all([api.receptionTracked(matchId), api.blockSpotsState(matchId)])
+    const have = new Set(blocks.rows.map(r => r.fp))
+    const serve = res.filter(r => r.matchId === matchId && r.play.skill === 'S' && followed.includes(r.play.fingerprint))[5]
+    const attack = res.filter(r => r.matchId === matchId && r.play.skill === 'A' && have.has(r.play.fingerprint))[8]
+    if (!serve || !attack) throw new Error(`nothing read: ${followed.length} serves, ${have.size} attacks`)
+    const { reel: added, ids } = addClips(newReel('marks smoke'), [serve, attack].map(r => ({ matchId, play: r.play })))
+    const hold = attack.play.time + m.offsetSec + 0.5
+    const built = { ...added, scope: 'all' as const, clips: { ...added.clips, [ids[1]]: { ...added.clips[ids[1]], timing: { holds: [{ at: hold, sec: 1 }] } } } }
+    const v = newVideo('marks smoke', [built.id])
+    setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
+    await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'marks reel')
+    const seen: Record<string, unknown> = {}
+    for (const [i, name, after] of [[0, 'reception', 0.5], [1, 'block', 0.5]] as const) {
+      const c = latest.current.reel!.clips[ids[i]], play = [serve, attack][i].play
+      activateClip(c); await sleep(800); playback.pause()
+      const at = await playback.seekAndWait(play.time + m.offsetSec + after)
+      await waitFor(() => document.querySelector(`[data-testid=${i ? 'block-marks' : 'reception-canvas-marks'}]`), 20000, name)
+      await sleep(1500)
+      await api.smokeShot!(`marks-${name}.png`)
+      seen[name] = { at, range: latest.current.clipInfo(c).range, code: play.code }
+    }
+    let exported: unknown = null
+    if (exportTo) {
+      const t0 = performance.now()
+      const job = await startExport(exportTo, { plan: Array.from({ length: opts.marksTimes ?? 1 }, () => currentPlan('scene')).flat(), name: 'marks smoke' })
+      if (!job) throw new Error('export did not start: ' + latest.current.exportState?.message)
+      const buildMs = Math.round(performance.now() - t0)
+      await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'marks export done')
+      exported = { state: latest.current.exportState?.status, message: latest.current.exportState?.message, buildMs,
+        items: job.items.slice(0, 2).map(it => (it.kind === 'clip' ? { in: it.in, out: it.out, layers: it.layers.length, kB: Math.round(it.layers.reduce((n, l) => n + l.png.byteLength, 0) / 1024) } : it.kind)) }
+    }
+    // The same rally as 通し writes it.
+    let rally: unknown = null
+    if (exportTo) {
+      const range = (seen.reception as { range: { in: number; out: number } }).range
+      const job = await exportRally(matchId, { start: range.in, end: range.out, keyAfter: 4 }, 'marks rally', exportTo.replace(/\.mp4$/, '-rally.mp4'))
+      if (!job) throw new Error('rally export did not start: ' + latest.current.exportState?.message)
+      await waitFor(() => (['done', 'error', 'cancelled'].includes(latest.current.exportState?.status ?? '') ? true : null), 180000, 'marks rally done')
+      const it = job.items[0]
+      rally = { state: latest.current.exportState?.status, message: latest.current.exportState?.message, placed: it.kind === 'clip' ? it.layers.filter(l => l.x !== undefined).length : 0 }
+    }
+    return { marks: { seen, hold, exported, rally } }
   }
 
   const smokeSlowHold = async (res: PlayRef[], exportTo?: string) => {

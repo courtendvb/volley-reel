@@ -6,7 +6,7 @@ import { camOnWay, camRound, ease, lookAt, turned, V, type Cam, type V3 } from '
 import type { Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
 import { ball as ballMesh, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
-import { BLOCK_Y, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
+import { BALL, BLOCK_Y, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
 
 export interface Hall { px: Uint8ClampedArray; w: number; h: number; walls: Walls }
 
@@ -57,29 +57,53 @@ void main(){vec3 n=normalize(N),v=normalize(C-P),q=vec3(dot(n,vec3(.80,.36,-.48)
 float s=g.x+.16*sin(g.y*1.6),e=fwidth(s)+.004,mid=1.-smoothstep(.36-e,.36+e,abs(s)),seam=min(abs(abs(s)-.36),min(1.-abs(g.x),1.-abs(g.y)));
 vec3 c=mix(vec3(.025,.10,.36),vec3(.86,.55,.035),mid);c*=mix(.45,1.,smoothstep(.0,.035+e,seam));
 o=vec4(pow(lit(c,n,v,1.,2.,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
-const NET = `uniform float base;in vec3 P,N;in vec4 K;out vec4 o;void main(){vec2 q=vec2(P.x,P.z-base)*10.,h=(fract(q)-.5)*.1,g=.05-abs(h),w=fwidth(P.xz)*.75+.0001,a=(1.-smoothstep(vec2(.0022),vec2(.0022)+w,g))*min(vec2(1.),vec2(.0055)/w+.25);
-float top=a.y*smoothstep(.0,.0022,h.y<0.?.05+h.y:0.);o=vec4(vec3(.055,.055,.062)+top*.13,max(a.x,a.y)*.92);}`
+const NET = `uniform float base,least;in vec3 P,N;in vec4 K;out vec4 o;void main(){vec2 q=vec2(P.x,P.z-base)*10.,h=(fract(q)-.5)*.1,g=.05-abs(h),w=fwidth(P.xz)*.75+.0001,a=(1.-smoothstep(vec2(.0022),vec2(.0022)+w,g))*min(vec2(1.),vec2(.0055)/w+.25);
+float top=a.y*smoothstep(.0,.0022,h.y<0.?.05+h.y:0.);float k=max(a.x,a.y)*.92;if(k<=least)discard;o=vec4(vec3(.055,.055,.062)+top*.13,k);}`
 const FLAT = `in vec3 P,N;in vec4 K;out vec4 o;void main(){o=K;}`
 const TEXT = `${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform sampler2D tex;uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;void main(){vec3 n=normalize(N);o=vec4(pow(lit(vec3(1.),n,normalize(C-P),.95,0.,hid(P+n*.02,.018,.10)),vec3(1./2.2)),texture(tex,K.xy).a);}`
 
-const EYE_F = 0.461 // the eyes' focal length in picture widths: about 95° across
+// The last step. moves: spread along the way each
+// dot goes between two cameras, A and B, as a turning camera blurs. lens: 0 a camera's flat picture, whose sides are stretched (twice as wide at 47° out as in the middle); 1 as on a
+// cylinder (Panini's): the sides keep their size, and what is upright stays so. sharp: how far off things are sharp; soft: how much
+// of the picture's width what is endlessly far spreads over.
+const WHOLE = `layout(location=0)in vec3 p;out vec2 U;void main(){U=vec2((gl_VertexID&1)*4-1,(gl_VertexID&2)*2-1);gl_Position=vec4(U,0.,1.);}`
+const LENS = `uniform highp sampler2D src,deep;uniform vec2 part,tan1;uniform float lens,sharp,soft;uniform int looks,moves;uniform vec3 C,R,D,F,CA,RA,DA,FA,CB,RB,DB,FB;uniform vec2 f,fA,fB;in vec2 U;out vec4 o;
+float far(vec2 u){float d=texture(deep,u*part).r*2.-1.;return 9.6/(120.04-d*119.96);}
+float spread(float z){return soft*clamp(abs(1.-sharp/z),0.,1.);}
+void main(){float c1=1./sqrt(1.+tan1.x*tan1.x),wide=(lens+1.)/(lens+c1)*tan1.x*c1;vec2 q=U*vec2(wide,wide*tan1.y/tan1.x);
+float k=q.x*q.x/((lens+1.)*(lens+1.)),c=(sqrt(max(0.,k*k*lens*lens-(k+1.)*(k*lens*lens-1.)))-k*lens)/(k+1.),S=(lens+1.)/(lens+c);
+vec2 u=vec2(q.x/(S*c),q.y/(S*c))/tan1*.5+.5;vec2 lo=.5/vec2(textureSize(src,0))/part;u=clamp(u,lo,1.-lo);
+float turn=6.283*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
+if(moves>0){float z=far(u);vec2 e=(u-.5)/f*z;vec3 P=C+R*e.x-D*e.y+F*z,a=P-CA,b=P-CB;float za=dot(a,FA),zb=dot(b,FB);vec2 go=vec2(0.);
+if(za>.15&&zb>.15)go=vec2(dot(b,RB),-dot(b,DB))/zb*fB-vec2(dot(a,RA),-dot(a,DA))/za*fA;go*=min(1.,.12/max(length(go),1e-5));
+vec3 all=vec3(0.);for(int i=0;i<moves;i++)all+=texture(src,clamp(u+go*((float(i)+turn/6.283)/float(moves)-.5),lo,1.-lo)*part).rgb;o=vec4(all/float(moves),1.);return;}
+vec3 mine=texture(src,u*part).rgb;if(soft<=0.){o=vec4(mine,1.);return;}
+float z0=far(u),s0=spread(z0),n=1.,edge=1./float(textureSize(src,0).x)/part.x*1.5;vec3 sum=mine;
+for(int i=0;i<looks;i++){float r=sqrt((float(i)+.5)/float(looks))*soft,a=float(i)*2.4+turn;vec2 v=clamp(u+r*vec2(cos(a),sin(a)*tan1.x/tan1.y),lo,1.-lo);float z=far(v),w=spread(z);if(z>z0+.05)w=min(w,s0);w=smoothstep(r-edge,r+edge,w);sum+=texture(src,v*part).rgb*w;n+=w;}
+o=vec4(sum/n,1.);}`
+
+const SOFT = 0.0042
+const EYE_F = 0.52 // the eyes' focal length in picture widths: about 88° across
 const NUMBERS = 6
 
 const SHADOWS = 4096 // the shadows' picture, corners to a side
-const BLUR = 12 // at most: moments in one frame while the camera turns, as a camera would blur
+const BLUR = 5 // at most: moments in one frame while the camera moves; between them each dot is spread along its own way
 
 interface Buffer { vao: WebGLVertexArrayObject; buf: WebGLBuffer; at?: WebGLBuffer; n: number }
-interface Look { figures?: boolean; me?: boolean; arm?: boolean; swing?: number; ball?: V3 | null; gap?: number; off?: number }
+interface Look { figures?: boolean; me?: boolean; arm?: boolean; swing?: number; ball?: V3 | null; gap?: number; off?: number; lens?: number; sharp?: number; soft?: number; move?: [Cam, Cam] }
 
 export class EyeDrawer {
   readonly canvas: HTMLCanvasElement
   private readonly gl: WebGL2RenderingContext
-  private readonly progs: Record<'room' | 'body' | 'ball' | 'net' | 'flat' | 'text' | 'shadow', WebGLProgram>
+  private readonly progs: Record<'room' | 'body' | 'ball' | 'net' | 'flat' | 'text' | 'shadow' | 'lens', WebGLProgram>
   private readonly at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
   private kept = new Map<string, Buffer>()
   private bodies = new Map<string, Buffer>() // by what they are: a figure that has not changed is not built again
   private readonly dark: { tex: WebGLTexture; buf: WebGLFramebuffer }
   private readonly glass: { tex: WebGLTexture; buf: WebGLFramebuffer; w: number; h: number } // the floor's shine: what stands on it, upside down
+  private readonly raw: WebGLFramebuffer // drawn into, four looks to a dot
+  private readonly flatPic: { color: WebGLTexture; deep: WebGLTexture; buf: WebGLFramebuffer } // and evened out, for the lens
+  private readonly none: WebGLVertexArrayObject
   private shadowed = false
   private unused = new Set<string>()
   private quick = false
@@ -101,7 +125,7 @@ export class EyeDrawer {
   // w × h: the frames' size. fine: drawn at twice that, with rounder shapes (the video; not the picture beside the marks).
   constructor(readonly w: number, readonly h: number, private readonly fine: boolean) {
     this.canvas = Object.assign(document.createElement('canvas'), { width: fine ? w * 2 : w, height: fine ? h * 2 : h })
-    const gl = this.canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, alpha: false })
+    const gl = this.canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, alpha: false })
     if (!gl) throw new Error(t('このパソコンでは3Dを描けません'))
     this.gl = gl
     const prog = (frag: string, vert = VERT) => {
@@ -115,7 +139,7 @@ export class EyeDrawer {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${t('このパソコンでは3Dを描けません')} (${gl.getProgramInfoLog(p) ?? ''})`)
       return p
     }
-    this.progs = { room: prog(ROOM), body: prog(BODY), ball: prog(BALL_LOOK), net: prog(NET), flat: prog(FLAT), text: prog(TEXT), shadow: prog('void main(){}', SHADOW) }
+    this.progs = { room: prog(ROOM), body: prog(BODY), ball: prog(BALL_LOOK), net: prog(NET), flat: prog(FLAT), text: prog(TEXT), shadow: prog('void main(){}', SHADOW), lens: prog(LENS, WHOLE) }
     const target = (tex: WebGLTexture, depthOnly: boolean, tw: number, th: number) => {
       const buf = gl.createFramebuffer()!
       gl.bindFramebuffer(gl.FRAMEBUFFER, buf)
@@ -135,6 +159,20 @@ export class EyeDrawer {
     const gw = w >> 1, gh = h >> 1, glass = gl.createTexture()!
     gl.bindTexture(gl.TEXTURE_2D, glass); gl.texStorage2D(gl.TEXTURE_2D, 6, gl.RGBA8, gw, gh); plain(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR)
     this.glass = { tex: glass, buf: target(glass, false, gw, gh), w: gw, h: gh }
+    const W = this.canvas.width, H = this.canvas.height, looks = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
+    this.raw = gl.createFramebuffer()!; this.none = gl.createVertexArray()!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.raw)
+    for (const [kind, at] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+      const r = gl.createRenderbuffer()
+      gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, looks, kind, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r)
+    }
+    const color = gl.createTexture()!, deep = gl.createTexture()!, buf = gl.createFramebuffer()!
+    gl.bindTexture(gl.TEXTURE_2D, color); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H); plain(gl.LINEAR, gl.LINEAR)
+    gl.bindTexture(gl.TEXTURE_2D, deep); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, W, H); plain(gl.NEAREST, gl.NEAREST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buf)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, deep, 0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    this.flatPic = { color, deep, buf }
   }
 
   dispose(): void {
@@ -186,7 +224,7 @@ export class EyeDrawer {
     this.near = [x, BLOCK_Y, z - 0.15]
     // As near as every hand still shows.
     const c = lookAt(this.eye, this.near, EYE_F), wide = Math.max(...all.map(h => { const q = V.sub(h, c.C); return Math.abs(V.dot(q, c.R) / Math.max(0.1, V.dot(q, c.F))) }))
-    this.zoom = Math.max(0.7, Math.min(1.42, 0.4 / (wide + 0.08) / EYE_F))
+    this.zoom = Math.max(0.7, Math.min(1.38, 0.4 / (wide + 0.08) / EYE_F))
     if (this.textTex) this.gl.deleteTexture(this.textTex)
     const pic = Object.assign(document.createElement('canvas'), { width: 256 * NUMBERS, height: 256 }), g = pic.getContext('2d')!
     Object.assign(g, { font: '700 210px Bahnschrift, "DIN Condensed", Arial', textAlign: 'center', fillStyle: '#fff' })
@@ -243,7 +281,7 @@ export class EyeDrawer {
 
   // rough: at the frame's own size, for one of several laid over each other.
   private render(cam: Cam, o: Look, rough = false): void {
-    const s = this.scene!, gl = this.gl, { room, body, ball, net, flat, text, shadow } = this.progs, N = this.fine ? 22 : 12
+    const s = this.scene!, gl = this.gl, { room, body, ball, net, flat, text, shadow, lens } = this.progs, N = this.fine ? 22 : 12
     const W = rough ? this.w : this.canvas.width, H = rough ? this.h : this.canvas.height
     this.taps = rough ? 10 : 20; this.moment = rough ? (this.moment + 1) % 16 : 0
     const swing = o.swing ?? 0, me = hitter(s, s.shirt, s.shorts, swing), gap = s.gap, side = (d: number | null) => (d === null ? [4.2, 6.5] : [d + 0.05, d + 0.5]), blocks = s.blockers.map(b => b.figure)
@@ -267,7 +305,7 @@ export class EyeDrawer {
       if (o.ball) drawBall(-1)
       gl.bindTexture(gl.TEXTURE_2D, this.glass.tex); gl.generateMipmap(gl.TEXTURE_2D)
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.raw); gl.viewport(0, 0, W, H)
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
     this.use(room, cam)
@@ -303,7 +341,6 @@ export class EyeDrawer {
       gl.bindTexture(gl.TEXTURE_2D, this.textTex)
       s.blockers.forEach((b, i) => { if (i < NUMBERS && this.numbers[i]) this.draw(this.keep(`number${i}`, () => chestNumber(b.figure, i, NUMBERS))) })
     }
-    if (o.ball && o.ball[1] < 9) drawBall()
     if (gap && o.gap) { // the way through, over the net between the hands
       this.use(flat, cam)
       gl.depthMask(false)
@@ -313,16 +350,18 @@ export class EyeDrawer {
           const c: [V3, Colour][] = [[[x0, y, lo], a(ka)], [[x1, y, lo], a(ka)], [[x1, y, hi], a(kb)], [[x0, y, hi], a(kb)]]
           for (const i of [0, 1, 2, 0, 2, 3]) m.push(...c[i][0], 0, 1, 0, ...c[i][1])
         }
-        sheet(gap.x0, gap.x1, z0, z1, 0.34, 0.34); sheet(gap.x0, gap.x1, z1, z2, 0.34, 0)
+        sheet(gap.x0, gap.x1, z0, z1, 0.3, 0.3); sheet(gap.x0, gap.x1, z1, z2, 0.3, 0)
         for (const x of [gap.x0, gap.x1]) { sheet(x - 0.008, x + 0.008, z0, z1, 0.95, 0.95); sheet(x - 0.008, x + 0.008, z1, z2, 0.95, 0) }
       })
       gl.depthMask(true)
     }
-    gl.depthMask(false)
+    if (o.ball && o.ball[1] < 9) drawBall()
     this.use(net, cam)
     gl.uniform1f(this.loc(net, 'base'), s.net - 1)
-    this.draw(this.keep('net', m => quad(m, [-0.35, 9, s.net - 1], [9.35, 9, s.net - 1], [9.35, 9, s.net], [-0.35, 9, s.net], [0, 1, 0], colour('#000000'))))
-    gl.depthMask(true)
+    const mesh = this.keep('net', m => quad(m, [-0.35, 9, s.net - 1], [9.35, 9, s.net - 1], [9.35, 9, s.net], [-0.35, 9, s.net], [0, 1, 0], colour('#000000')))
+    gl.depthMask(false); gl.uniform1f(this.loc(net, 'least'), 0); this.draw(mesh)
+    gl.depthMask(true); gl.colorMask(false, false, false, false); gl.uniform1f(this.loc(net, 'least'), 0.35); this.draw(mesh) // where its cords are, for the focus
+    gl.colorMask(true, true, true, true)
     this.use(body, cam)
     this.draw(this.keep('tapes', m => tapes(m, s.net, N)))
     if (o.ball && o.ball[1] >= 9) drawBall()
@@ -331,9 +370,26 @@ export class EyeDrawer {
       const only = o.me ? undefined : s.hand > 0 ? 1 : 0
       this.use(body, cam)
       if (only !== undefined) gl.uniform1f(this.loc(body, 'under'), 0) // the shadows are of the arm as it was at the hit
-      if (swing > 0 && swing < 1) { const b = this.upload(solid(me, this.fine ? 0.009 : 0.018, only)); this.draw(b); this.free(b) } // no two frames alike
+      if (swing > 0 && swing < 1) { const b = this.upload(solid(me, this.fine ? 0.014 : 0.03, only)); this.draw(b); this.free(b) } // no two frames alike
       else this.draw(this.body(me, true, only))
     }
+
+    // Evened out, then through the lens.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.raw); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.flatPic.buf)
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
+    gl.useProgram(lens)
+    for (const [i, name, tex] of [[0, 'src', this.flatPic.color], [1, 'deep', this.flatPic.deep]] as const) { gl.uniform1i(this.loc(lens, name), i); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex) }
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform2f(this.loc(lens, 'part'), W / this.canvas.width, H / this.canvas.height); gl.uniform2f(this.loc(lens, 'tan1'), 0.5 / cam.f, 0.5 * this.h / this.w / cam.f)
+    for (const [k, v] of [['lens', o.lens ?? 0], ['sharp', o.sharp ?? 1], ['soft', o.soft ?? 0]] as const) gl.uniform1f(this.loc(lens, k), v)
+    gl.uniform1i(this.loc(lens, 'looks'), this.fine && !rough ? 32 : 18); gl.uniform1i(this.loc(lens, 'moves'), o.move ? 12 : 0)
+    if (o.move) for (const [k, c] of [['', cam], ['A', o.move[0]], ['B', o.move[1]]] as const) {
+      for (const [n, v] of [['C', c.C], ['R', c.R], ['D', c.D], ['F', c.F]] as const) gl.uniform3fv(this.loc(lens, n + k), v)
+      gl.uniform2f(this.loc(lens, `f${k}`), c.f, c.f * this.w / this.h)
+    }
+    gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
   private put(out: CanvasRenderingContext2D, cam: Cam, o: Look, alpha = 1, rough = false) {
@@ -352,13 +408,15 @@ export class EyeDrawer {
 
   // How many moments make one frame between two cameras: by how far the picture moves meanwhile. 1: it stands still.
   private moments(a: Cam, b: Cam): number {
-    if (!this.fine) return 1
     const px = (V.len(V.sub(a.F, b.F)) + V.len(V.sub(a.C, b.C)) / 5) * a.f * 1280
-    return px < 1.5 ? 1 : Math.max(3, Math.min(BLUR, Math.ceil(px / 2.2)))
+    return this.fine ? Math.max(1, Math.min(BLUR, Math.ceil(px / 16))) : 1
   }
 
+  // Sharp at the hands, the hall behind them soft: k 0 not yet, 1 all the way.
+  private atHands(cam: Cam, k: number): Pick<Look, 'lens' | 'sharp' | 'soft'> { return { lens: 1, sharp: V.dot(V.sub(this.near, cam.C), cam.F), soft: SOFT * k } }
+
   // What they see, for the marks' own check.
-  still(out: CanvasRenderingContext2D): void { this.put(out, this.view(0, 1), { ball: null, off: 1, gap: 1 }) }
+  still(out: CanvasRenderingContext2D): void { const cam = this.view(0, 1); this.put(out, cam, { ball: null, off: 1, gap: 1, ...this.atHands(cam, 1) }) }
 
   // One frame of the video. real: the match's own picture, for the frames that show it.
   frame(out: CanvasRenderingContext2D, f: EyeFrame, real: CanvasImageSource | null, jersey: number): void {
@@ -368,33 +426,35 @@ export class EyeDrawer {
     if (f.kind === 'real') { match(1); return }
     if (f.kind === 'in') { this.put(out, s.cam, { me: true, ball: s.ball }); match(1 - f.k); return }
     if (f.kind === 'fly') {
-      const at = (j: number) => ease(f.k + j * 0.6 / 42), M = this.moments(camOnWay(s.cam, this.eye, this.look, EYE_F, at(-0.5)), camOnWay(s.cam, this.eye, this.look, EYE_F, at(0.5)))
-      for (let j = 0; j < M; j++) {
-        const e = at((j + 0.5) / M - 0.5), own = e > 0.955
-        this.put(out, camOnWay(s.cam, this.eye, this.look, EYE_F, e), { me: !own, arm: own, ball: s.ball, off: ease(e * 2.2) }, 1 / (j + 1), M > 1)
+      const way = (j: number) => camOnWay(s.cam, this.eye, this.look, EYE_F, ease(f.k + j * 0.5 / 42)), M = this.moments(way(-0.5), way(0.5))
+      for (let j = 0; j < M; j++) { // several moments in one
+        const at = (j + 0.5) / M - 0.5, e = ease(f.k + at * 0.5 / 42), cam = way(at), own = V.len(V.sub(cam.C, s.eye)) < 0.95 // their own head would be in the way
+        this.put(out, cam, { me: !own, arm: own, ball: s.ball, off: ease(e * 2.2), lens: ease(e * 1.4 - 0.4), move: [way(at - 0.5 / M), way(at + 0.5 / M)] }, 1 / (j + 1), M > 1)
       }
       this.edges(out, ease(f.k))
       return
     }
-    if (f.kind === 'round') {
-      const C = this.view(0, 0).C, at = (j: number) => camRound(C, this.look, EYE_F, Math.max(0, Math.min(1, f.k + j * 0.6 / ROUND))), M = this.moments(at(-0.5), at(0.5))
-      for (let j = 0; j < M; j++) {
-        this.put(out, at((j + 0.5) / M - 0.5), { ball: s.ball, off: 1 }, 1 / (j + 1), M > 1)
-      }
-      if (f.n < 8) this.put(out, camRound(C, this.look, EYE_F, f.k), { arm: true, ball: s.ball, off: 1 }, 1 - ease((f.n + 1) / 8))
+    if (f.kind === 'round') { // short moments: there is a court to be read
+      const C = this.view(0, 0).C, at = (j: number) => camRound(C, this.look, EYE_F, Math.max(0, Math.min(1, f.k + j * 0.3 / ROUND))), M = this.moments(at(-0.5), at(0.5))
+      for (let j = 0; j < M; j++) this.put(out, at((j + 0.5) / M - 0.5), { ball: s.ball, off: 1, lens: 1, move: [at(j / M - 0.5), at((j + 1) / M - 0.5)] }, 1 / (j + 1), M > 1)
+      if (f.n < 8) this.put(out, camRound(C, this.look, EYE_F, f.k), { arm: true, ball: s.ball, off: 1, lens: 1, move: [at(-0.5), at(0.5)] }, 1 - ease((f.n + 1) / 8))
       this.edges(out, 1)
       return
     }
     if (f.kind === 'hold') {
       const gap = ease((f.n - 6) / 12), cam = this.view(f.n, ease(f.n / 20))
-      this.put(out, cam, { ball: s.ball, off: 1, gap })
+      this.put(out, cam, { ball: s.ball, off: 1, gap, ...this.atHands(cam, ease(f.n / 18)) })
       this.edges(out, 1)
       this.caption(out, jersey, ease((f.n - 2) / 8))
       return
     }
-    const sec = 0.56 * (f.k * 0.55 + 0.45 * f.k * f.k), o: Look = { ball: s.flight(sec), off: 1, gap: 1 - 0.75 * ease((f.n - 20) / 22), swing: ease(sec / 0.1) }, cam = this.view(f.n + HOLD, 1)
-    this.put(out, cam, o)
-    this.put(out, cam, { ...o, arm: true }, ease(f.k / 0.05) * (1 - ease((sec - 0.13) / 0.12)))
+    // The ball goes, and what is sharp goes with it: from the hands to the court behind them.
+    const cam = this.view(f.n + HOLD, 1), secs = (k: number) => 0.56 * (k * 0.55 + 0.45 * k * k), sec = secs(f.k), hands = this.atHands(cam, 1), arm = ease(f.k / 0.05) * (1 - ease((sec - 0.13) / 0.12))
+    const look = (at: number): Look => ({ ...hands, ball: s.flight(at), off: 1, gap: 1 - 0.75 * ease((f.n - 20) / 22), swing: ease(at / 0.1), sharp: hands.sharp! + (7 - hands.sharp!) * ease((sec - 0.05) / 0.2), soft: SOFT * (1 - 0.3 * ease((sec - 0.05) / 0.2)) })
+    const M = this.fine && f.n < 20 ? 3 : 1, part = (j: number) => Math.max(0, secs(f.k + ((j + 0.5) / M - 0.5) * 0.6 / BALL))
+    if (arm < 1) for (let j = 0; j < M; j++) this.put(out, cam, look(part(j)), 1 / (j + 1), M > 1)
+    if (arm >= 1) for (let j = 0; j < M; j++) this.put(out, cam, { ...look(part(j)), arm: true }, 1 / (j + 1), M > 1)
+    else this.put(out, cam, { ...look(sec), arm: true }, arm)
     this.edges(out, 1)
     this.caption(out, jersey, 1 - f.out)
     match(f.out)

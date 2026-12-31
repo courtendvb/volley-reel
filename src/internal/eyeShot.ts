@@ -13,7 +13,7 @@ export interface Figure {
 }
 export interface EyeScene {
   cam: Cam; aspect: number; near: boolean; net: number
-  blockers: { figure: Figure; hands: [V3, V3] }[] // from the hitter's left
+  blockers: { figure: Figure; hands: [V3, V3]; pair: number }[] // from the hitter's left; pair: which of handPairs
   far: Figure[]; mates: Figure[]; shirt: string; shorts: string // the hitter's
   ball: V3; eye: V3; hand: 1 | -1 // the hitting hand: 1 right
   gap: { x0: number; x1: number } | null // the widest way through between two blockers
@@ -25,8 +25,8 @@ const HEAD_Y = 8.52, HIP_Y = 8.48, FOOT_Y = 8.42
 const HAND = 0.055 // half a hand's width
 const GAP_MIN = 0.2 // narrower than a ball: no way through
 
-// How far off the net the ball is hit: quicks close, back-row attacks behind the 3 m line's jump.
-export const hitDepth = (kind: string, zone: number | null | undefined): number => ([1, 5, 6].includes(zone ?? 0) ? 2.2 : kind === 'Q' ? 0.75 : 1.1)
+// How far off the net the ball is hit: quicks close, back-row attacks (scouted from the middle or the back zones) from a jump at the 3 m line.
+export const hitDepth = (kind: string, zone: number | null | undefined): number => ([1, 5, 6, 7, 8, 9].includes(zone ?? 0) ? 2.2 : kind === 'Q' ? 0.75 : 1.1)
 
 // The hands in pairs from the left: whose is whose needs no asking.
 export function handPairs(hands: readonly Pt[]): [number, number][] {
@@ -35,10 +35,12 @@ export function handPairs(hands: readonly Pt[]): [number, number][] {
 }
 
 // Who jumped, from the hitter's left: front is their front row from its own left, which is the hitter's right. x: where along the net.
-export function blockersOf(front: number[] | null, x: number[]): number[] {
+// others: where the rest of that team stand. Of two blockers, the third of the front row is the one of them left by the net.
+export function blockersOf(front: number[] | null, x: number[], others: readonly V3[] = []): number[] {
   if (front?.length !== 3 || !x.length || x.length > 3) return []
   const row = [...front].reverse(), mean = x.reduce((a, b) => a + b, 0) / x.length
-  return x.length === 3 ? row : x.length === 2 ? (mean < 4.5 ? row.slice(0, 2) : row.slice(1)) : [row[mean < 3 ? 0 : mean < 6 ? 1 : 2]]
+  const third = others.filter(p => p[1] > 5.5 && (p[0] < Math.min(...x) || p[0] > Math.max(...x))).sort((a, b) => b[1] - a[1])[0]
+  return x.length === 3 ? row : x.length === 2 ? ((third ? third[0] > mean : mean < 4.5) ? row.slice(0, 2) : row.slice(1)) : [row[mean < 3 ? 0 : mean < 6 ? 1 : 2]]
 }
 
 // The ball in the frame of the hit: the likeliest place near where the scout has the attack. Behind a hand it is not found:
@@ -55,11 +57,27 @@ export interface Seen { box: [number, number, number, number]; shirt: string; sh
 export interface ShotInput {
   corners: CourtFit['corners']; aspect: number; near: boolean; net: number
   hands: Pt[]; ball: Pt; depth: number // depth: hitDepth
+  heads?: (Pt | null)[] // the blockers' heads where they were marked, one to a pair of handPairs
+  hand?: 1 | -1 // the hitting hand, 1 right: most are, and one frame doesn't tell (the body is often behind others)
   people: Seen[] // in the frame of the hit
   around?: { frames: Spotted[][]; hit: number; step: number } // everybody found in the frames round it
   path?: { sec: number; at: Pt[] }[] // where the ball may be in the frames after the hit
   end: { x: number; y: number; z: number } | null // where the scout has it end, court units as in the picture (playPoints)
   touched: boolean // the scout has a block touch
+}
+
+// Leaning: the head where it was marked, the shoulders tipped and the hips left behind as the arms reach to the side.
+function leaning(hands: [V3, V3], head: V3, shirt: string, shorts: string): Figure {
+  const wrists = hands.map(h => V.add(h, [0, 0, -0.075])) as [V3, V3], x = (hands[0][0] + hands[1][0]) / 2, z = (hands[0][2] + hands[1][2]) / 2
+  const reach = Math.max(-1, Math.min(1, Math.atan2(x - head[0], Math.max(0.15, z - head[2])))), lean = Math.max(-0.3, Math.min(0.3, reach * 0.28)), tip = Math.max(-0.45, Math.min(0.45, reach * 0.45))
+  const down = (d: number, y: number): V3 => [head[0] - Math.sin(lean) * d, y, head[2] - Math.cos(lean) * d], neck = down(0.16, HEAD_Y - 0.02), wide: V3 = [Math.cos(tip), 0, -Math.sin(tip)]
+  // Arms as long as they must be to get from the shoulders to the hands, within what arms are.
+  const far = Math.max(...wrists.map((w, i) => V.len(V.sub(w, V.add(neck, V.add(V.mul(wide, (i ? 1 : -1) * 0.18), [0, 0, -0.05])))))), k = Math.max(1, Math.min(1.12, far / 0.655))
+  const foot = Math.max(0, head[2] - 1.76), feet = head[0] - Math.sin(lean) * 1.6
+  return {
+    shirt, shorts, face: 1, wide, hands: wrists, arm: [0.34 * k, 0.32 * k], head, neck, hip: down(0.93, HIP_Y),
+    feet: [[feet - 0.12, FOOT_Y, foot], [feet + 0.12, FOOT_Y, foot]], elbow: [[-1, 0.2, 0], [1, 0.2, 0]], reach: wrists.map((_, i) => V.norm([Math.sin(reach) * 0.5 + (i ? 0.1 : -0.1), 0.18, 1])) as [V3, V3],
+  }
 }
 
 function blocker(hands: [V3, V3], shirt: string, shorts: string): Figure {
@@ -169,7 +187,7 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   const ball = at(o.ball, 1, 9 + o.depth)
   const pairs = handPairs(o.hands).map(p => p.map(i => at(o.hands[i], 1, BLOCK_Y)))
   if (!ball || pairs.some(p => p.some(h => !h))) return null
-  const hands = (pairs as [V3, V3][]).map(p => (p[0][0] <= p[1][0] ? p : [p[1], p[0]]) as [V3, V3]).sort((a, b) => a[0][0] - b[0][0])
+  const row = (pairs as [V3, V3][]).map((p, pair) => ({ pair, hands: (p[0][0] <= p[1][0] ? p : [p[1], p[0]]) as [V3, V3] })).sort((a, b) => a.hands[0][0] - b.hands[0][0]), hands = row.map(r => r.hands)
 
   // Who in the frame is who: the hitter is under the ball, a blocker under a pair of hands, the rest stand where their feet are.
   const mid = (p: Seen) => (p.box[0] + p.box[2]) / 2, rest = new Set(o.people)
@@ -206,8 +224,8 @@ export function eyeScene(o: ShotInput): EyeScene | null {
     return p.libero ? standing(p, ball, side, vivid(bright(p.color)), worn ? vivid(worn.shorts) : shorts) : standing(p, ball, side, shirt, shorts)
   }
 
-  // The head is beside the hitting arm: the side the body is on tells the hand.
-  const body = me && at({ x: mid(me), y: o.ball.y }, 1, ball[1]), hand = body && body[0] - ball[0] > 0.1 ? -1 : 1
+  // The head is beside the hitting arm.
+  const hand = o.hand ?? 1
   const eye: V3 = [ball[0] - hand * 0.34, ball[1] + 0.36, ball[2] - 0.59]
 
   let gap: EyeScene['gap'] = null
@@ -231,7 +249,7 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   }
   return {
     cam, aspect: o.aspect, near: o.near, net: o.net, ball, eye, hand, gap, flight, shirt: own[0], shorts: own[1],
-    blockers: hands.map(h => ({ hands: h, figure: blocker(h, their[0], their[1]) })),
+    blockers: row.map(({ hands: h, pair }) => { const p = o.heads?.[pair], head = p && at(p, 1, HEAD_Y); return { hands: h, pair, figure: head ? leaning(h, head, their[0], their[1]) : blocker(h, their[0], their[1]) } }),
     far: (court?.far ?? []).map(p => stand(p, -1, their)), mates: (court?.own ?? []).map(p => stand(p, 1, own)),
   }
 }
@@ -263,8 +281,9 @@ export type EyeFrame =
   | { kind: 'round'; n: number; k: number }
   | { kind: 'hold'; n: number }
   | { kind: 'ball'; n: number; k: number; out: number } // out: how far the match's frame `BACK` is over it
-export const LEAD = 48, ROUND = 54, HOLD = 54, BACK = 10
-const FADE = 12, BALL = 48, OUT = 8, SLOW = 34, TAIL = 50
+export const LEAD = 48, ROUND = 54, HOLD = 54, BALL = 48, BACK = 10
+export const SLOW = 34, TAIL = 50 // frames of the match again: at half its pace, and at its own
+const FADE = 12, OUT = 8
 const flying = (near: boolean) => (near ? 42 : 60) // half round the court for an attack hit towards the camera
 export const eyeFrames = (near: boolean): number => LEAD + 1 + FADE + flying(near) + ROUND + HOLD + BALL + OUT + SLOW + TAIL
 

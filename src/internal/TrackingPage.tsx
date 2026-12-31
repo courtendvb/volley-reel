@@ -12,11 +12,11 @@ import { ServeCodes, type OnFix } from './ServeCodes'
 import { SetTempo } from './SetTempoView'
 
 // 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
-// checked against it and written back over the scout's codes. アタック makes a video of what the hitter saw instead.
+// checked against it and written back over the scout's codes. アタックの目線 makes a video of what the hitter saw instead.
 
 const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
 type Tab = (typeof TABS)[number]
-const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタック', block: 'ブロック' }
+const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタックの目線', block: 'ブロック' }
 
 export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>

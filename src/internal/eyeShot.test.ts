@@ -67,6 +67,24 @@ describe('the scene', () => {
     expect(s.gap!.x0).toBeCloseTo(1.217, 1)
     expect(s.gap!.x1).toBeCloseTo(1.47, 1)
   })
+  it('leans a blocker towards the head marked, the hands staying where they were measured', () => {
+    const s = eyeScene(shot)!, b = s.blockers[1], pair = b.pair, head = b.figure.head
+    const lean = (by: number) => eyeScene({ ...shot, heads: [0, 1].map(i => (i === pair ? shown(s.cam, [head[0] + by, head[1], head[2] - 0.1], A) : null)) })!
+    for (const by of [-0.35, 0.35]) {
+      const t = lean(by), l = t.blockers[1]
+      expect(l.pair).toBe(pair)
+      close(l.figure.head, [head[0] + by, head[1], head[2] - 0.1], 0.03)
+      l.hands.forEach((h, i) => close(h, b.hands[i], 1e-9))
+      close(t.blockers[0].figure.head, s.blockers[0].figure.head, 1e-9)
+      expect(t.gap).toEqual(s.gap)
+    }
+  })
+  it('hits with the right hand unless told', () => {
+    const right = eyeScene(shot)!, left = eyeScene({ ...shot, hand: -1 })!
+    expect([right.hand, left.hand]).toEqual([1, -1])
+    expect(right.eye[0]).toBeLessThan(right.ball[0]) // the ball over the shoulder of the hitting hand
+    expect(left.eye[0]).toBeGreaterThan(left.ball[0])
+  })
   it('shows no way through a closed block or one blocker', () => {
     expect(eyeScene({ ...shot, hands: [px(407, 229), px(428, 230), px(436, 226), px(458, 227)] })!.gap).toBeNull()
     expect(eyeScene({ ...shot, hands: shot.hands.slice(0, 2) })!.gap).toBeNull()
@@ -125,6 +143,8 @@ describe('the scene', () => {
   it('names the blockers from the front row, their left at the hitter\'s right', () => {
     expect(blockersOf([10, 11, 6], [1, 1.8])).toEqual([6, 11])
     expect(blockersOf([10, 11, 6], [7, 7.9])).toEqual([11, 10])
+    expect(blockersOf([10, 11, 6], [3.2, 4.2], [[1, 6.5, 0], [5, 2, 0]])).toEqual([11, 10]) // the third waits on the left
+    expect(blockersOf([10, 11, 6], [3.2, 4.2], [[7.5, 6.5, 0], [1, 2, 0]])).toEqual([6, 11])
     expect([blockersOf([10, 11, 6], [4.4]), blockersOf([10, 11, 6], [3, 4, 5]), blockersOf(null, [4])]).toEqual([[11], [6, 11, 10], []])
   })
   it('keeps the wrists within the arms\' reach', () => {
@@ -171,7 +191,7 @@ describe('the video', () => {
     }
   })
   it('knows a quick, a pin and a back-row attack apart, and pairs hands', () => {
-    expect([hitDepth('Q', 3), hitDepth('H', 4), hitDepth('H', 6)]).toEqual([0.75, 1.1, 2.2])
+    expect([hitDepth('Q', 3), hitDepth('H', 4), hitDepth('H', 6), hitDepth('H', 8), hitDepth('H', 9)]).toEqual([0.75, 1.1, 2.2, 2.2, 2.2])
     expect(handPairs([{ x: 0.5, y: 0 }, { x: 0.1, y: 0 }, { x: 0.4, y: 0 }, { x: 0.2, y: 0 }])).toEqual([[1, 3], [2, 0]])
   })
 })

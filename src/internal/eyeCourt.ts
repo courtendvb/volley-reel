@@ -141,12 +141,21 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
   const shirts = { far: shirtOf(-1), own: shirtOf(1) }
   const alike = !shirts.far || !shirts.own || apart(shirts.far, shirts.own) < 30
 
+  const nearer = (side: 1 | -1) => (cam.C[1] - 9) * side > 0 // on the camera's side of the net
+  // Well inside a side all along, they are of it whatever they wear: a libero's shirt may be like the others'. Someone in the air
+  // reads as further from the camera, so on its own side any depth tells, and beyond the net only for longer than a jump.
+  const staysOn = (w: Way, side: 1 | -1) => {
+    const feet = w.at.filter(q => !!q), other = side < 0 ? shirts.own : shirts.far
+    if (!nearer(side) && !alike && other && apart(w.color, other) < 30) return false
+    return feet.length > AIRBORNE / o.step + 2 && feet.filter(q => (q[1] - 9) * side > (nearer(side) ? 0.8 : 1.4)).length > feet.length * 0.8
+  }
   const maybe = (side: 1 | -1) => {
     const mine = side < 0 ? shirts.far : shirts.own, theirs = side < 0 ? shirts.own : shirts.far
     return ways.filter(w => !known(w.track)).flatMap(w => {
       const p = where(w)
       if (!p || !mine) return []
-      const seen = w.track.flatMap((q, f) => (q ? [Math.abs(f - hit)] : [])), gap = Math.min(...seen)
+      if (staysOn(w, side < 0 ? 1 : -1)) return []
+      const stays = staysOn(w, side), seen = w.track.flatMap((q, f) => (q ? [Math.abs(f - hit)] : [])), gap = Math.min(...seen)
       if (gap > KEEP) return []
       if (gap) { // not seen at the hit: only behind someone who is
         const f = w.track.reduce((best, q, i) => (q && Math.abs(i - hit) < Math.abs(best - hit) ? i : best), Infinity), last = w.track[f]!.box
@@ -157,7 +166,7 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
       const edge = w.track.filter(q => q && (q.box[0] < 0.004 || q.box[2] > 0.996 || q.box[3] > 0.99)).length
       if (edge > seen.length / 2 && outside(p) > 0.3) return [] // cut off by the picture's edge, and off the court: a camera, a line judge
       const off = apart(w.color, mine), wrong = Math.max(0, -(p[1] - 9) * side), other = !alike && theirs ? apart(w.color, theirs) < off - (wrong > 0 ? 0 : 15) : false // when in doubt, the side they are on
-      if (other && (wrong > 0 || apart(w.color, theirs!) < 45)) return [] // one of the others, off the floor
+      if (other && !stays && (wrong > 0 || apart(w.color, theirs!) < 45)) return [] // one of the others, off the floor
       const place = standsAt(w, cam, aspect, hit, o.step, side)
       const xs = w.track.flatMap(q => (q ? [mid(q.box)] : [])), still = xs.length > 8 && Math.max(...xs) - Math.min(...xs) < 0.004 // a post, an official: a player is never quite still
       const odd = off > 70

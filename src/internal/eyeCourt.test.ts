@@ -50,6 +50,11 @@ describe('everybody on the court at the hit', () => {
     const got = run([...base(), f => ({ box: [0.4 + 0.004 * Math.sin(f), 0.93, 0.45 + 0.004 * Math.sin(f), 1], color: WHITE })])
     expect(got.own.length).toBe(4)
   })
+  it('keeps a libero in the other team\'s colour on the side they stand on', () => {
+    const got = run([...far, ...own.filter(o => o[2] !== RED), [4, 15.5, ORANGE] as [number, number, number[]]].map(([x, y, c]) => still(x, y, c))), p = near(got.own, 4, 15.5)
+    expect(Math.hypot(p.foot[0] - 4, p.foot[1] - 15.5)).toBeLessThan(0.2)
+    expect([got.far.length, got.own.length]).toEqual([4, 4])
+  })
   it('puts nobody in both teams', () => {
     const got = run(base(), { far: 6, own: 6 }), boxes = [...got.far, ...got.own].map(p => String(p.box))
     expect(new Set(boxes).size).toBe(boxes.length)

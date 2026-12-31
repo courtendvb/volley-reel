@@ -9,7 +9,8 @@ import { ease, matchCam, onPlane, shown, turned, V, type Cam, type V3 } from './
 export interface Figure {
   shirt: string; shorts: string; face: 1 | -1; front?: V3 // face 1: towards the hitter's end; front: just which way, along the floor
   head: V3; neck: V3; hip: V3; feet: [V3, V3]; hands: [V3, V3] // hands: the wrists; the left of the picture first
-  arm?: [number, number]; wide?: V3; elbow?: [V3, V3]; reach?: [V3, V3]; palm?: [V3, V3]
+  arm?: [number, number] // how long each is, shoulder to wrist
+  wide?: V3; elbow?: [V3, V3]; reach?: [V3, V3]; palm?: [V3, V3]
 }
 export interface EyeScene {
   cam: Cam; aspect: number; near: boolean; net: number
@@ -66,39 +67,50 @@ export interface ShotInput {
   touched: boolean // the scout has a block touch
 }
 
-// Leaning: the head where it was marked, the shoulders tipped and the hips left behind as the arms reach to the side.
-function leaning(hands: [V3, V3], head: V3, shirt: string, shorts: string): Figure {
-  const wrists = hands.map(h => V.add(h, [0, 0, -0.075])) as [V3, V3], x = (hands[0][0] + hands[1][0]) / 2, z = (hands[0][2] + hands[1][2]) / 2
-  const reach = Math.max(-1, Math.min(1, Math.atan2(x - head[0], Math.max(0.15, z - head[2])))), lean = Math.max(-0.3, Math.min(0.3, reach * 0.28)), tip = Math.max(-0.45, Math.min(0.45, reach * 0.45))
-  const down = (d: number, y: number): V3 => [head[0] - Math.sin(lean) * d, y, head[2] - Math.cos(lean) * d], neck = down(0.16, HEAD_Y - 0.02), wide: V3 = [Math.cos(tip), 0, -Math.sin(tip)]
-  // Arms as long as they must be to get from the shoulders to the hands, within what arms are.
-  const far = Math.max(...wrists.map((w, i) => V.len(V.sub(w, V.add(neck, V.add(V.mul(wide, (i ? 1 : -1) * 0.18), [0, 0, -0.05])))))), k = Math.max(1, Math.min(1.12, far / 0.655))
+// A blocker's arms are straight: the shoulders tip until both hands are as far from them, and the body hangs that far below the hands.
+// What is left over is in the arms' lengths, within what arms are (ARM: shoulder to wrist). With the head marked the body leans the way it
+// says, the hips left behind, and gives way only where a straight arm would not fit.
+const ARM = 0.66, SHORT = 0.9, LONG = 1.12
+function blocker(hands: [V3, V3], marked: V3 | null, shirt: string, shorts: string): Figure {
+  const wrists = hands.map(h => V.add(h, [0, 0, -0.075])) as [V3, V3], x = (hands[0][0] + hands[1][0]) / 2, top = (hands[0][2] + hands[1][2]) / 2
+  const reach = marked ? Math.max(-1, Math.min(1, Math.atan2(x - marked[0], Math.max(0.15, top - marked[2])))) : 0, lean = Math.max(-0.3, Math.min(0.3, reach * 0.28))
+  const wide = (tip: number): V3 => [Math.cos(tip), 0, -Math.sin(tip)], shoulder = (neck: V3, tip: number, i: number) => V.add(neck, V.add(V.mul(wide(tip), (i ? 1 : -1) * 0.18), [0, 0, -0.05]))
+  // How high the neck is with an arm this long straight up to its hand.
+  const under = (neck: V3, tip: number, i: number, long: number) => { const s = shoulder(neck, tip, i), w = wrists[i]; return neck[2] + w[2] - s[2] - Math.sqrt(Math.max(0.06, long ** 2 - (w[0] - s[0]) ** 2 - (w[1] - s[1]) ** 2)) }
+  const like = Math.max(-0.45, Math.min(0.45, reach * 0.45)), start: V3 = marked ? [marked[0] - Math.sin(lean) * 0.16, HEAD_Y - 0.02, marked[2] - Math.cos(lean) * 0.16] : [x, HEAD_Y - 0.02, top - 0.7]
+  const stand = (from: V3) => {
+    const off = (tip: number) => Math.abs(under(from, tip, 0, ARM) - under(from, tip, 1, ARM)) + Math.abs(tip - like) * 0.05
+    let tip = like
+    for (let t = -0.6; t <= 0.6; t += 0.02) if (off(t) < off(tip)) tip = t
+    const fits = (long: number) => [0, 1].map(i => under(from, tip, i, long))
+    return { from, tip, low: Math.max(...fits(ARM * LONG)), high: Math.min(...fits(ARM * SHORT)), z: fits(ARM).reduce((p, q) => p + q) / 2 }
+  }
+  // Too far to the side for both arms at once: nearer to the hands.
+  let at = stand(start)
+  for (let n = 1; at.low > at.high && n <= 20; n++) at = stand([start[0] + (x - start[0]) * n / 20, start[1], start[2]])
+  const { from, tip } = at, z = marked ? Math.max(at.low, Math.min(at.high, from[2])) : at.z
+  const neck: V3 = [from[0], from[1], z], head: V3 = [neck[0] + Math.sin(lean) * 0.16, HEAD_Y, z + Math.cos(lean) * 0.16], hip = V.add(neck, [-Math.sin(lean) * 0.77, HIP_Y - neck[1], -Math.cos(lean) * 0.77])
   const foot = Math.max(0, head[2] - 1.76), feet = head[0] - Math.sin(lean) * 1.6
   return {
-    shirt, shorts, face: 1, wide, hands: wrists, arm: [0.34 * k, 0.32 * k], head, neck, hip: down(0.93, HIP_Y),
-    feet: [[feet - 0.12, FOOT_Y, foot], [feet + 0.12, FOOT_Y, foot]], elbow: [[-1, 0.2, 0], [1, 0.2, 0]], reach: wrists.map((_, i) => V.norm([Math.sin(reach) * 0.5 + (i ? 0.1 : -0.1), 0.18, 1])) as [V3, V3],
+    shirt, shorts, face: 1, wide: wide(tip), hands: wrists, head, neck, hip, feet: [[feet - 0.12, FOOT_Y, foot], [feet + 0.12, FOOT_Y, foot]], elbow: [[-1, 0.2, 0], [1, 0.2, 0]],
+    arm: wrists.map((w, i) => Math.max(ARM * SHORT, Math.min(ARM * LONG, V.len(V.sub(w, shoulder(neck, tip, i))) * 1.002))) as [number, number],
+    reach: wrists.map((_, i) => V.norm([Math.sin(reach) * 0.5 + (i ? 0.1 : -0.1), 0.18, 1])) as [V3, V3],
   }
 }
 
-function blocker(hands: [V3, V3], shirt: string, shorts: string): Figure {
-  const x = (hands[0][0] + hands[1][0]) / 2, wrists = hands.map(h => V.add(h, [0, 0, -0.075])) as [V3, V3]
-  // As high as both arms still reach: the shoulders are 18 cm to each side and 20 below the head.
-  const up = (w: V3, side: number) => { const flat = Math.hypot(w[0] - (x + side * 0.185), w[1] - (HEAD_Y - 0.02)); return w[2] - Math.sqrt(Math.max(0.09, 0.655 ** 2 - flat ** 2)) + 0.205 }
-  const z = Math.max(up(wrists[0], -1), up(wrists[1], 1)), foot = Math.max(0, z - 1.76)
+// Someone standing, running or in the air, as low as they look: the lower, the wider the feet, the further forward the back and the closer
+// the hands before the knees, ready to dig. ready: at least this low, 0 upright .. 1. to: what they look at.
+const READY = 0.85, RUNNING = 2.2 // m/s
+function standing(p: Placed, to: V3, side: 1 | -1, shirt: string, shorts: string, ready = 0): Figure {
+  const top = Math.max(1.2, Math.min(2.02, p.height)), on = p.lift > 0.05 ? 0 : Math.hypot(...p.go) > RUNNING ? ready * 0.6 : ready
+  const low = Math.max(on, Math.min(1, (1.82 - top) / 0.5)), tall = Math.max(0, top - 1.82) * (1 - low), front = facing(p.foot, to, side), wide: V3 = [front[1], -front[0], 0]
+  const sp = Math.max(0.13 + 0.3 * low, Math.min(0.5, p.half * 0.75)), at = (w: number, f: number, z: number): V3 => [p.foot[0] + wide[0] * w + front[0] * f, p.foot[1] + wide[1] * w + front[1] * f, p.lift + z]
+  const hip = 0.96 + tall - 0.35 * low, back = -0.02 - 0.24 * low, lean = 0.05 + 0.75 * low, chest = back + Math.sin(lean) * 0.59, neck = hip + Math.cos(lean) * 0.59
+  const hand = (s: number): V3 => at(s * (0.27 - 0.14 * low), 0.08 + 0.5 * low, hip - 0.04 + 0.08 * low), turn = (s: number, w: number, f: number, z: number): V3 => V.norm([wide[0] * w * s + front[0] * f, wide[1] * w * s + front[1] * f, z])
   return {
-    shirt, shorts, face: 1, hands: wrists, arm: [0.34, 0.32], head: [x, HEAD_Y, z], neck: [x, HEAD_Y - 0.02, z - 0.16], hip: [x, HIP_Y, z - 0.93],
-    feet: [[x - 0.12, FOOT_Y, foot], [x + 0.12, FOOT_Y, foot]], elbow: [[-1, 0.2, 0], [1, 0.2, 0]], reach: [[-0.1, 0.18, 1], [0.1, 0.18, 1]],
-  }
-}
-
-// Someone standing, running or in the air: knees bent and arms forward as far as they look lower than upright. to: what they look at.
-function standing(p: Placed, to: V3, side: 1 | -1, shirt: string, shorts: string): Figure {
-  const top = Math.max(1.2, Math.min(2.02, p.height)), low = Math.max(0, Math.min(1, (1.82 - top) / 0.5)), front = facing(p.foot, to, side), wide: V3 = [front[1], -front[0], 0]
-  const sp = Math.max(0.13 + 0.12 * low, Math.min(0.45, p.half * 0.75)), at = (w: number, f: number, z: number): V3 => [p.foot[0] + wide[0] * w + front[0] * f, p.foot[1] + wide[1] * w + front[1] * f, p.lift + z]
-  const hip = Math.max(0.42, top - 0.86 - 0.02 * low), back = -0.02 - 0.24 * low, lean = 0.02 + 0.2 * low
-  return {
-    shirt, shorts, face: front[1] >= 0 ? 1 : -1, front, wide, head: at(0, lean + 0.05, top - 0.11), neck: at(0, lean, top - 0.27), hip: at(0, back, hip),
-    feet: [at(-sp, 0, 0), at(sp, 0, 0)], hands: [at(-0.27, 0.08 + 0.36 * low, hip - 0.04 + 0.04 * low), at(0.27, 0.08 + 0.36 * low, hip - 0.04 + 0.04 * low)],
+    shirt, shorts, face: front[1] >= 0 ? 1 : -1, front, wide, head: at(0, chest + 0.03 + 0.05 * low, neck + 0.16), neck: at(0, chest, neck), hip: at(0, back, hip),
+    feet: [at(-sp, 0.07 * low, 0), at(sp, -0.07 * low, 0)], hands: [hand(-1), hand(1)],
+    ...(low > 0.4 ? { elbow: [turn(-1, 0.25, -0.3, -0.6), turn(1, 0.25, -0.3, -0.6)], reach: [turn(-1, -0.15, 1, -0.45), turn(1, -0.15, 1, -0.45)], palm: [turn(-1, 0.7, 0.2, 0.7), turn(1, 0.7, 0.2, 0.7)] } : {}), // palms up and to each other
   }
 }
 
@@ -221,7 +233,8 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   const their = kit(court?.far ?? [], court?.colors.far ?? null, found, ['#D98A35', '#C87C2E']), own = kit(court?.own ?? [], court?.colors.own ?? null, [me], ['#E9EEF2', '#C6CDD3'])
   const stand = (p: Placed, side: 1 | -1, [shirt, shorts]: [string, string]) => {
     const worn = p.box && o.people.find(q => String(q.box) === String(p.box))
-    return p.libero ? standing(p, ball, side, vivid(bright(p.color)), worn ? vivid(worn.shorts) : shorts) : standing(p, ball, side, shirt, shorts)
+    const ready = side > 0 ? 0 : p.foot[1] > 7.6 ? READY * 0.6 : READY // those who defend wait for the ball, by the net less low
+    return p.libero ? standing(p, ball, side, vivid(bright(p.color)), worn ? vivid(worn.shorts) : shorts, ready) : standing(p, ball, side, shirt, shorts, ready)
   }
 
   // The head is beside the hitting arm.
@@ -249,7 +262,7 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   }
   return {
     cam, aspect: o.aspect, near: o.near, net: o.net, ball, eye, hand, gap, flight, shirt: own[0], shorts: own[1],
-    blockers: row.map(({ hands: h, pair }) => { const p = o.heads?.[pair], head = p && at(p, 1, HEAD_Y); return { hands: h, pair, figure: head ? leaning(h, head, their[0], their[1]) : blocker(h, their[0], their[1]) } }),
+    blockers: row.map(({ hands: h, pair }) => { const p = o.heads?.[pair]; return { hands: h, pair, figure: blocker(h, p ? at(p, 1, HEAD_Y) : null, their[0], their[1]) } }),
     far: (court?.far ?? []).map(p => stand(p, -1, their)), mates: (court?.own ?? []).map(p => stand(p, 1, own)),
   }
 }
@@ -281,7 +294,7 @@ export type EyeFrame =
   | { kind: 'round'; n: number; k: number }
   | { kind: 'hold'; n: number }
   | { kind: 'ball'; n: number; k: number; out: number } // out: how far the match's frame `BACK` is over it
-export const LEAD = 48, ROUND = 54, HOLD = 54, BALL = 48, BACK = 10
+export const LEAD = 48, ROUND = 90, HOLD = 54, BALL = 48, BACK = 10
 export const SLOW = 34, TAIL = 50 // frames of the match again: at half its pace, and at its own
 const FADE = 12, OUT = 8
 const flying = (near: boolean) => (near ? 42 : 60) // half round the court for an attack hit towards the camera

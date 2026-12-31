@@ -25,6 +25,8 @@ type Box = Spotted['box']
 const behind = (p: Box, q: Box) => Math.max(0, Math.min(p[2], q[2]) - Math.max(p[0], q[0])) * Math.max(0, Math.min(p[3], q[3]) - Math.max(p[1], q[1])) / ((p[2] - p[0]) * (p[3] - p[1]))
 // The one the others are nearest to.
 const middleOf = (all: number[][]) => all.map(c => ({ c, d: all.reduce((n, q) => n + apart(c, q), 0) })).reduce((a, b) => (b.d < a.d ? b : a)).c
+// Whether q, nearer the camera, is in front of p's feet.
+const covers = (q: Box, p: Box) => q[3] > p[3] + 0.01 && q[1] < p[3] && q[0] < mid(p) + (p[2] - p[0]) * 0.2 && q[2] > mid(p) - (p[2] - p[0]) * 0.2
 const KEEP = 6 // frames someone may be hidden and still be the same person
 
 // The same people from frame to frame: the nearest box to where each was going, of a like size and shirt.
@@ -62,6 +64,7 @@ const RUN = 6.5 // m/s: nobody goes along the floor faster; what does is a jump
 interface Way { at: (V3 | null)[]; track: (Spotted | null)[]; color: number[]; worn: number[] } // color: to tell the teams apart; worn: to be shown in
 
 const HEAD = 1.75 // metres: about the top of someone ready to play
+const LOW = 1.6 // and at least
 
 // Where someone stood at frame `hit`: a line through the frames near it in which they were on the floor.
 function standsAt(w: Way, cam: Cam, aspect: number, hit: number, step: number, side: 1 | -1): Placed | null {
@@ -121,22 +124,29 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
     const from = open.length > 2 ? open : seen
     return { color: [0, 1, 2].map(i => median(from.map(({ p }) => p.color[i]))), worn: middleOf(from.map(({ p }) => p.worn ?? p.color)) }
   }
-  const ways: Way[] = all.filter(t => t.filter(p => !!p).length > 2).map(track => ({
-    track, ...shirtIn(track),
-    at: track.map(p => { const v = p && onPlane(cam, { x: mid(p.box), y: p.box[3] }, aspect, 2, 0); return v && Math.abs(v[1] - 9) < 18 && Math.abs(v[0] - 4.5) < 14 ? v : null }),
-  }))
+  // Where their feet are, frame by frame. Feet behind someone: what is seen of them ends too high, which reads as further away and as
+  // someone shorter than when they were seen whole. Then the head tells, at the height it was before and after.
+  const feetIn = (track: (Spotted | null)[]): (V3 | null)[] => {
+    const read = track.map((p, f) => {
+      const v = p && onPlane(cam, { x: mid(p.box), y: p.box[3] }, aspect, 2, 0)
+      if (!v || Math.abs(v[1] - 9) >= 18 || Math.abs(v[0] - 4.5) >= 14) return null
+      return { v, top: { x: mid(p.box), y: p.box[1] }, tall: onPlane(cam, { x: mid(p.box), y: p.box[1] }, aspect, 1, v[1])?.[2] ?? HEAD, hidden: o.frames[f].some(q => q !== p && covers(q.box, p.box)) }
+    })
+    const whole = read.flatMap(r => (r && !r.hidden ? [r.tall] : [])), own = Math.max(LOW, Math.min(2, whole.length ? median(whole) : 0))
+    return read.map(r => {
+      const head = r?.hidden && r.tall < own - 0.1 ? onPlane(cam, r.top, aspect, 2, own) : null
+      return head && (head[1] - r!.v[1]) * (cam.C[1] - 9) > 0 ? [head[0], head[1], 0] : r && r.v
+    })
+  }
+  const ways: Way[] = all.filter(t => t.filter(p => !!p).length > 2).map(track => ({ track, ...shirtIn(track), at: feetIn(track) }))
   const where = (w: Way): [number, number] | null => { const p = w.at.filter(v => !!v); return p.length ? [median(p.map(v => v[0])), median(p.map(v => v[1]))] : null }
   const outside = (p: [number, number]) => Math.max(0, -p[0], p[0] - 9) + Math.max(0, -p[1], p[1] - 18)
 
-  // A team's shirt: the one most of those standing on its side are nearest to.
+  // A team's shirt: the one most of those standing on its side wear, each as much as they were seen.
   const shirtOf = (side: 1 | -1): number[] | null => {
-    const on = ways.filter(w => { const p = where(w); return p && outside(p) < 0.3 && (p[1] - 9) * side > 0.8 })
-    let best: number[] | null = null, least = Infinity
-    for (const w of on) {
-      const d = on.map(q => apart(w.color, q.color)).sort((a, b) => a - b).slice(0, 5).reduce((a, b) => a + b, 0)
-      if (d < least) { least = d; best = w.color }
-    }
-    return best
+    const on = ways.flatMap(w => { const p = where(w); return p && outside(p) < 0.3 && (p[1] - 9) * side > 0.4 ? [{ c: w.color, n: w.track.filter(q => !!q).length }] : [] })
+    const like = (c: number[]) => on.reduce((sum, q) => sum + q.n * Math.max(0, 1 - apart(c, q.c) / 60), 0)
+    return on.length ? on.reduce((x, y) => (like(y.c) > like(x.c) ? y : x)).c : null
   }
   const shirts = { far: shirtOf(-1), own: shirtOf(1) }
   const alike = !shirts.far || !shirts.own || apart(shirts.far, shirts.own) < 30
@@ -146,8 +156,8 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
   // reads as further from the camera, so on its own side any depth tells, and beyond the net only for longer than a jump.
   const staysOn = (w: Way, side: 1 | -1) => {
     const feet = w.at.filter(q => !!q), other = side < 0 ? shirts.own : shirts.far
-    if (!nearer(side) && !alike && other && apart(w.color, other) < 30) return false
-    return feet.length > AIRBORNE / o.step + 2 && feet.filter(q => (q[1] - 9) * side > (nearer(side) ? 0.8 : 1.4)).length > feet.length * 0.8
+    const deep = nearer(side) ? 0.8 : !alike && other && apart(w.color, other) < 30 ? 2.5 : 1
+    return feet.length > AIRBORNE / o.step + 2 && feet.filter(q => (q[1] - 9) * side > deep).length > feet.length * 0.8
   }
   const maybe = (side: 1 | -1) => {
     const mine = side < 0 ? shirts.far : shirts.own, theirs = side < 0 ? shirts.own : shirts.far
@@ -156,23 +166,24 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
       if (!p || !mine) return []
       if (staysOn(w, side < 0 ? 1 : -1)) return []
       const stays = staysOn(w, side), seen = w.track.flatMap((q, f) => (q ? [Math.abs(f - hit)] : [])), gap = Math.min(...seen)
-      if (gap > KEEP) return []
+      if (gap > KEEP || (gap && outside(p) > 1)) return []
+      const lost = gap > 0 && gap <= 3 && seen.length >= 8 && outside(p) < 0.1 // there a moment ago: not found, but not gone
       if (gap) { // not seen at the hit: only behind someone who is
         const f = w.track.reduce((best, q, i) => (q && Math.abs(i - hit) < Math.abs(best - hit) ? i : best), Infinity), last = w.track[f]!.box
         const near = w.track.flatMap((q, i) => (q && i !== f && Math.abs(i - f) <= 3 ? [(mid(last) - mid(q.box)) / (f - i)] : [])), dx = near.length ? median(near) * (hit - f) : 0
         const there: Box = [last[0] + dx, last[1], last[2] + dx, last[3]]
-        if (!o.frames[hit].some(q => behind(there, q.box) > 0.35)) return []
+        if (!lost && !o.frames[hit].some(q => behind(there, q.box) > 0.35)) return []
       }
       const edge = w.track.filter(q => q && (q.box[0] < 0.004 || q.box[2] > 0.996 || q.box[3] > 0.99)).length
       if (edge > seen.length / 2 && outside(p) > 0.3) return [] // cut off by the picture's edge, and off the court: a camera, a line judge
       const off = apart(w.color, mine), wrong = Math.max(0, -(p[1] - 9) * side), other = !alike && theirs ? apart(w.color, theirs) < off - (wrong > 0 ? 0 : 15) : false // when in doubt, the side they are on
       if (other && !stays && (wrong > 0 || apart(w.color, theirs!) < 45)) return [] // one of the others, off the floor
       const place = standsAt(w, cam, aspect, hit, o.step, side)
-      const xs = w.track.flatMap(q => (q ? [mid(q.box)] : [])), still = xs.length > 8 && Math.max(...xs) - Math.min(...xs) < 0.004 // a post, an official: a player is never quite still
+      const xs = w.track.flatMap(q => (q ? [mid(q.box)] : [])), moves = xs.length > 8 ? Math.max(...xs) - Math.min(...xs) : 1, still = moves < 0.004 // a post, an official: a player is never quite still
       const odd = off > 70
-      if (odd && outside(p) > 0.5) return [] // a referee, a line judge, the bench
+      if (outside(p) > (odd ? 0.5 : moves < 0.012 || Math.abs(p[1] - 9) < 1 ? 0.8 : Infinity)) return [] // a referee, a line judge, the bench, somebody beside a post
       const whole = seen.length > o.frames.length * 0.7 && gap === 0 && outside(p) < 0.1
-      return place ? [{ w, place, odd, cost: (odd && whole ? 0.45 : Math.min(1.3, off / 60)) + outside(p) * 0.8 + wrong * 0.25 + (gap ? 0.4 + gap * 0.15 : 0) + (still ? 0.6 : 0) - Math.min(seen.length, 12) * 0.03 }] : []
+      return place ? [{ w, place, odd, lost, seen: seen.length, cost: (odd && whole ? 0.45 : Math.min(1.3, off / 60)) + outside(p) * 0.8 + wrong * 0.25 + (gap ? 0.4 + gap * 0.15 : 0) + (still ? 0.6 : 0) - Math.min(seen.length, 16) * 0.04 }] : []
     }).sort((a, b) => a.cost - b.cost)
   }
   const lists = { far: maybe(-1), own: maybe(1) }
@@ -185,19 +196,19 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
         const { foot, height, half } = c.place, up = shown(cam, [foot[0], foot[1], height], aspect), down = shown(cam, foot, aspect)
         if (!up || !down) continue
         const wide = Math.max(0.01, (down.y - up.y) * half / height / aspect), here: Box = [down.x - wide, up.y, down.x + wide, down.y]
-        if (!o.frames[hit].some(q => behind(here, q.box) > 0.3)) continue // nobody there to be behind of
+        if (!c.lost && !o.frames[hit].some(q => behind(here, q.box) > 0.3)) continue // nobody there to be behind of
         // Someone near who is seen only when this one is not is this one, lost and found.
         const same = (w: Way, p: V3 | undefined) => {
           const d = p ? Math.hypot(p[0] - foot[0], p[1] - foot[1]) : 9
-          return apart(w.color, c.w.color) < 60 && (d < 0.8 || (d < 2 && w.track.filter((q, f) => q && c.w.track[f]).length < 3))
+          return apart(w.color, c.w.color) < 60 && (d < (c.seen < 10 ? 1.5 : 0.8) || (d < 2 && w.track.filter((q, f) => q && c.w.track[f]).length < 3))
         }
         if (there.some(t => same(t.w, t.foot)) || got.some(g => same(g.w, g.place.foot))) continue
       }
-      if (got.length >= n || c.cost > 2) break
+      if (got.length >= n || c.cost > 1.72) break
       if (c.odd && got.some(g => g.odd)) continue // one libero
       if (got.some(g => { // found twice
         const d = Math.hypot(g.place.foot[0] - c.place.foot[0], g.place.foot[1] - c.place.foot[1])
-        if (d >= 1.3 || !g.place.box || !c.place.box) return d < 0.45
+        if (d >= 1.3 || ((!g.place.box || !c.place.box) && !g.lost && !c.lost)) return d < 0.45
         const over = g.w.track.flatMap((p, f) => { const q = c.w.track[f]; return p && q ? [Math.max(behind(p.box, q.box), behind(q.box, p.box))] : [] })
         return Math.min(...over) > (d < 0.45 ? 0.6 : 0.75) // two people part at some time
       })) continue

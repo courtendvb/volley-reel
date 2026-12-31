@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { courtCamera, type CourtFit, type Pt } from '../shared/courtGeometry'
 import { camOnWay, camRound, matchCam, onPlane, shown, turned, V, type V3 } from './eyeCam'
-import { ballAtHit, BLOCK_Y, blockersOf, clear, eyeFrame, eyeFrames, eyeScene, flightSeen, handPairs, hitDepth, LEAD, speedTo, vivid, type ShotInput } from './eyeShot'
+import { ballAtHit, BLOCK_Y, blockersOf, clear, eyeFrame, eyeFrames, eyeScene, flightSeen, handPairs, hitDepth, LEAD, speedTo, vivid, type Figure, type ShotInput } from './eyeShot'
 
 const corners: CourtFit['corners'] = [{ x: 0.31719, y: 0.34444 }, { x: 0.68958, y: 0.34815 }, { x: 0.21946, y: 0.91630 }, { x: 0.79231, y: 0.92273 }]
 const A = 16 / 9, px = (x: number, y: number): Pt => ({ x: x / 1280, y: y / 720 })
@@ -69,11 +69,11 @@ describe('the scene', () => {
   })
   it('leans a blocker towards the head marked, the hands staying where they were measured', () => {
     const s = eyeScene(shot)!, b = s.blockers[1], pair = b.pair, head = b.figure.head
-    const lean = (by: number) => eyeScene({ ...shot, heads: [0, 1].map(i => (i === pair ? shown(s.cam, [head[0] + by, head[1], head[2] - 0.1], A) : null)) })!
+    const lean = (by: number) => eyeScene({ ...shot, heads: [0, 1].map(i => (i === pair ? shown(s.cam, [head[0] + by, head[1], head[2] + 0.03], A) : null)) })!
     for (const by of [-0.35, 0.35]) {
       const t = lean(by), l = t.blockers[1]
       expect(l.pair).toBe(pair)
-      close(l.figure.head, [head[0] + by, head[1], head[2] - 0.1], 0.03)
+      close(l.figure.head, [head[0] + by, head[1], head[2] + 0.03], 0.03)
       l.hands.forEach((h, i) => close(h, b.hands[i], 1e-9))
       close(t.blockers[0].figure.head, s.blockers[0].figure.head, 1e-9)
       expect(t.gap).toEqual(s.gap)
@@ -117,6 +117,20 @@ describe('the scene', () => {
     like(s.shirt, '#f5f5f5')
     expect(s.hand).toBe(1)
   })
+  it('has those who defend ready to dig, however tall they look, and the hitter\'s own as they stand', () => {
+    const cam = matchCam(corners, A, true)!
+    const person = (x: number, y: number, top: number, shirt: string) => {
+      const a = shown(cam, [x - 0.3, y, top], A)!, b = shown(cam, [x + 0.3, y, 0], A)!
+      return { box: [a.x, a.y, b.x, b.y] as [number, number, number, number], shirt, shorts: '#222222' }
+    }
+    const people = [person(3, 3, 1.85, '#ee8811'), person(6, 12, 1.85, '#eeeeef')], s = eyeScene({ ...shot, people, around: around(people) })!
+    const [f] = s.far, [m] = s.mates, ahead = (o: Figure, p: V3) => V.dot(V.sub(p, o.hip), o.front!), apart = (a: V3, b: V3) => V.len(V.sub(a, b))
+    expect(f.head[2]).toBeLessThan(1.5); expect(m.head[2]).toBeGreaterThan(1.6)
+    expect(apart(f.feet[0], f.feet[1])).toBeGreaterThan(0.7)
+    expect(ahead(f, f.neck)).toBeGreaterThan(0.25)
+    for (const h of f.hands) { expect(ahead(f, h)).toBeGreaterThan(0.5); expect(h[2]).toBeLessThan(0.85) }
+    expect(apart(f.hands[0], f.hands[1])).toBeLessThan(0.4)
+  })
   it('dresses those at the net as those of their team standing clear, not as who is in front of them', () => {
     const cam = matchCam(corners, A, true)!
     const person = (x: number, y: number, foot: number, top: number, shirt: string) => {
@@ -147,9 +161,22 @@ describe('the scene', () => {
     expect(blockersOf([10, 11, 6], [3.2, 4.2], [[7.5, 6.5, 0], [1, 2, 0]])).toEqual([6, 11])
     expect([blockersOf([10, 11, 6], [4.4]), blockersOf([10, 11, 6], [3, 4, 5]), blockersOf(null, [4])]).toEqual([[11], [6, 11, 10], []])
   })
-  it('keeps the wrists within the arms\' reach', () => {
-    const f = eyeScene(shot)!.blockers[0].figure
-    f.hands.forEach((h, i) => expect(V.len(V.sub(h, V.add(f.neck, [(i ? 1 : -1) * 0.185, 0, -0.045])))).toBeLessThan(0.67))
+  it('blocks with straight arms, whatever the hands and the head', () => {
+    const bend = (f: Figure) => f.hands.map((h, i) => { // how far the elbow is off the line from shoulder to wrist
+      const s = V.add(f.neck, V.add(V.mul(f.wide!, (i ? 1 : -1) * 0.18), [0, 0, -0.05])), d = V.len(V.sub(h, s)), long = f.arm![i]
+      expect(long).toBeGreaterThan(0.59); expect(long).toBeLessThan(0.74)
+      expect(d).toBeLessThan(long + 0.01)
+      return Math.sqrt(Math.max(0, long ** 2 - d ** 2)) / 2
+    })
+    const [a, b, c, d] = shot.hands, uneven = { ...shot, hands: [a, { x: b.x, y: b.y + 0.02 }, { x: c.x, y: c.y + 0.015 }, { x: d.x + 0.02, y: d.y }] }
+    for (const o of [shot, uneven]) {
+      const s = eyeScene(o)!
+      for (const t of s.blockers) for (const k of bend(t.figure)) expect(k).toBeLessThan(0.035)
+      for (const [x, z] of [[-0.35, -0.1], [0.35, -0.1], [0, 0.25], [0.1, 0.1]]) {
+        const heads = [0, 1].map(i => { const h = s.blockers.find(t => t.pair === i)!.figure.head; return shown(s.cam, [h[0] + x, h[1], h[2] + z], A) })
+        for (const t of eyeScene({ ...o, heads })!.blockers) for (const k of bend(t.figure)) expect(k).toBeLessThan(0.035)
+      }
+    }
   })
 })
 

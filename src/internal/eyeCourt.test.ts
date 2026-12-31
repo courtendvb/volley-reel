@@ -38,7 +38,26 @@ describe('everybody on the court at the hit', () => {
     const hidden = run([...base(), runner, f => (f > 8 && f < 17 ? seen(x, 11.9, RED) : null)]), p = near(hidden.own, x, 11.5)
     expect(p.box).toBeNull()
     expect(Math.abs(p.foot[0] - x)).toBeLessThan(0.35)
-    expect(run([...base(), runner]).own.length).toBe(4)
+    // Not found for a moment with nobody in front: still there. Gone for longer: nobody is made up.
+    expect(Math.abs(near(run([...base(), runner]).own, x, 11.5).foot[0] - x)).toBeLessThan(0.35)
+    expect(run([...base(), f => (f > 6 ? null : seen(3 + f * 0.2, 11.5, WHITE))]).own.length).toBe(4)
+  })
+  it('puts someone whose feet are behind another where their head says, not behind the end line', () => {
+    const front = (f: number) => seen(f < 6 ? 5 : 2.1, 9.3, WHITE, 0, 1.95)
+    const back = (f: number) => { const p = seen(2 + 0.02 * Math.sin(f), 6, ORANGE); return f < 6 ? p : { ...p, box: [p.box[0], p.box[1], p.box[2], Math.min(p.box[3], front(f).box[1] + 0.005)] as Spotted['box'] } }
+    const p = near(run([...base().slice(1), back, front]).far, 2, 6)
+    expect(back(HIT).box[3]).toBeLessThan(back(0).box[3] - 0.02)
+    expect(Math.hypot(p.foot[0] - 2, p.foot[1] - 6)).toBeLessThan(0.7)
+  })
+  it('takes a libero dark like the other team, and the team by what most of them wear', () => {
+    const DARK = [45, 60, 35], BLACK = [40, 35, 40], who: [number, number, number[]][] = [[2, 3, DARK], [5, 2, WHITE], [7, 4, WHITE], [6.5, 7, WHITE], [2, 13, BLACK], [4, 15.5, ORANGE], [7, 12, BLACK], [8.2, 14, BLACK]]
+    const got = run(who.map(([x, y, c]) => still(x, y, c)))
+    expect([got.far.length, got.own.length]).toEqual([4, 4])
+    expect(Math.hypot(near(got.far, 2, 3).foot[0] - 2, near(got.far, 2, 3).foot[1] - 3)).toBeLessThan(0.2)
+  })
+  it('takes nobody from beside a post or behind the court', () => {
+    const got = run([...base().filter((_, i) => i !== 3), f => seen(-1.1 + 0.15 * Math.sin(f), 9.3, WHITE), f => (f > 10 && f < 14 ? null : seen(0.1, -2.9, ORANGE))])
+    for (const p of [...got.far, ...got.own]) { expect(p.foot[0]).toBeGreaterThan(-0.5); expect(p.foot[1]).toBeGreaterThan(-1) }
   })
   it('counts someone found twice once, and two who pass each other as two', () => {
     const twice = run([...base(), still(4, 10.5, WHITE), f => { const p = seen(4 + 0.03 * Math.sin(f), 10.5, WHITE), h = p.box[3] - p.box[1]; return { ...p, box: [p.box[0], p.box[1] + h * 0.1, p.box[2], p.box[3] - h * 0.12] } }])

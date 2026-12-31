@@ -101,7 +101,7 @@ const SKIN = '#D29A76', HAIR = '#1D1815', PAD = '#1A1B1F', SHOE = '#E6E8EA', SOL
 
 // The pieces of a figure by what they are made of. only: just this arm (0 or 1), as its owner sees it.
 function pieces(o: Figure, only?: 0 | 1) {
-  const wide = o.wide ?? ([1, 0, 0] as V3), front: V3 = o.front ?? [0, o.face, 0], up: V3 = [0, 0, 1], [upper, fore] = o.arm ?? [0.3, 0.28]
+  const wide = o.wide ?? ([1, 0, 0] as V3), front: V3 = o.front ?? [0, o.face, 0], up: V3 = [0, 0, 1]
   const to = (p: V3, ...by: [V3, number][]) => by.reduce((q, [d, n]) => V.add(q, V.mul(d, n)), p)
   const skin: Piece[] = [], shirt: Piece[] = [], shorts: Piece[] = [], hair: Piece[] = [], pads: Piece[] = [], shoes: Piece[] = [], soles: Piece[] = [], palms: Piece[][] = []
   const one = (list: Piece[], a: V3, b: V3, ra: number, rb: number, k: number, more: Partial<Piece> = {}) => { list.push({ a, b, ra, rb, k, ...more }) }
@@ -130,7 +130,7 @@ function pieces(o: Figure, only?: 0 | 1) {
     one(shorts, to(o.hip, [spine, 0.02]), to(o.hip, [spine, 0.05]), 0.138, 0.136, 0.05, { flat: 0.8, front })
   }
   for (const i of only === undefined ? [0, 1] : [only]) {
-    const s = i ? 1 : -1, h = o.hands[i], sh = shoulders[i], el = joint(sh, h, upper, fore, o.elbow ? o.elbow[i] : to(V.mul(wide, s * 0.8), [front, -0.2], [up, -0.35]))
+    const s = i ? 1 : -1, h = o.hands[i], sh = shoulders[i], long = o.arm?.[i] ?? 0.58, el = joint(sh, h, long * 0.516, long * 0.484, o.elbow ? o.elbow[i] : to(V.mul(wide, s * 0.8), [front, -0.2], [up, -0.35]))
     const down = V.norm(V.sub(el, sh)), on = V.norm(V.sub(h, el)), sleeve = V.mix(sh, el, 0.56)
     one(shirt, sh, sleeve, 0.071, 0.067, 0.045, { cuts: [end(down, sleeve)] })
     one(skin, sh, V.mix(sh, el, 0.45), 0.05, 0.0475, 0.02)

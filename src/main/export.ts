@@ -20,7 +20,7 @@ import { ffmpegBin } from './ffmpegPath'
 import { probe } from './media'
 import { fps, retime } from './retime'
 import { t } from '../shared/i18n'
-import { assertNotInUse, assertSafeOutputs, publishOrKeep } from './outputSafety'
+import { assertNotInUse, assertSafeOutputs, OutputRecoveryError, publishOrKeep } from './outputSafety'
 import { checkSpace, exportMessage, flushOutput, outOfSpace, verifyVideo } from './exportCheck'
 import { blankPng, layerRuns, pictureList } from './layerRuns'
 
@@ -183,7 +183,7 @@ export class Exporter {
         result = { type: 'done', ...made, elapsedSec: elapsed(), footageSec: total, ...(chapterList ? { chapterCount: chapterList.length } : {}) }
       }
     } catch (e) {
-      if (e instanceof ExportCancelled || this.cancelled) {
+      if (!(e instanceof OutputRecoveryError) && (e instanceof ExportCancelled || this.cancelled)) {
         result = { type: 'cancelled' }
       } else {
         result = { type: 'error', message: exportMessage(e) }
@@ -218,7 +218,7 @@ export class Exporter {
       await check()
       result = { type: 'done', ...await this.publish(temp, run.outPath), elapsedSec: elapsed(), footageSec: run.durationSec }
     } catch (e) {
-      if (e instanceof ExportCancelled || this.cancelled) result = { type: 'cancelled' }
+      if (!(e instanceof OutputRecoveryError) && (e instanceof ExportCancelled || this.cancelled)) result = { type: 'cancelled' }
       else result = { type: 'error', message: exportMessage(e) }
     } finally {
       this.child = null
@@ -331,7 +331,7 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
         }
         await writeFile(join(dir, `${name}.txt`), pictureList(files))
         args.push('-f', 'concat', '-safe', '0', '-i', `${name}.txt`)
-        fc += `;[${last}][${inputs}:v]overlay=0:0:eof_action=repeat[${v}]`
+        fc += `;[${last}][${inputs}:v]overlay=${r.x}:${r.y}:eof_action=repeat[${v}]`
       } else {
         const l = r.layer, png = `${name}.png`
         await writeFile(join(dir, png), l.png)
@@ -342,10 +342,10 @@ async function clipArgs(it: Extract<ExportItem, { kind: 'clip' }>, video: string
           args.push('-loop', '1', '-framerate', job.fpsStr, '-t', dur.toFixed(3), '-i', png)
           const fi = Math.min(l.fadeIn ?? 0, (to - from) / 2), fo = Math.min(l.fadeOut ?? 0, (to - from) / 2)
           const f = [fi > 0 ? `fade=t=in:st=${from.toFixed(3)}:d=${fi.toFixed(3)}:alpha=1` : '', fo > 0 ? `fade=t=out:st=${(to - fo).toFixed(3)}:d=${fo.toFixed(3)}:alpha=1` : ''].filter(Boolean).join(',')
-          fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=0:0${enable}[${v}]`
+          fc += `;[${inputs}:v]format=rgba,${f}[f${inputs}];[${last}][f${inputs}]overlay=${l.x ?? 0}:${l.y ?? 0}${enable}[${v}]`
         } else {
           args.push('-i', png)
-          fc += `;[${last}][${inputs}:v]overlay=0:0${enable}[${v}]`
+          fc += `;[${last}][${inputs}:v]overlay=${l.x ?? 0}:${l.y ?? 0}${enable}[${v}]`
         }
       }
       last = v

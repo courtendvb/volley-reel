@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '../shared/i18n'
-import { HEAD_KIND_NAMES, HEAD_KINDS, PHOTO_SIZE_NAMES, PHOTO_SIZES, type HeadKind, type PhotoSize } from './HeadMark.tsx'
+import { HEAD_KIND_NAMES, HEAD_KINDS, PHOTO_SIZE_NAMES, PHOTO_SIZES, type HeadKind, type PhotoSize } from './headPhoto.ts'
 import { LABELS, SHAPES, useReceptionRows, useReceptionView, type ReceptionView } from './useReceptionSpots.ts'
 
 // 表示タブ「レセプション位置の印」: how the three passers are marked on the video. Only where this computer
@@ -19,7 +19,7 @@ export function ReceptionMarkSettings({ matchId }: { matchId: string }) {
   if (!detector && !read) return null
   return (
     <>
-      <p className="stage-sec-head" title={t('レセプションする3人を映像に示します。書き出しには入りません')}>{t('レセプション位置の印')} <span className="muted small">{t('（書き出しには入りません）')}</span></p>
+      <p className="stage-sec-head" title={t('レセプションする3人を映像に示します。書き出しにも同じ印が入ります')}>{t('レセプション位置の印')}</p>
       <div className="ann-row reception-mark-settings">
         <label className="check"><input type="checkbox" checked={view.marks} onChange={e => setView({ marks: e.target.checked })} /> {t('出す')}</label>
         <label className="check"><input type="checkbox" checked={view.follow} disabled={!view.marks} onChange={e => setView({ follow: e.target.checked })} /> {t('選手の動きを追う')}</label>

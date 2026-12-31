@@ -1,3 +1,4 @@
+import * as safety from './outputSafety'
 import { execFileSync, spawn } from 'node:child_process'
 import { ffmpegBin, ffprobeBin } from './ffmpegPath'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -216,4 +217,17 @@ it('reports insufficient capacity and recognizes encoder disk errors', async () 
   await expect(checks.checkSpace(dir, Number.MAX_SAFE_INTEGER)).rejects.toThrow('空き容量')
   expect(checks.outOfSpace('Error writing trailer: No space left on device')).toBe(true)
   expect(checks.outOfSpace('Error opening input: Invalid data')).toBe(false)
+})
+
+it('shows recovery instructions instead of cancellation when rollback fails', async () => {
+  const { exporter, events, run, outPath } = await fixture()
+  vi.spyOn(checks, 'verifyVideo').mockResolvedValue(undefined)
+  Object.assign(exporter, { ffmpeg: async (args: string[]) => writeFile(args.at(-1)!, 'new') })
+  vi.spyOn(safety, 'publishOrKeep').mockImplementation(async () => {
+    exporter.cancel()
+    throw new safety.OutputRecoveryError('check backup.txt')
+  })
+  await run()
+  expect(events).toHaveBeenLastCalledWith({ type: 'error', message: 'check backup.txt' })
+  expect(await readFile(outPath, 'utf8')).toBe('original')
 })

@@ -17,7 +17,11 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'error'>('saved')
   const [matchState, setMatchState] = useState<typeof saveState>('saved')
   const [matchWrites] = useState(() => new PendingWrites(setError, setMatchState))
-  const timers = useRef<number[]>([])
+  const timer = useRef<number | undefined>(undefined)
+  const cancelTimer = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }, [])
   const revision = useRef(new Map<string, number>())
   const epoch = useRef(0)
   type Deletion = { write: () => Promise<unknown>; running?: Promise<boolean> }
@@ -68,7 +72,7 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
     }
   }, [])
   const flushAll = useCallback(async () => {
-    timers.current.forEach(clearTimeout)
+    cancelTimer()
     const ok = await flushChecks([
       ...latest.current.reels.map(r => saveNow('scene', r)),
       ...latest.current.videos.map(v => saveNow('video', v)),
@@ -79,29 +83,33 @@ export function useAutosave(reels: Reel[], videos: Video[], latest: RefObject<Ap
     const clean = ok && allClean()
     if (clean) setSaveState('saved') // a failed change that was undone leaves nothing to write
     return clean && !matchWrites.dirty
-  }, [saveNow, matchWrites])
+  }, [saveNow, matchWrites, cancelTimer])
 
+  // A burst has a fixed deadline. Dragging or typing continuously must not postpone
+  // every save until the user stops. Read the live objects, including any undo.
+  useEffect(() => cancelTimer, [cancelTimer])
   useEffect(() => {
-    const dirty = [
-      ...reels.filter(r => saved.current.get(`scene:${r.id}`) !== r).map(r => ['scene', r] as const),
-      ...videos.filter(v => saved.current.get(`video:${v.id}`) !== v).map(v => ['video', v] as const),
-    ]
-    if (!dirty.length) return
+    if (timer.current !== undefined) return
+    if (reels.every(r => saved.current.get(`scene:${r.id}`) === r)
+      && videos.every(v => saved.current.get(`video:${v.id}`) === v)) return
     setSaveState(s => (s === 'error' ? s : 'pending'))
-    timers.current = dirty.map(([k, o]) => window.setTimeout(() => void saveNow(k, o), SAVE_DELAY_MS))
-    return () => timers.current.forEach(t => clearTimeout(t))
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined
+      for (const r of latest.current.reels) if (saved.current.get(`scene:${r.id}`) !== r) void saveNow('scene', r)
+      for (const v of latest.current.videos) if (saved.current.get(`video:${v.id}`) !== v) void saveNow('video', v)
+    }, SAVE_DELAY_MS)
   }, [reels, videos, saveNow])
   useEffect(() => api.onFlushRequest(flushAll), [flushAll])
 
   // What a project load reads counts as saved; a deleted scene or video is forgotten.
   const markSaved = useCallback((objs: [string, object][]) => {
-    timers.current.forEach(clearTimeout)
+    cancelTimer()
     epoch.current++
     revision.current.clear()
     saved.current = new Map(objs)
     savedJson.current = new Map([...saved.current].map(([k, o]) => [k, JSON.stringify(o)] as const))
     if (!deletes.current.size) setSaveState('saved')
-  }, [])
+  }, [cancelTimer])
   const forget = useCallback((key: string, write: () => Promise<unknown>) => {
     bump(key); saved.current.delete(key); savedJson.current.delete(key)
     const entry: Deletion = { write }

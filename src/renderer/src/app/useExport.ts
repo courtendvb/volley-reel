@@ -25,6 +25,7 @@ import { askYes } from '../components/AskDialog'
 import { confirmExport, type CardSwitches } from '../components/ExportConfirm'
 import { exportOutline } from '../../../shared/exportOutline'
 import { errorText, formatLength } from '../format'
+import { exportMarks, type ExportMarks } from '../../../internal/exportMarks'
 import { ExportPreparation } from './exportPreparation'
 
 const api = window.api
@@ -41,7 +42,7 @@ interface Now {
 }
 
 // fillCards: the title cards' photo frames and figures filled (App), for every plan exported.
-export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, fillCards: (plan: PlanItem[]) => PlanItem[], switches: CardSwitches) {
+export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (target: 'video' | 'scene') => PlanItem[], gridStyleRef: RefObject<GridStyle>, fillCards: (plan: PlanItem[]) => PlanItem[], switches: CardSwitches, internal: boolean) {
   const { video, reel, reels, overlay, matches, settings, dvws, infoFor, orderOf } = now
   const [exportState, setExportState] = useState<ExportState | null>(null)
   // Scene by scene: one MP4 after another (see exportScenes).
@@ -51,6 +52,11 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
   useEffect(() => api.exportPreparing(busy), [busy])
 
   const preparation = useRef(new ExportPreparation())
+  // The marks that follow the passers and the blockers (the team's own), and how many plays of the run they are missing on.
+  const internalRef = useRef(internal)
+  internalRef.current = internal
+  const unmarked = useRef(0)
+  const marksOf = (snapshot: AppLatest): ExportMarks | null => (internalRef.current ? exportMarks(snapshot.matches, snapshot.dvwsRef ?? {}, snapshot.settings?.roles) : null)
   const cancelExport = () => {
     if (!preparation.current.cancel()) { void api.cancelExport(); return }
     const run = sceneRun.current
@@ -81,19 +87,20 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     // The file asked for was open in another program: the video went beside it under another name.
     const moved = ev.type === 'done' && ev.inUse ? t('。「{0}」は使用中で上書きできなかったため、「{1}」として保存しました', fileOf(ev.inUse), fileOf(ev.outPath)) : ''
     if (moved) run?.moved.push(moved)
+    const bare = unmarked.current ? t('。レセプション・ブロックの追尾が入っていないプレーが {0} あります（「トラッキング」でまだ読み取れていません）', unmarked.current) : ''
     if (ev.type === 'progress') setExportState(s => ({ ...(s ?? { message: '' }), status: 'running', ratio: ((run?.i ?? 0) + ev.ratio) / n, message: t('{0}{1} / {2} 本目を書き出し中{3}', at, ev.item + 1, ev.items, eta(ev.ratio, ev.elapsedSec)) }))
     else if (ev.type === 'done' && run && run.i + 1 < n) {
       run.i++
       const next = run.items[run.i]
       void startExportRef.current(next.path, { plan: next.plan, name: next.name, batch: true }).then(job => { if (!job && sceneRun.current === run) sceneRun.current = null })
     }
-    else if (ev.type === 'done' && run) { sceneRun.current = null; setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('シーンごとに {0} 本を書き出しました', n) + run.moved.join('') }) }
+    else if (ev.type === 'done' && run) { sceneRun.current = null; setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('シーンごとに {0} 本を書き出しました', n) + run.moved.join('') + bare }) }
     else if (ev.type === 'done') {
       // YouTube only shows chapters when there are 3 or more and each is 10 seconds or longer.
       const short = ev.shortChapters ?? [], few = (ev.chapterCount ?? 0) < 3
       const why = [few ? t('チャプターが {0} つだけ', ev.chapterCount) : '', short.length ? t('10 秒未満: {0}', short.join(t('、'))) : ''].filter(Boolean).join(t('・'))
       const chapters = !ev.chaptersPath ? (ev.chapterCount ? t('。チャプター {0} 個を動画に入れました（再生ソフトのチャプターから飛べます）', ev.chapterCount) : '') : t('。YouTube のチャプターを「{0}」に書き出しました{1}', ev.chaptersPath.split(/[\\/]/).pop(), why ? t('（{0}。YouTube では 3 つ以上・各 10 秒以上でないとチャプターになりません）', why) : '')
-      setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('書き出しました（{0} 秒分を {1} 秒、{2} MB）{3}', Math.round(ev.footageSec), Math.round(ev.elapsedSec), (ev.sizeBytes / 1e6).toFixed(1), moved + chapters) })
+      setExportState({ status: 'done', ratio: 1, outPath: ev.outPath, message: t('書き出しました（{0} 秒分を {1} 秒、{2} MB）{3}', Math.round(ev.footageSec), Math.round(ev.elapsedSec), (ev.sizeBytes / 1e6).toFixed(1), moved + chapters + bare) })
     }
     else if (ev.type === 'error') setExportState({ status: 'error', ratio: 0, message: t('{0}書き出しに失敗しました: {1}{2}', at, ev.message, run ? t('（残りのシーンは書き出していません）') : '') })
     else setExportState({ status: 'cancelled', ratio: 0, message: t('書き出しをキャンセルしました{0}', run ? t('（{0} / {1} 本は書き出し済み）', run.i, n) : '') })
@@ -145,15 +152,18 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     try {
       checkProject(projectPath)
       const byId = Object.fromEntries(rs.map(s => [s.id, s]))
+      const marks = marksOf(snapshot)
+      if (!run || run.i === 0) unmarked.current = 0
       const job = await buildExportJob(plan, ov,
         { signal, range: (c, sceneId) => inf(c, byId[sceneId] ?? null).range, overlayData: c => snapshot.overlayData!(c), matches: ms,
           sceneAnnotations: id => byId[id]?.annotations ?? [], videoAnnotations: v.annotations ?? [],
           markerAnnotations: (id, g) => (g === 'none' ? [] : byId[id]?.markerAnnotations?.[g] ?? []),
-          court: courtOf(gs, byId, snapshot), reception: receptionOf(snapshot),
+          court: courtOf(gs, byId, snapshot), reception: receptionOf(snapshot), marks: marks?.marks,
           courtStyle: gs }, outPath,
         // Chapters always go into the MP4 (the whole video's scenes and markers, or a scene's markers);
         // YouTube's list beside it only for the whole video, when it is on.
         whole?.chapters ?? planChapters(plan, byId), !!whole && ov.chapters.enabled)
+      unmarked.current += marks?.missing() ?? 0
       checkProject(projectPath)
       if (!preparation.current.finish(signal)) return null
       await api.startExport({ ...job, projectPath: projectPath! })
@@ -300,15 +310,17 @@ export function useExport(now: Now, latest: RefObject<AppLatest>, currentPlan: (
     try {
       const byId = Object.fromEntries(rs.map(s => [s.id, s]))
       checkProject(projectPath)
+      const marks = marksOf(snapshot)
       const stop = setStopSec(), recs = setStopRecs()
       const holds = setFreezes(d.plays, m.offsetSec, stop, recs).map(f => ({ at: f.at, sec: f.sec })).filter(h => h.at > run.start && h.at < run.end)
       const deps: Deps = { signal, range: () => null, overlayData: c => snapshot.overlayData!(c), matches: ms,
-        sceneAnnotations: () => [], videoAnnotations: [], markerAnnotations: () => [], court: courtOf(gs, byId, snapshot), courtStyle: gs, reception: receptionOf(snapshot) }
+        sceneAnnotations: () => [], videoAnnotations: [], markerAnnotations: () => [], court: courtOf(gs, byId, snapshot), courtStyle: gs, reception: receptionOf(snapshot), marks: marks?.marks }
       const ahead = gs.forecast === false ? 0 : FORECAST_AHEAD_SEC
       const job = await buildRallyJob({ matchId, in: run.start, out: run.end, holds,
         display: followWindows(d.plays.filter(p => p.skill === 'S' || p.skill === 'R' || p.skill === 'A'), m.offsetSec, run.keyAfter, id => followLead(d.plays[id], ov.scoreboard)),
         court: courtWindows(d.plays, m.offsetSec, run.keyAfter, stop, ahead, recs),
         shared: { court: courtOf(withSetStop(gs), byId, snapshot), courtStyle: withSetStop(gs) } }, ov, deps, outPath)
+      unmarked.current = marks?.missing() ?? 0
       checkProject(projectPath)
       if (!preparation.current.finish(signal)) return null
       await api.startExport({ ...job, projectPath: projectPath! })

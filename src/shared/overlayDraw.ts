@@ -595,7 +595,7 @@ function monitorClear(W: number, H: number, o: OverlaySettings, boxes: Box[]): {
 // layers of their own), or none. boxes: filled with where each part is.
 export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'win' | 'rest' | 'none', boxes?: Box[]): void {
   const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
-  let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, last: Anchor | null = null
+  let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, figs: Box | null = null, last: Anchor | null = null
   // The next free spot at an anchor. join: right against the part before it.
   const stack = (anchor: Anchor, paint: boolean, keep?: (b: Box) => void, join = false): At => (w, h, beyond = 0) => {
     const base = place(anchor, w, h, W, H), before = used[anchor]
@@ -621,7 +621,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     drawLineup(ctx, W, H, p.lineup, o.lineup, theme, stack(o.lineup.anchor, rest, undefined, hung), hung ? board!.w : 0)
   }
   if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { if (hasCaptionText(p.caption!)) cap = b })) // the speed joins a plate, not a photo alone
-  if (p.figures) drawFigures(ctx, W, H, p.figures, o.figures, theme, stack(o.figures.anchor, rest))
+  if (p.figures) drawFigures(ctx, W, H, p.figures, o.figures, theme, stack(o.figures.anchor, rest, b => { figs = b }))
   // The cards' マーカー番号 switch is also the clip count's and the marker name's.
   const shown = (c: ClipCount) => (o.titleCard.showMarkerNumber === false ? { ...c, marker: null } : c)
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
@@ -631,7 +631,24 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     // Over the band of the win probability's monitor, whose line would run behind it.
     const a = o.progress.anchor
     if (a[0] === 'b' && winForm(o) === 'monitor') used[a] = Math.max(used[a] ?? 0, H * MONITOR_BAND * o.winMonitor.scale - H * 0.025)
-    drawProgress(ctx, W, H, p.progress, o.progress, theme, stack(a, rest))
+    if (a[0] !== 'm') drawProgress(ctx, W, H, p.progress, o.progress, theme, stack(a, rest))
+    else {
+      // The column reaches far up and down its side: it keeps between the parts in the side's corners (the lineup
+      // under the scoreboard), a little smaller where it has to, and beside the figures when they stand there too.
+      const m = H * 0.025, end = (c: Anchor) => (used[c] === undefined ? m : m + used[c]! + gap)
+      const top = end(`t${a[1]}` as Anchor), band = winForm(o) === 'monitor' ? H * MONITOR_BAND * o.winMonitor.scale + gap : 0
+      const bottom = H - Math.max(end(`b${a[1]}` as Anchor), band)
+      const f = figs as Box | null, inward = f && o.figures.anchor === a ? f.w + gap : 0
+      let tall = 0
+      drawProgress(ctx, W, H, p.progress, o.progress, theme, (_w, h) => { tall = h; return null })
+      const fit = tall ? Math.min(1, Math.max(0.5, (bottom - top) / tall)) : 1
+      drawProgress(ctx, W, H, p.progress, { ...o.progress, scale: o.progress.scale * fit }, theme, (w, h) => {
+        const base = place(a, w, h, W, H)
+        const spot = { x: base.x + (a[1] === 'l' ? inward : -inward), y: Math.max(top, Math.min(base.y, bottom - h)) }
+        boxes?.push({ ...spot, w, h })
+        return rest ? spot : null
+      })
+    }
   }
   // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
   if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))

@@ -290,6 +290,23 @@ describe('the score progress', () => {
     expect(draw({}, { progress: { ...board, points: [] } }).box).toEqual(draw({}).box)
     expect(draw({}, { progress: { ...board, points: undefined } }).box).toBeUndefined()
   })
+  it('as a column keeps clear of the lineup, the caption and the figures on its side', () => {
+    const six = { code: 'HTH', jerseys: [1, 2, 3, 4, 5, 6] }
+    const hits = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    const parts: ScreenParts = { scoreboard: board, lineup: { left: six, right: six }, caption: { number: 1, name: 'PLAYER', line: 'SERVE' }, figures: { list: [{ label: 'KILL', value: '52%', count: '13/25' }, { label: 'EFF', value: '36%', count: '' }], split: 2 } }
+    for (const scale of [1, 1.3]) for (const side of ['l', 'r'] as const) for (const monitor of [false, true]) {
+      const { ctx } = paintCtx(), boxes: { x: number; y: number; w: number; h: number }[] = []
+      const o = overlaySettings({ scoreboard: { anchor: `t${side}` }, lineup: { enabled: true, anchor: `t${side}` }, playerCaption: { anchor: `b${side}` }, figures: { enabled: true, anchor: `m${side}` }, progress: { enabled: true, anchor: `m${side}`, scale }, winProb: { enabled: monitor, monitor } })
+      drawParts(ctx, 1280, 720, { ...parts, progress: board }, o, lookTheme(o), undefined, boxes)
+      const column = boxes[boxes.length - 1]
+      expect(boxes).toHaveLength(5)
+      for (const b of boxes.slice(0, -1)) expect(hits(column, b)).toBe(false)
+      expect(column.x).toBeGreaterThanOrEqual(0)
+      expect(column.x + column.w).toBeLessThanOrEqual(1280)
+    }
+    const alone = draw({ progress: { anchor: 'ml' } }).box // nothing beside it: in the middle, at its own size
+    expect(alone.y + alone.h / 2).toBeCloseTo(360)
+  })
   it('stands above the win probability monitor', () => {
     const box = draw({ winProb: { enabled: true, monitor: true } }).box
     expect(box.y + box.h).toBeLessThanOrEqual(720 * 0.75)

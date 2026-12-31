@@ -478,7 +478,7 @@ export type PickedAsset = { kind: 'image'; assetId: string } | { kind: 'pdf'; da
 // The renderer draws every overlay to PNG with the same functions as the preview; the main
 // process trims, overlays, encodes and concatenates with ffmpeg.
 export interface ExportLayer {
-  png: Uint8Array // full-frame transparent PNG at the output size
+  png: Uint8Array // transparent PNG: the full frame at the output size, unless x and y place a smaller one
   from?: number // seconds from the clip's IN; omitted = the whole clip
   to?: number
   fadeIn?: number // seconds the layer fades in from `from` (0 / missing: none)
@@ -487,6 +487,7 @@ export interface ExportLayer {
   // swell): from `at` for `len` seconds of every `period`, counted from `from`.
   every?: { period: number; at: number; len: number }
   screen?: boolean // on the screen, not the picture: over the clip's zoom and not zoomed with it (the scoreboard, captions)
+  x?: number; y?: number // where its top left goes, for a picture smaller than the video's
 }
 
 // セットの軌道 on a clip (strobe.ts): the floor without the ball and the tube (opaque, full frame), and each copy

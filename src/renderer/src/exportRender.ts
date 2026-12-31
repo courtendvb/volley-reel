@@ -17,8 +17,9 @@ import { buildStrobe } from './strobeBuild'
 import { cleanLook } from '../../shared/videoLook'
 import type { ImageLookup } from '../../shared/annotation'
 import { hasSetMarks, withoutSetMarks, FLIGHTS_LEAD_SEC, afterOn, afterSteps, drawAfter, resultTintOf, drawForecast, forecastOn, forecastSteps, landingFxEnd, FLIGHTS_SEC, clipCourtStyle, drawCourt, drawFlight, drawFlights, withoutPlayerMarks, drawRipple, rippleImpact, rippleStart, rippleSteps, drawSlideMarks, flightMoves, hasFlight, type CourtFit, type Flight, type GridStyle, type PlayZones, type SlideFlights } from '../../shared/court'
-import { pieces, playedAt, playedSec, type ClipTiming, type Hold } from '../../shared/timing'
+import { pieces, playedAt, playedSec, videoAt, type ClipTiming, type Hold } from '../../shared/timing'
 import type { CourtWindow } from '../../shared/courtFollow'
+import PngWorker from './pngWorker?worker&inline'
 import { packPhotoImage, preloadAssets, preloadPackPhotos } from './assets'
 
 const FLIGHT_LAYERS = 12 // at most, for one ball's flight
@@ -26,6 +27,16 @@ const SLIDE_FLIGHT_LAYERS = 18 // for a slide's flights, all at once
 const DRAW_STEPS_PER_SEC = 15 // an object being drawn in: steps a second (at most DRAW_STEPS)
 const DRAW_STEPS = 15
 const EMPHASIS_STEPS = 12 // moments of one swell or ring, each its own layer shown at that moment of every one
+
+const MARK_STEPS_PER_SEC = 30 // marks that move with the players: drawn anew this often as played
+const MARK_PACKERS = Math.max(2, Math.min(8, Math.floor((navigator.hardwareConcurrency || 4) / 2))) // threads their pictures are packed on
+
+export interface MarkBox { left: number; top: number; right: number; bottom: number }
+// Marks that move with the players (the team's own, src/internal/exportMarks.ts), by video time.
+export interface MarkLayers {
+  box: (W: number, H: number, time: number) => MarkBox | null // where they are drawn then, in pixels (null: nothing)
+  draw: (ctx: OffscreenCanvasRenderingContext2D, W: number, H: number, time: number) => void
+}
 
 export interface Deps {
   signal?: AbortSignal // stop preparing layers before the encoder starts
@@ -37,6 +48,7 @@ export interface Deps {
   markerAnnotations: (sceneId: string, group: Group) => Annotation[] // 表示範囲: マーカー全体
   court?: (c: Clip, sceneId: string, group: Group) => { fit: CourtFit; zones: PlayZones | null; flight?: Flight; zoom?: ZoomShot | null; ball?: StrobeShot | null } | null // the clip's fitted court, its play's zones, when its ball flies, where its player is (オート・ズーム) and its set's ball path
   courtStyle?: GridStyle // the grid's look, as in the player
+  marks?: (matchId: string, from: number, to: number) => Promise<MarkLayers | null>
   reception?: (c: Clip) => Annotation[] // 自動表示's reception areas on the clip's court
 }
 
@@ -171,8 +183,74 @@ export async function buildRallyJob(spec: RallySpec, overlay: OverlaySettings, d
   }
   for (const w of spec.display) await put(w, 'display', d)
   for (const w of spec.court) await put(w, 'court', w.shares ? { ...d, ...spec.shared } : d)
+  const marks = await d.marks?.(spec.matchId, spec.in, spec.out)
+  if (marks) layers.push(...await markLayers(marks, rally, W, H, d.signal))
   const look = cleanLook(d.matches[spec.matchId]?.look)
   return { outPath, width: W, height: H, fpsStr, items: [{ kind: 'clip', matchId: spec.matchId, in: spec.in, out: spec.out, layers, timing, ...(look ? { look } : {}) }] }
+}
+
+// The marks as they move, a layer a step: each drawn as it stands in the middle of its step. While the picture
+// is held they stand still, in one layer. A long video has thousands of them, so each stretch's pictures are only
+// as large as what is drawn in it.
+async function markLayers(marks: MarkLayers, ps: ReturnType<typeof pieces>, W: number, H: number, signal?: AbortSignal): Promise<ExportLayer[]> {
+  const played = playedSec(ps)
+  const stretches: { box: MarkBox; steps: { from: number; to: number; time: number }[] }[] = []
+  let open = false
+  for (let i = 0; i / MARK_STEPS_PER_SEC < played - 0.001; i++) {
+    const from = i / MARK_STEPS_PER_SEC, to = Math.min(played, (i + 1) / MARK_STEPS_PER_SEC)
+    const time = videoAt(ps, (from + to) / 2), box = marks.box(W, H, time)
+    if (!box) { open = false; continue }
+    if (!open) stretches.push({ box, steps: [] })
+    open = true
+    const now = stretches[stretches.length - 1], last = now.steps[now.steps.length - 1]
+    now.box = { left: Math.min(now.box.left, box.left), top: Math.min(now.box.top, box.top), right: Math.max(now.box.right, box.right), bottom: Math.max(now.box.bottom, box.bottom) }
+    if (last?.time === time) last.to = to
+    else now.steps.push({ from, to, time })
+  }
+  const out: ExportLayer[] = []
+  const packers = Array.from({ length: stretches.length ? MARK_PACKERS : 0 }, pngPacker)
+  try {
+    for (const { box, steps } of stretches) {
+      // On even pixels: the video keeps its colour for every other one.
+      const x = Math.max(0, 2 * Math.floor(box.left / 2)), y = Math.max(0, 2 * Math.floor(box.top / 2))
+      const w = Math.min(W, 2 * Math.ceil(box.right / 2)) - x, h = Math.min(H, 2 * Math.ceil(box.bottom / 2)) - y
+      if (w <= 0 || h <= 0) continue
+      const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!
+      const made: ExportLayer[] = []
+      let next = 0
+      await Promise.all(packers.map(async pack => {
+        while (next < steps.length) {
+          signal?.throwIfAborted()
+          const i = next++, { from, to, time } = steps[i]
+          ctx.setTransform(1, 0, 0, 1, 0, 0)
+          ctx.clearRect(0, 0, w, h)
+          ctx.translate(-x, -y)
+          ctx.save()
+          marks.draw(ctx, W, H, time)
+          ctx.restore()
+          made[i] = { from, to, x, y, png: await pack.png(ctx.getImageData(0, 0, w, h)) }
+        }
+      }))
+      signal?.throwIfAborted()
+      out.push(...made)
+    }
+  } finally {
+    for (const p of packers) p.close()
+  }
+  return out
+}
+
+// Packs pictures as PNGs on a thread of its own, one at a time.
+function pngPacker() {
+  const worker = new PngWorker()
+  return {
+    png: (img: ImageData) => new Promise<Uint8Array>((ok, fail) => {
+      worker.onmessage = e => ok(e.data as Uint8Array)
+      worker.onerror = e => fail(new Error(e.message))
+      worker.postMessage({ rgba: img.data, w: img.width, h: img.height }, [img.data.buffer])
+    }),
+    close: () => worker.terminate(),
+  }
 }
 
 // A slide's flights: each step of the curves its own layer, the last to the end of the slide. Like
@@ -270,9 +348,13 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
     const from = at(span.from, 'start', 0), to = Math.max(from, at(span.to, 'end', played)), off = withoutSetMarks(court.zones)
     cuts = [{ from: 0, to: from, zones: off }, { from, to, zones: court.zones }, { from: to, to: played, zones: off }].filter(x => x.to - x.from > 0.001)
   }
+  // The marks on the players go over the court and under the objects and the captions, which then have a layer of their own.
+  const marks = part === 'all' ? await d.marks?.(c.matchId, r.in, r.out) ?? null : null
   for (const cut of cuts) {
     const when = cut.from === undefined ? {} : { from: cut.from, to: cut.to }
-    if (zoom) {
+    if (marks) {
+      if (court) layers.push({ ...when, png: await png(ctx => drawCourt(ctx, W, H, court.fit, courtStyle!, cut.zones, flies ? null : 1, ripples ? null : undefined)) })
+    } else if (zoom) {
       // Zoomed: the court and the objects close in with the picture; the scoreboard and captions stay on the screen, over it.
       if (court || always.length) layers.push({ ...when, png: await png(ctx => {
         if (court) drawCourt(ctx, W, H, court.fit, courtStyle!, cut.zones, flies ? null : 1, ripples ? null : undefined)
@@ -289,6 +371,11 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
         }),
       })
     }
+  }
+  if (marks) {
+    layers.push(...await markLayers(marks, ps, W, H, d.signal))
+    const over = always.length > 0 || (onScreen && !zoom)
+    if (over) layers.push({ png: await png(ctx => { if (!zoom) screenStuff(ctx); for (const a of always) drawAnnotation(ctx, a, W, H, assetImage) }) })
   }
   if (zoom && onScreen) layers.push({ screen: true, png: await png(screenStuff) })
   // The curve grows in steps, each its own layer in its time window (slow and holds stretch them),

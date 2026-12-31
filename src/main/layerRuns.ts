@@ -5,7 +5,7 @@ import { crc32, deflateSync } from 'node:zlib'
 import type { ExportLayer } from '../shared/types'
 
 export interface TimedPicture { layer: ExportLayer | null; ms: number } // null: nothing on screen
-export type LayerRun = { kind: 'one'; layer: ExportLayer } | { kind: 'list'; pictures: TimedPicture[]; head: string }
+export type LayerRun = { kind: 'one'; layer: ExportLayer } | { kind: 'list'; pictures: TimedPicture[]; head: string; x: number; y: number }
 
 // A PNG's size and pixel format (its IHDR), or null when it isn't one.
 const headOf = (png: Uint8Array): string | null => {
@@ -14,7 +14,7 @@ const headOf = (png: Uint8Array): string | null => {
 }
 const RGBA = '0806000000' // 8 bits a channel with alpha, not interlaced: what the page's canvas writes
 
-// The layers in their order, with neighbours in it whose windows don't overlap put in one list (their order
+// The layers in their order, with neighbours in it whose windows don't overlap, of one size and place, put in one list (their order
 // on top of each other then doesn't matter). A layer that fades, blinks or is always on stays by itself.
 export function layerRuns(layers: readonly ExportLayer[], dur: number): LayerRun[] {
   const ms = (sec: number) => Math.round(sec * 1000)
@@ -33,13 +33,13 @@ export function layerRuns(layers: readonly ExportLayer[], dur: number): LayerRun
       at = to
     }
     if (at < ms(dur)) pictures.push({ layer: null, ms: ms(dur) - at }) // the list's last picture stays on
-    out.push({ kind: 'list', pictures, head })
+    out.push({ kind: 'list', pictures, head, x: items[0].layer.x ?? 0, y: items[0].layer.y ?? 0 })
   }
   for (const layer of layers) {
     const from = ms(layer.from ?? 0), to = ms(layer.to ?? dur)
     const head = layer.fadeIn || layer.fadeOut || layer.every || (layer.from === undefined && layer.to === undefined) ? null : headOf(layer.png)
     if (!head?.endsWith(RGBA) || to <= from || from < 0) { close(); out.push({ kind: 'one', layer }); continue }
-    if (run && (run.head !== head || from < run.items[run.items.length - 1].to)) close()
+    if (run && (run.head !== head || (layer.x ?? 0) !== (run.items[0].layer.x ?? 0) || (layer.y ?? 0) !== (run.items[0].layer.y ?? 0) || from < run.items[run.items.length - 1].to)) close()
     run ??= { items: [], head }
     run.items.push({ layer, from, to })
   }

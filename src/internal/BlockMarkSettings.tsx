@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { t } from '../shared/i18n'
-import { HEAD_KIND_NAMES, HEAD_KINDS, PHOTO_SIZE_NAMES, PHOTO_SIZES, type HeadKind, type PhotoSize } from './HeadMark.tsx'
+import { HEAD_KIND_NAMES, HEAD_KINDS, PHOTO_SIZE_NAMES, PHOTO_SIZES, type HeadKind, type PhotoSize } from './headPhoto.ts'
 import { LABELS, SHAPES, useBlockView, type BlockView } from './useBlockSpots.ts'
 
 // 表示タブ「ブロック位置の印」: how the three at the net are marked on the video. Only where this computer
@@ -16,7 +16,7 @@ export function BlockMarkSettings() {
   if (!detector) return null
   return (
     <>
-      <p className="stage-sec-head" title={t('ブロックする前衛の3人を映像に示します。書き出しには入りません')}>{t('ブロック位置の印')} <span className="muted small">{t('（書き出しには入りません）')}</span></p>
+      <p className="stage-sec-head" title={t('ブロックする前衛の3人を映像に示します。書き出しにも同じ印が入ります')}>{t('ブロック位置の印')}</p>
       <div className="ann-row reception-mark-settings">
         <label className="check"><input type="checkbox" checked={view.marks} onChange={e => setView({ marks: e.target.checked })} /> {t('出す')}</label>
         <label>{t('床の印')}<select value={view.shape} disabled={!view.marks} onChange={e => setView({ shape: e.target.value as BlockView['shape'] })}>{SHAPES.map(v => <option key={v} value={v}>{t(SHAPE_NAMES[v])}</option>)}</select></label>

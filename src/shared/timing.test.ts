@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasTiming, pieces, playedAt, playedSec, rateAt } from './timing'
+import { hasTiming, pieces, playedAt, playedSec, rateAt, videoAt } from './timing'
 
 describe('pieces', () => {
   it('is the clip at rate 1 without slows or holds', () => {
@@ -48,5 +48,16 @@ describe('playedSec and playedAt', () => {
     expect(rateAt({ slows: [{ from: 12, to: 14, rate: 0.5 }] }, 14)).toBe(1)
     expect(hasTiming({})).toBe(false)
     expect(hasTiming({ holds: [{ at: 1, sec: 1 }] })).toBe(true)
+  })
+})
+
+describe('videoAt', () => {
+  it('gives back the video time on screen through slow stretches and holds', () => {
+    const ps = pieces(10, 20, { slows: [{ from: 12, to: 14, rate: 0.5 }], holds: [{ at: 15, sec: 3 }] })
+    for (const t of [10, 11.3, 12.5, 13.9, 14.6, 17]) expect(videoAt(ps, playedAt(ps, t, 'start'))).toBeCloseTo(t)
+    const held = playedAt(ps, 15, 'start')
+    expect([0.1, 1.5, 2.9].map(s => videoAt(ps, held + s))).toEqual([15, 15, 15])
+    expect(videoAt(ps, held + 3.5)).toBeCloseTo(15.5)
+    expect(videoAt(ps, 99)).toBe(20)
   })
 })

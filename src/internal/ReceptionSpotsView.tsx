@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
-import { formation, pendingReceptions, receptionTargets, settle, SLOTS, type ServeTarget, type Slot, type Three } from './receptionSpots.ts'
+import { formation, pendingReceptions, receptionTargets, settle, SLOTS, type ServeTarget, type Three } from './receptionSpots.ts'
+import { SLOT_COLORS } from './trackMarks.ts'
 import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
 import { stopAutoRead } from './useAutoRead.ts'
@@ -10,7 +11,6 @@ import { stopAutoRead } from './useAutoRead.ts'
 // 「トラッキング」 › レセプション: the target team's three passers, rotation by rotation, seen from behind its end
 // line. A match is read from its video first (in the background).
 
-export const SLOT_COLORS: Record<Slot, string> = { F: '#DC2626', L: '#0891B2', B: '#D97706' }
 const ROTATIONS = [1, 6, 5, 4, 3, 2]
 
 export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; matches: Match[]; roles?: Record<string, PlayerRole> }) {

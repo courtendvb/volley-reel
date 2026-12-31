@@ -629,6 +629,7 @@ function monitorClear(W: number, H: number, o: OverlaySettings, boxes: Box[]): {
 // layers of their own), or none. boxes: filled with where each part is.
 export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: OverlaySettings, theme: LookTheme, only?: 'speed' | 'win' | 'rest' | 'none', boxes?: Box[]): void {
   const gap = H * 0.008, used: Partial<Record<Anchor, number>> = {}
+  let part: ScreenPart = 'scoreboard' // being drawn, for its box
   let sb: (Box & { anchor: Anchor }) | null = null, cap: Box | null = null, figs: Box | null = null, last: Anchor | null = null
   // The next free spot at an anchor. join: right against the part before it.
   const stack = (anchor: Anchor, paint: boolean, keep?: (b: Box) => void, join = false): At => (w, h, beyond = 0) => {
@@ -638,7 +639,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     used[anchor] = off + h + beyond
     last = anchor
     keep?.({ ...spot, w, h })
-    boxes?.push({ x: spot.x, y: anchor[0] === 't' ? spot.y : spot.y - beyond, w, h: h + beyond })
+    boxes?.push({ x: spot.x, y: anchor[0] === 't' ? spot.y : spot.y - beyond, w, h: h + beyond, part })
     return paint ? spot : null
   }
   const rest = only !== 'speed' && only !== 'win' && only !== 'none'
@@ -650,17 +651,23 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   }
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
   if (p.lineup) {
+    part = 'lineup'
     const board = sb as (Box & { anchor: Anchor }) | null
     const hung = !!board && board.anchor === o.lineup.anchor && last === o.lineup.anchor
     drawLineup(ctx, W, H, p.lineup, o.lineup, theme, stack(o.lineup.anchor, rest, undefined, hung), hung ? board!.w : 0)
   }
+  part = 'playerCaption'
   if (p.caption) drawCaption(ctx, W, H, p.caption, o.playerCaption, theme, p.photo, stack(o.playerCaption.anchor, rest, b => { if (hasCaptionText(p.caption!)) cap = b })) // the speed joins a plate, not a photo alone
+  part = 'figures'
   if (p.figures) drawFigures(ctx, W, H, p.figures, o.figures, theme, stack(o.figures.anchor, rest, b => { figs = b }))
   // The cards' マーカー番号 switch is also the clip count's and the marker name's.
   const shown = (c: ClipCount) => (o.titleCard.showMarkerNumber === false ? { ...c, marker: null } : c)
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
+  part = 'markerName'
   if (p.marker) drawMarkerName(ctx, W, H, shown(p.marker), o.markerName, theme, stack(o.markerName.anchor, rest), one)
+  part = 'clipCount'
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
+  part = 'progress'
   if (p.progress) {
     // Over the band of the win probability's monitor, whose line would run behind it.
     const a = o.progress.anchor
@@ -679,14 +686,16 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
       drawProgress(ctx, W, H, p.progress, { ...o.progress, scale: o.progress.scale * fit }, theme, (w, h) => {
         const base = place(a, w, h, W, H)
         const spot = { x: base.x + (a[1] === 'l' ? inward : -inward), y: Math.max(top, Math.min(base.y, bottom - h)) }
-        boxes?.push({ ...spot, w, h })
+        boxes?.push({ ...spot, w, h, part })
         return rest ? spot : null
       })
     }
   }
   // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
+  part = 'winProb'
   if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))
   if (p.speed && only !== 'rest' && only !== 'win') {
+    part = 'serveSpeed'
     const anchor = o.serveSpeed.anchor, c = cap as Box | null
     const s = o.serveSpeed
     let at = stack(anchor, only !== 'none')
@@ -697,7 +706,7 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
       const beside: At = w => {
         const x = anchor[1] === 'r' ? c.x - join - w : c.x + c.w + join
         fits = x >= 0 && x + w <= W
-        if (fits) boxes?.push({ x, y: c.y, w, h: c.h })
+        if (fits) boxes?.push({ x, y: c.y, w, h: c.h, part })
         return fits && only !== 'none' ? { x, y: c.y } : null
       }
       drawServeSpeed(ctx, W, H, p.speed.kmh, joined, theme, p.speed.color, beside)
@@ -829,7 +838,9 @@ function drawCardStats(ctx: Ctx, W: number, H: number, k: number, title: Box, st
 }
 
 // scale: a title's size as drawn, under the layout's own when a long name was shrunk to fit.
-export interface Box { x: number; y: number; w: number; h: number; scale?: number }
+// part: which of the parts on screen it is (its key in OverlaySettings), where drawParts gives the boxes.
+export interface Box { x: number; y: number; w: number; h: number; scale?: number; part?: ScreenPart }
+export type ScreenPart = 'scoreboard' | 'lineup' | 'playerCaption' | 'figures' | 'markerName' | 'clipCount' | 'progress' | 'winProb' | 'serveSpeed'
 
 // The largest size this card's title can be shown at where the layout puts it. The card editor stops
 // there: a size over it changes nothing on this card, only on the others sharing the layout.

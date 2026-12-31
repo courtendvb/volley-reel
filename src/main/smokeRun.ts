@@ -148,6 +148,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_HOME=<step>: library and project flow from the home screen; VR_LIBRARY=<dir>]
 // [VR_SMOKE_M8=relink|flush-write|report|undo] [VR_SMOKE_CORRUPT=1: break the first reel file before loading] [VR_SMOKE_MINIMIZE=1]
 // [VR_SMOKE_PHOTOS=<pack.vrpack>: read a pack in, put the play's player's photo on a clip, set and remove one]
+// [VR_SMOKE_DISPLAY=<CourtFit JSON>: the 表示 tab: everything put on and taken off for each kind of play, then for one clip and one marker]
 // [VR_SMOKE_COURT=1: fit the court grid by dragging a corner, save it with the match, swap the near side, light a play's zones,
 //  lay a picture on the near half with perspective and drag a corner, move its transparency slider with the real
 //  mouse and keys; with VR_SMOKE_EXPORT=<out.mp4> also export the clip with the court]
@@ -217,6 +218,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       captionPhoto: !!process.env.VR_SMOKE_CAPTIONPHOTO,
       captionNames: !!process.env.VR_SMOKE_CAPTIONNAMES,
       courtPoints: process.env.VR_SMOKE_COURTPOINTS,
+      display: process.env.VR_SMOKE_DISPLAY,
       rally: process.env.VR_SMOKE_RALLY,
       zoom: process.env.VR_SMOKE_ZOOM,
       ball: !!process.env.VR_SMOKE_BALL,

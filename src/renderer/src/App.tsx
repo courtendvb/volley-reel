@@ -4,7 +4,7 @@ import { loadSeasons, refreshSeasons, setCurrentSeason, useSeasons } from './sea
 import { overChart, setSeason } from '../../shared/seasonColors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { packPhotoImage } from './assets'
-import { lookTheme } from '../../shared/overlay'
+import { lookTheme, type ClipOverlayOverride } from '../../shared/overlay'
 import { contactSpot, winBook, winOverlay, winRally, type WinOverlay } from '../../shared/winProb'
 import { clearHeadline, restoreHeadline } from '../../shared/headline'
 import { clipParts, drawParts, type Box } from '../../shared/overlayDraw'
@@ -45,7 +45,7 @@ import { SHARED_GROUPS, type SharedGroup } from '../../shared/sharedSettings'
 import { SETS_SPAN_ID } from './components/TrimBar'
 import { ReceptionLayer } from './components/ReceptionLayer'
 import { autoReception } from '../../shared/reception'
-import { ClipOverlayRow, ReceptionCheck, LineupCheck, ListOverlayChecks, ServeSpeedCheck, TitleCardGear, WinProbCheck } from './components/ClipOverlayRow'
+import { CaptionNameFields } from './components/CaptionNameFields'
 import { addScene, groupCount, newVideo, planScene, planVideo, playPlaces, type Card, type PlanItem } from '../../shared/video'
 import { assetImage, forgetLogos, packAssetId } from './assets'
 import { discPair, fitZones, isReception, isZoneDark, isZonePaint, type Annotation, type ImageLookup } from '../../shared/annotation'
@@ -80,7 +80,10 @@ import { cleanError } from './format'
 import { MatchPicker } from './components/MatchPicker'
 import { VideoPane, type PaneRange } from './components/VideoPane'
 import { CourtLayer } from './components/CourtLayer'
-import { CourtBar } from './components/CourtBar'
+import { CourtPrepare } from './components/CourtPrepare'
+import { DisplayPanel, displayName } from './components/DisplayPanel'
+import { PartPicker } from './components/PartPicker'
+import { noHits } from './partHits'
 import { CourtRuleDialog } from './components/CourtRuleDialog'
 import { MatchReportDialog } from './components/MatchReportDialog'
 import { SaveState } from './components/SaveState'
@@ -98,15 +101,15 @@ import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
 import type { CodeFix } from '../../internal/setPlace'
 import { TrackingPage } from '../../internal/TrackingPage'
-import { BlockMarkSettings } from '../../internal/BlockMarkSettings'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
-import { ReceptionMarkSettings } from '../../internal/ReceptionMarkSettings'
+import { sameLook } from '../../shared/displayItems'
+import { TeamMarks } from '../../internal/TeamMarks'
 import { useAutoRead } from '../../internal/useAutoRead'
 import { ReadProgress } from '../../internal/ReadProgress'
 import { ZOOM_SCALE, zoomKeys, zoomShot } from '../../shared/autoZoom'
 import { StrobeLayer } from './components/StrobeLayer'
 import { setPathShot } from '../../shared/strobe'
-import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, pinClipStyle, splitClipStyle, markerCourtStyle, pinMarkerStyle, splitMarkerStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, hasSetMarks, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
+import { DEFAULT_CORNERS, DEFAULT_GRID_STYLE, withoutPlayerMarks, cleanGridStyle, tabLookOf, withTabLook, withoutTabLook, clipCourtStyle, markerCourtStyle, markStyle, marksBySkill, floorAt, homography, nearestShots, project as onPicture, serveSpeed, measuredSpeed, flightTiming, setStrikeHeights, clickHeights, nearSide, firstServe, nearFromServe, hasSetMarks, playMarks, playerMarks, zoneAt, zoneOfCell, type CourtFit, type GridStyle, type Pt } from '../../shared/court'
 import type { SmokeHost } from './smoke'
 import { playback, type SequenceItem } from './playback'
 import { t } from '../../shared/i18n'
@@ -131,7 +134,6 @@ import { Banners } from './app/Banners'
 import { STAGE_PANELS, StageTabs, type StagePanel } from './components/StageTabs'
 import { AskHost } from './components/AskDialog'
 import { ExportConfirmHost } from './components/ExportConfirm'
-import { GridQuick } from './components/GridQuick'
 import { ServeMarkBar } from './components/ServeMarkBar'
 import { ScoutCheckPanel } from './components/ScoutCheckPanel'
 import { OffsetBar } from './components/OffsetBar'
@@ -175,6 +177,7 @@ export function App() {
     return Object.fromEntries(Object.entries(rawDvws).map(([id, d]) => [id, shiftPlays(d, mergeSkillShift(shift, own[id]))]))
   }, [rawDvws, shift, matchShiftKey])
   const [matchId, setMatchId] = useState<string | null>(null)
+  const partHits = useRef(noHits()), [displaySel, setDisplaySel] = useState<string | null>(null) // 表示タブ: what is where on the video, and the one chosen
   const [shotPick, setShotPick] = useState<{ at: Pt; rows: ShotRow[]; zone: number | null } | null>(null) // a click on the heatmap
   const [fromSearch, setFromSearch] = useState<Match[] | null>(null)
   const [matchIds, setMatchIds] = useState<string[]>([]) // the matches the list shows; none picked: all of the project's
@@ -365,7 +368,6 @@ export function App() {
   const [rightFolded, setRightFolded] = useState(() => { try { return localStorage.getItem('vr.rightFolded') === '1' } catch { return false } })
   useEffect(() => { try { localStorage.setItem('vr.rightFolded', rightFolded ? '1' : '0') } catch { /* not kept */ } }, [rightFolded])
   // The one panel under the video (StageTabs), or none for the biggest video; kept on this computer.
-  const [viewCourt, setViewCourt] = useState(true)
   const [stagePanel, setStagePanel] = useState<StagePanel | null>(() => { try { const v = localStorage.getItem('vr.stagePanel'); return v === 'none' ? null : (STAGE_PANELS as readonly string[]).includes(v ?? '') ? v as StagePanel : v === 'display' || v === 'court' ? 'view' : 'edit' } catch { return 'edit' } })
   useEffect(() => { try { localStorage.setItem('vr.stagePanel', stagePanel ?? 'none') } catch { /* not kept */ } }, [stagePanel])
   // An object picked on the video (or a headline's 書式) opens the objects panel, unless the trim panel is up (its lanes show the object's times).
@@ -1189,7 +1191,6 @@ export function App() {
   const pinGroup = pinClip && reel ? groupOf(reel, pinClip.id) : null
   const pinMarker = pinGroup === 'none' ? null : pinGroup
   const pinMarkerCourt = markerCourt(reel, pinGroup)
-  const sharedCourt = markerCourtStyle(gridStyle, pinMarkerCourt) // how the clip looks before its own pin
   const activeInfo = active ? clipInfo(active) : null
   // The tab shown under the video: クリップ with no clip of the scene open but a play picked in the list
   // shows データ修正 instead (the play's time, its points), so going down the list needs no tab switch.
@@ -1549,8 +1550,11 @@ export function App() {
   const zoomLayout = !!courtStyle.zoom
   const scoreLayer = (size: { w: number; h: number }, here: { key: string; in: number; out: number } | null) => (
     <OverlayLayer key={`overlay-${lineKey}`} heatOpacity={gridStyle.heatOpacity} size={size} settings={overlay} clip={here} scoreboard={activeOverlay?.scoreboard ?? null}
-      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} win={activeOverlay?.win ?? null} />
+      caption={activeOverlay?.caption ?? null} override={active?.overlayOverride} speed={speedPlate} follow={followData} count={activeCount} contactSec={activeOverlay?.contactSec ?? null} win={activeOverlay?.win ?? null} hits={partHits} />
   )
+  // 表示タブ open: what is on the video can be clicked for its settings.
+  const partPicker = <PartPicker key="parts" hits={partHits} selected={displaySel} names={displayName} onPick={setDisplaySel}
+    on={stagePanel === 'view' && !cardEdit && !courtFitting && !clickFixing && !seqPlaying && annTool === 'select'} />
   // The clip's objects as shown: a headline keeps clear of the parts on screen (as exported).
   const headlineShown = (size: { w: number; h: number }) => {
     const ctx = document.createElement('canvas').getContext('2d')
@@ -1560,12 +1564,12 @@ export function App() {
     drawParts(ctx, size.w, size.h, parts, overlay, lookTheme(overlay), 'none', boxes)
     return clearHeadline(ctx, activeAnns, boxes, size.w, size.h)
   }
-  // 表示 > このクリップ: the open clip's own exceptions (its caption's name, what it hides).
-  const clipOverlayRow = () => (!cardEdit && active && activeInfo?.ref && activeInfo.range && active.matchId === matchId ? (
-    <>
-      <p className="stage-sec-head">{t('このクリップ')}</p>
-      <ClipOverlayRow
-        override={active.overlayOverride} overlay={overlay}
+  // 表示 > 選手テロップ: the open clip's own words for the caption.
+  const clipOpenHere = !cardEdit && active && activeInfo?.ref && activeInfo.range && active.matchId === matchId
+  const setClipOverride = (o: ClipOverlayOverride | undefined) => { const r = latest.current.reel; if (r && active) updateReel(setOverlayOverride(r, active.id, o)) }
+  const captionNames = () => (clipOpenHere && activeInfo?.ref ? (
+      <CaptionNameFields
+        override={active.overlayOverride}
         autoName={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showName: true }).name ?? '' : ''}
         videoName={video?.captionNames?.[activeInfo.ref.play.playerKey]} canVideo={!!video}
         onVideoName={name => {
@@ -1583,9 +1587,8 @@ export function App() {
         }}
         nameChoices={dvws[active.matchId] ? nameChoices(dvws[active.matchId], activeInfo.ref.play) : []}
         autoLine={dvws[active.matchId] ? captionData(dvws[active.matchId], activeInfo.ref.play, { ...overlay.playerCaption, showSkill: true, showEvaluation: true }).line ?? '' : ''}
-        onChange={o => { const r = latest.current.reel; if (r) updateReel(setOverlayOverride(r, active.id, o)) }}
+        onChange={setClipOverride}
       />
-    </>
   ) : null)
   const videoCanPlay = !!video && video.sceneIds.some(id => { const r = reels.find(x => x.id === id); return !!r && (orderOf(r).length > 0 || !!r.slides?.length) })
   const fadeLayer = (here: { key: string; in: number; out: number } | null) => (seqPlaying && overlay.transition.fade ? <FadeLayer range={here} sec={overlay.transition.durationSec} /> : null)
@@ -1792,7 +1795,7 @@ export function App() {
                 screen={cardEditCard || !zoomLayout ? undefined : size => {
                   // On the screen, not on the picture: they stay put while it zooms, over everything on the picture (as the export has them).
                   const here = active && activeInfo?.range && active.matchId === match.id ? { key: active.matchId, ...activeInfo.range } : null
-                  return <>{scoreLayer(size, here)}{fadeLayer(here)}</>
+                  return <>{scoreLayer(size, here)}{fadeLayer(here)}{partPicker}</>
                 }}
                 overlay={size => {
                 stageBox.current = size
@@ -1815,7 +1818,7 @@ export function App() {
                 const reception = overlay.reception.enabled && match.court && receptionPlay && !courtFitting
                   ? autoReception(receptionAreas(), receptionOpacity(), match.court, dvws[match.id]?.plays ?? [], receptionPlay) : []
                 const court = match.court && (
-                  <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting}
+                  <CourtLayer key={`court-${lineKey}`} size={size} fit={match.court} style={courtStyle} zones={courtZones} flight={courtFlight} fitting={courtFitting} hits={partHits}
                     setSpan={courtPlay?.skill === 'A' && courtClip?.matchId === match.id && courtClip.playId === courtPlay.id ? courtClip.setSpan : null}
                     onCorners={corners => match.court && setCourt(match.id, { ...match.court, corners })}
                     onPoint={!courtFitting && !seqPlaying && annTool === 'select' && stagePanel !== 'objects' ? courtClick : undefined} />
@@ -1842,6 +1845,7 @@ export function App() {
                       />
                     )}
                     {!zoomLayout && fadeLayer(here)}
+                    {!zoomLayout && partPicker}
                     {courtFitting && court}
                     {clickFixing && match.court && selectedPlay && (
                       <ClickFixLayer size={size} fit={match.court} near={nearSide(match.court, selectedPlay) === selectedPlay.side} cells={selectedPlay.cells}
@@ -1945,58 +1949,29 @@ export function App() {
             {focusEdit && courtFixPanel()}
             {!cardEdit && match && (
               <div className="stage-panel view-panel" hidden={stagePanel !== 'view' && !courtFitting}>
-              <div className="view-switch">
-                <div className="segmented" role="group" aria-label={t('表示')}>
-                  <button className={viewCourt || courtFitting ? 'on' : ''} aria-pressed={viewCourt || courtFitting} onClick={() => setViewCourt(true)}>{t('コート・演出')}</button>
-                  <button className={!viewCourt && !courtFitting ? 'on' : ''} aria-pressed={!viewCourt && !courtFitting} disabled={courtFitting} onClick={() => setViewCourt(false)}>{t('スコア・テロップ')}</button>
-                </div>
-                {match.court && (viewCourt || courtFitting) && <GridQuick style={gridStyle} onStyle={setGridStyle} />}
-              </div>
-              <div className="view-section" hidden={!viewCourt && !courtFitting}>
-                <CourtBar playSkill={selectedPlay?.skill ?? null} setterCalls={setterCalls} match={match} fitting={courtFitting} onFitting={on => {
+                {!courtFitting && (
+                  <TeamMarks matchId={match.id} enabled={!!(internal && match.court && dvws[match.id])}>{extra => (
+                    <DisplayPanel key={match.id} overlay={overlay} onOverlay={setOverlay} hasVideo={!!video} skill={selectedPlay?.skill ?? null} calls={setterCalls} extra={extra} selected={displaySel} onSelect={setDisplaySel}
+                      court={match.court ? { tab: gridStyle, ...(pinMarkerCourt ? { marker: pinMarkerCourt } : {}), ...(pinClip?.overlayOverride?.court ? { clip: pinClip.overlayOverride.court } : {}) } : null}
+                      onCourt={(next, o) => {
+                        if (next.tab !== gridStyle && !sameLook(next.tab, gridStyle)) setGridStyle(next.tab)
+                        const r = latest.current.reel
+                        if (!r || !pinClip) return
+                        let to = o ? setOverlayOverride(r, pinClip.id, { ...o, ...(pinClip.overlayOverride?.court ? { court: pinClip.overlayOverride.court } : {}) }) : r
+                        if (!sameLook(next.clip, pinClip.overlayOverride?.court)) to = setClipCourt(to, pinClip.id, next.clip)
+                        if (pinMarker !== null && !sameLook(next.marker, pinMarkerCourt)) to = setMarkerCourt(to, pinMarker, next.marker)
+                        if (to !== r) updateReel(to)
+                      }}
+                      clipKey={pinClip?.id ?? null} marker={pinMarker !== null}
+                      override={clipOpenHere ? active.overlayOverride : undefined} onOverride={clipOpenHere ? setClipOverride : null} names={captionNames()} />
+                  )}</TeamMarks>
+                )}
+                <CourtPrepare key={`prepare:${match.id}`} match={match} fitting={courtFitting} onFitting={on => {
                     if (!on) { endFitting(match.id); return }
                     if (courtGuidesRef.current[match.id]?.status === 'missing') setGuide(match.id, { status: 'fit' })
                     setCourtFitting(true)
                   }}
-                  style={pinClip?.overlayOverride?.court ? clipCourtStyle(sharedCourt, selectedPlay?.skill, pinClip.overlayOverride.court) : sharedCourt}
-                  onStyle={next => {
-                    const pin = pinClip?.overlayOverride?.court, r = latest.current.reel
-                    if (pinClip && pin) {
-                      // Pinned: what the clip has of its own goes to the clip, the rest (the grid, its colour...) to the tab.
-                      const split = splitClipStyle(next, sharedCourt, selectedPlay?.skill)
-                      setGridStyle(pinMarker !== null && pinMarkerCourt ? splitClipStyle(split.tab, gridStyle, null).tab : split.tab)
-                      if (r) updateReel(setClipCourt(r, pinClip.id, split.pin))
-                      return
-                    }
-                    if (pinMarker === null || !pinMarkerCourt) { setGridStyle(next); return }
-                    const split = splitMarkerStyle(next, gridStyle)
-                    setGridStyle(split.tab)
-                    if (r && JSON.stringify(split.pin) !== JSON.stringify(pinMarkerStyle(sharedCourt))) updateReel(setMarkerCourt(r, pinMarker, split.pin))
-                  }}
-                  pin={pinClip ? { on: !!pinClip.overlayOverride?.court, onChange: on => {
-                    const r = latest.current.reel
-                    if (r) updateReel(setClipCourt(r, pinClip.id, on ? pinClipStyle(sharedCourt, selectedPlay?.skill) : undefined))
-                  } } : undefined}
-                  markerPin={pinMarker !== null ? { on: !!pinMarkerCourt, onChange: on => {
-                    const r = latest.current.reel
-                    if (r) updateReel(setMarkerCourt(r, pinMarker, on ? pinMarkerStyle(gridStyle) : undefined))
-                  } } : undefined}
                   onFit={fit => setCourt(match.id, fit)} onAuto={() => autoFit(match.id)} onAskNear={() => askNear(match.id)} />
-                <div className="view-preview-only">
-                  {internal && match.court && dvws[match.id] && <ReceptionMarkSettings key={match.id} matchId={match.id} />}
-                  {internal && match.court && dvws[match.id] && <BlockMarkSettings />}
-                </div>
-              </div>
-              <div className="view-section" hidden={viewCourt || courtFitting}>
-                <p className="stage-sec-head" title={video ? t('この動画の設定です') : t('左の一覧のプレーを見るときの設定です（プロジェクトに保存。新しく作る動画もこの設定から始まります）')}>
-                  {video ? t('動画全体') : t('一覧のプレーと新しい動画')}</p>
-                <div className="ann-row clip-overlay">
-                  <ListOverlayChecks overlay={overlay} onOverlay={setOverlay} /><ServeSpeedCheck overlay={overlay} onOverlay={setOverlay} /><LineupCheck overlay={overlay} onOverlay={setOverlay} /><WinProbCheck overlay={overlay} onOverlay={setOverlay} /><ReceptionCheck overlay={overlay} onOverlay={setOverlay} />
-                  <span className="spacer" />
-                  {video && <TitleCardGear overlay={overlay} onOverlay={setOverlay} />}
-                </div>
-                {clipOverlayRow()}
-              </div>
               </div>
             )}
             {!cardEdit && active && activeInfo?.range && activeInfo.def && activeInfo.ref && active.matchId === matchId && (

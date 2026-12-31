@@ -1,6 +1,6 @@
 import { PaletteColor } from './PaletteColor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TELOP_LOOKS, lookTheme, winForm, type Anchor, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
+import { TELOP_LOOKS, lookTheme, winForm, type Anchor, type BoardPoint, type CaptionData, type OverlaySettings, type ScoreboardData, setCardBackground } from '../../../shared/overlay'
 import { cardBackground, drawCaption, drawParts, figuresPart, drawScoreboard, drawServeSpeed, drawTitleCard } from '../../../shared/overlayDraw'
 import { t } from '../../../shared/i18n'
 import { packPhotoImage } from '../assets'
@@ -22,6 +22,8 @@ interface Props {
 const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上中央')], ['tr', t('右上')], ['bl', t('左下')], ['bc', t('下中央')], ['br', t('右下')]]
 // The standalone figures can also sit halfway up a side.
 const SIDE_ANCHORS: [Anchor, string][] = [['ml', t('中央左')], ['mr', t('中央右')], ...ANCHORS]
+// Made-up points for the sample of the score progress, for a clip at the start of a set.
+const POINTS_SAMPLE: BoardPoint[] = [['R', 6], ['R', 7], ['L', 9], ['L', 10], ['R', 8], ['R', 9], ['R', 10], ['L', 11], ['L', 12], ['R', 11]].map(([side, n]) => ({ side, n }) as BoardPoint)
 const PREVIEW_W = 560, PREVIEW_H = 315
 
 // The tabs, from what shapes the whole video down to its parts; the colors and design last.
@@ -29,7 +31,7 @@ type Tab = 'flow' | 'parts' | 'look'
 const TABS: [Tab, string][] = [['flow', t('動画の流れ')], ['parts', t('画面に出すもの')], ['look', t('見た目')]]
 // A made-up set for the sample of the win probability's parts.
 const WIN_SAMPLE = [0.55, 0.6, 0.52, 0.47, 0.5, 0.58, 0.66, 0.61, 0.7, 0.64, 0.72, 0.69, 0.76]
-type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'clipCount' | 'markerName' | 'figures'
+type Part = 'scoreboard' | 'playerCaption' | 'serveSpeed' | 'lineup' | 'progress' | 'clipCount' | 'markerName' | 'figures'
 
 // Reel-wide settings: how the video flows (fades, title cards), the automatic overlays (design §3.7),
 // every element separately, and the colors.
@@ -61,6 +63,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
     drawParts(ctx, c.width, c.height, {
       scoreboard: s.scoreboard.enabled ? sample.scoreboard : null,
       lineup: s.lineup.enabled ? { left: { code: sample.scoreboard.left, jerseys: [1, 4, 7, 9, 11, 14] }, right: { code: sample.scoreboard.right, jerseys: [2, 5, 6, 8, 10, 12] } } : null,
+      progress: s.progress.enabled ? { ...sample.scoreboard, points: sample.scoreboard.points?.length ? sample.scoreboard.points : POINTS_SAMPLE } : null,
       caption: s.playerCaption.enabled ? caption : null, photo: s.playerCaption.enabled ? packPhotoImage(sample.caption.photo) : null,
       count: s.clipCount.enabled ? count : null, marker: s.markerName.enabled ? { ...count, name: 'MARKER' } : null,
       speed: s.serveSpeed.enabled ? { kmh: 98, color: sample.caption.color } : null,
@@ -86,7 +89,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
   const part = (key: Part, label: string, names: [position: string, size: string], hint?: string, extra?: ReactNode) => (
     <section>
       <div className="filter-row" title={hint}>{check(label, s[key].enabled, v => set(key, { enabled: v }))}<span className="spacer" />
-        {s[key].enabled && <>{anchor(s[key].anchor, v => set(key, { anchor: v }), names[0], key === 'figures' ? SIDE_ANCHORS : ANCHORS)}{scale(s[key].scale, v => set(key, { scale: v }), names[1])}</>}</div>
+        {s[key].enabled && <>{anchor(s[key].anchor, v => set(key, { anchor: v }), names[0], key === 'figures' || key === 'progress' ? SIDE_ANCHORS : ANCHORS)}{scale(s[key].scale, v => set(key, { scale: v }), names[1])}</>}</div>
       {s[key].enabled && extra}
     </section>
   )
@@ -193,6 +196,7 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>
               <section><div className="filter-row" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>{check(t('レセプション範囲'), s.reception.enabled, v => set('reception', { enabled: v }))}</div></section>
+              {part('progress', t('得点経過'), [t('得点経過の位置'), t('得点経過のサイズ')], t('そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります'))}
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
               <section>
                 <div className="filter-row" title={winForm(s) === 'monitor' ? t('そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）') : t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）')}>

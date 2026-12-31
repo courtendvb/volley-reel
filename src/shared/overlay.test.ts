@@ -24,9 +24,35 @@ ap00:01;;;;;;;;1;1;1;1;210;;
 `)
 const OURS = ['HTH']
 
+describe('the points before a rally', () => {
+  // A set to 12-1 in made-up rallies; the seventh point went to the away side without a serve.
+  const lines: string[] = []
+  let h = 0, a = 0
+  const point = (side: '*' | 'a', serve = true) => {
+    if (serve) lines.push(`*09SQ-~~~16A;;;;;;;;1;1;1;1;${100 + lines.length};;`)
+    if (side === '*') h++; else a++
+    lines.push(`${side}p${String(h).padStart(2, '0')}:${String(a).padStart(2, '0')};;;;;;;;1;1;1;1;${100 + lines.length};;`)
+  }
+  for (let i = 0; i < 6; i++) point('*')
+  point('a', false)
+  for (let i = 0; i < 6; i++) point('*')
+  lines.push('**1set;;;;;;;;1;1;1;1;900;;', 'a02SQ-~~~16A;;;;;;;;2;1;1;1;910;;')
+  const d = parseDVW(`[3TEAMS]\nOPP;OPPONENT;;;;\nHTH;HIROSHIMA;;;;\n[3SCOUT]\n${lines.join('\n')}\n`)
+  const of = (i: number) => scoreboardData(d, d.plays[i], OURS).points!.map(p => `${p.side}${p.n}`).join(' ')
+  it('grows from nothing, without the rally\'s own point, and starts again in the next set', () => {
+    expect(of(0)).toBe('')
+    expect(of(2)).toBe('R1 R2')
+    expect(of(12)).toBe('')
+  })
+  it('keeps the last ten, a point given without a serve among them', () => {
+    expect(of(6)).toBe('R1 R2 R3 R4 R5 R6 L1')
+    expect(of(11)).toBe('R3 R4 R5 R6 L1 R7 R8 R9 R10 R11')
+  })
+})
+
 describe('scoreboard data', () => {
   it('puts our team on the left even when we are away, with the score before the rally', () => {
-    expect(scoreboardData(D, D.plays[2], OURS)).toEqual({ left: 'HTH', right: 'OPP', ptsL: 1, ptsR: 0, setsL: 0, setsR: 0, winner: 'L' })
+    expect(scoreboardData(D, D.plays[2], OURS)).toEqual({ left: 'HTH', right: 'OPP', ptsL: 1, ptsR: 0, setsL: 0, setsR: 0, winner: 'L', points: [{ side: 'L', n: 1 }] })
   })
 
   it('carries sets won and the rally winner per side', () => {

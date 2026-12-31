@@ -6,7 +6,7 @@ import { displayName } from './dvw'
 import { ourSide } from './filter'
 import { packCaption, type PackInfo } from './pack'
 import { effectName, skillName } from './labels'
-import type { ParsedDVW, Play } from './types'
+import type { ParsedDVW, Play, Side } from './types'
 import type { CourtFit } from './court'
 import { nearSide } from './courtGeometry'
 import { matchReport, type MatchReport } from './report'
@@ -46,6 +46,8 @@ export interface OverlaySettings {
   serveSpeed: { enabled: boolean; anchor: Anchor; scale: number }
   // The six players of each team on a small court, as a broadcast shows them (drawLineup).
   lineup: { enabled: boolean; anchor: Anchor; scale: number }
+  // The set's last points as tiles, a row (halfway up a side: a column) for each team (drawProgress).
+  progress: { enabled: boolean; anchor: Anchor; scale: number }
   // The team's chance of winning the set (winProb.ts), its line over the set growing touch by touch.
   // monitor: across the bottom of the picture instead (winMonitor), the plate's place kept for going back to it.
   winProb: { enabled: boolean; anchor: Anchor; scale: number; monitor: boolean }
@@ -138,6 +140,7 @@ export const DEFAULT_OVERLAY: OverlaySettings = {
   figures: { enabled: false, anchor: 'ml', scale: 1, stats: true, types: true },
   serveSpeed: { enabled: true, anchor: 'tr', scale: 1 },
   lineup: { enabled: false, anchor: 'br', scale: 1 },
+  progress: { enabled: false, anchor: 'bc', scale: 1 },
   winProb: { enabled: false, anchor: 'tr', scale: 1, monitor: false },
   winMonitor: { scale: 1, playPops: false },
   reception: { enabled: false },
@@ -171,6 +174,7 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
     figures: { ...DEFAULT_OVERLAY.figures, ...(s.figures ?? {}) },
     serveSpeed: { ...DEFAULT_OVERLAY.serveSpeed, ...(s.serveSpeed ?? {}) },
     lineup: { ...DEFAULT_OVERLAY.lineup, ...(s.lineup ?? {}) },
+    progress: { ...DEFAULT_OVERLAY.progress, ...(s.progress ?? {}) },
     // A monitor turned on by its old switch stays on, also over a plate that was on beside it.
     winProb: { ...DEFAULT_OVERLAY.winProb, ...(s.winProb ?? {}), ...(s.winMonitor?.enabled ? { enabled: true, monitor: true } : {}) },
     winMonitor: {
@@ -191,6 +195,10 @@ export function overlaySettings(saved: OverlayPatch | undefined): OverlaySetting
 // The clip's place in its marker group: the n-th (from 1) of total; marker null: the unmarked clips.
 export interface ClipCount { n: number; total: number; marker: number | null; name?: string } // name: the marker's name, when it has one
 
+// A point: who took it and the score it brought them to.
+export interface BoardPoint { side: 'L' | 'R'; n: number }
+export const PROGRESS_POINTS = 10
+
 export interface ScoreboardData {
   left: string; right: string
   ptsL: number; ptsR: number
@@ -198,6 +206,7 @@ export interface ScoreboardData {
   winner: 'L' | 'R' | null // who took this rally
   colorL?: string; colorR?: string // each team's color (the library's), #RRGGBB: a stripe on its plate
   lineup?: LineupData | null // who is on court (the lineups at the serve); missing: the file has none
+  points?: BoardPoint[] // the set's last PROGRESS_POINTS points before this rally, oldest first; missing: the play is in no rally
   burned?: boolean // the video already shows the board (a rally cut made with it): its place is kept, nothing drawn
 }
 
@@ -280,6 +289,24 @@ export function captionStats(dvw: ParsedDVW, play: Play, over?: ParsedDVW[]): Ca
   return tot ? [stat('#+', sum(l => l.rec.pos), tot), stat('#', sum(l => l.rec.exc), tot)] : null
 }
 
+// The set's points up to a rally, oldest first, read from the score before each of its rallies (as the
+// scoreboard shows it), so a point given without a serve is there too. The rally's own point is not.
+export function pointsBefore(dvw: ParsedDVW, play: Play): { side: Side; n: number }[] {
+  const out: { side: Side; n: number }[] = []
+  let was: Play['score'] | null = null, rallyId: number | null = null
+  for (const p of dvw.plays) {
+    if (p.setNum !== play.setNum || p.rallyId === null || p.rallyId === rallyId || p.rallyId > play.rallyId!) continue
+    const won = rallyId !== null ? dvw.rallies[rallyId]?.wonBy : null
+    rallyId = p.rallyId
+    if (was) for (const side of won === 'a' ? ['a', '*'] as const : ['*', 'a'] as const) {
+      const key = side === '*' ? 'home' : 'away'
+      for (let n = was[key] + 1; n <= p.score[key]; n++) out.push({ side, n })
+    }
+    was = p.score
+  }
+  return out
+}
+
 // Our team always on the left (design §3.7); scrimmages and all-home files keep home on the left.
 // The score is the one before the rally. fit: the match's court grid, for which team is by the camera.
 export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], fit?: Pick<CourtFit, 'nearSet1' | 'changeRule' | 'noSet5Change' | 'set5Start' | 'set3Change'> | null): ScoreboardData {
@@ -293,6 +320,7 @@ export function scoreboardData(dvw: ParsedDVW, play: Play, ourCodes: string[], f
     ptsL: homeLeft ? play.score.home : play.score.away, ptsR: homeLeft ? play.score.away : play.score.home,
     setsL: homeLeft ? play.setsBefore.home : play.setsBefore.away, setsR: homeLeft ? play.setsBefore.away : play.setsBefore.home,
     winner: won === null ? null : (won === '*') === homeLeft ? 'L' : 'R',
+    ...(rally ? { points: pointsBefore(dvw, play).slice(-PROGRESS_POINTS).map(p => ({ side: (p.side === '*') === homeLeft ? 'L' as const : 'R' as const, n: p.n })) } : {}),
     ...(rally?.court?.home.length === 6 && rally.court.away.length === 6
       ? { lineup: { left: { code: (homeLeft ? home : away).code, jerseys: homeLeft ? rally.court.home : rally.court.away }, right: { code: (homeLeft ? away : home).code, jerseys: homeLeft ? rally.court.away : rally.court.home },
           ...(fit ? { near: (nearSide(fit, play) === '*') === homeLeft ? 'left' as const : 'right' as const } : {}) } }

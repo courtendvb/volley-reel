@@ -3,7 +3,7 @@
 // the export. Layout is authored at 720p and scaled by H / 720 × the element's own scale.
 import type { ImageLookup } from './annotation'
 import type { Ctx } from './court'
-import { DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
+import { PROGRESS_POINTS, winForm, DEFAULT_MARKER_LAYOUT, DEFAULT_SCENE_LAYOUT, DEFAULT_VIDEO_LAYOUT, sceneTopLeft, withAccent, type Anchor, type CaptionData, type CaptionStat, type CardKind, type CardLayout, type ClipCount, type ClipOverlayOverride, type LineupData, type LookTheme, type OverlaySettings, type OverlayTheme, type ScoreboardData } from './overlay'
 import type { CardStats } from './cardStats'
 import { POP_RISE, type WinFrame, type WinPop } from './winProb'
 import type { SlideBg } from './reel'
@@ -238,6 +238,64 @@ export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: Ove
   const lower = d.near === 'right' ? rightFill : leftFill, upper = d.near === 'right' ? leftFill : rightFill
   up.jerseys.forEach((n, i) => { const [c, r] = UPPER_CELL[i + 1]; dot(gx + pitchX * c + pitchX / 2, upTop + pitchY * r + pitchY / 2, n, upper) })
   down.jerseys.forEach((n, i) => { const [c, r] = LOWER_CELL[i + 1]; dot(gx + pitchX * c + pitchX / 2, lowTop + pitchY * r + pitchY / 2, n, lower) })
+  ctx.restore()
+}
+
+// The set's last points as slanted tiles set side by side, oldest first: a row for each team with a tile
+// where it took the point, dark where the other did, so a run reads as a band of one color. The latest
+// one is outlined. Halfway up a side it stands as a column, one point under the other. Tiles are straight
+// in the looks without a slant. A board with no point yet keeps its empty tiles.
+export function drawProgress(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['progress'], theme: LookTheme, at?: At): void {
+  const points = d.points
+  if (!points) return
+  const k = (H / 720) * s.scale, L = lookOf(theme, k), light = paleplates(theme), column = s.anchor[0] === 'm'
+  const codeFont = font((column ? 14 : 16) * k)
+  ctx.save()
+  L.begin(ctx)
+  const codeL = measure(ctx, d.left, codeFont, 0), codeR = measure(ctx, d.right, codeFont, 0)
+  const tw = (column ? 46 : 30) * k, th = (column ? 27.5 : 30) * k, cut = L.cut((column ? 11 : 7) * k), step = (column ? 29.5 : 32) * k
+  const slant = L.cut(18 * k), pad = 20 * k
+  // A column: its two halves, as wide as the longer code. A row: the codes, then the tiles, leaning with the plate.
+  const half = Math.max(tw + 8 * k, codeL + 8 * k, codeR + 8 * k), rowY = 32 * k
+  const h = column ? 36 * k + step * PROGRESS_POINTS : 76 * k, lean = slant * rowY / h
+  const x0 = pad + lean + Math.max(codeL, codeR) + 12 * k
+  const w = column ? half * 2 + 16 * k : x0 + step * PROGRESS_POINTS + pad
+  const spot = at ? at(w, h) : place(s.anchor, w, h, W, H)
+  if (!spot) { ctx.restore(); return }
+  const { x, y } = spot
+  L.shape(ctx, 'plate', x, y, w, h, column ? {} : { tl: slant, br: slant }, { l: true, r: true })
+  const centre = (side: 'L' | 'R', i: number): [number, number] => column
+    ? [x + w / 2 + (side === 'L' ? -half / 2 : half / 2), y + 32 * k + step * (i + 0.5)]
+    : [x + x0 + step * (i + 0.5) + (side === 'L' ? lean / 2 : -lean / 2), y + h / 2 + (side === 'L' ? -rowY / 2 : rowY / 2)]
+  const tile = (cx: number, cy: number, grow: number, color: string) => {
+    const a = tw / 2 + grow, b = th / 2 + grow, c = (cut / 2) * (b / (th / 2))
+    fillPoly(ctx, color, [[cx - a + c, cy - b], [cx + a + c, cy - b], [cx + a - c, cy + b], [cx - a - c, cy + b]])
+  }
+  L.texts(ctx)
+  ctx.textBaseline = 'middle'
+  if (column) {
+    text(ctx, d.left, centre('L', 0)[0] - codeL / 2, y + 17 * k, codeFont, L.text, 0)
+    text(ctx, d.right, centre('R', 0)[0] - codeR / 2, y + 17 * k, codeFont, L.sub, 0)
+  } else {
+    text(ctx, d.left, x + pad + lean, centre('L', 0)[1], codeFont, L.text, 0)
+    text(ctx, d.right, x + pad, centre('R', 0)[1], codeFont, L.sub, 0)
+  }
+  L.begin(ctx)
+  // Without team colors ours takes the accent and the other white (dark on pale plates), as in the lineup.
+  const fill = { L: d.colorL ?? theme.accent, R: d.colorR ?? (light ? '#444444' : '#FFFFFF') }
+  const empty = light ? '#E4E4E4' : theme.look === 'float' ? 'rgba(0,0,0,0.35)' : mix(theme.base, '#FFFFFF', 0.1)
+  for (let i = 0; i < PROGRESS_POINTS; i++) {
+    const p = points[i]
+    for (const side of ['L', 'R'] as const) if (p?.side !== side) tile(...centre(side, i), 0, empty)
+  }
+  // The latest last, so that its outline lies over its neighbours.
+  points.slice(0, PROGRESS_POINTS).forEach((p, i, all) => {
+    const [cx, cy] = centre(p.side, i), last = i === all.length - 1, color = fill[p.side]
+    if (last) { tile(cx, cy, 4 * k, light ? '#111111' : '#FFFFFF'); tile(cx, cy, 1.5 * k, light ? '#FFFFFF' : theme.base) }
+    tile(cx, cy, 0, color)
+    const f = font((last ? 18 : 16) * k), n = String(p.n)
+    text(ctx, n, cx - measure(ctx, n, f, 0) / 2, cy + 1 * k, f, onColor(color), 0)
+  })
   ctx.restore()
 }
 
@@ -485,6 +543,7 @@ export interface ScreenParts {
   scoreboard?: ScoreboardData | null
   pulse?: number // 0 to 1: the scoreboard's swell before a serve (overlay.ts pulseAt)
   lineup?: LineupData | null
+  progress?: ScoreboardData | null // the set's last points (its points, codes and colors)
   caption?: CaptionData | null
   photo?: Photo | null // the caption's
   count?: ClipCount | null // the clip count
@@ -508,7 +567,7 @@ export function clipParts(o: OverlaySettings, d: { scoreboard?: ScoreboardData |
   const board = override?.scoreboard?.hidden ? null : d?.scoreboard ?? null
   const caption = o.playerCaption.enabled && !override?.playerCaption?.hidden ? d?.caption ?? null : null
   return {
-    scoreboard: o.scoreboard.enabled ? board : null, lineup: o.lineup.enabled ? board?.lineup : null,
+    scoreboard: o.scoreboard.enabled ? board : null, lineup: o.lineup.enabled ? board?.lineup : null, progress: o.progress.enabled ? board : null,
     caption, photo: caption ? photoOf(caption) : null,
     count: o.clipCount.enabled ? count : null, marker: o.markerName.enabled ? count : null,
     speed: o.serveSpeed.enabled ? speed : null, figures: figuresPart(o, d?.caption, override),
@@ -568,6 +627,12 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   const one = !!p.marker?.name && !!p.count && o.markerName.anchor === o.clipCount.anchor
   if (p.marker) drawMarkerName(ctx, W, H, shown(p.marker), o.markerName, theme, stack(o.markerName.anchor, rest), one)
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
+  if (p.progress) {
+    // Over the band of the win probability's monitor, whose line would run behind it.
+    const a = o.progress.anchor
+    if (a[0] === 'b' && winForm(o) === 'monitor') used[a] = Math.max(used[a] ?? 0, H * MONITOR_BAND * o.winMonitor.scale - H * 0.025)
+    drawProgress(ctx, W, H, p.progress, o.progress, theme, stack(a, rest))
+  }
   // The win probability changes during the clip (the export has a layer per touch): after the rest, before the speed, so it moves neither.
   if (p.win) drawWinProb(ctx, W, H, p.win, o.winProb, theme, stack(o.winProb.anchor, only === undefined || only === 'win'))
   if (p.speed && only !== 'rest' && only !== 'win') {

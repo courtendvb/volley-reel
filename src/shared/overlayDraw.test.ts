@@ -270,3 +270,28 @@ describe('the win probability monitor', () => {
     expect(span(null, 'tl')[0]).toBeLessThan(40)
   })
 })
+
+describe('the score progress', () => {
+  const board = { left: 'HTH', right: 'OPP', ptsL: 2, ptsR: 1, setsL: 0, setsR: 0, winner: null, points: [{ side: 'L' as const, n: 1 }, { side: 'R' as const, n: 1 }, { side: 'L' as const, n: 2 }] }
+  const draw = (patch: Parameters<typeof overlaySettings>[0], parts: ScreenParts = {}) => {
+    const { ctx, texts } = paintCtx(), boxes: { x: number; y: number; w: number; h: number }[] = []
+    const o = overlaySettings(patch)
+    drawParts(ctx, 1280, 720, { progress: board, ...parts }, o, lookTheme(o), undefined, boxes)
+    return { texts: texts.map(t => t.s), box: boxes[boxes.length - 1] }
+  }
+  it('is a row at the top or bottom and a column halfway up a side', () => {
+    const row = draw({ progress: { anchor: 'bc' } }), column = draw({ progress: { anchor: 'mr' } })
+    expect(row.texts).toEqual(['HTH', 'OPP', '1', '1', '2'])
+    expect(row.box.w).toBeGreaterThan(row.box.h)
+    expect(column.box.h).toBeGreaterThan(column.box.w)
+    expect(column.box.x + column.box.w).toBeLessThanOrEqual(1280)
+  })
+  it('keeps its size before the first point, and draws nothing outside a rally', () => {
+    expect(draw({}, { progress: { ...board, points: [] } }).box).toEqual(draw({}).box)
+    expect(draw({}, { progress: { ...board, points: undefined } }).box).toBeUndefined()
+  })
+  it('stands above the win probability monitor', () => {
+    const box = draw({ winProb: { enabled: true, monitor: true } }).box
+    expect(box.y + box.h).toBeLessThanOrEqual(720 * 0.75)
+  })
+})

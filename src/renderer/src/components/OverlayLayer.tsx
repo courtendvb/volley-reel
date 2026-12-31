@@ -109,7 +109,7 @@ export function OverlayLayer({ size, settings, clip, scoreboard, caption, overri
     const form = winForm(settings), winNow = form && inClip && win ? win : null
     const winState = winNow ? winFrameAt(winNow, playback.current.time, settings.winMonitor.scale, size.w / size.h || undefined) : null
     drawParts(ctx, size.w, size.h, {
-      scoreboard: settings.scoreboard.enabled ? board : null, lineup: settings.lineup.enabled ? board?.lineup : null,
+      scoreboard: settings.scoreboard.enabled ? board : null, lineup: settings.lineup.enabled ? board?.lineup : null, progress: settings.progress.enabled ? board : null,
       caption: said, photo: said ? packPhotoImage(said.photo) : null,
       count: settings.clipCount.enabled ? counted : null, marker: settings.markerName.enabled ? counted : null, speed: speedNow, figures: inClip ? figuresPart(settings, caption, override) : null,
       pulse: inClip ? st.pulse / 16 : 0,

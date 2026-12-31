@@ -279,6 +279,7 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const showCap = !!data && overlay.playerCaption.enabled && !o?.playerCaption?.hidden && part !== 'court'
   const figures = data && part !== 'court' ? figuresPart(overlay, data.caption, o) : null
   const lineup = data && overlay.lineup.enabled && !o?.scoreboard?.hidden && part !== 'court' ? data.scoreboard.lineup ?? null : null
+  const progress = data && overlay.progress.enabled && !o?.scoreboard?.hidden && part !== 'court' && data.scoreboard.points ? data.scoreboard : null
   // The court as the player shows it (grid, zones, the player's marks and charts, as set on the 表示
   // tab), on every clip of a match whose court is fitted.
   const court = tabStyle && part !== 'display' ? d.court?.(c, sceneId, group) ?? null : null
@@ -332,12 +333,12 @@ async function clipLayers(c: Clip, sceneId: string, group: Group, r: { in: numbe
   const zoom: ExportZoom | null = shot && keys && keys[3] > r.in && keys[0] < r.out
     ? { at: shot.at, keys: keys.map(k => (k < r.in ? k - r.in : k > r.out ? played + k - r.out : playedAt(ps, k, 'start'))), scale: courtStyle!.zoomScale ?? ZOOM_SCALE } : null
   const parts = {
-    scoreboard: showSb ? data!.scoreboard : null, lineup,
+    scoreboard: showSb ? data!.scoreboard : null, lineup, progress,
     caption: showCap ? data!.caption : null, photo: showCap ? packPhotoImage(data!.caption.photo) : null,
     count: showCount ? count : null, marker: showMarker ? count : null, figures,
   }
   const screenStuff = (ctx: OffscreenCanvasRenderingContext2D) => drawParts(ctx, W, H, parts, overlay, lookTheme(overlay))
-  const onScreen = showSb || showCap || !!figures || !!lineup || showCount || showMarker
+  const onScreen = showSb || showCap || !!figures || !!lineup || !!progress || showCount || showMarker
   // An attack's set distribution can be timed (Clip.setSpan): the layer with the court is then cut
   // into the stretches before, during and after, with it only in the middle one.
   type Cut = { from?: number; to?: number; zones: PlayZones | null }

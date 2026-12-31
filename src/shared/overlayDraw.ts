@@ -24,30 +24,34 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   ctx.save()
   L.begin(ctx)
   const teamW = (t: string) => measure(ctx, t, teamFont, 0.1 * 19 * k)
-  const wL = teamW(d.left) + padIn + padOut, wR = teamW(d.right) + padIn + padOut
+  // The rotations (S4 / R1): a chip widens its plate by the score, a block stands past each end, a tab hangs below.
+  const rot = d.rot && s.rotation ? { at: s.rotation, l: rotLabel(d.rot, 'L'), r: rotLabel(d.rot, 'R'), serving: d.rot.serving } : null
+  const chipW = 32 * k, chipIn = rot?.at === 'chip' ? chipW + 9 * k : 0
+  const join = 2 * k, end = rot?.at === 'ends' ? 46 * k : 0, tabH = rot?.at === 'tabs' ? 26 * k : 0
+  const wL = teamW(d.left) + padIn + padOut + chipIn, wR = teamW(d.right) + padIn + padOut + chipIn
   const ptsL = pad2(d.ptsL), ptsR = pad2(d.ptsR), dash = '—'
   const gap = 8 * k
   const pW = measure(ctx, ptsL, ptsFont, 0), dW = measure(ctx, dash, ptsFont, 0), qW = measure(ctx, ptsR, ptsFont, 0)
   const setsText = `SET ${d.setsL} · ${d.setsR}`
   const centerW = Math.max(pW + dW + qW + gap * 2, s.showSets ? measure(ctx, setsText, setsFont, 0.3 * 10 * k) : 0) + 32 * k
-  const total = wL + centerW + wR
-  const spot = at ? at(total, h) : place(s.anchor, total, h, W, H)
+  const total = wL + centerW + wR + end * 2, tall = h + (tabH ? join + tabH : 0)
+  const spot = at ? at(total, tall) : place(s.anchor, total, tall, W, H)
   // Burned into the video already: its place is taken (the lineup hangs from it), and nothing is painted.
   if (!spot || d.burned) { ctx.restore(); return }
-  const { x, y } = spot
+  const { y } = spot, x = spot.x + end
   // Pulse (0 to 1): the whole board swells a little about its middle, with a glow in the accent.
   if (pulse > 0) {
-    const cx = x + total / 2, cy0 = y + h / 2, z = 1 + 0.15 * pulse
+    const cx = spot.x + total / 2, cy0 = y + tall / 2, z = 1 + 0.15 * pulse
     ctx.translate(cx, cy0); ctx.scale(z, z); ctx.translate(-cx, -cy0)
     ctx.shadowColor = theme.accent; ctx.shadowBlur = 32 * k * pulse
   }
 
   // Left plate (slanted outer edge), center block, right plate.
   // In the float look a team's plate has its rule in the team's color.
-  L.shape(ctx, 'plate', x, y, wL, h, { tl: slant }, { l: true }, d.colorL)
+  L.shape(ctx, 'plate', x, y, wL, h, end ? {} : { tl: slant }, { l: !end }, d.colorL)
   L.shape(ctx, 'plate2', x + wL, y, centerW, h)
   const xr = x + wL + centerW
-  L.shape(ctx, 'plate', xr, y, wR, h, { br: slant }, { r: true }, d.colorR)
+  L.shape(ctx, 'plate', xr, y, wR, h, end ? {} : { br: slant }, { r: !end }, d.colorR)
   // Each team's color (the library's) as a stripe on its plate's inner edge, by the score.
   const stripe = 5 * k
   if (d.colorL) fillRect(ctx, d.colorL, x + wL - stripe, y, stripe, h)
@@ -56,7 +60,7 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
   L.texts(ctx)
   ctx.textBaseline = 'middle'
   text(ctx, d.left, x + padOut, y + h / 2, teamFont, L.text, 0.1 * 19 * k)
-  text(ctx, d.right, xr + padIn, y + h / 2, teamFont, L.sub, 0.1 * 19 * k)
+  text(ctx, d.right, xr + padIn + chipIn, y + h / 2, teamFont, L.sub, 0.1 * 19 * k)
 
   const cy = s.showSets ? y + h * 0.4 : y + h / 2
   let px = x + wL + (centerW - (pW + dW + qW + gap * 2)) / 2
@@ -70,8 +74,38 @@ export function drawScoreboard(ctx: Ctx, W: number, H: number, d: ScoreboardData
     const sw = measure(ctx, setsText, setsFont, 0.3 * 10 * k)
     text(ctx, setsText, x + wL + (centerW - sw) / 2, y + h * 0.8, setsFont, L.muted, 0.3 * 10 * k)
   }
+  if (rot) for (const left of [true, false]) {
+    const on = rot.serving === (left ? 'L' : 'R'), label = left ? rot.l : rot.r, color = left ? d.colorL : d.colorR
+    // The serving team's stands out in its color (the accent without one); the receiving team's stays quiet.
+    const T = lookOf(withAccent(theme, color), k), ink = on ? T.onAccent : L.sub
+    const put = (bx: number, by: number, bw: number, bh: number, size: number) => {
+      const f = font(size * k)
+      if (on) L.begin(ctx); else L.texts(ctx)
+      text(ctx, label, bx + (bw - measure(ctx, label, f, 0)) / 2, by + bh / 2 + 0.5 * k, f, ink, 0)
+    }
+    if (rot.at === 'chip') {
+      const ch = 24 * k, bx = left ? x + wL - 14 * k - chipW : xr + 14 * k, by = y + (h - ch) / 2
+      if (on) T.shape(ctx, 'accent', bx, by, chipW, ch)
+      else {
+        L.begin(ctx)
+        ctx.strokeStyle = L.muted; ctx.lineWidth = 1.3 * k
+        ctx.strokeRect(bx + 0.65 * k, by + 0.65 * k, chipW - 1.3 * k, ch - 1.3 * k)
+      }
+      put(bx, by, chipW, ch, 16)
+    } else if (rot.at === 'ends') {
+      const bw = end - join, bx = left ? spot.x : xr + wR + join, lean = L.cut(slant) / 2
+      T.shape(ctx, on ? 'accent' : 'plate2', bx, y, bw, h, left ? { tl: slant } : { br: slant }, { l: left, r: !left }, color)
+      put(left ? bx + lean : bx, y, bw - lean, h, 20)
+    } else {
+      const bw = 46 * k, bx = left ? x + wL - bw : xr, by = y + h + join
+      T.shape(ctx, on ? 'accent' : 'plate', bx, by, bw, tabH, left ? { bl: 6 * k } : { br: 6 * k }, {}, color)
+      put(bx, by, bw, tabH, 17)
+    }
+  }
   ctx.restore()
 }
+
+const rotLabel = (r: NonNullable<ScoreboardData['rot']>, side: 'L' | 'R'): string => `${r.serving === side ? 'S' : 'R'}${side === 'L' ? r.left : r.right}`
 
 const hasCaptionText = (d: CaptionData) => d.number !== null || !!d.name || !!d.line
 

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>選手の目線 — SyncScout Video Editor マニュアル</title>
+<meta name="description" content="アタックやディグの瞬間を、選手の目から見た動画にする">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor マニュアル</small></a></span>
+    <nav class="nav" aria-label="サイト">
+      <a href="../../ja.html">製品サイト</a>
+      <a href="../../ja.html#download">ダウンロード</a>
+      <a href="../en/player-views.html" hreflang="en" lang="en">English</a>
+      <a href="../es/player-views.html" hreflang="es" lang="es">Español</a>
+      <a href="../pt/player-views.html" hreflang="pt" lang="pt">Português</a>
+      <a href="../it/player-views.html" hreflang="it" lang="it">Italiano</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="章">
+    <h2>目次</h2>
+    <ol>
+        <li><a href="index.html">マニュアル</a></li>
+        <li><a href="01-start.html">1. はじめに</a></li>
+        <li><a href="02-import.html">2. 試合を取り込む</a></li>
+        <li><a href="03-project.html">3. プロジェクトを作る</a></li>
+        <li><a href="04-find.html">4. プレーを探す</a></li>
+        <li><a href="05-scene.html">5. シーンと動画を作る</a></li>
+        <li><a href="06-draw.html">6. 動画に描く</a></li>
+        <li><a href="07-court.html">7. コートの表示</a></li>
+        <li><a href="08-data.html">8. データスライドとレポート</a></li>
+        <li><a href="09-compare.html">9. 比較動画</a></li>
+        <li><a href="10-export.html">10. 書き出しの詳細</a></li>
+        <li><a href="player-views.html" aria-current="page">11. 選手の目線</a></li>
+        <li><a href="11-help.html">12. 困ったとき</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>11. 選手の目線</h1>
+<p class="m-lead">アタックやディグの瞬間を、選手の目から見た短い動画にします。試合の映像から選手の目の高さまでカメラが飛び、ブロックの手と間（すき間）や、向かってくるボールを見せて、また試合の映像に戻ります。</p>
+<figure class="m-shot"><img src="../img/ja/views-marks.jpg" alt="動画で手とボールに印を付けたところ。右下が、打つ選手の目から見た画です。" loading="lazy"><figcaption>動画で手とボールに印を付けたところ。右下が、打つ選手の目から見た画です。</figcaption></figure>
+<h2 id="open">開く</h2>
+<p>プロジェクトを開いて、上の<span class="ui">選手の目線</span>を押します。タブは 2 つです。</p>
+<ul class="dots">
+  <li><b>アタックの目線</b>：打つ選手の目から、ブロックがどう見えたかを見せます。約 13 秒の動画になります。</li>
+  <li><b>ディグの目線</b>：そのアタックを受けた選手の目から、ボールがどう来たかを見せます。約 15 秒の動画になります。</li>
+</ul>
+<p>試合は右上で、チームや選手は一覧の上で選びます。<span class="ui">編集に戻る</span>で編集画面に戻ります。</p>
+<div class="m-note">
+  <p>使えるのは、コートの四隅を合わせた試合です（<a href="03-project.html#court">3 章</a>）。カメラの位置を四隅から計算するので、四隅がずれていると、手や選手の位置もずれます。</p>
+</div>
+
+<h2 id="attack">アタックの目線</h2>
+<ol class="m-steps">
+  <li>一覧で、ブロックのあるアタックを選びます。スカウトでブロック 0 枚のアタックを選ぶと、そのことを知らせます。</li>
+  <li>動画を、ボールを打った瞬間のコマに合わせます。<kbd>←</kbd> <kbd>→</kbd> で 1 コマずつ動きます。<span class="ui">スカウトの時刻へ</span>で、スカウトに記録された時刻に戻ります。</li>
+  <li>ブロッカーの手のひらの真ん中を 1 つずつ押します。2 枚ブロックなら 4 か所、3 枚なら 6 か所です。隠れて見えない手は、おおよその位置を押します。</li>
+  <li>印を確かめます。黄色い丸がボールに、点線の大きい丸がブロッカーの頭に合っているかを見て、ずれていたらドラッグで直します。斜めに跳んだブロッカーは、大きい丸を頭に合わせると体の傾きも合います。</li>
+</ol>
+<p>最初の手を押すと、そのコマが打った瞬間に決まります。コマが違っていたら<span class="ui">コマを選び直す</span>を、手を押し間違えたら<span class="ui">1つ消す</span>（<kbd>Backspace</kbd>）を押します。</p>
+<p>ブロッカーの背番号はアプリが推定します。違っていたら<span class="ui">ブロッカー</span>の欄で選び直してください。<span class="ui">打つ手</span>は右が初めの設定です。左利きの選手は、一度<span class="ui">左</span>を選べば、次からこのパソコンでは左になります。</p>
+
+<h2 id="dig">ディグの目線</h2>
+<p>一覧には、ディグされたアタックが並びます。受けた人で絞り込めます。</p>
+<ol class="m-steps">
+  <li>アタックの目線と同じように、打った瞬間のコマでブロッカーの手を押します。同じアタックの印は 2 つのタブで共通なので、すでに付けてあれば押し直す必要はありません。</li>
+  <li><span class="ui">次へ：受けた瞬間</span>を押します。</li>
+  <li>受けた選手の腕にボールが触れたコマに合わせて、ボールを押します。印はドラッグで直せます。別のコマで押し直すと、受けた瞬間もそのコマに変わります。</li>
+</ol>
+<p><span class="ui">打った瞬間に戻る</span>と<span class="ui">受けた瞬間へ</span>で、2 つのコマを行き来できます。</p>
+
+<h2 id="players">ほかの選手の位置を直す</h2>
+<p>ほかの選手の位置は、アプリが映像から読み取ります。手の印を付けると出る<span class="ui">選手の位置</span>の小さいコート図で、実際の位置に直せます。図は手前がカメラ側です。</p>
+<figure class="m-shot"><img src="../img/ja/views-court.jpg" alt="コート図にマウスを乗せると、動画に全員の足元の丸が出ます。見比べながら位置を合わせます。" loading="lazy"><figcaption>コート図にマウスを乗せると、動画に全員の足元の丸が出ます。見比べながら位置を合わせます。</figcaption></figure>
+<ul class="dots">
+  <li><b>動かす</b>：選手の丸をドラッグします。</li>
+  <li><b>足す</b>：読み取れなかった選手は、コート図の空いている所を押すと入ります。</li>
+  <li><b>消す</b>：余分な選手は、コート図の外までドラッグして離します。</li>
+  <li><b>元に戻す</b>：<span class="ui">自動に戻す</span>で、直した位置をすべて、アプリが読み取った位置に戻します。</li>
+</ul>
+<p>打つ選手とブロッカーの位置は動画の印から決まるので、コート図では動かせません。太い枠の丸が、目線の選手です。ディグの目線で受けた選手を動かすと、目線も一緒に動きます。</p>
+
+<h2 id="save">プレビューと動画の保存</h2>
+<ul class="dots">
+  <li><span class="ui">プレビュー</span>（<kbd>Space</kbd>）で、出来上がりをその場で再生します。ログインしていなくても見られます。始まるまで数秒かかることがあります。</li>
+  <li><span class="ui">動画を作る</span>で、保存先を選んで MP4 にします。音声は入りません。終わったら<span class="ui">フォルダを開く</span>で場所を開けます。</li>
+</ul>
+<p>動画の保存にはログイン（お試し中か契約中）が必要です（<a href="01-start.html#login">1 章</a>）。</p>
+<div class="m-note warn">
+  <p><strong>印はアプリを閉じるまで残ります</strong>付けた印と直した選手の位置は、別のプレーやタブに移っても残りますが、アプリを閉じると消えます。使いたい動画は、閉じる前に保存してください。</p>
+</div>
+<p>手とボールの位置は、押した場所から計算しています。体の形、ほかの選手の姿勢、ボールの通り道などは推定です。細かい動きの確認には、元の映像を使ってください。</p>
+    <nav class="m-pager" aria-label="前後の章"><a class="prev" href="10-export.html"><small>前へ</small>書き出しの詳細</a><a class="next" href="11-help.html"><small>次へ</small>困ったとき</a></nav>
+  </main>
+</div>
+</body>
+</html>

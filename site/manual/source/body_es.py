@@ -13,6 +13,7 @@ CH = [
     ('08-data.html', 'Diapositivas de datos y reportes', 'Diapositivas, plantillas, reporte del partido, análisis'),
     ('09-compare.html', 'Videos comparativos', 'Ver dos videos a la vez'),
     ('10-export.html', 'La exportación en detalle', 'Configuración del video, qué exportar, diapositivas y PDF'),
+    ('player-views.html', 'Vista del jugador', 'Crear un video de un ataque o una defensa tal como lo vio el jugador'),
     ('11-help.html', 'Solución de problemas', 'Preguntas frecuentes y contacto'),
 ]
 
@@ -91,7 +92,7 @@ def build(shot, site_shot):
 </div>
 <div class="m-note">
   <strong>Para cancelar</strong>
-  <p>El administrador o quien paga usa <span class="ui">Gestionar o cancelar el plan</span> en la pantalla de la cuenta (<a href="11-help.html#cancel">capítulo 11</a>).</p>
+  <p>El administrador o quien paga usa <span class="ui">Gestionar o cancelar el plan</span> en la pantalla de la cuenta (<a href="11-help.html#cancel">capítulo 12</a>).</p>
 </div>
 <div class="m-note">
   <strong>En un gimnasio sin internet</strong>
@@ -148,7 +149,7 @@ def build(shot, site_shot):
 
 <h2 id="notes">Conviene saber</h2>
 <ul class="dots">
-  <li><b>Usa el DVW sincronizado con ese video.</b> Los clips se cortan según los tiempos del DVW, así que sincronízalo antes en DataVolley o VolleyStation. Si todo el partido está desfasado lo mismo, corrígelo en la app con <b>Ajuste de tiempo</b> (<a href="11-help.html#timing">capítulo 11</a>). La app avisa al importar si los tiempos superan la duración del video.</li>
+  <li><b>Usa el DVW sincronizado con ese video.</b> Los clips se cortan según los tiempos del DVW, así que sincronízalo antes en DataVolley o VolleyStation. Si todo el partido está desfasado lo mismo, corrígelo en la app con <b>Ajuste de tiempo</b> (<a href="11-help.html#timing">capítulo 12</a>). La app avisa al importar si los tiempos superan la duración del video.</li>
   <li><b>Los videos en un formato que no se puede reproducir</b> se convierten al importar. Los largos tardan.</li>
   <li>Sin sesión, la biblioteca admite un partido.</li>
 </ul>
@@ -642,8 +643,65 @@ def build(shot, site_shot):
 <p>El reporte del partido se guarda en PDF desde su ventana (<a href="08-data.html#report">capítulo 8</a>).</p>
 '''
 
+    B['player-views.html'] = '''
+<h1>11. Vista del jugador</h1>
+<p class="m-lead">Crea un video corto de un ataque o una defensa tal como lo vio el jugador. La cámara vuela desde el video del partido hasta los ojos del jugador, muestra las manos del bloqueo y los huecos entre ellas, o el balón que llega, y vuelve al partido.</p>
+''' + shot('views-marks', 'Las manos y el balón marcados sobre el video. Abajo a la derecha, lo que vio el atacante.') + '''
+<h2 id="open">Abrirla</h2>
+<p>Abre un proyecto y pulsa <span class="ui">Vista del jugador</span> arriba. Hay dos pestañas.</p>
+<ul class="dots">
+  <li><b>Vista del atacante</b>: cómo vio el bloqueo el atacante. El video dura unos 13 segundos.</li>
+  <li><b>Vista del defensor</b>: cómo le llegó el balón a quien defendió el ataque. El video dura unos 15 segundos.</li>
+</ul>
+<p>Elige el partido arriba a la derecha, y el equipo o el jugador encima de la lista. <span class="ui">Volver a editar</span> te lleva de nuevo a la pantalla de edición.</p>
+<div class="m-note">
+  <p>Funciona con los partidos que tienen ajustadas las esquinas de la cancha (<a href="03-project.html#court">capítulo 3</a>). La posición de la cámara se calcula a partir de las esquinas: si no coinciden, las manos y los jugadores tampoco quedarán en su sitio.</p>
+</div>
+
+<h2 id="attack">Vista del atacante</h2>
+<ol class="m-steps">
+  <li>Elige en la lista un ataque con bloqueo. Si en el scout ese ataque no tiene bloqueadores, la app te avisa.</li>
+  <li>Ve al fotograma del golpe. <kbd>←</kbd> <kbd>→</kbd> mueven el video un fotograma. <span class="ui">Al tiempo del scout</span> vuelve al momento registrado en el archivo de scout.</li>
+  <li>Haz clic en el centro de cada palma de los bloqueadores: 4 clics en un bloqueo doble, 6 en uno triple. Si una mano no se ve, haz clic donde estaría más o menos.</li>
+  <li>Revisa las marcas. El círculo amarillo debe estar sobre el balón y los círculos grandes de línea discontinua sobre la cabeza de los bloqueadores; arrastra los que no coincidan. Si un bloqueador salta inclinado, al poner el círculo grande sobre su cabeza el cuerpo toma la misma inclinación.</li>
+</ol>
+<p>La primera mano que marcas fija el fotograma del golpe. Si no es el correcto, pulsa <span class="ui">Elegir otro fotograma</span>. Si te equivocas con una mano, pulsa <span class="ui">Quitar una</span> (<kbd>Backspace</kbd>).</p>
+<p>La app estima los números de los bloqueadores; si no son correctos, cámbialos en <span class="ui">Bloqueadores</span>. La <span class="ui">Mano de ataque</span> es al principio la derecha. Si el jugador es zurdo, elige <span class="ui">Izquierda</span> una vez y este ordenador lo recordará.</p>
+
+<h2 id="dig">Vista del defensor</h2>
+<p>La lista muestra los ataques que fueron defendidos. Puedes filtrarla por defensor.</p>
+<ol class="m-steps">
+  <li>Como en la vista del atacante, marca las manos de los bloqueadores en el fotograma del golpe. Las dos pestañas comparten las marcas de un mismo ataque: si ya están puestas, no hace falta repetirlas.</li>
+  <li>Pulsa <span class="ui">Siguiente: la defensa</span>.</li>
+  <li>Ve al fotograma en que el balón toca los brazos del defensor y haz clic en el balón. Arrastra la marca para corregirla. Si haces clic en otro fotograma, el momento de la defensa pasa a ser ese.</li>
+</ol>
+<p><span class="ui">Volver al golpe</span> e <span class="ui">Ir a la defensa</span> cambian entre los dos fotogramas.</p>
+
+<h2 id="players">Corregir la posición de los demás jugadores</h2>
+<p>La app lee en el video dónde están los demás jugadores. Cuando las manos están marcadas, aparece una cancha pequeña en <span class="ui">Posición de los jugadores</span>, donde puedes corregirlos. La parte de abajo del dibujo es el lado de la cámara.</p>
+''' + shot('views-court', 'Con el puntero sobre el dibujo de la cancha, el video muestra un aro a los pies de cada jugador para que puedas comparar.') + '''
+<ul class="dots">
+  <li><b>Mover</b>: arrastra el punto del jugador.</li>
+  <li><b>Añadir</b>: si falta un jugador, pulsa un lugar vacío del dibujo.</li>
+  <li><b>Quitar</b>: si sobra un jugador, arrástralo fuera del dibujo y suéltalo.</li>
+  <li><b>Deshacer</b>: <span class="ui">Volver a automático</span> devuelve a todos a donde los leyó la app.</li>
+</ul>
+<p>El atacante y los bloqueadores se colocan según las marcas del video, así que no se pueden mover en el dibujo. El punto de borde grueso es el jugador cuya vista se muestra. En la vista del defensor, si mueves al defensor, la vista se mueve con él.</p>
+
+<h2 id="save">Vista previa y guardar el video</h2>
+<ul class="dots">
+  <li><span class="ui">Vista previa</span> (<kbd>Space</kbd>) reproduce el resultado ahí mismo. Funciona sin iniciar sesión. Puede tardar unos segundos en empezar.</li>
+  <li><span class="ui">Crear el video</span> pregunta dónde guardar y crea un MP4, sin sonido. Al terminar, <span class="ui">Abrir carpeta</span> muestra el archivo.</li>
+</ul>
+<p>Para guardar el video hay que iniciar sesión con una prueba o una suscripción (<a href="01-start.html#login">capítulo 1</a>).</p>
+<div class="m-note warn">
+  <p><strong>Las marcas duran hasta que cierras la app</strong>Las marcas y las posiciones corregidas se conservan al pasar a otra jugada o pestaña, pero se pierden al cerrar la app. Guarda antes los videos que quieras.</p>
+</div>
+<p>Las manos y el balón se calculan a partir de tus clics. Los cuerpos, la postura de los demás jugadores y la trayectoria del balón son estimaciones. Para revisar un movimiento en detalle, usa el video del partido.</p>
+'''
+
     B['11-help.html'] = '''
-<h1>11. Solución de problemas</h1>
+<h1>12. Solución de problemas</h1>
 <p class="m-lead">Problemas frecuentes y cómo resolverlos. Si el tuyo continúa, escríbenos.</p>
 
 <h2 id="files">No se encuentra un video o un DVW</h2>

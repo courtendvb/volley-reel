@@ -13,6 +13,7 @@ CH = [
     ('08-data.html', 'Slides de dados e relatórios', 'Slides de dados, modelos, relatório da partida, análise'),
     ('09-compare.html', 'Vídeos de comparação', 'Assistir a dois vídeos lado a lado'),
     ('10-export.html', 'Exportação em detalhes', 'Configurações do vídeo, o que exportar, slides e PDF'),
+    ('player-views.html', 'Visão do jogador', 'Criar um vídeo de um ataque ou de uma defesa como o jogador viu'),
     ('11-help.html', 'Solução de problemas', 'Perguntas comuns e como falar conosco'),
 ]
 
@@ -91,7 +92,7 @@ def build(shot, site_shot):
 </div>
 <div class="m-note">
   <strong>Para cancelar</strong>
-  <p>O administrador da equipe ou quem paga usa <span class="ui">Gerenciar plano / cancelar</span> na tela da conta (<a href="11-help.html#cancel">capítulo 11</a>).</p>
+  <p>O administrador da equipe ou quem paga usa <span class="ui">Gerenciar plano / cancelar</span> na tela da conta (<a href="11-help.html#cancel">capítulo 12</a>).</p>
 </div>
 <div class="m-note">
   <strong>Em um ginásio sem internet</strong>
@@ -148,7 +149,7 @@ def build(shot, site_shot):
 
 <h2 id="notes">Bom saber</h2>
 <ul class="dots">
-  <li><b>Use o DVW sincronizado com aquele vídeo.</b> Os clipes são cortados nos tempos gravados no DVW, então sincronize-o com o vídeo no DataVolley ou no VolleyStation antes. Se a partida inteira estiver deslocada pelo mesmo tanto, corrija no app com <b>Tempo</b> (<a href="11-help.html#timing">capítulo 11</a>). O app avisa na importação se os tempos do DVW passam do fim do vídeo.</li>
+  <li><b>Use o DVW sincronizado com aquele vídeo.</b> Os clipes são cortados nos tempos gravados no DVW, então sincronize-o com o vídeo no DataVolley ou no VolleyStation antes. Se a partida inteira estiver deslocada pelo mesmo tanto, corrija no app com <b>Tempo</b> (<a href="11-help.html#timing">capítulo 12</a>). O app avisa na importação se os tempos do DVW passam do fim do vídeo.</li>
   <li><b>Vídeos em um formato que não dá para reproduzir como estão</b> são convertidos na importação. Vídeos longos demoram.</li>
   <li>Sem entrar na conta, a biblioteca guarda uma partida.</li>
 </ul>
@@ -642,8 +643,65 @@ def build(shot, site_shot):
 <p>Salve o relatório da partida em PDF pela janela do relatório (<a href="08-data.html#report">capítulo 8</a>).</p>
 '''
 
+    B['player-views.html'] = '''
+<h1>11. Visão do jogador</h1>
+<p class="m-lead">Crie um vídeo curto de um ataque ou de uma defesa como o jogador viu. A câmera voa do vídeo da partida até os olhos do jogador, mostra as mãos do bloqueio e os espaços entre elas, ou a bola chegando, e volta para a partida.</p>
+''' + shot('views-marks', 'As mãos e a bola marcadas no vídeo. Embaixo, à direita, o que o atacante viu.') + '''
+<h2 id="open">Abrir</h2>
+<p>Abra um projeto e clique em <span class="ui">Visão do jogador</span> no alto da tela. Há duas abas.</p>
+<ul class="dots">
+  <li><b>Visão do atacante</b>: como o atacante viu o bloqueio. O vídeo tem cerca de 13 segundos.</li>
+  <li><b>Visão do defensor</b>: como a bola chegou a quem defendeu o ataque. O vídeo tem cerca de 15 segundos.</li>
+</ul>
+<p>Escolha a partida no canto superior direito, e a equipe ou o jogador acima da lista. <span class="ui">Voltar à edição</span> leva de volta à tela de edição.</p>
+<div class="m-note">
+  <p>Funciona com partidas que têm os cantos da quadra ajustados (<a href="03-project.html#court">capítulo 3</a>). A posição da câmera é calculada a partir dos cantos: se eles estiverem fora do lugar, as mãos e os jogadores também ficarão.</p>
+</div>
+
+<h2 id="attack">Visão do atacante</h2>
+<ol class="m-steps">
+  <li>Escolha na lista um ataque com bloqueio. Se no scout esse ataque não tiver bloqueadores, o app avisa.</li>
+  <li>Vá até o quadro em que a bola é batida. <kbd>←</kbd> <kbd>→</kbd> movem um quadro por vez. <span class="ui">Ir para o tempo do scout</span> volta ao momento registrado no arquivo de scout.</li>
+  <li>Clique no meio de cada palma dos bloqueadores: 4 cliques em um bloqueio duplo, 6 em um triplo. Se uma mão estiver escondida, clique mais ou menos onde ela está.</li>
+  <li>Confira as marcas. O círculo amarelo deve estar na bola, e os círculos maiores, tracejados, na cabeça dos bloqueadores; arraste os que estiverem fora. Se um bloqueador saltar inclinado, colocar o círculo maior sobre a cabeça dele dá ao corpo a mesma inclinação.</li>
+</ol>
+<p>A primeira mão marcada define o quadro da batida. Se for o quadro errado, clique em <span class="ui">Escolher o quadro de novo</span>. Se errar uma mão, clique em <span class="ui">Remover uma</span> (<kbd>Backspace</kbd>).</p>
+<p>O app estima os números dos bloqueadores; se estiverem errados, corrija em <span class="ui">Bloqueadores</span>. A <span class="ui">Mão de ataque</span> começa como direita. Para um canhoto, escolha <span class="ui">Esquerda</span> uma vez, e este computador se lembra disso para esse jogador.</p>
+
+<h2 id="dig">Visão do defensor</h2>
+<p>A lista mostra os ataques que foram defendidos. Você pode filtrar por defensor.</p>
+<ol class="m-steps">
+  <li>Como na visão do atacante, marque as mãos dos bloqueadores no quadro da batida. As duas abas compartilham as marcas do mesmo ataque: se elas já estiverem lá, não é preciso repetir.</li>
+  <li>Clique em <span class="ui">Próximo: a defesa</span>.</li>
+  <li>Vá até o quadro em que a bola toca os braços do defensor e clique na bola. Arraste a marca para corrigir. Se clicar em outro quadro, o momento da defesa passa a ser ele.</li>
+</ol>
+<p><span class="ui">Voltar ao ataque</span> e <span class="ui">Ir para a defesa</span> alternam entre os dois quadros.</p>
+
+<h2 id="players">Corrigir a posição dos outros jogadores</h2>
+<p>O app lê no vídeo onde estão os outros jogadores. Depois que as mãos são marcadas, aparece uma quadra pequena em <span class="ui">Posição dos jogadores</span>, onde você pode corrigi-los. A parte de baixo do desenho é o lado da câmera.</p>
+''' + shot('views-court', 'Com o ponteiro sobre o desenho da quadra, o vídeo mostra um anel nos pés de cada jogador, para você comparar.') + '''
+<ul class="dots">
+  <li><b>Mover</b>: arraste o ponto do jogador.</li>
+  <li><b>Adicionar</b>: se faltar um jogador, clique em um lugar vazio do desenho.</li>
+  <li><b>Remover</b>: se sobrar um jogador, arraste-o para fora do desenho e solte.</li>
+  <li><b>Desfazer</b>: <span class="ui">Voltar ao automático</span> devolve todos para onde o app os leu.</li>
+</ul>
+<p>O atacante e os bloqueadores são posicionados pelas marcas no vídeo, por isso não podem ser movidos no desenho. O ponto de contorno grosso é o jogador cuja visão aparece. Na visão do defensor, mover o defensor move a visão junto.</p>
+
+<h2 id="save">Pré-visualizar e salvar o vídeo</h2>
+<ul class="dots">
+  <li><span class="ui">Pré-visualização</span> (<kbd>Space</kbd>) reproduz o resultado ali mesmo. Funciona sem entrar na conta. Pode levar alguns segundos para começar.</li>
+  <li><span class="ui">Criar o vídeo</span> pergunta onde salvar e cria um MP4, sem som. No fim, <span class="ui">Abrir pasta</span> mostra o arquivo.</li>
+</ul>
+<p>Para salvar o vídeo é preciso entrar na conta, com o teste ou uma assinatura (<a href="01-start.html#login">capítulo 1</a>).</p>
+<div class="m-note warn">
+  <p><strong>As marcas duram até você fechar o app</strong>As marcas e as posições corrigidas continuam quando você passa para outra jogada ou aba, mas se perdem quando o app é fechado. Salve antes os vídeos que quiser.</p>
+</div>
+<p>As mãos e a bola são calculadas a partir dos seus cliques. Os corpos, a postura dos outros jogadores e a trajetória da bola são estimativas. Para conferir um movimento em detalhe, use o próprio vídeo da partida.</p>
+'''
+
     B['11-help.html'] = '''
-<h1>11. Solução de problemas</h1>
+<h1>12. Solução de problemas</h1>
 <p class="m-lead">Problemas comuns e como resolver. Se o seu continuar, fale conosco.</p>
 
 <h2 id="files">Um vídeo ou DVW sumiu</h2>

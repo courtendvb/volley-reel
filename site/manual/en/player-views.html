@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player's view — SyncScout Video Editor Manual</title>
+<meta name="description" content="Making a video of an attack or a dig as the player saw it">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manual</small></a></span>
+    <nav class="nav" aria-label="Site">
+      <a href="../../index.html">Product site</a>
+      <a href="../../index.html#download">Download</a>
+      <a href="../ja/player-views.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../es/player-views.html" hreflang="es" lang="es">Español</a>
+      <a href="../pt/player-views.html" hreflang="pt" lang="pt">Português</a>
+      <a href="../it/player-views.html" hreflang="it" lang="it">Italiano</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Chapters">
+    <h2>Contents</h2>
+    <ol>
+        <li><a href="index.html">Manual</a></li>
+        <li><a href="01-start.html">1. Getting started</a></li>
+        <li><a href="02-import.html">2. Importing matches</a></li>
+        <li><a href="03-project.html">3. Making a project</a></li>
+        <li><a href="04-find.html">4. Finding plays</a></li>
+        <li><a href="05-scene.html">5. Scenes and videos</a></li>
+        <li><a href="06-draw.html">6. Drawing on the video</a></li>
+        <li><a href="07-court.html">7. Court overlays</a></li>
+        <li><a href="08-data.html">8. Data slides and reports</a></li>
+        <li><a href="09-compare.html">9. Comparison videos</a></li>
+        <li><a href="10-export.html">10. Export in detail</a></li>
+        <li><a href="player-views.html" aria-current="page">11. Player's view</a></li>
+        <li><a href="11-help.html">12. Troubleshooting</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>11. Player's view</h1>
+<p class="m-lead">Make a short video of an attack or a dig as the player saw it. The camera flies from the match video to the player's eyes, shows the blockers' hands and the gaps between them, or the ball coming in, and returns to the match.</p>
+<figure class="m-shot"><img src="../img/en/views-marks.jpg" alt="The hands and the ball marked on the video. At the bottom right is what the attacker saw." loading="lazy"><figcaption>The hands and the ball marked on the video. At the bottom right is what the attacker saw.</figcaption></figure>
+<h2 id="open">Opening it</h2>
+<p>Open a project and press <span class="ui">Player's view</span> at the top. There are two tabs.</p>
+<ul class="dots">
+  <li><b>Attacker's view</b>: how the block looked to the attacker. The video is about 13 seconds long.</li>
+  <li><b>Digger's view</b>: how the ball came to the player who dug the attack. The video is about 15 seconds long.</li>
+</ul>
+<p>Choose the match at the top right, and the team or player above the list. <span class="ui">Return to editing</span> takes you back to the editing screen.</p>
+<div class="m-note">
+  <p>It works with matches whose court corners are set (<a href="03-project.html#court">chapter 3</a>). The camera's position is worked out from the corners, so if they are off, the hands and players will be off too.</p>
+</div>
+
+<h2 id="attack">Attacker's view</h2>
+<ol class="m-steps">
+  <li>Pick an attack that has a block from the list. If the scout has no blockers for the attack you pick, the app tells you.</li>
+  <li>Go to the frame where the ball is hit. <kbd>←</kbd> <kbd>→</kbd> move one frame at a time. <span class="ui">To the scouted time</span> goes back to the time recorded in the scout file.</li>
+  <li>Click the middle of each of the blockers' palms: 4 clicks for a double block, 6 for a triple. For a hidden hand, click roughly where it is.</li>
+  <li>Check the marks. The yellow circle should be on the ball and the larger dashed circles on the blockers' heads; drag any that are off. For a blocker leaning to one side, putting the larger circle on the head makes the body lean the same way.</li>
+</ol>
+<p>The first hand you click settles the frame of the hit. If it is the wrong frame, press <span class="ui">Choose the frame again</span>. If you misplace a hand, press <span class="ui">Remove one</span> (<kbd>Backspace</kbd>).</p>
+<p>The app guesses the blockers' numbers; correct them under <span class="ui">Blockers</span> if they are wrong. <span class="ui">Hitting hand</span> starts as right. Choose <span class="ui">Left</span> once for a left-hander, and this computer remembers it for that player.</p>
+
+<h2 id="dig">Digger's view</h2>
+<p>The list shows the attacks that were dug. You can narrow it down by digger.</p>
+<ol class="m-steps">
+  <li>As in Attacker's view, click the blockers' hands in the frame of the hit. The two tabs share the marks of an attack, so there is no need to do it again if they are already there.</li>
+  <li>Press <span class="ui">Next: the dig</span>.</li>
+  <li>Go to the frame where the ball touches the digger's arms and click the ball. Drag the mark to adjust it. Clicking in another frame moves the moment of the dig to that frame.</li>
+</ol>
+<p><span class="ui">Back to the hit</span> and <span class="ui">To the dig</span> switch between the two frames.</p>
+
+<h2 id="players">Putting the other players right</h2>
+<p>The app reads where the other players are from the video. Once the hands are marked, a small court appears under <span class="ui">Players' places</span>, where you can correct them. The bottom of the drawing is the camera's side.</p>
+<figure class="m-shot"><img src="../img/en/views-court.jpg" alt="With the pointer on the court drawing, the video shows a ring at everyone&#x27;s feet, so you can compare the two." loading="lazy"><figcaption>With the pointer on the court drawing, the video shows a ring at everyone's feet, so you can compare the two.</figcaption></figure>
+<ul class="dots">
+  <li><b>Move</b>: drag a player's dot.</li>
+  <li><b>Add</b>: for a player the app missed, press an empty spot on the court drawing.</li>
+  <li><b>Remove</b>: drag an extra player off the court drawing and let go.</li>
+  <li><b>Undo</b>: <span class="ui">Back to automatic</span> returns everyone to where the app read them.</li>
+</ul>
+<p>The attacker and the blockers are placed by the marks on the video, so they cannot be moved on the court drawing. The dot with the thick outline is the player whose view it is. In Digger's view, moving the digger moves the view too.</p>
+
+<h2 id="save">Previewing and saving the video</h2>
+<ul class="dots">
+  <li><span class="ui">Preview</span> (<kbd>Space</kbd>) plays the result on the spot. It works without signing in. It may take a few seconds to start.</li>
+  <li><span class="ui">Make the video</span> asks where to save and makes an MP4. There is no sound. When it is done, <span class="ui">Open folder</span> shows the file.</li>
+</ul>
+<p>Saving the video needs you to be signed in with a trial or a subscription (<a href="01-start.html#login">chapter 1</a>).</p>
+<div class="m-note warn">
+  <p><strong>Marks last until you close the app</strong>Your marks and the places you corrected stay when you go to another play or tab, but they are gone once the app is closed. Save the videos you want before closing it.</p>
+</div>
+<p>The hands and the ball are worked out from where you clicked. The bodies, the other players' postures and the ball's path are estimates. To check fine details of a movement, use the match video itself.</p>
+    <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="10-export.html"><small>Previous</small>Export in detail</a><a class="next" href="11-help.html"><small>Next</small>Troubleshooting</a></nav>
+  </main>
+</div>
+</body>
+</html>

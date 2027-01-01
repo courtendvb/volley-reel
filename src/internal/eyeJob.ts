@@ -11,11 +11,12 @@ import { ffmpegBin } from '../main/ffmpegPath'
 import { assertNotInUse, assertSafeOutputs, publishOrKeep } from '../main/outputSafety'
 import type { Pt } from '../shared/courtGeometry'
 import { t } from '../shared/i18n'
-import type { Match } from '../shared/types'
+import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { openBallReader, type BallReader } from './ballDetect.ts'
 import { runtimePath } from './blockDetect.ts'
 import type { BlockJob } from './blockJob.ts'
 import type { Spotted } from './eyeCourt.ts'
+import { hitFrames, hitTime } from './eyeHit.ts'
 import { FPS } from './setTempo.ts'
 
 // around: the people in the frames round the hit, `hit` the hit's own. ball: by seconds from the hit, the likeliest places first.
@@ -53,22 +54,45 @@ export class EyeJob {
   }
 
   private async ball(m: Match, time: number): Promise<EyeLook['ball']> {
+    const hit = Math.round(time * FPS), from = Math.max(0, hit - BEFORE), v = await this.places(m, from, FRAMES)
+    return v ? Array.from({ length: FRAMES }, (_, i) => ({
+      sec: (from + i - hit) / FPS,
+      at: [0, 1, 2].map(k => ({ x: v[i * 9 + k * 3], y: v[i * 9 + k * 3 + 1], sure: v[i * 9 + k * 3 + 2] })).filter(p => p.sure > 0),
+    })) : []
+  }
+
+  // Where the ball may be, 9 numbers a frame; null without the model.
+  private reads = 0
+  private async places(m: Match, from: number, count: number): Promise<Float32Array | null> {
     const d = this.dir()
-    if (!d || !existsSync(this.model()) || !existsSync(runtimePath(d))) return []
+    if (!d || !existsSync(this.model()) || !existsSync(runtimePath(d))) return null
     if (this.rest) clearTimeout(this.rest)
+    this.reads++
     try {
-      const hit = Math.round(time * FPS), from = Math.max(0, hit - BEFORE)
-      const v = await (this.reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model())).read(m.videoPath, from, FRAMES, new AbortController().signal)
-      return Array.from({ length: FRAMES }, (_, i) => ({
-        sec: (from + i - hit) / FPS,
-        at: [0, 1, 2].map(k => ({ x: v[i * 9 + k * 3], y: v[i * 9 + k * 3 + 1], sure: v[i * 9 + k * 3 + 2] })).filter(p => p.sure > 0),
-      }))
+      return await (this.reader ??= openBallReader(ffmpegBin(), join(d, 'runtime', 'package.json'), this.model())).read(m.videoPath, from, count, new AbortController().signal)
     } catch (e) {
       this.letGo()
       throw e
     } finally {
-      this.rest = setTimeout(() => this.letGo(), REST_MS)
+      this.reads--
+      if (this.rest) clearTimeout(this.rest)
+      if (!this.reads) this.rest = setTimeout(() => this.letGo(), REST_MS)
     }
+  }
+
+  // When an attack was hit, seconds in the video, to begin from; null when it can't be told, or another has been asked for since.
+  private asked = 0
+  private last: Promise<unknown> = Promise.resolve()
+  hit(m: Match, dvw: ParsedDVW, roles: Record<string, PlayerRole>, fp: string): Promise<number | null> {
+    const mine = ++this.asked
+    const next = this.last.catch(() => {}).then(async () => {
+      const court = m.court, want = court && mine === this.asked && this.blocks.available() ? hitFrames(dvw, court, m.offsetSec, fp) : null
+      if (!court || !want) return null
+      const [{ row }, places] = await Promise.all([this.blocks.track(m, dvw, roles, fp), this.places(m, want.from, want.count).catch(e => { console.warn('eye: ball', e); return null })])
+      return places ? hitTime({ jump: row.blockTime, places, from: want.from, rally: want.rally, at: want.at, corners: court.corners }) : row.blockTime
+    })
+    this.last = next
+    return next
   }
   private letGo() { this.reader?.close(); this.reader = null }
 

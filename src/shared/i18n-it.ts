@@ -3684,6 +3684,8 @@ export const IT: Record<string, string> = {
   "1フレーム進む (→)": "Avanti di un fotogramma (→)",
   "1つ消す": "Togli una",
   "このパソコンでは3Dを描けません": "Questo computer non può disegnare in 3D",
+  "打った瞬間とブロッカーを探しています…（待たずに、手のひらを押して始めることもできます）": "Ricerca del colpo e dei muratori… (puoi anche iniziare subito facendo clic sui loro palmi)",
+  "ブロッカーの手の印を自動で付けました。ずれていたら印をドラッグしてください。打った瞬間のコマが違えば、←→ で合わせると付け直します": "Le mani dei muratori sono state segnate automaticamente. Trascina i segni fuori posto. Se questo non è il fotogramma del colpo, raggiungilo con ←→ e i segni verranno rifatti",
   "コマを選び直す": "Scegli di nuovo il fotogramma",
   "スカウトの時刻へ": "Al tempo dello scout",
   "ボールとほかの選手を探しています…": "Ricerca della palla e degli altri giocatori…",

@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): draws the scene (eyeShot.ts) on the graphics card, and with it each frame of the video:
+// 打つ瞬間の目線: draws the scene (eyeShot.ts) on the graphics card, and with it each frame of the video:
 // the match up to the hit, the flight into the hitter's eyes, the block as they see it with the way through lit, the
 // ball, and the match again. The hall is the match's own empty picture (eyeHall.ts) laid back over the floor and walls.
 import { t } from '../shared/i18n'

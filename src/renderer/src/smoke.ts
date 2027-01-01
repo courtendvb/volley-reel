@@ -1853,7 +1853,7 @@ export function installSmoke(h: SmokeHost): void {
     await api.setMatchCourt(m.id, fit); await api.setMatchOffset(m.id, offsetSec)
     await loadProject(await api.getProject())
     const button = (says: string, within = '') => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(b => b.textContent?.trim() === says && !b.disabled) ?? null
-    ;(await waitFor(() => button(t('トラッキング')), 20000, 'tracking button')).click()
+    ;(await waitFor(() => button(t('トラッキング')) ?? button(t('選手の目線')), 20000, 'tracking button')).click()
     ;(await waitFor(() => button(t('アタックの目線'), '.tracking-page'), 20000, 'attack tab')).click()
     const seen: Record<string, unknown>[] = []
     for (const [i, b] of (boards ?? []).entries()) {

@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用), the page's part of the work: the empty hall of a match, what is known of one attack, and the
+// 打つ瞬間の目線, the page's part of the work: the empty hall of a match, what is known of one attack, and the
 // video, frame by frame, to the main process (eyeJob.ts).
 import { grabFrames, pixelsOf } from '../renderer/src/frameGrab'
 import { getStrikeHeights, nearSide, playPoints, type Pt } from '../shared/court'

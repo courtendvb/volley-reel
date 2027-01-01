@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): one attack as a scene, worked out from what is marked on the frame of the hit (the
+// 打つ瞬間の目線: one attack as a scene, worked out from what is marked on the frame of the hit (the
 // blockers' hands and the ball) and what the app finds in it (the other players, eyeCourt.ts). The hands' and
 // the ball's places are measured, and where the others stood; which way they face and how the bodies are held are worked out,
 // and how deep the hitter is comes from the kind of attack.

@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): the shapes the scene is made of, as triangles for the graphics card: the ball,
+// 打つ瞬間の目線: the shapes the scene is made of, as triangles for the graphics card: the ball,
 // the net and what holds it (the figures: eyeBody.ts). Ten numbers to a corner: place, normal, colour.
 import { V, type V3 } from './eyeCam.ts'
 

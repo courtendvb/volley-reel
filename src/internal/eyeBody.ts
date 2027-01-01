@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): a figure as triangles: skin, shirt, shorts, hair, knee pads, socks and shoes on the body of eyeFigure.ts.
+// 打つ瞬間の目線: a figure as triangles: skin, shirt, shorts, hair, knee pads, socks and shoes on the body of eyeFigure.ts.
 // Plain on purpose: a mannequin's face, nobody in particular.
 import { ease, V, type V3 } from './eyeCam.ts'
 import { carried, faceWay, figureBody, hold, normals, relax, SIZE, type Held, type Part, type PartName } from './eyeFigure.ts'

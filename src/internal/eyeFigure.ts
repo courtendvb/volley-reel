@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): the figures' body, held the way a Figure says. Its shape is made beforehand (scripts/eye-figure.mjs, from
+// 打つ瞬間の目線: the figures' body, held the way a Figure says. Its shape is made beforehand (scripts/eye-figure.mjs, from
 // MakeHuman's public-domain body); here its bones are placed, and the skin and the cloth on them go along.
 import file from './eyeFigure.bin?inline'
 import { ease, V, type V3 } from './eyeCam.ts'

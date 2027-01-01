@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): the empty hall the scene stands in, made from the match's own frames: the middle value of
+// 打つ瞬間の目線: the empty hall the scene stands in, made from the match's own frames: the middle value of
 // many leaves out who moves (medianBackground); the net, which the scene draws itself, is taken off the floor behind
 // it; and where the floor ends is looked for, so that what stands behind it stands up there too. All seen from the
 // camera's side (matchCam with near). Pixels are RGBA rows.

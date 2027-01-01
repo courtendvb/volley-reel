@@ -74,6 +74,7 @@ import { CompareView } from './components/CompareView'
 import { CompareMenu } from './components/CompareMenu'
 import { TopMenu } from './components/TopMenu'
 import { TopIcon } from './components/TopIcons'
+import { useSnugBar } from './useSnugBar'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { cleanError } from './format'
@@ -1366,7 +1367,8 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
-  const [trackingOpen, setTrackingOpen] = useState(false) // トラッキング (the team's own): a page in place of the workspace
+  const topbar = useSnugBar()
+  const [trackingOpen, setTrackingOpen] = useState(false) // トラッキング (選手の目線 where the team's own features are not open): a page in place of the workspace
   useEffect(() => { if (!project) setTrackingOpen(false) }, [project])
   const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
   const [brought, setBrought] = useState<TrackedBoard | null>(null) // a court drawing from 「トラッキング」, to open there
@@ -1597,7 +1599,7 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className="topbar" ref={topbar}>
         <strong className="brand">{APP_NAME}</strong>
         {appVersion && <span className="app-version" title={t('このアプリのバージョン')}>v{appVersion}</span>}
         {project && <button className="top-btn" onClick={() => void goHome()} title={t('倉庫とプロジェクトの一覧に戻る')}><TopIcon name="home" />{t('ホーム')}</button>}
@@ -1622,14 +1624,14 @@ export function App() {
         {project && <button className="top-btn" onClick={() => setRotationOpen(true)} title={t('対象チームと相手チームの、ローテーションごとのサイドアウト・ブレイクの本数と勝ち負けを表で見る（数字からサーブを出せる）')}><TopIcon name="rotation" />{t('ローテーション')}</button>}
         {project && <button className="top-btn" onClick={() => setAnalysisOpen(true)} title={(internal ? t('対象チームの全試合の得点率・ミス率などを、試合ごとの表で見る') : null)
           ?? t('対象チームの全試合のサイドアウト・ブレイク、ローテーション別の数字などを表で見る')}><TopIcon name="analysis" />{t('分析')}</button>}
-        {project && internal && <button className={`top-btn${trackingOpen ? ' on' : ''}`} aria-pressed={trackingOpen} disabled={!project.matches.length} onClick={() => { playback.stopSequence(); playback.pause(); setTrackingOpen(!trackingOpen) }}
-          title={t('映像から読み取った位置を1本ずつ確かめて、スカウトのコードに書き戻す')}><TopIcon name="tracking" />{t('トラッキング')}</button>}
+        {project && <button className={`top-btn${trackingOpen ? ' on' : ''}`} aria-pressed={trackingOpen} disabled={!project.matches.length} onClick={() => { playback.stopSequence(); playback.pause(); setTrackingOpen(!trackingOpen) }}
+          title={internal ? t('映像から読み取った位置を1本ずつ確かめて、スカウトのコードに書き戻す') : t('アタックやディグの瞬間を、選手の目から見た短い動画にする')}><TopIcon name={internal ? 'tracking' : 'eye'} />{internal ? t('トラッキング') : t('選手の目線')}</button>}
         {!project && !cmp.open && <CompareMenu compares={cmp.compares} onOpenMenu={() => void cmp.refresh()} onNew={cmp.newCompare} onOpen={cmp.openCompare} onDelete={s => void cmp.deleteCompare(s)} />}
         <TopMenu icon="help" title={t('ヘルプ')} items={[
           { label: t('マニュアル'), icon: 'manual', note: t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）'), onClick: () => void window.api.openManual() },
           { label: t('ショートカット'), icon: 'keys', note: t('ショートカット一覧 (?)'), onClick: () => setShortcutsOpen(true) },
         ]} />
-        {(project || !cmp.open) && <button className="top-btn" onClick={() => setSettingsOpen(true)} title={project ? undefined : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}><TopIcon name="settings" />{t('設定')}</button>}
+        {(project || !cmp.open) && <button className="top-btn" onClick={() => setSettingsOpen(true)} title={project ? t('設定') : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}><TopIcon name="settings" />{t('設定')}</button>}
       </header>
 
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}
@@ -1713,7 +1715,7 @@ export function App() {
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
           <button className="primary" onClick={() => setPicker('edit')}>{t('試合を選ぶ')}</button></div>
       ) : (<>
-        {trackingOpen && internal && <TrackingPage matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} first={matchId} onClose={() => setTrackingOpen(false)} onFix={fixCodes} onDraw={b => { setBrought(b); setScoutOpen(true) }}
+        {trackingOpen && <TrackingPage internal={internal} matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} first={matchId} onClose={() => setTrackingOpen(false)} onFix={fixCodes} onDraw={b => { setBrought(b); setScoutOpen(true) }}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
@@ -1721,7 +1723,7 @@ export function App() {
             setFocusEdit(false); setTrackingOpen(false)
           }} />}
         {/* Kept under the tracking page, so coming back finds it as it was. */}
-        <main style={trackingOpen && internal ? { display: 'none' } : undefined} className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
+        <main style={trackingOpen ? { display: 'none' } : undefined} className={`workspace${focusEdit ? ' focus-edit' : ''}${rightFolded ? ' right-folded' : ''}${leftFolded ? ' left-folded' : ''}`}>
           <aside className="sidebar" onPointerDownCapture={() => { focusPane.current = 'list' }}>
             {leftFolded && (
               <div className="left-strip">

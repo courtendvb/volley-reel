@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): a figure's shoe, one smooth surface of rounded pieces melted together. Made once for each foot, in the foot's own
+// 打つ瞬間の目線: a figure's shoe, one smooth surface of rounded pieces melted together. Made once for each foot, in the foot's own
 // measure: x across it, y to the toes, z up, from the middle of the sole under the ankle.
 import { ease, V, type V3 } from './eyeCam.ts'
 import { colour } from './eyeMesh.ts'

@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用), the main process's part: what is in the frame of the hit (the people, and the ball there and
+// 打つ瞬間の目線, the main process's part: what is in the frame of the hit (the people, and the ball there and
 // just after), and the finished frames, which the page draws, into an MP4.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

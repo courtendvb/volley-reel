@@ -6,7 +6,7 @@ import { getStrikeHeights, playPoints, type Pt } from '../shared/court'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole, Play } from '../shared/types'
-import { blockTargets } from './blockSpots.ts'
+import { blockTargets, unblocked } from './blockSpots.ts'
 import { boardTitle, DrawBoard } from './DrawBoard'
 import { matchCam, shown, turned, V, type V3 } from './eyeCam.ts'
 import { EyeDrawer } from './eyeDraw.ts'
@@ -17,7 +17,7 @@ import { BACK, ballAtHit, blockersOf, eyeScene, handPairs, LEAD, SLOW, TAIL, typ
 import type { Fixed } from './toBoard.ts'
 import { useKeys } from './TrackStage'
 
-// 「トラッキング」 › アタックの目線. An attack is picked, the frame of the hit found, the blockers' hands pressed in
+// 「トラッキング」 (「選手の目線」 where the team's own features are not open) › アタックの目線, for every account. An attack is picked, the frame of the hit found, the blockers' hands pressed in
 // it one by one; what the hitter saw is shown beside, played on the spot, and made into a video. The ball and the
 // others are placed by the app, and the blockers' heads until they are put where they were.
 // ディグの目線 is the same attack from who dug it: the same marks, and the ball on their arms, pressed in that frame.
@@ -308,6 +308,7 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
 
   const lookId = `eye-look-${match.id.replace(/[^\w-]/g, '_')}`, R = (p: Pt) => ({ cx: (p.x - view.x) / view.w * 1000, cy: (p.y - view.y) / view.w * 1000 / aspect })
   const says = !cam ? t('四隅からカメラの位置が分かりません。コートの四隅を合わせ直してください')
+    : !set && unblocked(play) ? t('スカウトではブロック0枚のアタックです。動画にはブロッカーの手の印が必要なので、ブロックのあるアタックを選んでください（ブロッカーが跳んでいれば、手のひらの真ん中を1つずつ押すと作れます）')
     : !set ? t('ボールを打った瞬間のコマに合わせて、ブロッカーの手のひらの真ん中を1つずつ押してください（2枚なら4か所）。隠れた手はおおよその位置で')
     : !ready ? t('同じブロッカーのもう片方の手も押してください')
     : !marks.ball ? t('ボールとほかの選手を探しています…')

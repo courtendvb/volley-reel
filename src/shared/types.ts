@@ -338,7 +338,7 @@ export interface Api {
   blockSpotsExclude(matchId: string, fp: string, on: boolean): Promise<void>
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
   onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
-  // 打つ瞬間の目線 (チーム専用; internal/eyeJob.ts)
+  // 打つ瞬間の目線 (internal/eyeJob.ts)
   eyeLook(matchId: string, time: number): Promise<EyeLook> // who and what is in the frame of the hit
   eyeStart(to: EyeVideo): Promise<void> // one video at a time: its frames as JPEGs, in order, then eyeFinish
   eyeFrame(jpeg: ArrayBuffer): Promise<void>

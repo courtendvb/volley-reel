@@ -13,6 +13,7 @@ CH = [
     ('08-data.html', 'Data slides and reports', 'Data slides, presets, match report, analysis'),
     ('09-compare.html', 'Comparison videos', 'Watching two videos side by side'),
     ('10-export.html', 'Export in detail', 'Video settings, what to export, slides and PDF'),
+    ('player-views.html', "Player's view", 'Making a video of an attack or a dig as the player saw it'),
     ('11-help.html', 'Troubleshooting', 'Common questions and how to contact us'),
 ]
 
@@ -91,7 +92,7 @@ def build(shot, site_shot):
 </div>
 <div class="m-note">
   <strong>To cancel</strong>
-  <p>The team admin or the person who pays uses <span class="ui">Manage plan / cancel</span> on the account screen (<a href="11-help.html#cancel">chapter 11</a>).</p>
+  <p>The team admin or the person who pays uses <span class="ui">Manage plan / cancel</span> on the account screen (<a href="11-help.html#cancel">chapter 12</a>).</p>
 </div>
 <div class="m-note">
   <strong>At a venue with no internet</strong>
@@ -148,7 +149,7 @@ def build(shot, site_shot):
 
 <h2 id="notes">Good to know</h2>
 <ul class="dots">
-  <li><b>Use the DVW that is synchronised with that video.</b> Clips are cut at the times recorded in the DVW, so sync it to the video in DataVolley or VolleyStation first. If the whole match is off by the same amount, fix it in the app with <b>Timing</b> (<a href="11-help.html#timing">chapter 11</a>). The app tells you at import if DVW times run past the end of the video.</li>
+  <li><b>Use the DVW that is synchronised with that video.</b> Clips are cut at the times recorded in the DVW, so sync it to the video in DataVolley or VolleyStation first. If the whole match is off by the same amount, fix it in the app with <b>Timing</b> (<a href="11-help.html#timing">chapter 12</a>). The app tells you at import if DVW times run past the end of the video.</li>
   <li><b>Videos in a format that cannot be played as they are</b> are converted at import. Long videos take a while.</li>
   <li>While signed out, the library holds one match.</li>
 </ul>
@@ -642,8 +643,65 @@ def build(shot, site_shot):
 <p>Save the match report as PDF from the report window (<a href="08-data.html#report">chapter 8</a>).</p>
 '''
 
+    B['player-views.html'] = '''
+<h1>11. Player's view</h1>
+<p class="m-lead">Make a short video of an attack or a dig as the player saw it. The camera flies from the match video to the player's eyes, shows the blockers' hands and the gaps between them, or the ball coming in, and returns to the match.</p>
+''' + shot('views-marks', 'The hands and the ball marked on the video. At the bottom right is what the attacker saw.') + '''
+<h2 id="open">Opening it</h2>
+<p>Open a project and press <span class="ui">Player's view</span> at the top. There are two tabs.</p>
+<ul class="dots">
+  <li><b>Attacker's view</b>: how the block looked to the attacker. The video is about 13 seconds long.</li>
+  <li><b>Digger's view</b>: how the ball came to the player who dug the attack. The video is about 15 seconds long.</li>
+</ul>
+<p>Choose the match at the top right, and the team or player above the list. <span class="ui">Return to editing</span> takes you back to the editing screen.</p>
+<div class="m-note">
+  <p>It works with matches whose court corners are set (<a href="03-project.html#court">chapter 3</a>). The camera's position is worked out from the corners, so if they are off, the hands and players will be off too.</p>
+</div>
+
+<h2 id="attack">Attacker's view</h2>
+<ol class="m-steps">
+  <li>Pick an attack that has a block from the list. If the scout has no blockers for the attack you pick, the app tells you.</li>
+  <li>Go to the frame where the ball is hit. <kbd>←</kbd> <kbd>→</kbd> move one frame at a time. <span class="ui">To the scouted time</span> goes back to the time recorded in the scout file.</li>
+  <li>Click the middle of each of the blockers' palms: 4 clicks for a double block, 6 for a triple. For a hidden hand, click roughly where it is.</li>
+  <li>Check the marks. The yellow circle should be on the ball and the larger dashed circles on the blockers' heads; drag any that are off. For a blocker leaning to one side, putting the larger circle on the head makes the body lean the same way.</li>
+</ol>
+<p>The first hand you click settles the frame of the hit. If it is the wrong frame, press <span class="ui">Choose the frame again</span>. If you misplace a hand, press <span class="ui">Remove one</span> (<kbd>Backspace</kbd>).</p>
+<p>The app guesses the blockers' numbers; correct them under <span class="ui">Blockers</span> if they are wrong. <span class="ui">Hitting hand</span> starts as right. Choose <span class="ui">Left</span> once for a left-hander, and this computer remembers it for that player.</p>
+
+<h2 id="dig">Digger's view</h2>
+<p>The list shows the attacks that were dug. You can narrow it down by digger.</p>
+<ol class="m-steps">
+  <li>As in Attacker's view, click the blockers' hands in the frame of the hit. The two tabs share the marks of an attack, so there is no need to do it again if they are already there.</li>
+  <li>Press <span class="ui">Next: the dig</span>.</li>
+  <li>Go to the frame where the ball touches the digger's arms and click the ball. Drag the mark to adjust it. Clicking in another frame moves the moment of the dig to that frame.</li>
+</ol>
+<p><span class="ui">Back to the hit</span> and <span class="ui">To the dig</span> switch between the two frames.</p>
+
+<h2 id="players">Putting the other players right</h2>
+<p>The app reads where the other players are from the video. Once the hands are marked, a small court appears under <span class="ui">Players' places</span>, where you can correct them. The bottom of the drawing is the camera's side.</p>
+''' + shot('views-court', 'With the pointer on the court drawing, the video shows a ring at everyone\'s feet, so you can compare the two.') + '''
+<ul class="dots">
+  <li><b>Move</b>: drag a player's dot.</li>
+  <li><b>Add</b>: for a player the app missed, press an empty spot on the court drawing.</li>
+  <li><b>Remove</b>: drag an extra player off the court drawing and let go.</li>
+  <li><b>Undo</b>: <span class="ui">Back to automatic</span> returns everyone to where the app read them.</li>
+</ul>
+<p>The attacker and the blockers are placed by the marks on the video, so they cannot be moved on the court drawing. The dot with the thick outline is the player whose view it is. In Digger's view, moving the digger moves the view too.</p>
+
+<h2 id="save">Previewing and saving the video</h2>
+<ul class="dots">
+  <li><span class="ui">Preview</span> (<kbd>Space</kbd>) plays the result on the spot. It works without signing in. It may take a few seconds to start.</li>
+  <li><span class="ui">Make the video</span> asks where to save and makes an MP4. There is no sound. When it is done, <span class="ui">Open folder</span> shows the file.</li>
+</ul>
+<p>Saving the video needs you to be signed in with a trial or a subscription (<a href="01-start.html#login">chapter 1</a>).</p>
+<div class="m-note warn">
+  <p><strong>Marks last until you close the app</strong>Your marks and the places you corrected stay when you go to another play or tab, but they are gone once the app is closed. Save the videos you want before closing it.</p>
+</div>
+<p>The hands and the ball are worked out from where you clicked. The bodies, the other players' postures and the ball's path are estimates. To check fine details of a movement, use the match video itself.</p>
+'''
+
     B['11-help.html'] = '''
-<h1>11. Troubleshooting</h1>
+<h1>12. Troubleshooting</h1>
 <p class="m-lead">Common problems and how to fix them. If yours remains, contact us.</p>
 
 <h2 id="files">A video or DVW is missing</h2>

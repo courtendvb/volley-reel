@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="it">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-MV69LPGH');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vista del giocatore — SyncScout Video Editor Manuale</title>
+<meta name="description" content="Creare un video di un attacco o di una difesa come l'ha visto il giocatore">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MV69LPGH"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<header class="m-top">
+  <div class="wrap bar">
+    <span class="brand"><a href="index.html">SyncScout <small>Video Editor Manuale</small></a></span>
+    <nav class="nav" aria-label="Sito">
+      <a href="../../index.html">Sito del prodotto</a>
+      <a href="../../index.html#download">Scarica</a>
+      <a href="../ja/player-views.html" hreflang="ja" lang="ja">日本語</a>
+      <a href="../en/player-views.html" hreflang="en" lang="en">English</a>
+      <a href="../es/player-views.html" hreflang="es" lang="es">Español</a>
+      <a href="../pt/player-views.html" hreflang="pt" lang="pt">Português</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap m-layout">
+  <nav class="m-toc" aria-label="Capitoli">
+    <h2>Indice</h2>
+    <ol>
+        <li><a href="index.html">Manuale</a></li>
+        <li><a href="01-start.html">1. Per iniziare</a></li>
+        <li><a href="02-import.html">2. Importare le partite</a></li>
+        <li><a href="03-project.html">3. Creare un progetto</a></li>
+        <li><a href="04-find.html">4. Trovare le azioni</a></li>
+        <li><a href="05-scene.html">5. Scene e video</a></li>
+        <li><a href="06-draw.html">6. Disegnare sul video</a></li>
+        <li><a href="07-court.html">7. Grafiche sul campo</a></li>
+        <li><a href="08-data.html">8. Slide dati e report</a></li>
+        <li><a href="09-compare.html">9. Video di confronto</a></li>
+        <li><a href="10-export.html">10. L'esportazione in dettaglio</a></li>
+        <li><a href="player-views.html" aria-current="page">11. Vista del giocatore</a></li>
+        <li><a href="11-help.html">12. Risoluzione dei problemi</a></li>
+    </ol>
+  </nav>
+  <main class="m-body">
+<h1>11. Vista del giocatore</h1>
+<p class="m-lead">Crea un breve video di un attacco o di una difesa come l'ha visto il giocatore. La telecamera vola dal video della partita fino agli occhi del giocatore, mostra le mani del muro e gli spazi tra loro, o la palla in arrivo, e torna alla partita.</p>
+<figure class="m-shot"><img src="../img/en/views-marks.jpg" alt="Le mani e la palla segnate sul video. In basso a destra, quello che ha visto l&#x27;attaccante." loading="lazy"><figcaption>Le mani e la palla segnate sul video. In basso a destra, quello che ha visto l'attaccante.</figcaption></figure>
+<h2 id="open">Aprirla</h2>
+<p>Apri un progetto e premi <span class="ui">Vista del giocatore</span> in alto. Ci sono due schede.</p>
+<ul class="dots">
+  <li><b>Vista dell'attaccante</b>: come l'attaccante ha visto il muro. Il video dura circa 13 secondi.</li>
+  <li><b>Vista del difensore</b>: come la palla è arrivata a chi ha difeso l'attacco. Il video dura circa 15 secondi.</li>
+</ul>
+<p>Scegli la partita in alto a destra, e la squadra o il giocatore sopra l'elenco. <span class="ui">Torna alla modifica</span> riporta alla schermata di modifica.</p>
+<div class="m-note">
+  <p>Funziona con le partite che hanno gli angoli del campo impostati (<a href="03-project.html#court">capitolo 3</a>). La posizione della telecamera è calcolata dagli angoli: se sono fuori posto, lo saranno anche le mani e i giocatori.</p>
+</div>
+
+<h2 id="attack">Vista dell'attaccante</h2>
+<ol class="m-steps">
+  <li>Scegli nell'elenco un attacco con il muro. Se nello scout quell'attacco non ha muratori, l'app te lo dice.</li>
+  <li>Vai al fotogramma del colpo. <kbd>←</kbd> <kbd>→</kbd> spostano di un fotogramma alla volta. <span class="ui">Al tempo dello scout</span> torna al momento registrato nel file di scout.</li>
+  <li>Fai clic al centro di ogni palmo dei muratori: 4 clic per un muro a due, 6 per un muro a tre. Se una mano è nascosta, fai clic più o meno dove si trova.</li>
+  <li>Controlla i segni. Il cerchio giallo deve stare sulla palla e i cerchi più grandi, tratteggiati, sulla testa dei muratori; trascina quelli fuori posto. Se un muratore salta inclinato, mettendo il cerchio più grande sulla sua testa il corpo prende la stessa inclinazione.</li>
+</ol>
+<p>La prima mano segnata fissa il fotogramma del colpo. Se è quello sbagliato, premi <span class="ui">Scegli di nuovo il fotogramma</span>. Se sbagli una mano, premi <span class="ui">Togli una</span> (<kbd>Backspace</kbd>).</p>
+<p>L'app stima i numeri dei muratori; se sono sbagliati, correggili in <span class="ui">Muratori</span>. La <span class="ui">Mano d'attacco</span> all'inizio è la destra. Per un mancino scegli <span class="ui">Sinistra</span> una volta, e questo computer lo ricorda per quel giocatore.</p>
+
+<h2 id="dig">Vista del difensore</h2>
+<p>L'elenco mostra gli attacchi che sono stati difesi. Puoi filtrarlo per difensore.</p>
+<ol class="m-steps">
+  <li>Come nella vista dell'attaccante, segna le mani dei muratori nel fotogramma del colpo. Le due schede condividono i segni dello stesso attacco: se ci sono già, non serve rifarli.</li>
+  <li>Premi <span class="ui">Avanti: la difesa</span>.</li>
+  <li>Vai al fotogramma in cui la palla tocca le braccia del difensore e fai clic sulla palla. Trascina il segno per correggerlo. Se fai clic in un altro fotogramma, il momento della difesa diventa quello.</li>
+</ol>
+<p><span class="ui">Torna al colpo</span> e <span class="ui">Vai alla difesa</span> passano da un fotogramma all'altro.</p>
+
+<h2 id="players">Correggere la posizione degli altri giocatori</h2>
+<p>L'app legge dal video dove si trovano gli altri giocatori. Quando le mani sono segnate, compare un piccolo campo in <span class="ui">Posizione dei giocatori</span>, dove puoi correggerli. La parte bassa del disegno è il lato della telecamera.</p>
+<figure class="m-shot"><img src="../img/en/views-court.jpg" alt="Con il puntatore sul disegno del campo, il video mostra un anello ai piedi di ogni giocatore, così puoi confrontare." loading="lazy"><figcaption>Con il puntatore sul disegno del campo, il video mostra un anello ai piedi di ogni giocatore, così puoi confrontare.</figcaption></figure>
+<ul class="dots">
+  <li><b>Spostare</b>: trascina il punto del giocatore.</li>
+  <li><b>Aggiungere</b>: se manca un giocatore, premi un punto vuoto del disegno.</li>
+  <li><b>Togliere</b>: se c'è un giocatore di troppo, trascinalo fuori dal disegno e rilascia.</li>
+  <li><b>Annullare</b>: <span class="ui">Torna all'automatico</span> riporta tutti dove li ha letti l'app.</li>
+</ul>
+<p>L'attaccante e i muratori sono posizionati dai segni sul video, quindi non si possono spostare sul disegno. Il punto con il bordo spesso è il giocatore di cui si vede la vista. Nella vista del difensore, spostando il difensore si sposta anche la vista.</p>
+
+<h2 id="save">Anteprima e salvataggio del video</h2>
+<ul class="dots">
+  <li><span class="ui">Anteprima</span> (<kbd>Space</kbd>) riproduce subito il risultato. Funziona senza accedere. Può volerci qualche secondo prima che parta.</li>
+  <li><span class="ui">Crea il video</span> chiede dove salvare e crea un MP4, senza audio. Alla fine, <span class="ui">Apri cartella</span> mostra il file.</li>
+</ul>
+<p>Per salvare il video devi accedere, con la prova o un abbonamento (<a href="01-start.html#login">capitolo 1</a>).</p>
+<div class="m-note warn">
+  <p><strong>I segni restano finché non chiudi l'app</strong>I segni e le posizioni corrette restano quando passi a un'altra azione o scheda, ma si perdono quando l'app viene chiusa. Salva prima i video che vuoi tenere.</p>
+</div>
+<p>Le mani e la palla sono calcolate dai tuoi clic. I corpi, la postura degli altri giocatori e la traiettoria della palla sono stime. Per controllare un movimento nei dettagli, usa il video della partita.</p>
+    <nav class="m-pager" aria-label="Capitolo precedente e successivo"><a class="prev" href="10-export.html"><small>Precedente</small>L'esportazione in dettaglio</a><a class="next" href="11-help.html"><small>Successivo</small>Risoluzione dei problemi</a></nav>
+  </main>
+</div>
+</body>
+</html>

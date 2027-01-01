@@ -2,7 +2,7 @@
 // the match up to the hit, the flight into the hitter's eyes, the block as they see it with the way through lit, the
 // ball, and the match again. The hall is the match's own empty picture (eyeHall.ts) laid back over the floor and walls.
 import { t } from '../shared/i18n'
-import { camOnWay, camRound, ease, lookAt, turned, V, type Cam, type V3 } from './eyeCam.ts'
+import { camOnWay, camRound, followHit, ease, lookAt, turned, V, type Cam, type V3 } from './eyeCam.ts'
 import type { Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
 import { ball as ballMesh, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
@@ -35,7 +35,23 @@ e+=rim*open*(kind<.5?.5*sqrt(c)*.22+.02:vec3(.07))*(.4+.6*up);return film(e);}`
 const ROOM = `${SHADE}${FAR}uniform vec3 C,C0,R0,D0,F0;uniform vec2 f0,size;uniform float lit,lane,off,has;uniform sampler2D tex,glass;uniform vec4 shade[24];uniform vec4 way,edge;uniform vec3 from;in vec3 P,N;in vec4 K;out vec4 o;
 float ln(float d,float w){float a=fwidth(d)+.002;return 1.-smoothstep(w-a,w+a,abs(d));}
 vec3 hall(vec2 u,float b){return pow(texture(tex,u,b).rgb,vec3(2.2));}
-void main(){vec3 view=normalize(P-C),B=beyond(view);if(K.a>.4&&K.a<.6){o=vec4(pow(B,vec3(1./2.2)),1.);return;}
+void main(){vec3 view=normalize(P-C),B=beyond(view);
+// Extend only the defocused upper strip of the hall into unseen directions.
+// Anchor it to a cylinder around the court so it stays put as the head turns.
+if(has>.5&&off>0.&&view.z>-.72){
+  vec2 q=C.xy-vec2(4.5,9.),ray=view.xy;
+  float b=dot(q,ray),a=max(dot(ray,ray),.0001);
+  float dist=(sqrt(max(0.,b*b+a*(361.-dot(q,q))))-b)/a;
+  vec2 at=q+ray*dist;
+  float h=C.z+dist*view.z;
+  float u=abs(fract(atan(at.y,at.x)*.47746483+.21)*2.-1.);
+  float weight=smoothstep(-.3,1.,h)*(1.-smoothstep(4.,8.,h));
+  if(weight>0.){
+    vec3 stands=textureLod(tex,vec2(.12+.76*u,clamp(.205-.032*h,.02,.19)),max(1.,log2(float(textureSize(tex,0).x)/220.))).rgb;
+    B=mix(B,pow(stands,vec3(2.2))*.68,weight*off*.86);
+  }
+}
+if(K.a>.4&&K.a<.6){o=vec4(pow(B,vec3(1./2.2)),1.);return;}
 vec3 q=P-C0;float z=dot(q,F0);vec2 u=vec2(.5)+vec2(dot(q,R0),dot(q,D0))/max(z,.01)*f0,c=clamp(u,.003,.997);float past=z<.3?1.:has>.5?length((u-c)*vec2(1.6,1.)):0.;
 vec3 t=has>.5?hall(c,min(7.,past*90.)*off):vec3(.30,.20,.11)*K.a+.01;t=mix(t,B,smoothstep(0.,.2,past));
 float wall=K.a>.5?0.:1.3;t=mix(t,B,off*max(smoothstep(edge.z,edge.w+wall,P.x),smoothstep(edge.x,edge.y+wall,-P.x)));
@@ -412,7 +428,7 @@ export class EyeDrawer {
           const c: [V3, Colour][] = [[[x0, y, lo], a(ka)], [[x1, y, lo], a(ka)], [[x1, y, hi], a(kb)], [[x0, y, hi], a(kb)]]
           for (const i of [0, 1, 2, 0, 2, 3]) m.push(...c[i][0], 0, 1, 0, ...c[i][1])
         }
-        sheet(gap.x0, gap.x1, z0, z1, 0.3, 0.3); sheet(gap.x0, gap.x1, z1, z2, 0.3, 0)
+        sheet(gap.x0, gap.x1, z0, z1, 0.19, 0.14); sheet(gap.x0, gap.x1, z1, z2, 0.14, 0)
         for (const x of [gap.x0, gap.x1]) { sheet(x - 0.008, x + 0.008, z0, z1, 0.95, 0.95); sheet(x - 0.008, x + 0.008, z1, z2, 0.95, 0) }
       })
       gl.depthMask(true)
@@ -516,8 +532,8 @@ export class EyeDrawer {
       return
     }
     // The ball goes, and what is sharp goes with it: from the hands to the court behind them.
-    const cam = this.view(f.n + HOLD, 1), secs = (k: number) => 0.56 * (k * 0.55 + 0.45 * k * k), sec = secs(f.k), hands = this.atHands(cam, 1), arm = ease(f.k / 0.05) * (1 - ease((sec - 0.13) / 0.12))
-    const look = (at: number): Look => ({ ...hands, sec: at, ball: s.flight(at), off: 1, gap: 1 - 0.75 * ease((f.n - 20) / 22), swing: ease(at / 0.1), sharp: hands.sharp! + (7 - hands.sharp!) * ease((sec - 0.05) / 0.2), soft: SOFT * (1 - 0.3 * ease((sec - 0.05) / 0.2)) })
+    const secs = (k: number) => 0.56 * (k * 0.55 + 0.45 * k * k), sec = secs(f.k), cam = followHit(this.view(f.n + HOLD, 1), s.flight, sec), hands = this.atHands(cam, 1), arm = ease(f.k / 0.05) * (1 - ease((sec - 0.13) / 0.12))
+    const look = (at: number): Look => ({ ...hands, sec: at, ball: s.flight(at), off: 1, gap: 1 - ease(sec / 0.11), swing: ease(at / 0.1), sharp: hands.sharp! + (7 - hands.sharp!) * ease((sec - 0.05) / 0.2), soft: SOFT * (1 - 0.3 * ease((sec - 0.05) / 0.2)) })
     const M = this.fine && f.n < 20 ? 3 : 1, part = (j: number) => Math.max(0, secs(f.k + ((j + 0.5) / M - 0.5) * 0.6 / BALL))
     if (arm < 1) for (let j = 0; j < M; j++) this.put(out, cam, look(part(j)), 1 / (j + 1), M > 1)
     if (arm >= 1) for (let j = 0; j < M; j++) this.put(out, cam, { ...look(part(j)), arm: true }, 1 / (j + 1), M > 1)

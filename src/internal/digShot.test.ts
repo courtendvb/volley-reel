@@ -15,6 +15,13 @@ const scene = (touched = false): EyeScene => eyeScene({
 const box = (x: number, y: number, tall = 1.5): Spotted => { const a = pix([x, y, tall]), b = pix([x, y, 0]); return { box: [a.x - 0.012, a.y, a.x + 0.012, b.y], color: [40, 130, 220] } as Spotted }
 const input = (o: Partial<DigIn> = {}): DigIn => ({ sec: 0.4, at: pix([4.5, 3, 0.9]), heads: [], rise: null, touched: false, ...o })
 
+it('leaves room above the ball when zooming in on the block', () => {
+  const s = scene(), d = digOf(s, input())
+  const p = shown(d.cam(0, 0, 1.65), d.ball(0), aspect)!
+  expect(p.y).toBeGreaterThan(0.16)
+  expect(p.y).toBeLessThan(0.5)
+})
+
 describe('followDigger', () => {
   const frames = [-4, -3, -2, -1, 0, 1, 2].map(n => [box(4.5 + n * 0.1, 2.5), box(7.5, 3), box(1, 5), box(3, 11, 1.8)])
   it('takes the one the ball is on, and follows them back to the hit', () => {

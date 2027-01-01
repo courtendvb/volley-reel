@@ -58,6 +58,16 @@ export function lookAt(C: V3, to: V3, f: number): Cam {
 
 export const ease = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
+// Follow a clean spike with a short delay. Hold the new heading after the ball disappears.
+export function followHit(cam: Cam, flight: (t: number) => V3 | null, sec: number): Cam {
+  const k = ease((sec - 0.035) / 0.21)
+  if (!k) return cam
+  const p = flight(0.21) ?? flight(0.14) ?? flight(0.09)
+  if (!p) return cam
+  const dir = V.norm(V.sub(p, cam.C))
+  return lookAt(cam.C, V.add(cam.C, V.mix(cam.F, dir, k * 0.58)), cam.f * (1 - k * 0.09))
+}
+
 // A look round from the eyes: from `look` to the nearer sideline of the other side, right across to the far one, and
 // back (k 0 to 1). It is the head that turns, so by angles, and down enough to have the floor in it.
 export function camRound(eye: V3, look: V3, f: number, k: number): Cam {

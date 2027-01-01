@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { courtCamera, type CourtFit, type Pt } from '../shared/courtGeometry'
-import { camOnWay, camRound, matchCam, onPlane, shown, turned, V, type V3 } from './eyeCam'
+import { camOnWay, camRound, followHit, lookAt, matchCam, onPlane, shown, turned, V, type V3 } from './eyeCam'
 import { ballAtHit, ballSpin, BLOCK_Y, blockersOf, clear, eyeFrame, eyeFrames, eyeScene, flightSeen, handPairs, hitDepth, LEAD, speedTo, vivid, type Figure, type ShotInput } from './eyeShot'
 
 it('turns the panels continuously through the hit and block, stopping at reception', () => {
@@ -14,6 +14,17 @@ it('turns the panels continuously through the hit and block, stopping at recepti
   expect(ballSpin(dig.touch, dig) - ballSpin(0, dig)).toBeCloseTo(3.2)
   expect(ballSpin(0.6, dig)).toBe(0)
   expect(ballSpin(0, { ...dig, touch: 0 })).toBeCloseTo(-0.45 * 19)
+})
+
+it('follows the outgoing ball without snapping back when the flight ends', () => {
+  const cam = lookAt([4, 10, 3], [4, 9, 3], 0.5)
+  const flight = (t: number): V3 | null => t < 0.25 ? [6, 5, 2] : null
+  expect(followHit(cam, flight, 0)).toBe(cam)
+  expect(followHit(cam, () => null, 0.3)).toBe(cam)
+  const end = followHit(cam, flight, 0.248)
+  expect(end.F[0]).toBeGreaterThan(0)
+  expect(end.F[2]).toBeLessThan(0)
+  expect(followHit(cam, flight, 0.5)).toEqual(end)
 })
 
 const corners: CourtFit['corners'] = [{ x: 0.31719, y: 0.34444 }, { x: 0.68958, y: 0.34815 }, { x: 0.21946, y: 0.91630 }, { x: 0.79231, y: 0.92273 }]

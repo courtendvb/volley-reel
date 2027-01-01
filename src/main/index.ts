@@ -45,7 +45,7 @@ import { rallyCutReportPath, reportSegments, type RallyCutJob } from '../shared/
 import { RELEASES_PAGE, checkNow, installUpdate, startUpdates, updateLogPath } from './updater'
 import { Library } from './library'
 import { ffmpegBin } from './ffmpegPath'
-import { stopThreads, threadsRunning, threadsStopping } from './modelThreads'
+import { modelsRunning, modelsStopping, onModelTrouble, processHost, setModelLauncher, stopModels } from './modelProcess'
 import { ballModel, canReadServes, readSides } from './serveSides'
 import { CompareStore } from './compare'
 import { Project } from './project'
@@ -127,6 +127,8 @@ process.on('uncaughtExceptionMonitor', e => errors.write('main', e)) // only lis
 process.on('unhandledRejection', e => { console.error(e); errors.write('main promise', e) })
 // The graphics process and the like: Chromium starts them again by itself.
 app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') errors.write('process gone', `${d.type} ${d.name ?? ''} ${d.reason} ${d.exitCode}`) })
+onModelTrouble(what => { console.warn(`[reading] ${what}`); errors.write('reading', what) })
+setModelLauncher(() => processHost(join(__dirname, 'modelHost.js')))
 let account: Account // made when the app is ready (it needs the user data folder)
 // Exports, imports and new projects ask first (shared/account.ts: gate); a yes until accounts are on.
 const mayExport = () => {
@@ -308,12 +310,12 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => app.quit())
-// A model at work on a frame would crash the process as it ends: its thread stops first, then the app goes.
+// The processes that read the video end first, then the app goes: an update can't replace files still in use.
 // (The updater, which also acts on will-quit, leaves the held one alone.)
 app.on('will-quit', e => {
-  if (!threadsRunning() || threadsStopping()) return
+  if (!modelsRunning() || modelsStopping()) return
   e.preventDefault()
-  void stopThreads().finally(() => app.quit())
+  void stopModels().finally(() => app.quit())
 })
 
 function registerIpc(): void {

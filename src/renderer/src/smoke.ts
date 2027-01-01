@@ -68,6 +68,7 @@ export interface SmokeOpts {
   rally?: string // 通し: the court found in the video, and a rally with a stop before a set exported as it plays, to this path
   ball?: boolean // with zoom: セットの軌道 ticked too, a set and an attack seen with their ball, plays changed while playing
   zoom?: string // オート・ズーム: a CourtFit as JSON (or 'auto': the court found in the video), the zoom ticked, a play seen before, at and after its touch, one exported
+  display?: string // a CourtFit as JSON: everything in the 表示 tab put on and taken off for each kind of play, then for one clip and one marker
   captionNames?: boolean // a name typed on one clip goes to every clip of that player in the video; 'this clip only' stays on the clip
   captionPhoto?: boolean // with VR_PACKS_DIR: the player's photo by the caption, bottom-left then top-left, and in the export
   savedFilters?: boolean // the filter saved under a name, put back, saved again, removed and the removal undone
@@ -140,9 +141,31 @@ const sleep = (ms: number) => new Promise(ok => setTimeout(ok, ms))
 
 // Opens one of the panels under the video (StageTabs) by its tab, for steps that use it with the real mouse.
 async function openPanel(p: 'trim' | 'objects' | 'display' | 'court'): Promise<void> {
-  const label = p === 'trim' ? t('編集') : p === 'objects' ? t('図形・コメント') : t('表示')
+  const label = p === 'trim' ? t('クリップ') : p === 'objects' ? t('図形・コメント') : t('表示')
   const tab = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('.stage-tabs button')].find(b => b.textContent === label && !b.disabled) ?? null, 10000, `${label} tab`)
   if (tab.getAttribute('aria-selected') !== 'true') { tab.click(); await sleep(250) }
+}
+// 表示タブ: the picture of a thing, looked for in each of the three groups; turned on or off, it is the chosen one.
+const displayTile = (label: string) => [...document.querySelectorAll<HTMLElement>('.display-tile')].find(x => x.querySelector('.display-pic span')?.textContent === t(label)) ?? null
+async function findTile(label: string): Promise<HTMLElement> {
+  for (const end = Date.now() + 5000; ;) {
+    if (displayTile(label)) return displayTile(label)!
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('.display-groups button')) { tab.click(); await sleep(60); if (displayTile(label)) return displayTile(label)! }
+    if (Date.now() > end) throw new Error(`timeout waiting for ${label} on the display tab: ${[...document.querySelectorAll('.stage-tabs .on, .display-panel, .display-pane, .modal h2')].map(e => e.textContent?.slice(0, 160)).join(' | ')}`)
+  }
+}
+async function turnDisplay(label: string, on = true): Promise<void> {
+  const tile = await findTile(label)
+  if (tile.classList.contains('on') !== on) tile.querySelector<HTMLButtonElement>(on ? '.display-pic' : '.display-off')!.click()
+  await sleep(300)
+}
+// A shown thing chosen: its settings, with 詳しい設定 open.
+async function openDisplay(label: string): Promise<HTMLElement> {
+  const tile = await findTile(label)
+  if (!tile.classList.contains('sel')) { tile.querySelector<HTMLButtonElement>('.display-pic')!.click(); await sleep(200) }
+  const pane = document.querySelector<HTMLElement>('.display-pane')!
+  pane.querySelectorAll('details').forEach(d => { d.open = true })
+  return pane
 }
 
 function waitFor<T>(get: () => T | null, timeoutMs = 20000, label: string | (() => string) = 'condition'): Promise<T> {
@@ -196,6 +219,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.setter) return smokeSetter(opts.setter)
     if (opts.captionPhoto) return smokeCaptionPhoto(res, opts.exportTo)
     if (opts.captionNames) return smokeCaptionNames(res)
+    if (opts.display) return smokeDisplay(opts.display)
     if (opts.cardOwn) return smokeCardOwn(res)
     if (opts.rally) return smokeRally(opts.rally)
     if (opts.courtPoints) return smokeCourtPoints(opts.courtPoints, opts.exportTo, opts.flightStill)
@@ -712,9 +736,6 @@ export function installSmoke(h: SmokeHost): void {
     const q = anns().filter(a => a.kind === 'text' && a.quick)
     log.headline = q.map(a => a.kind === 'text' ? { text: a.text, x: a.x, y: a.y, align: a.align } : null)
     await key('v'); setSelectedAnn(null); await sleep(300)
-    // The overlay quick settings (gear in the auto-display row) open over the video.
-    document.querySelector<HTMLButtonElement>('.ov-gear')?.click(); await sleep(150)
-    log.gearPopup = !!document.querySelector('.ov-gear-pop')
     // A second (later) clip of the same scene shows the scene's and the video's objects too.
     const r1 = res.find(x => x.matchId === r0.matchId && x.play.rallyId !== null && x.play.rallyId !== r0.play.rallyId && x.play.time > r0.play.time + 30)!
     updateReel(addClips(latest.current.reel!, [{ matchId: r1.matchId, play: r1.play }]).reel); await sleep(300)
@@ -1432,7 +1453,7 @@ export function installSmoke(h: SmokeHost): void {
     await api.smokeKey!('M')
     await waitFor(() => (full() && box() > before) || null, 5000, 'maximized by M')
     await sleep(300)
-    const maxed = { boxBefore: Math.round(before), boxAfter: Math.round(box()), courtBarHidden: !shown('.court-bar'), transport: shown('.transport') }
+    const maxed = { boxBefore: Math.round(before), boxAfter: Math.round(box()), displayHidden: !shown('.display-panel'), transport: shown('.transport') }
     await api.smokeShot!('maximized.png')
     playThrough('scene', 0)
     await waitFor(() => playback.current.seq || null, 10000, 'playing')
@@ -1946,14 +1967,8 @@ export function installSmoke(h: SmokeHost): void {
     const transform = () => document.querySelector<HTMLElement>('.zoom-stage')?.style.transform ?? null
     jump(pick('A')); await sleep(800); playback.pause()
     await openPanel('court')
-    const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('オート・ズーム'))?.querySelector('input') ?? null, 5000, 'zoom box')
-    if (!box.checked) box.click()
-    await sleep(300)
-    if (ball) {
-      const b = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input') ?? null, 5000, 'ball box')
-      if (!b.checked) b.click()
-      await sleep(300)
-    }
+    await turnDisplay('自動で寄る')
+    if (ball) await turnDisplay('セットの軌道')
     const seen: Record<string, unknown> = {}
     for (const skill of ['A', 'R', 'S']) {
       const r = pick(skill)
@@ -2010,7 +2025,7 @@ export function installSmoke(h: SmokeHost): void {
       const plays = latest.current.dvwsRef![m.id].plays
       const r = all.find(x => x.play.skill === 'E' && setPathShot(x.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec))!
       const sp = setPathShot(r.play, plays, latest.current.matches[m.id].court!, latest.current.matches[m.id].offsetSec)!
-      const ballBox = () => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('セットの軌道'))?.querySelector('input')
+      const ball = (on: boolean) => turnDisplay('セットの軌道', on)
       const video = document.querySelector<HTMLVideoElement>('.zoom-stage video')!
       const run = async () => {
         jump(r); await waitFor(() => (latest.current.selected?.playId === r.play.id ? true : null), 10000, 'set to play')
@@ -2043,14 +2058,14 @@ export function installSmoke(h: SmokeHost): void {
         return { build: Object.fromEntries(Object.entries({ ...buildStats, ...grabStats }).map(([k, v]) => [k, Math.round(v)])), longestGapMs: Math.round(Math.max(...gaps)), over50: gaps.filter(g => g > 50).length, dropped: q1.droppedVideoFrames - q0.droppedVideoFrames }
       }
       const startOn = await clipStart()
-      ballBox()?.click(); await sleep(500)
+      await ball(false); await sleep(200)
       const startOff = await clipStart()
-      ballBox()?.click(); await sleep(500)
+      await ball(true); await sleep(200)
       seen.clipStart = { on: startOn, off: startOff }
       const on = await run()
-      ballBox()?.click(); await sleep(500)
+      await ball(false); await sleep(200)
       const offRun = await run()
-      ballBox()?.click(); await sleep(500)
+      await ball(true); await sleep(200)
       seen.playing = { on, off: offRun }
     }
     if (ball) {
@@ -2062,8 +2077,7 @@ export function installSmoke(h: SmokeHost): void {
         await sleep(2500)
       }
       playback.pause()
-      const zoneBox = [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('ゾーン'))?.querySelector('input')
-      zoneBox?.click(); await sleep(800)
+      await turnDisplay('打った所と落ちた所', false); await sleep(500)
       await api.smokeShot!('plays-zones-off.png')
       const courts = document.querySelectorAll('.zoom-stage .court-layer').length
       seen.courtLayers = courts
@@ -2104,12 +2118,14 @@ export function installSmoke(h: SmokeHost): void {
     }
     await show('first', pick('S')) // something selected, so the bar is up
     await openPanel('court')
+    await turnDisplay('打った所と落ちた所'); await openDisplay('打った所と落ちた所')
     const sel = await waitFor(() => document.querySelector<HTMLSelectElement>('select[aria-label="' + t('ゾーンの細かさ') + '"]'), 5000, 'detail select')
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'point')
     sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300)
     await show('serve', pick('S')); await show('attack', pick('A')); await show('reception', pick('R')); await show('block', pick('B'))
     // The flight curve: ticked in the court panel, the serve seen part way along it.
-    const flightBox = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.includes(t('軌道（放物線）')))?.querySelector('input') ?? null, 5000, 'flight box')
+    await openDisplay('打った所と落ちた所')
+    const flightBox = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.display-pane label')].find(l => l.textContent?.includes(t('軌道（放物線）')))?.querySelector('input') ?? null, 5000, 'flight box')
     if (!flightBox.checked) flightBox.click()
     await sleep(300)
     const flyServe = pick('S')
@@ -2131,16 +2147,13 @@ export function installSmoke(h: SmokeHost): void {
     await api.smokeShot!('points-flight-mid.png')
     const counts = Object.fromEntries('SRADEB'.split('').map(k => { const l = all.filter(r => r.play.skill === k); return [k, `${l.filter(r => r.play.startClick && r.play.endClick).length}/${l.length}`] }))
     if (still) {
-      const anim = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.includes(t('アニメーション')))?.querySelector('input') ?? null, 5000, 'animation box')
+      await openDisplay('打った所と落ちた所')
+      const anim = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.display-pane label')].find(l => l.textContent?.includes(t('アニメーション')))?.querySelector('input') ?? null, 5000, 'animation box')
       if (anim.checked) anim.click()
       await sleep(300)
     }
     // The court tab's heatmap and serve paths: the player's serves flying with the one selected.
-    const tick = async (label: string) => {
-      const box = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t(label))?.querySelector('input') ?? null, 5000, label)
-      if (!box.checked) box.click()
-      await sleep(300)
-    }
+    const tick = (label: string) => turnDisplay(label)
     await tick('ヒートマップ'); await tick('サーブ軌道')
     const ps = pick('S')
     await show('player-serve', ps)
@@ -2148,7 +2161,7 @@ export function installSmoke(h: SmokeHost): void {
     await playback.seekAndWait(pf.startSec + pf.sec * 0.5); await sleep(400)
     await api.smokeShot!('player-serve-mid.png')
     await show('player-attack', pick('A'))
-    await tick('落下点')
+    await tick('落ちた所の点'); await tick('ヒートマップ') // each kind of play keeps its own
     await api.smokeShot!('player-landings.png')
     // A landing clicked goes to that shot; the heatmap clicked offers the nearest five.
     const clickAt = async (p: { x: number; y: number }) => { const canvas = document.querySelector<HTMLCanvasElement>('.court-layer')!, box = canvas.getBoundingClientRect(); canvas.parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: box.left + p.x * box.width, clientY: box.top + p.y * box.height })); await sleep(600) }
@@ -2191,10 +2204,13 @@ export function installSmoke(h: SmokeHost): void {
     await api.smokeShot!('shortcuts.png')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })); await sleep(200)
     // The heatmap's strength and the height line, switched in the court tab.
+    jump(pick('A')); await sleep(500); playback.pause() // the play on screen may have run on to one without a heatmap
+    await openDisplay('ヒートマップ')
     const heatRange = await waitFor(() => document.querySelector<HTMLInputElement>('input[aria-label="' + t('ヒートマップの濃さ') + '"]'), 5000, 'heat strength')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(heatRange, '0.3')
     heatRange.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
-    const liftBox = [...document.querySelectorAll<HTMLLabelElement>('.court-bar label')].find(l => l.textContent?.trim() === t('打点の高さの線'))?.querySelector('input')
+    await openDisplay('打った所と落ちた所')
+    const liftBox = [...document.querySelectorAll<HTMLLabelElement>('.display-pane label')].find(l => l.textContent?.trim() === t('打点の高さの線'))?.querySelector('input')
     liftBox?.click(); await sleep(300)
     await api.smokeShot!('heat-faint-no-lift.png')
     let exported: unknown = null
@@ -2246,8 +2262,7 @@ export function installSmoke(h: SmokeHost): void {
       const rl = latest.current.reel!, id = Object.keys(rl.clips)[0]
       activateClip(rl.clips[id], rl.groups.none.includes(id) ? 'none' : markersOf(rl, id)[0])
       await sleep(800)
-      const tab = [...document.querySelectorAll<HTMLButtonElement>('.stage-tabs button')].find(b => b.textContent === t('編集'))!
-      if (!tab.classList.contains('on')) tab.click()
+      await openPanel('trim')
       await sleep(300)
       const before = latest.current.reel!.slides?.length ?? 0
       const add = [...document.querySelectorAll<HTMLButtonElement>('.trim button')].find(b => b.textContent === t('＋ 今の画面をスライドに'))
@@ -2315,6 +2330,118 @@ export function installSmoke(h: SmokeHost): void {
     return { cardOwn: { own, all } }
   }
 
+  // The 表示 tab: for each kind of play every picture clicked, seen on, chosen by a click on the video where it
+  // can be, and the tendencies taken off together; then a clip under a marker with changes of its own.
+  const smokeDisplay = async (fitJson: string) => {
+    const m = (await api.getProject())!.matches[0]
+    await api.setMatchCourt(m.id, JSON.parse(fitJson))
+    await loadProject(await api.getProject())
+    setFilter(EMPTY_FILTER)
+    await waitFor(() => (latest.current.results.length && latest.current.matches[m.id]?.court ? true : null), 20000, 'plays and court')
+    const all = latest.current.results
+    const texts = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map(e => e.textContent?.trim() ?? '')
+    const group = async (i: number) => { document.querySelectorAll<HTMLButtonElement>('.display-groups button')[i].click(); await sleep(120) }
+    const onNow = () => texts('.display-tile.on .display-pic span')
+    const everyOn = async () => { const out: string[] = []; for (const i of [0, 1, 2]) { await group(i); out.push(...onNow()) } return out }
+    const has = (list: string[], label: string) => list.includes(t(label))
+    const press = async (label: string) => {
+      const b = await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>('.view-panel button')].find(x => x.textContent?.trim() === t(label)) ?? null, 5000, label)
+      b.click(); await sleep(300)
+    }
+    const goesTo = async (label: string) => {
+      document.querySelectorAll<HTMLDetailsElement>('.display-scope details').forEach(d => { d.open = true })
+      const r = await waitFor(() => [...document.querySelectorAll<HTMLLabelElement>('.display-scope label')].find(x => x.textContent?.trim() === t(label))?.querySelector('input') ?? null, 5000, label)
+      r.click(); await sleep(300)
+    }
+    // The mouse's own events, at a share of the video.
+    const hoverVideo = (x: number, y: number) => mouseOn('mousemove', x, y)
+    const clickVideo = (x: number, y: number) => mouseOn('click', x, y)
+    const mouseOn = async (kind: string, x: number, y: number) => {
+      const r = document.querySelector('.video-box')!.getBoundingClientRect(), at = { clientX: r.left + x * r.width, clientY: r.top + y * r.height }
+      document.elementFromPoint(at.clientX, at.clientY)?.dispatchEvent(new MouseEvent(kind, { ...at, bubbles: true, cancelable: true })); await sleep(250)
+    }
+    const wrong: string[] = [], perSkill: Record<string, unknown> = {}
+    const want = (ok: boolean, what: string) => { if (!ok) wrong.push(what) }
+    await openPanel('display')
+    for (const skill of ['S', 'E', 'A', 'R', 'D']) {
+      const r = all.find(x => x.play.skill === skill && x.play.startClick && x.play.endClick) ?? all.find(x => x.play.skill === skill)
+      if (!r) continue
+      jump(r); await sleep(500); playback.pause()
+      const offered: string[][] = []
+      for (const i of [0, 1, 2]) {
+        await group(i)
+        const labels = texts('.display-pic span'); offered.push(labels)
+        for (const label of labels) {
+          await turnDisplay(label); await openDisplay(label)
+          want(onNow().includes(label), `${skill}: ${label} does not come on`)
+          want(document.querySelector('.display-pane h3')?.textContent?.startsWith(label) ?? false, `${skill}: ${label} is not the chosen one`)
+          want(!!displayTile(label)?.querySelector('svg > g, svg > :nth-child(5)'), `${skill}: ${label} has no picture`)
+        }
+        await api.smokeShot!(`display-${skill}-${i}.png`)
+      }
+      await group(2); await press('この選手の傾向をまとめて外す')
+      want(!onNow().length, `${skill}: left after the tendencies were taken off: ${onNow().join()}`)
+      await group(0); await hoverVideo(0.08, 0.075)
+      want(document.querySelector('.part-name')?.textContent === t('スコアボード'), `${skill}: the scoreboard's name is not said under the pointer`)
+      await clickVideo(0.08, 0.075)
+      want(document.querySelector('[data-item=scoreboard]')?.classList.contains('sel') ?? false, `${skill}: a click on the scoreboard does not choose it`)
+      perSkill[skill] = offered.map(l => l.length)
+    }
+    // Everything off again, so that what the clip shows below is what was put there.
+    for (const label of await everyOn()) await turnDisplay(label, false)
+    want(!(await everyOn()).length, `left on: ${(await everyOn()).join()}`)
+    await api.smokeShot!('display-empty.png')
+
+    const serves = all.filter(x => x.play.skill === 'S').slice(0, 2), reception = all.find(x => x.play.skill === 'R')!
+    const { reel: added, ids } = addClips(newReel('display smoke'), [...serves, reception].map(r => ({ matchId: r.matchId, play: r.play })), 1)
+    const built = { ...added, scope: 'all' as const }, v = newVideo('display smoke', [built.id])
+    setReels(rs => [...rs, built]); setVideos(vs => [...vs, v]); setReelId(built.id); setVideoId(v.id)
+    await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'display reel')
+    const clip = (i: number) => latest.current.reel!.clips[ids[i]]
+    const open = async (i: number) => { activateClip(clip(i)); await sleep(600); playback.pause(); await openPanel('display') }
+    await open(0)
+    for (const label of ['スコアボード', 'ヒートマップ', '着弾の波紋', 'グリッド', '打った所と落ちた所']) await turnDisplay(label)
+    want(!clip(0).overlayOverride, 'the whole video changed this clip')
+    await turnDisplay('ヒートマップ', false); await goesTo('このクリップだけ')
+    await turnDisplay('スコアボード', false); await goesTo('このクリップだけ')
+    await turnDisplay('落ちた所の点'); await goesTo('このクリップだけ')
+    want(!!clip(0).overlayOverride?.court && !!clip(0).overlayOverride?.scoreboard?.hidden, 'not kept on the clip')
+    want(!!displayTile('落ちた所の点')?.querySelector('.display-own'), 'no mark on what is the clip’s own')
+    await api.smokeShot!('display-clip.png')
+    await turnDisplay('グリッド'); want(!document.querySelector('.display-scope'), 'the grid offers this clip alone')
+    // The end zone's arrow, clicked on the video.
+    const zone = playZones(serves[0].play, latest.current.matches[m.id].court!).end
+    if (zone) {
+      const c = zone.cell, q = project(homography(latest.current.matches[m.id].court!.corners), (c.col + 0.5) / 3, (c.row + 0.12) / 6)
+      await clickVideo(q.x, q.y)
+      want(['playZones', 'ripple', 'grid'].some(id => document.querySelector(`[data-item=${id}]`)?.classList.contains('sel')) && !document.querySelector('[data-item=grid].sel'), 'a click on the end zone does not choose it')
+      await api.smokeShot!('display-picked.png')
+    }
+    await open(1)
+    let now = await everyOn()
+    want(has(now, 'ヒートマップ') && has(now, 'スコアボード') && !has(now, '落ちた所の点'), `the next clip: ${now.join()}`)
+    await turnDisplay('サーブ軌道'); await goesTo('このマーカーのクリップすべて')
+    want(!!Object.keys(latest.current.reel!.markerCourts ?? {}).length, 'not kept on the marker')
+    await open(0)
+    now = await everyOn()
+    want(!has(now, 'サーブ軌道') && !!clip(0).overlayOverride?.court, `the clip follows its marker: ${now.join()}`)
+    await turnDisplay('スコアボード')
+    want(!clip(0).overlayOverride?.scoreboard, 'the scoreboard does not come back')
+    setAskAnswer(o => o.choices[0].value)
+    await press('このクリップ用の表示を消す')
+    now = await everyOn()
+    want(!clip(0).overlayOverride && has(now, 'サーブ軌道'), `after dropping the clip’s look: ${now.join()}`)
+    setAskAnswer(null)
+    // A reception's tendencies can't be set for one clip: taken off together, the clip hides them all.
+    await open(2); await turnDisplay('触った所の評価'); await press('この選手の傾向をまとめて外す'); await goesTo('このクリップだけ')
+    want(!!clip(2).overlayOverride?.courtMarks?.hidden && !has(onNow(), '触った所の評価'), 'the reception’s marks stay')
+    await api.smokeShot!('display-reception-cut.png')
+    await press('戻す')
+    want(!clip(2).overlayOverride && has(onNow(), '触った所の評価'), 'the reception’s marks don’t come back')
+    if (wrong.length) throw new Error(wrong.join(' / '))
+    return { display: perSkill }
+  }
+
   // The caption's name for a player across the video: typed on one clip (whole video, the default),
   // it shows on the player's other clip and not on another player's; 'this clip only' changes one.
   const smokeCaptionNames = async (res: PlayRef[]) => {
@@ -2330,8 +2457,10 @@ export function installSmoke(h: SmokeHost): void {
     await waitFor(() => (latest.current.reel?.id === built.id && latest.current.video?.id === v.id) || null, 20000, 'names reel')
     const clip = (i: number) => latest.current.reel!.clips[ids[i]]
     const nameOn = (i: number) => latest.current.overlayData!(clip(i))?.caption.name ?? null
+    // The name fields are in the caption's row of 表示.
+    const nameRow = async () => { await openPanel('display'); await turnDisplay('選手テロップ'); await openDisplay('選手テロップ') }
     const type = async (text: string) => {
-      const input = await waitFor(() => document.querySelector<HTMLInputElement>('.clip-overlay input.ov-text'), 5000, 'name field')
+      const input = await waitFor(() => document.querySelector<HTMLInputElement>('.caption-names input.ov-text'), 5000, 'name field')
       input.focus()
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
       input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(50)
@@ -2339,13 +2468,13 @@ export function installSmoke(h: SmokeHost): void {
       input.blur(); await sleep(200)
     }
     const before = [nameOn(0), nameOn(1), nameOn(2)]
-    activateClip(clip(0)); await sleep(500)
-    const scopeDefault = document.querySelector<HTMLSelectElement>('.clip-overlay select[aria-label="' + t('名前を使う範囲') + '"]')?.value
+    activateClip(clip(0)); await sleep(500); await nameRow()
+    const scopeDefault = document.querySelector<HTMLSelectElement>('.caption-names select[aria-label="' + t('名前を使う範囲') + '"]')?.value
     await type('Whole Video Name')
     await waitFor(() => nameOn(1) === 'Whole Video Name' || null, 5000, 'name on the other clip')
     const afterVideo = [nameOn(0), nameOn(1), nameOn(2)], saved = latest.current.video?.captionNames
     activateClip(clip(1)); await sleep(500)
-    const sel = await waitFor(() => document.querySelector<HTMLSelectElement>('.clip-overlay select[aria-label="' + t('名前を使う範囲') + '"]'), 5000, 'scope select')
+    const sel = await waitFor(() => document.querySelector<HTMLSelectElement>('.caption-names select[aria-label="' + t('名前を使う範囲') + '"]'), 5000, 'scope select')
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'clip')
     sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(200)
     await type('Only Here')
@@ -2356,8 +2485,8 @@ export function installSmoke(h: SmokeHost): void {
     // 'Every video': kept in the local pack, the video's own name for the player taken away; a new
     // video shows it too. The field offers the DVW's names.
     activateClip(clip(0)); await sleep(500)
-    const choices = [...document.querySelectorAll<HTMLOptionElement>('.clip-overlay datalist option')].map(o => o.value)
-    const sel0 = await waitFor(() => document.querySelector<HTMLSelectElement>('.clip-overlay select[aria-label="' + t('名前を使う範囲') + '"]'), 5000, 'scope select')
+    const choices = [...document.querySelectorAll<HTMLOptionElement>('.caption-names datalist option')].map(o => o.value)
+    const sel0 = await waitFor(() => document.querySelector<HTMLSelectElement>('.caption-names select[aria-label="' + t('名前を使う範囲') + '"]'), 5000, 'scope select')
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel0, 'player')
     sel0.dispatchEvent(new Event('change', { bubbles: true })); await sleep(200)
     await type('Every Video Name')
@@ -2369,7 +2498,7 @@ export function installSmoke(h: SmokeHost): void {
     await waitFor(() => latest.current.video?.id === v2.id || null, 10000, 'second video')
     const inNewVideo = nameOn(0)
     activateClip(clip(0)); await sleep(500)
-    const scopeOpens = document.querySelector<HTMLSelectElement>('.clip-overlay select[aria-label="' + t('名前を使う範囲') + '"]')?.value
+    const scopeOpens = document.querySelector<HTMLSelectElement>('.caption-names select[aria-label="' + t('名前を使う範囲') + '"]')?.value
     await api.smokeShot!('caption-names-player.png')
     return { captionNames: { player: twice[0].name, other: other.name, before, scopeDefault, afterVideo, saved, afterClip,
       choices, afterPlayer, videoNames, local, inNewVideo, scopeOpens } }
@@ -3072,16 +3201,17 @@ export function installSmoke(h: SmokeHost): void {
     const r = res.find(x => x.play.skill === 'A' && x.play.startZone && x.play.endZone) ?? res.find(x => x.play.startZone && x.play.endZone)
     if (!r) throw new Error('no play with start and end zones')
     jump(r)
-    const bar = await waitFor(() => document.querySelector<HTMLElement>('.court-bar'), 20000, 'court bar')
+    const bar = await waitFor(() => document.querySelector<HTMLElement>('.view-panel'), 20000, 'display panel')
     const button = (label: string) => [...bar.querySelectorAll('button')].find(b => b.textContent === label) ?? null
     const until = async <T,>(get: () => Promise<T | null>, ms: number, label: string): Promise<T> => {
       for (const end = Date.now() + ms; ;) { const v = await get(); if (v) return v; if (Date.now() > end) throw new Error(`timeout waiting for ${label}`); await sleep(100) }
     }
     const savedCourt = async () => (await api.getProject())?.matches.find(m => m.id === r.matchId)?.court ?? null
-    if (await savedCourt()) { // left from an earlier run: removed through the gear menu first
-      bar.querySelector<HTMLButtonElement>('.ov-gear')!.click(); await sleep(100)
+    if (await savedCourt()) { // left from an earlier run: removed through コートの準備 first
+      setAskAnswer(o => o.choices[0].value)
       button(t('この試合のグリッドを消す'))!.click()
       await until(async () => (await savedCourt()) ? null : true, 10000, 'old fit removed')
+      setAskAnswer(null)
     }
     ;(await waitFor(() => button(t('グリッドを合わせる')), 10000, 'fit button')).click()
     const canvas = await waitFor(() => document.querySelector<HTMLCanvasElement>('[data-testid=court-canvas]'), 10000, 'court canvas')
@@ -3106,6 +3236,7 @@ export function installSmoke(h: SmokeHost): void {
     setSelect(t('手前（第1セット）'), fitted.nearSet1 === '*' ? 'a' : '*')
     const swapped = await until(async () => { const c = await savedCourt(); return c && c.nearSet1 !== fitted.nearSet1 ? c : null }, 10000, 'near side saved')
     // Sub-zones, on the set before the attack: from where it was set to where the attack started.
+    await turnDisplay('打った所と落ちた所'); await openDisplay('打った所と落ちた所')
     setSelect(t('ゾーンの細かさ'), 'sub'); await sleep(150)
     const setRef = res.find(x => x.matchId === r.matchId && x.play.id === r.play.id - 1 && x.play.skill === 'E')
     if (setRef) { jump(setRef); await sleep(500) }
@@ -3113,19 +3244,21 @@ export function installSmoke(h: SmokeHost): void {
     const setZones = setRef ? playZones(setRef.play, swapped, dvwPlays[setRef.play.id + 1]) : null
     await api.smokeShot!('court-sub.png')
     const detail = JSON.parse(localStorage.getItem('vr.courtGrid') ?? '{}').detail
-    // The grid's on/off and 濃さ, first on the 表示 tab: a click on the slider with the real mouse
-    // (the 濃さ goes to the project), then the checkbox off and on again (the tab's style, here this computer's).
+    // The grid on the 表示 tab: a click on its 濃さ with the real mouse (it goes to the project),
+    // then the grid taken off and put on again.
     await openPanel('display')
-    const quick = await waitFor(() => document.querySelector<HTMLElement>('.view-panel .grid-quick'), 10000, 'grid quick')
-    const qr = quick.querySelector<HTMLInputElement>('input[type=range]')!.getBoundingClientRect()
+    await turnDisplay('グリッド')
+    const gridSlider = (await openDisplay('グリッド')).querySelector<HTMLInputElement>('input[type=range]')!
+    gridSlider.scrollIntoView({ block: 'center' }); await sleep(100)
+    const qr = gridSlider.getBoundingClientRect()
     await api.smokeDrag!([[qr.left + qr.width * 0.8, qr.top + qr.height / 2]])
-    const quickOpacity = await until(async () => latest.current.settings?.gridOpacity ?? null, 10000, 'grid opacity saved')
+    const rowOpacity = await until(async () => latest.current.settings?.gridOpacity ?? null, 10000, 'grid opacity saved')
     const gridOn = () => JSON.parse(localStorage.getItem('vr.courtGrid') ?? '{}').grid as boolean
-    quick.querySelector<HTMLInputElement>('input[type=checkbox]')!.click(); await sleep(200)
-    const offThen = gridOn(), sliderOff = quick.querySelector<HTMLInputElement>('input[type=range]')!.disabled
-    await api.smokeShot!('grid-quick-off.png')
-    quick.querySelector<HTMLInputElement>('input[type=checkbox]')!.click(); await sleep(200)
-    const gridQuick = { opacity: quickOpacity, offThen, sliderOff, onAgain: gridOn() }
+    await turnDisplay('グリッド', false)
+    const offThen = gridOn(), tileOff = !document.querySelector('[data-item=grid]')?.classList.contains('on')
+    await api.smokeShot!('grid-off.png')
+    await turnDisplay('グリッド')
+    const gridRow = { opacity: rowOpacity, offThen, tileOff, onAgain: gridOn() }
 
     // A heatmap-like picture on the clip, laid on the near half through the format panel's select,
     // one corner dragged, then drawn the way the export draws it.
@@ -3200,7 +3333,7 @@ export function installSmoke(h: SmokeHost): void {
       exported = { state: latest.current.exportState?.status, path: exportTo, wholeLayer: clip?.kind === 'clip' ? clip.layers.filter(l => l.from === undefined).length : 0 }
     }
     return { play: `${r.play.code} set ${r.play.setNum}`, corner0: fitted.corners[0], handlesOnTop, afterDone, zones: zones1, nearSet1: swapped.nearSet1, zonesSwapped: playZones(r.play, swapped),
-      set: setRef ? { code: setRef.play.code, zones: setZones } : null, detail, gridQuick,
+      set: setRef ? { code: setRef.play.code, zones: setZones } : null, detail, gridRow,
       transparency, exported,
       undoCorner, heatmap: { onCourt, corner1Moved: +(dragged[1][0] - qx).toFixed(3), exportInside: alpha(mid[0], mid[1]), exportOutside: alpha(b.x + 0.005, b.y + 0.005) } }
   }

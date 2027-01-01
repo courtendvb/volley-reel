@@ -59,7 +59,7 @@ export interface SmokeOpts {
   win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   marks?: boolean // the circles that follow the passers and the blockers: a serve's and an attack's clip on screen, then exported with a hold
-  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; boards?: { tab: string; wait?: string; sec?: number; score?: string; code?: string; marks?: [string, number][]; time?: number; open?: string }[]; shots: { fp: string; time: number; hands: [number, number][]; heads?: [number, number][]; left?: boolean; play?: boolean; board?: boolean; dig?: { side: string; time: number; at: [number, number] }; court?: [number, number, number, number][]; out?: string; stop?: boolean }[] } // court: drags on the small court, from and to in its own metres; 打つ瞬間の目線, or with dig ディグの目線, in the トラッキング page
+  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; boards?: { tab: string; wait?: string; sec?: number; score?: string; code?: string; marks?: [string, number][]; time?: number; open?: string }[]; shots: { fp: string; time: number; hands: [number, number][]; find?: number; heads?: [number, number][]; left?: boolean; play?: boolean; board?: boolean; dig?: { side: string; time: number; at: [number, number] }; court?: [number, number, number, number][]; out?: string; stop?: boolean }[] } // court: drags on the small court, from and to in its own metres; 打つ瞬間の目線, or with dig ディグの目線, in the トラッキング page
   marksTimes?: number // with marks: the two clips this many times over, for how a long video holds up
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -1886,9 +1886,24 @@ export function installSmoke(h: SmokeHost): void {
       row.click(); await sleep(300) // the one before is gone
       const video = await waitFor(() => { const v = document.querySelector<HTMLVideoElement>('.eye-video video'); return v && v.readyState >= 2 && !v.seeking ? v : null }, 20000, 'video')
       const first = video.currentTime
-      await sleep(300)
-      video.currentTime = shot.time
-      await waitFor(() => (!video.seeking && Math.abs(video.currentTime - shot.time) < 0.02) || null, 20000, 'the frame')
+      const auto: Record<string, unknown>[] = []
+      if (shot.find === undefined) {
+        await sleep(300)
+        video.currentTime = shot.time
+        await waitFor(() => (!video.seeking && Math.abs(video.currentTime - shot.time) < 0.02) || null, 20000, 'the frame')
+      } else { // the app's own marks, then those after so many frames' step
+        const searching = () => document.querySelector('.eye-edit')!.textContent!.includes(t('打った瞬間とブロッカーを探しています…（待たずに、手のひらを押して始めることもできます）'))
+        for (const by of [0, ...(shot.find ? [shot.find] : [])]) {
+          for (let n = 0; n < Math.abs(by); n++) { document.querySelectorAll<HTMLButtonElement>('.track-transport button')[by < 0 ? 1 : 2].click(); await sleep(250) }
+          const t0 = performance.now()
+          await waitFor(searching, 5000, 'the search').catch(() => null)
+          await waitFor(() => !searching() || null, 90000, 'the blockers')
+          await sleep(400)
+          const box = video.getBoundingClientRect()
+          auto.push({ by, ms: Math.round(performance.now() - t0), at: video.currentTime, hands: [...document.querySelectorAll('.eye-hand.auto')].map(e => { const b = e.getBoundingClientRect(); return [(b.left + b.width / 2 - box.left) / box.width, (b.top + b.height / 2 - box.top) / box.height] }), says: document.querySelector('.eye-edit p')?.textContent })
+          await api.smokeShot!(`eye-${i}-auto${by}.png`)
+        }
+      }
       await sleep(500)
       await api.smokeShot!(`eye-${i}-frame.png`)
       const svg = document.querySelector<SVGSVGElement>('.eye-video svg[viewBox]')!, r = svg.getBoundingClientRect(), whole = video.getBoundingClientRect()
@@ -1899,6 +1914,7 @@ export function installSmoke(h: SmokeHost): void {
         svg.dispatchEvent(new PointerEvent('pointerdown', where)); svg.dispatchEvent(new PointerEvent('pointerup', where))
         await sleep(120)
       }
+      if (shot.find !== undefined && !document.querySelector('.eye-hand')) { seen.push({ fp: shot.fp, auto }); continue } // none found: nothing to go on with
       if (shot.dig) {
         ;(await waitFor(() => button(t('次へ：受けた瞬間'), '.eye-edit'), 90000, 'next')).click(); await sleep(600)
         video.currentTime = shot.dig.time + 0.004
@@ -1934,7 +1950,7 @@ export function installSmoke(h: SmokeHost): void {
         c.dispatchEvent(new PointerEvent('pointerout', { ...on(x1, y1), relatedTarget: document.body })); await sleep(700)
         await api.smokeShot!(`eye-${i}-court-${n}-after.png`)
       }
-      const got: Record<string, unknown> = { fp: shot.fp, first, time: shot.time, wait, numbers: [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].map(s => s.value) }
+      const got: Record<string, unknown> = { fp: shot.fp, auto, first, time: shot.time, wait, numbers: [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].map(s => s.value) }
       if (shot.board) got.board = await smokeBoard(`eye-${i}`)
       if (shot.play) {
         const t0 = performance.now(), gaps: number[] = [], shots = shot.dig ? [3300, 5300, 6000, 8200, 10000, 11900] : [3500, 7000, 9500], stop = () => button(t('止める'), '.eye-edit')

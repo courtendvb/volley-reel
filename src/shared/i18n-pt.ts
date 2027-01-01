@@ -3684,6 +3684,8 @@ export const PT: Record<string, string> = {
   "1フレーム進む (→)": "Avançar um quadro (→)",
   "1つ消す": "Remover uma",
   "このパソコンでは3Dを描けません": "Este computador não consegue desenhar em 3D",
+  "打った瞬間とブロッカーを探しています…（待たずに、手のひらを押して始めることもできます）": "Procurando a batida e os bloqueadores… (você também pode começar já, clicando nas palmas deles)",
+  "ブロッカーの手の印を自動で付けました。ずれていたら印をドラッグしてください。打った瞬間のコマが違えば、←→ で合わせると付け直します": "As mãos dos bloqueadores foram marcadas automaticamente. Arraste as marcas que estiverem fora do lugar. Se este não for o quadro da batida, vá até ele com ←→ e as marcas serão refeitas",
   "コマを選び直す": "Escolher o quadro de novo",
   "スカウトの時刻へ": "Ir para o tempo do scout",
   "ボールとほかの選手を探しています…": "Procurando a bola e os outros jogadores…",

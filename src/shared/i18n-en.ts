@@ -3683,6 +3683,8 @@ export const EN: Record<string, string> = {
   "1フレーム進む (→)": "Forward one frame (→)",
   "1つ消す": "Remove one",
   "このパソコンでは3Dを描けません": "This computer can't draw in 3D",
+  "打った瞬間とブロッカーを探しています…（待たずに、手のひらを押して始めることもできます）": "Finding the hit and the blockers… (you can also start right away by clicking their palms)",
+  "ブロッカーの手の印を自動で付けました。ずれていたら印をドラッグしてください。打った瞬間のコマが違えば、←→ で合わせると付け直します": "The blockers' hands have been marked automatically. Drag any mark that is off. If this is not the frame of the hit, move to it with ←→ and the marks are made again",
   "コマを選び直す": "Choose the frame again",
   "スカウトの時刻へ": "To the scouted time",
   "ボールとほかの選手を探しています…": "Looking for the ball and the other players…",

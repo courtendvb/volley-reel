@@ -121,6 +121,7 @@ const api: Api = {
     ipcRenderer.on('blockspots:event', h)
     return () => ipcRenderer.off('blockspots:event', h)
   },
+  eyeHit: (id, fp, roles) => ipcRenderer.invoke('eye:hit', id, fp, roles),
   eyeLook: (id, time) => ipcRenderer.invoke('eye:look', id, time),
   eyeStart: to => ipcRenderer.invoke('eye:start', to),
   eyeFrame: jpeg => ipcRenderer.invoke('eye:frame', jpeg),

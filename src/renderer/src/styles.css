@@ -2004,6 +2004,7 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .eye-video { overflow: hidden; }
 .eye-hand { fill: rgba(16, 185, 129, .22); stroke: #34F5C5; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eye-hand.auto { stroke-dasharray: 4 2.5; }
 .eye-dot { fill: #FFF; }
 .eye-head { fill: rgba(255, 255, 255, .1); stroke: #FFF; stroke-width: 2; stroke-dasharray: 6 3; filter: drop-shadow(0 0 2px #000); vector-effect: non-scaling-stroke; }
 .eye-head.set { stroke-dasharray: none; }

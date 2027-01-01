@@ -1001,6 +1001,7 @@ function registerIpc(): void {
   ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))
 
   ipcMain.handle('eye:look', (_e, id: string, time: number) => eyeJob.look(blockMatch(id), time))
+  ipcMain.handle('eye:hit', async (_e, id: string, fp: string, roles: Record<string, PlayerRole>) => eyeJob.hit(blockMatch(id), await lib().parse(id), roles, fp))
   ipcMain.handle('eye:start', (_e, to: EyeVideo) => { mayExport(); return eyeJob.start(to, matchSourcePaths(library?.list() ?? [])) })
   ipcMain.handle('eye:frame', (_e, jpeg: ArrayBuffer) => eyeJob.frame(new Uint8Array(jpeg)))
   ipcMain.handle('eye:finish', () => eyeJob.finish())

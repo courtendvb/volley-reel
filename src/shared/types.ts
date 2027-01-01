@@ -339,6 +339,7 @@ export interface Api {
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
   onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
   // 打つ瞬間の目線 (internal/eyeJob.ts)
+  eyeHit(matchId: string, fp: string, roles: Record<string, PlayerRole>): Promise<number | null> // when an attack was hit, read from the video
   eyeLook(matchId: string, time: number): Promise<EyeLook> // who and what is in the frame of the hit
   eyeStart(to: EyeVideo): Promise<void> // one video at a time: its frames as JPEGs, in order, then eyeFinish
   eyeFrame(jpeg: ArrayBuffer): Promise<void>

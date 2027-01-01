@@ -168,7 +168,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_SCENETITLE=1: a scene card with a long name; dragging its title saves a top-left on that card; its size stops at what fits]
 // [VR_SMOKE_ARRANGE=1: objects lined up (配置) and smart guides, on a clip and on a blank slide; screenshots mid-drag]
 // [VR_SMOKE_MARKS=<times the two clips are repeated> VR_SMOKE_EXPORT=<out.mp4>: the circles following the passers and the blockers, on screen and in an export; a match whose tracking has been read]
-// [VR_SMOKE_EYE=<a JSON file: {fit, offsetSec, shots: [{fp, time, hands: [[x, y], ...] of the picture, dig?: {side, time, at}, out?, stop?}]}>: 打つ瞬間の目線: each attack picked, its hands pressed, its video made (stop: given up part way)]
+// [VR_SMOKE_EYE=<a JSON file: {fit, offsetSec, shots: [{fp, time, hands: [[x, y], ...] of the picture, find?: frames to step once the app has marked the blockers itself, dig?: {side, time, at}, out?, stop?}]}>: 打つ瞬間の目線: each attack picked, its hands pressed, its video made (stop: given up part way)]
 // [VR_SMOKE_REEL=<{markers, groupOrder?, scope?, shotAt?} JSON>: build a reel from the results and play it through]
 // imports matches if needed, applies the filter, jumps to the n-th result, and saves a screenshot.
 export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string): Promise<void> {

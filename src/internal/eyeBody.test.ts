@@ -92,3 +92,14 @@ describe('a figure as one smooth surface', () => {
     for (const p of n) { expect(p[1]).toBeGreaterThan(8.05); expect(p[1]).toBeLessThan(8.25); expect(p[2]).toBeGreaterThan(1.0); expect(p[2]).toBeLessThan(1.5) }
   })
 })
+
+describe('what is printed and woven on a body', () => {
+  it('stays at its own place of it in every pose, one place to a corner', () => {
+    const low: Figure = { ...who, hands: [[3.8, 8.4, 1], [4.2, 8.4, 1]] }, up = solid(who, 0.012), down = solid(low, 0.012)
+    expect(up.own!.length).toBe(up.v.length / 10 * 4)
+    expect(down.own).toEqual(up.own)
+    const arm = solid(who, 0.012, 1), xs = Array.from({ length: arm.own!.length / 4 }, (_, i) => arm.own![i * 4])
+    expect(arm.own!.length).toBe(arm.v.length / 10 * 4)
+    expect(xs.every(x => x > 0) || xs.every(x => x < 0)).toBe(true) // one side's alone
+  })
+})

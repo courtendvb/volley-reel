@@ -4,7 +4,7 @@
 // volleyball allows: six on a side, five of them in one shirt and at most one, the libero, in another.
 import { onPlane, shown, V, type Cam, type V3 } from './eyeCam.ts'
 
-export interface Spotted { box: [number, number, number, number]; color: number[]; worn?: number[] } // box: 0..1 of the picture; color: the shirt's middle value, blue first; worn: what most of it is
+export interface Spotted { box: [number, number, number, number]; color: number[]; worn?: number[]; trousers?: number } // box: 0..1 of the picture; color: the shirt's middle value, blue first; worn: what most of it is; trousers: 0..1, how much of the legs is dark
 export interface Placed {
   foot: V3 // on the floor under them, metres, seen from the hitter's end (eyeCam.ts)
   lift: number // how far off the floor
@@ -115,9 +115,18 @@ function standsAt(w: Way, cam: Cam, aspect: number, hit: number, step: number, s
 
 const SHADE = 110 // how unlike the team's a shirt of theirs may be
 const RUN_UP = 4 // metres behind the end line a serve may be hit from
+const BESIDE = 0.35, TROUSERS = 0.75
+// A coach or a referee beside the court: outside the sideline, which a hitter waiting for the run-up also may be, but in long dark trousers.
+// Both in two frames of three: with their feet behind a player they seem to stand nearer, and a runner's legs are dark only now and then.
+// at: everywhere they were seen, metres; trousers: what their legs looked like there, nothing where that was not read.
+export function standsBeside(at: readonly (readonly number[])[], trousers: readonly number[]): boolean {
+  const mostly = (v: number[], over: number) => v.length >= 8 && v.sort((a, b) => a - b)[Math.floor(v.length / 3)] > over
+  return mostly(at.map(p => Math.max(-p[0], p[0] - 9)), BESIDE) && mostly([...trousers], TROUSERS)
+}
+
 // The others on the court at the hit. taken: the boxes, in that frame, of the hitter and the blockers. far, own: how many are left of each side.
 // server: the side about to serve, one of whom may be behind the end line.
-export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam: Cam; aspect: number; taken: Spotted['box'][]; far: number; own: number; server?: 1 | -1 }): { far: Placed[]; own: Placed[]; colors: { far: number[] | null; own: number[] | null } } {
+export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam: Cam; aspect: number; taken: Spotted['box'][]; far: number; own: number; server?: 1 | -1 }): { far: Placed[]; own: Placed[]; colors: { far: number[] | null; own: number[] | null }; beside: Box[] } {
   const { cam, aspect, hit } = o, all = trackAll(o.frames, aspect)
   const taken = new Set(o.taken.map(String)), known = (t: (Spotted | null)[]) => !!t[hit] && taken.has(String(t[hit]!.box))
   // Their shirt, from the frames with nobody in front of it (nearer the camera is lower in the picture), when there are some.
@@ -163,9 +172,10 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
     const deep = nearer(side) ? 0.8 : !alike && other && apart(w.color, other) < 30 ? 2.5 : 1
     return feet.length > AIRBORNE / o.step + 2 && feet.filter(q => (q[1] - 9) * side > deep).length > feet.length * 0.8
   }
+  const coaches = new Set(ways.filter(w => standsBeside(w.at.flatMap(v => (v ? [v] : [])), w.track.flatMap(b => (b?.trousers === undefined ? [] : [b.trousers])))))
   const maybe = (side: 1 | -1) => {
     const mine = side < 0 ? shirts.far : shirts.own, theirs = side < 0 ? shirts.own : shirts.far
-    const list = ways.filter(w => !known(w.track)).flatMap(w => {
+    const list = ways.filter(w => !known(w.track) && !coaches.has(w)).flatMap(w => {
       const p = where(w)
       if (!p || !mine) return []
       const out = serves(p, side) && apart(w.color, mine) <= 70 ? 0 : outside(p) // the libero does not serve; a line judge stands there too
@@ -226,5 +236,5 @@ export function courtAt(o: { frames: Spotted[][]; hit: number; step: number; cam
     return got.map(c => ({ ...c.place, libero: c.odd }))
   }
   const far = pick(-1, o.far), own = pick(1, o.own), team = (list: Placed[], or: number[] | null) => { const all = list.filter(p => !p.libero); return all.length ? middleOf(all.map(p => p.color)) : or }
-  return { far, own, colors: { far: team(far, shirts.far), own: team(own, shirts.own) } }
+  return { far, own, colors: { far: team(far, shirts.far), own: team(own, shirts.own) }, beside: [...coaches].flatMap(w => (w.track[hit] ? [w.track[hit]!.box] : [])) }
 }

@@ -49,7 +49,7 @@ export class EyeJob {
   private async people(m: Match, time: number): Promise<EyeLook['around']> {
     const fps = m.fps || 30, every = Math.max(1, Math.round(fps / LOOK_FPS)), step = every / fps, hit = Math.min(LOOK_BEFORE, Math.floor((time + HALF_FRAME) / step))
     const frames = await this.blocks.people(m, Math.max(0, time - hit * step - HALF_FRAME), { every, frames: hit + LOOK_AFTER + 1, step })
-    return frames.length > hit ? { frames: frames.map(f => f.map(({ box, color, worn }) => ({ box, color, ...(worn ? { worn } : {}) }))), hit, step } : null
+    return frames.length > hit ? { frames: frames.map(f => f.map(({ box, color, worn, trousers }) => ({ box, color, trousers, ...(worn ? { worn } : {}) }))), hit, step } : null
   }
 
   private async ball(m: Match, time: number): Promise<EyeLook['ball']> {

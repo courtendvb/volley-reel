@@ -4,8 +4,9 @@
 // camera's side (matchCam with near). Pixels are RGBA rows.
 import { onPlane, shown, V, type Cam, type V3 } from './eyeCam.ts'
 
-export interface Walls { end: number; left: number | null; right: number | null } // metres off the court's lines; null: none found
-export const END_WALL = 7 // when it can't be told
+// Metres off the court's lines; null: none found. top: how high the boards behind the end line are.
+export interface Walls { end: number; left: number | null; right: number | null; top: number }
+export const END_WALL = 7, BOARDS = 1 // when they can't be told
 
 const middle = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1]
 
@@ -46,6 +47,23 @@ export function withoutNet(px: Uint8ClampedArray, w: number, h: number, cam: Cam
     const i = (y * w + x) * 4
     for (let k = 0; k < 3; k++) out[i + k] = px[i + k] + (c[k] * gain[k] - px[i + k]) * a
   }
+  // A photographed post would otherwise stretch across the floor when seen from the side.
+  // Bridge its narrow strip horizontally so the boards and court colours stay at the same height.
+  for (const x of [-1, 10]) {
+    const top = shown(cam, [x, 9, net + 0.17], A), base = shown(cam, [x, 9, -0.06], A), side = shown(cam, [x + 0.36, 9, 0], A)
+    if (!top || !base || !side || base.y <= top.y) continue
+    const width = Math.ceil(Math.abs(side.x - base.x) * w)
+    for (let y = Math.max(0, Math.floor(top.y * h)); y < Math.min(h, base.y * h); y++) {
+      const mid = Math.round(w * (top.x + (base.x - top.x) * (y / h - top.y) / (base.y - top.y)))
+      const left = mid - width, right = mid + width
+      if (left < 0 || right >= w) continue
+      const row = y * w * 4
+      for (let j = left + 1; j < right; j++) {
+        const a = (j - left) / (right - left)
+        for (let k = 0; k < 3; k++) out[row + j * 4 + k] = out[row + left * 4 + k] * (1 - a) + out[row + right * 4 + k] * a
+      }
+    }
+  }
   return out
 }
 
@@ -75,10 +93,51 @@ export function wallsOf(px: Uint8ClampedArray, w: number, h: number, cam: Cam): 
     }
     return null
   }
+  const back = end((d, k) => [1 + 7 * k, -d, 0], 2, 14) ?? END_WALL
   return {
-    end: end((d, k) => [1 + 7 * k, -d, 0], 2, 14) ?? END_WALL,
+    end: back, top: boardsTop(px, w, h, cam, back),
     left: end((d, k) => [-d, 2 + 13 * k, 0], 1.6, 9), right: end((d, k) => [9 + d, 2 + 13 * k, 0], 1.6, 9),
   }
+}
+
+// Where the boards at that wall end and what stands behind them begins: the highest of the clear changes going up it. Higher than any boards are
+// it may be the net, which the camera sees before them.
+function boardsTop(px: Uint8ClampedArray, w: number, h: number, cam: Cam, end: number): number {
+  const at = (x: number, z: number) => { const q = shown(cam, [x, -end, z], w / h); return !q || q.x < 0 || q.y < 0 || q.x >= 1 || q.y >= 1 ? null : (Math.floor(q.y * h) * w + Math.floor(q.x * w)) * 4 }
+  const steps: { z: number; by: number }[] = []
+  for (let n = 14; n <= 28; n++) {
+    const z = n / 20, by: number[] = []
+    for (let k = 0; k < 120; k++) { const x = -2 + 13 * k / 119, a = at(x, z - 0.07), b = at(x, z + 0.07); if (a !== null && b !== null) by.push(Math.hypot(px[a] - px[b], px[a + 1] - px[b + 1], px[a + 2] - px[b + 2])) }
+    if (by.length > 60) steps.push({ z, by: middle(by) })
+  }
+  const most = Math.max(0, ...steps.map(s => s.by))
+  return most < 30 ? BOARDS : steps.filter(s => s.by >= most * 0.8).at(-1)!.z
+}
+
+// What the picture shows of the stands behind the far end, for the sides it does not show: how far along the court (the scene's: near, the camera is
+// at the hitter's end) their wall is, up to what height and how far to both sides of the middle it is seen, and how many pieces of it go round the
+// court, 19 m from its middle (the boards at the bottom; of the people above them, three times as many). pieces 0: too little of them is seen.
+export const HALL_R = 19, CROWD = 3
+export function standsOf(cam: Cam, aspect: number, near: boolean, end: number): { y: number; high: number; wide: number; pieces: number } {
+  const y = near ? -end : 18 + end, top = (x: number, z: number) => { const p = shown(cam, [x, y, z], aspect); return !!p && p.y > 0.015 && p.x > 0.015 && p.x < 0.985 }
+  let high = 0, wide = 0
+  while (high < 6 && top(4.5, high + 0.05)) high += 0.05
+  while (wide < 16 && top(4.5 - wide, 1) && top(4.5 + wide, 1)) wide += 0.1
+  // Each piece shows well under all there is, so that the next ones can show something else.
+  return { y, high, wide, pieces: high > 1.6 ? [16, 20, 24].find(n => (Math.PI * HALL_R / n) * 1.6 < wide) ?? 0 : 0 }
+}
+
+// From where to where along the court the boards at a side (x) are in the picture, from the floor up. null: too little of them is seen.
+export function boardsSeen(cam: Cam, aspect: number, x: number): [number, number] | null {
+  const seen = (y: number) => [0, 0.95].every(z => { const p = shown(cam, [x, y, z], aspect); return !!p && p.x > 0.01 && p.x < 0.99 && p.y > 0.01 && p.y < 0.99 })
+  let best: [number, number] | null = null, from: number | null = null
+  for (let i = -150; i <= 331; i++) {
+    const y = i / 10
+    if (i <= 330 && seen(y)) { from ??= y; continue }
+    if (from !== null && y - 0.1 - from > (best ? best[1] - best[0] : 1.5)) best = [from, y - 0.1]
+    from = null
+  }
+  return best
 }
 
 // The colours someone wears, from the frame: the middle of the upper and of the lower body, a little brighter, as the

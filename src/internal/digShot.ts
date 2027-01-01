@@ -158,8 +158,10 @@ export function digOf(s: EyeScene, o: DigIn, rate = 90): Dig {
     const e = V.add(eye(t), [Math.sin(n / 21) * 0.008, 0, Math.sin(n / 26) * 0.007])
     const way = (w: number) => { const u = Math.min(w, o.sec), d = V.sub(ball(u), eye(u)); return [Math.atan2(d[0], d[1]), Math.atan2(d[2], Math.hypot(d[0], d[1]))] }
     const late = [0, 0.01, 0.02, 0.03].map(d => way(t - d)), mean = (i: number) => late.reduce((a, b) => a + b[i], 0) / late.length, still = way(0)
-    const high = to[2] > e0[2] ? ease((t - o.sec + 0.22) / 0.2) : 0, a = still[0] + (mean(0) - still[0]) * (0.86 + 0.14 * high) - 0.06 * (1 - high) / zoom, up = Math.max(-0.76, mean(1) * (mean(1) < 0 ? 0.84 : 0.75 + 0.12 * high) - 0.15 + 0.1 * high - 0.04 * Math.min(1, (zoom - 1) * 2))
-    const knock = shake(after), u = up - 0.016 * knock
+    const high = to[2] > e0[2] ? ease((t - o.sec + 0.22) / 0.2) : 0, a = still[0] + (mean(0) - still[0]) * (0.86 + 0.14 * high) - 0.06 * (1 - high) / zoom, up = Math.max(-0.76, mean(1) * (mean(1) < 0 ? 0.84 : 0.75 + 0.12 * high) - 0.15 + 0.1 * high)
+    // Reserve headroom for the ball as the replay closes in on the block.
+    const pitch = Math.max(up, mean(1) - Math.atan(0.28 / (F * zoom * s.aspect)))
+    const knock = shake(after), u = pitch - 0.016 * knock
     return rolled(lookAt(V.add(e, [0, 0, -0.012 * knock]), V.add(e, [Math.sin(a) * Math.cos(u), Math.cos(a) * Math.cos(u), Math.sin(u) - 0.012 * knock]), F * zoom), 0.02 * knock)
   }
   return { mine, sec: o.sec, end: o.sec + 0.004, lead, touch, cast, squash, ball, eye, arms, cam }

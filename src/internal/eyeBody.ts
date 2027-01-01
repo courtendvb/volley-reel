@@ -6,7 +6,7 @@ import { colour } from './eyeMesh.ts'
 import { shoeOf } from './eyeShoe.ts'
 import type { Figure } from './eyeShot.ts'
 
-export interface Solid { v: Float32Array; i: Uint32Array } // ten numbers to a corner, as a Mesh has; the last: how open it lies (0..1), and 2 more for skin, 4 for what shines
+export interface Solid { v: Float32Array; i: Uint32Array; own?: Int16Array } // ten numbers to a corner, as a Mesh has; the last: how open it lies (0..1), and 2 more for skin, 4 for what shines, 6 for hair. own: see `places`
 
 const SKIN = '#D29A76', HAIR = '#1D1815', PAD = '#1A1B1F', SOCK = '#EEEFED'
 // slack: how little the cloth follows the body; fold: how deep its folds are, metres, and wave how many; hem: sewn double this far up.
@@ -194,6 +194,20 @@ function light(f: Figure, d: Dressed, arms: boolean, rough: boolean): Record<Par
   return made
 }
 
+// Where each corner is on the body at rest (half metres) and how far from the cloth's edge (tenths), four to a corner, its rim's after them: the
+// same in every pose, so what the drawing puts on the cloth and the skin goes along with them.
+const placed = new Map<string, Int16Array>()
+function places(name: PartName, times: number): Int16Array {
+  const key = `${name}/${times}`, had = placed.get(key)
+  if (had) return had
+  const f = fine(name, times), at = spread(f, figureBody().parts[name].rest, 3), out = new Int16Array((f.n + f.rim.length * 2) * 4), whole = (x: number) => Math.round(Math.max(-1, Math.min(1, x)) * 32767)
+  const set = (to: number, i: number, off: number) => { for (let c = 0; c < 3; c++) out[to * 4 + c] = whole(at[i * 3 + c] * SIZE / 2); out[to * 4 + 3] = whole(off * 10) }
+  for (let i = 0; i < f.n; i++) set(i, i, name === 'skin' ? 0.1 : f.keep[i])
+  f.rim.forEach((i, r) => { set(f.n + r * 2, i, 0); set(f.n + r * 2 + 1, i, 0) })
+  placed.set(key, out)
+  return out
+}
+
 // The finer surface of one part in that pose.
 function surface(name: PartName, d: Dressed, times: number): { f: Fine; p: Float64Array; n: Float64Array } {
   const f = fine(name, times), p = spread(f, d.at[name], 3)
@@ -229,27 +243,28 @@ export function solid(o: Figure, cell: number, only?: 0 | 1): Solid {
     let list = [f.tris, f.rimTris.map(i => i + f.n)]
     if (only !== undefined) { const on = (i: number) => f.arm[i < f.n ? i : f.rim[(i - f.n) >> 1]] === (d.held.sides[only] === '_l' ? 1 : 2); list = list.map(l => { const some: number[] = []; for (let t = 0; t < l.length; t += 3) if (on(l[t]) && on(l[t + 1]) && on(l[t + 2])) some.push(l[t], l[t + 1], l[t + 2]); return Uint32Array.from(some) }) }
     const i = new Uint32Array(list[0].length + list[1].length); i.set(list[0]); i.set(list[1], list[0].length)
-    bits.push(only === undefined ? { v: out, i } : packed(out, i))
+    const own = places(name, times)
+    bits.push(only === undefined ? { v: out, i, own } : packed(out, i, own))
   }
   add('skin', SKIN, 1); add('shirt', o.shirt, 0)
   if (only === undefined) {
-    add('shorts', o.shorts, 0); add('hair', HAIR, 0); add('pads', PAD, 0); add('socks', SOCK, 0)
+    add('shorts', o.shorts, 0); add('hair', HAIR, 3); add('pads', PAD, 0); add('socks', SOCK, 0)
     d.held.feet.forEach(({ at, toes, top }, i) => {
       const s = shoeOf(d.held.sides[i] === '_r' ? 1 : -1, close ? 0.009 : 0.014), x = V.cross(toes, top), w = s.v.slice()
       for (let q = 0; q < w.length; q += 10) for (const [b, from] of [[q, at], [q + 3, [0, 0, 0]]] as [number, V3][]) { const [a, c, e] = [w[b], w[b + 1], w[b + 2]]; for (let j = 0; j < 3; j++) w[b + j] = from[j] + x[j] * a + toes[j] * c + top[j] * e }
       bits.push({ v: w, i: s.i })
     })
   }
-  const all: Solid = { v: new Float32Array(bits.reduce((a, b) => a + b.v.length, 0)), i: new Uint32Array(bits.reduce((a, b) => a + b.i.length, 0)) }
+  const long = bits.reduce((a, b) => a + b.v.length, 0), all = { v: new Float32Array(long), i: new Uint32Array(bits.reduce((a, b) => a + b.i.length, 0)), own: new Int16Array(long / 10 * 4) }
   let a = 0, b = 0
-  for (const s of bits) { all.v.set(s.v, a); for (let k = 0; k < s.i.length; k++) all.i[b + k] = s.i[k] + a / 10; a += s.v.length; b += s.i.length }
+  for (const s of bits) { all.v.set(s.v, a); if (s.own) all.own.set(s.own, a / 10 * 4); for (let k = 0; k < s.i.length; k++) all.i[b + k] = s.i[k] + a / 10; a += s.v.length; b += s.i.length }
   return all
 }
 // Only the corners its triangles use.
-function packed(v: Float32Array, i: Uint32Array): Solid {
-  const now = new Map<number, number>(), at = i.map(k => { let n = now.get(k); if (n === undefined) { n = now.size; now.set(k, n) } return n }), out = new Float32Array(now.size * 10)
-  for (const [k, n] of now) out.set(v.subarray(k * 10, k * 10 + 10), n * 10)
-  return { v: out, i: at }
+function packed(v: Float32Array, i: Uint32Array, from: Int16Array): Solid {
+  const now = new Map<number, number>(), at = i.map(k => { let n = now.get(k); if (n === undefined) { n = now.size; now.set(k, n) } return n }), out = new Float32Array(now.size * 10), own = new Int16Array(now.size * 4)
+  for (const [k, n] of now) { out.set(v.subarray(k * 10, k * 10 + 10), n * 10); own.set(from.subarray(k * 4, k * 4 + 4), n * 4) }
+  return { v: out, i: at, own }
 }
 
 // A number printed on the shirt: the cell i of n in the numbers' picture; the corner's colour carries the place in it. It goes along with the cloth:

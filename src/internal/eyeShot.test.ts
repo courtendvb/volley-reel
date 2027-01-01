@@ -1,7 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import { courtCamera, type CourtFit, type Pt } from '../shared/courtGeometry'
-import { camOnWay, camRound, matchCam, onPlane, shown, turned, V, type V3 } from './eyeCam'
-import { ballAtHit, BLOCK_Y, blockersOf, clear, eyeFrame, eyeFrames, eyeScene, flightSeen, handPairs, hitDepth, LEAD, speedTo, vivid, type Figure, type ShotInput } from './eyeShot'
+import { camOnWay, camRound, followHit, lookAt, matchCam, onPlane, shown, turned, V, type V3 } from './eyeCam'
+import { ballAtHit, ballSpin, BLOCK_Y, blockersOf, clear, eyeFrame, eyeFrames, eyeScene, flightSeen, handPairs, hitDepth, LEAD, speedTo, topspin, vivid, type Figure, type ShotInput } from './eyeShot'
+
+it('turns the panels continuously through the hit and block, stopping at reception', () => {
+  const dig = { touch: 0.08, sec: 0.45 }
+  expect(ballSpin(0)).toBe(0)
+  expect(ballSpin(0.04)).toBeCloseTo(1.6)
+  for (const t of [0, dig.touch, dig.sec]) {
+    expect(Math.abs(ballSpin(t + 1e-6, dig) - ballSpin(t - 1e-6, dig))).toBeLessThan(0.0001)
+  }
+  expect(ballSpin(0, dig) - ballSpin(-0.1, dig)).toBeCloseTo(0.7)
+  expect(ballSpin(dig.touch, dig) - ballSpin(0, dig)).toBeCloseTo(3.2)
+  expect(ballSpin(0.6, dig)).toBe(0)
+  expect(ballSpin(0, { ...dig, touch: 0 })).toBeCloseTo(-0.45 * 19)
+})
+
+it('turns the ball over the way it flies, as topspin does', () => {
+  for (const to of [[0, -8, -2], [3, -6, -1], [-4, 5, 0]] as V3[]) {
+    const w = topspin([4, 10, 3], V.add([4, 10, 3], to)), top: V3 = [w[1], -w[0], 0] // how the top of it moves: the axis x up
+    expect(V.len(w)).toBeCloseTo(1)
+    expect(V.dot(top, V.norm([to[0], to[1], 0]))).toBeCloseTo(1)
+  }
+  expect(V.len(topspin([4, 10, 3], [4, 10, 1]))).toBe(1)
+})
+
+it('follows the outgoing ball without snapping back when the flight ends', () => {
+  const cam = lookAt([4, 10, 3], [4, 9, 3], 0.5)
+  const flight = (t: number): V3 | null => t < 0.25 ? [6, 5, 2] : null
+  expect(followHit(cam, flight, 0)).toBe(cam)
+  expect(followHit(cam, () => null, 0.3)).toBe(cam)
+  const end = followHit(cam, flight, 0.248)
+  expect(end.F[0]).toBeGreaterThan(0)
+  expect(end.F[2]).toBeLessThan(0)
+  expect(followHit(cam, flight, 0.5)).toEqual(end)
+})
 
 const corners: CourtFit['corners'] = [{ x: 0.31719, y: 0.34444 }, { x: 0.68958, y: 0.34815 }, { x: 0.21946, y: 0.91630 }, { x: 0.79231, y: 0.92273 }]
 const A = 16 / 9, px = (x: number, y: number): Pt => ({ x: x / 1280, y: y / 720 })

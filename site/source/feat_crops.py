@@ -26,7 +26,7 @@ def crops(M: Path, L: Path) -> dict:
         # What the data puts in
         'data-scoreboard': (M / 'video-settings.jpg', (586, 128, 966, 400)),
         'data-telop': (L / 'after.jpg', (0, 420, 640, 720)),
-        'data-court': (M / 'view-tab.jpg', (98, 12, 554, 270)),
+        'data-court': (M / 'view-tab.jpg', (12, 12, 638, 362)),
         'data-speed': (M / 'video-settings.jpg', (16, 50, 576, 363)),
         # What you add
         'you-annotate': (M / 'objects.jpg', (12, 12, 638, 520)),
@@ -43,10 +43,8 @@ def crops(M: Path, L: Path) -> dict:
     }
 
 
-# Where the English screens sit differently: the Shows tab's video fills the column (the
-# Japanese shot has black bars at the sides), and the Objects toolbar sits a little lower.
+# Where the English screens sit differently: the Objects toolbar sits a little lower.
 EN_BOXES = {
-    'data-court': (12, 12, 638, 362),
     'you-annotate': (12, 12, 638, 600),
 }
 

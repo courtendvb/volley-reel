@@ -9,7 +9,7 @@ CH = [
     ('04-find.html', 'Encontrar jogadas', 'A lista de jogadas, os filtros e a consulta detalhada'),
     ('05-scene.html', 'Cenas e vídeos', 'Organizar clipes por marcador e exportar um MP4'),
     ('06-draw.html', 'Desenhar no vídeo', 'Objetos e texto, tempo, câmera lenta e pausas, cartões de título, slides'),
-    ('07-court.html', 'Sobreposições na quadra', 'Zonas, trajetórias, mapas de calor, cones, distribuição de levantamentos, sobreposições automáticas'),
+    ('07-court.html', 'Sobreposições na quadra', 'O placar, zonas, trajetórias, mapas de calor, distribuição de levantamentos'),
     ('08-data.html', 'Slides de dados e relatórios', 'Slides de dados, modelos, relatório da partida, análise'),
     ('09-compare.html', 'Vídeos de comparação', 'Assistir a dois vídeos lado a lado'),
     ('10-export.html', 'Exportação em detalhes', 'Configurações do vídeo, o que exportar, slides e PDF'),
@@ -473,49 +473,76 @@ def build(shot, site_shot):
 
     B['07-court.html'] = '''
 <h1>7. Sobreposições na quadra</h1>
-<p class="m-lead">Em partidas com a grade ajustada, as posições do arquivo de scout podem ser desenhadas na quadra. As opções ficam na aba <span class="ui">Exibir</span>, abaixo do vídeo. Ela tem duas metades: <span class="ui">Quadra e efeitos</span>, para o que é desenhado na quadra, e <span class="ui">Placar e legendas</span>, para o placar e o resto.</p>
-''' + shot('view-tab', 'A aba Exibir: esta jogada, depois da queda e as tendências do jogador. A configuração da quadra fica recolhida embaixo.', narrow=True) + '''
+<p class="m-lead">As posições do arquivo de scout podem ser desenhadas na quadra do vídeo. O placar e os nomes dos jogadores são ligados e desligados no mesmo lugar: a aba <span class="ui">Exibir</span>, abaixo do vídeo.</p>
+''' + shot('view-tab', 'Esta jogada, na aba Exibir. Os desenhos com ✓ estão agora no vídeo.', narrow=True) + '''
+<h2 id="use">Mostrar e remover</h2>
+<p>Tudo o que dá para mostrar é um desenho pequeno, em três grupos: <span class="ui">Dados da partida</span>, <span class="ui">Esta jogada</span> e <span class="ui">Tendências deste jogador</span>. O número ao lado do grupo diz quantos itens estão no vídeo.</p>
+<ol class="m-steps">
+  <li>Clique num desenho para mostrá-lo no vídeo. Ele ganha um ✓.</li>
+  <li>As opções dele aparecem à direita. As menos usadas ficam recolhidas em <span class="ui">Mais configurações</span>.</li>
+  <li>Para tirar, clique no ✓ do desenho ou em <span class="ui">Remover</span>, à direita.</li>
+</ol>
+<p>Com a aba Exibir aberta, você também pode selecionar um item clicando nele no vídeo.</p>
+
+<h3 id="scope">Mudar só um clipe</h3>
+<p>Normalmente uma mudança vale para todos os clipes do vídeo. Para mudar só um, faça a mudança e escolha <span class="ui">Só este clipe</span> em "A mudança vale para", à direita. Se o clipe está num marcador, abra <span class="ui">Outro alcance</span> para escolher <span class="ui">Todos os clipes deste marcador</span>.</p>
+<p>Dá para escolher o alcance da ondulação na queda, do detalhe de De onde para onde e das tendências do jogador (menos Avaliação por toque e Números por zona). O placar e a legenda do jogador podem ser escondidos num clipe. O resto é igual em todos os clipes.</p>
+<p><span class="ui">Remover o visual próprio deste clipe</span> devolve as sobreposições da quadra desse clipe às opções do vídeo.</p>
+
 <h2 id="prepare">Configuração da quadra</h2>
-<p>Recolhida no fim de <span class="ui">Quadra e efeitos</span>. Depois de ajustada para a partida, quase não é necessária.</p>
-<p>Ajuste os cantos da grade e a <b>Equipe próxima (1º set)</b> (<a href="03-project.html#court">capítulo 3</a>). Se a grade aparece, sua intensidade e seu alcance (quadra inteira, metade de cima ou de baixo) ficam no topo da aba <span class="ui">Exibir</span>. ⚙ muda a cor e a espessura.</p>
+<p>Esta jogada e Tendências deste jogador precisam de uma partida com a grade ajustada. O ajuste fica em <span class="ui">Configuração da quadra</span>, recolhida no fim da aba Exibir. Depois de ajustada para a partida, quase não é necessária.</p>
+<p>Ajuste aqui os cantos da grade e a <b>Equipe próxima (1º set)</b> (<a href="03-project.html#court">capítulo 3</a>).</p>
+
+<h2 id="auto">Dados da partida</h2>
+<p>O placar, as legendas e os outros itens sobre a imagem. Funcionam também sem a quadra ajustada.</p>
+<ul class="dots">
+  <li><b>Placar</b>: pontos e sets antes do rali. A nossa equipe fica à esquerda.</li>
+  <li><b>Legenda do jogador</b>: número, nome, fundamento e avaliação do jogador. O nome pode ser reescrito para todos os vídeos, este vídeo ou este clipe.</li>
+  <li><b>Números do jogador</b>: percentuais como os de pontos e de erros do jogador.</li>
+  <li><b>Velocidade do saque</b>: marque o golpe do saque e o toque do receptor na aba <span class="ui">Corrigir dados</span> para mostrar a velocidade média.</li>
+  <li><b>Evolução do placar</b>: qual equipe ganhou cada um dos últimos 10 pontos.</li>
+  <li><b>Rotação</b>: os seis jogadores de cada equipe numa quadra pequena, a equipe próxima embaixo.</li>
+  <li><b>Prob. vit.</b>: a chance de a equipe analisada ganhar o set, como número e linha que se movem a cada toque. Coloque a posição em <span class="ui">Base da imagem, largura total (monitor)</span> para mostrar a linha do set inteiro na base da imagem, com uma linha vertical no momento atual. Com o monitor, marque <span class="ui">Mostrar a variação perto da jogada</span> em <span class="ui">Mais configurações</span> para ver cada variação acima do jogador que tocou na bola (em partidas com grade da quadra). O <a href="08-data.html#winprob">capítulo 8</a> explica os números.</li>
+  <li><b>Número do clipe</b>: o lugar do clipe no marcador, como 2 / 5.</li>
+  <li><b>Nome do marcador</b>: o nome que você deu ao marcador, durante o clipe inteiro.</li>
+</ul>
+<p>Selecione um desenho para mudar a posição e o tamanho à direita. O design e as cores mudam em <span class="ui">Configurações do vídeo</span> (<a href="10-export.html">capítulo 10</a>).</p>
 
 <h2 id="one">Esta jogada</h2>
-<p>O que é desenhado para a jogada selecionada na lista ou na cena.</p>
+<p>O que é desenhado na quadra para a jogada selecionada na lista ou na cena. Só aparece o que serve para essa jogada.</p>
 <ul class="dots">
-  <li><b>Zona</b>: a zona de início em verde e a de fim em vermelho, unidas por uma seta. Dá para mostrar subzonas ou os pontos clicados no scout.</li>
-  <li><b>Efeito no ponto de queda</b>: um efeito, como um anel que se abre, onde o saque ou o ataque cai. Ajuste o momento à bola no vídeo.</li>
-  <li><b>Avaliação</b>: com uma recepção ou defesa selecionada, o símbolo da avaliação (# + ! − / =) aparece colorido sobre o lugar do toque, por cerca de 3 segundos a partir dele.</li>
-  <li><b>Depois da queda</b>: <b>Selo de resultado</b> mostra um ícone do resultado (estrela para ace ou ponto, xis para erro, escudo para bloqueado). <b>Colorir pelo resultado</b> colore a trajetória.</li>
+  <li><b>De onde para onde</b>: a zona de início em verde e a de fim em vermelho, unidas por uma seta. <b>Detalhe</b> troca para subzonas ou para os pontos clicados no scout. Em <span class="ui">Mais configurações</span>, escolha se aparece um ícone do resultado após a queda (estrela para ace ou ponto, xis para erro, escudo para bloqueado) e se a trajetória ganha a cor do resultado.</li>
+  <li><b>Ondulação na queda</b>: um efeito, como um anel que se abre, onde o saque ou o ataque cai. Se não coincidir com a bola no vídeo, ajuste os segundos em <span class="ui">Mais configurações</span>.</li>
+  <li><b>Aproximar do jogador</b>: dá zoom no jogador só em torno do toque. O placar e a legenda mantêm o tamanho.</li>
+  <li><b>Trajetória do levantamento</b>: com um levantamento ou ataque selecionado, a bola real do levantamento, repetida ao longo da trajetória. Leva alguns segundos para aparecer e não funciona quando a câmera se move.</li>
+  <li><b>Posição do levantamento</b>: com um ataque selecionado, um S onde foi feito o levantamento anterior.</li>
+  <li><b>Símbolo de avaliação</b>: com uma recepção ou defesa selecionada, o símbolo (# + ! − / =) colorido sobre o lugar do toque, por cerca de 3 segundos a partir dele.</li>
+  <li><b>Grade</b>: linhas que dividem a quadra em zonas. Dá para mudar o alcance (quadra inteira, metade de cima ou de baixo), a intensidade, a cor e a espessura.</li>
+  <li><b>Áreas de avaliação da recepção</b>: cores no chão que mostram onde um passe é # e onde é +. Elas são definidas em <span class="ui">Áreas de recepção</span>, nas configurações.</li>
 </ul>
 ''' + site_shot('court-zone.jpg', 'A zona de início (verde) e a de fim (vermelho) de um ataque, unidas por uma seta.') + site_shot('court-flight.jpg', 'A trajetória de um ataque, da altura do golpe até onde caiu.') + '''
 <h2 id="all">Tendências deste jogador</h2>
-<p>Com um saque, ataque, levantamento, recepção ou defesa selecionado, as jogadas desse jogador em todas as partidas são desenhadas juntas. Saque, ataque, levantamento, e recepção e defesa guardam cada um as próprias opções. <b>Jogadas</b> escolhe todas as partidas, ou só esta partida, cena, marcador ou rali.</p>
+<p>As jogadas do jogador selecionado em todas as partidas, desenhadas juntas. Saque, ataque, levantamento, e recepção e defesa guardam cada um as próprias opções. Quando há algo ligado, <b>Jogadas</b> aparece abaixo dos desenhos: escolha todas as partidas, só esta partida, cena, marcador ou rali, ou só os resultados da busca.</p>
+''' + shot('view-tendencies', 'Tendências deste jogador com o mapa de calor ligado. Há um ataque selecionado, então aparece o que serve para um ataque.', narrow=True) + '''
 <div class="m-scroll"><table class="m-table">
-  <thead><tr><th>Sobreposição</th><th>O que mostra</th></tr></thead>
+  <thead><tr><th>Sobreposição</th><th>Jogada selecionada</th><th>O que mostra</th></tr></thead>
   <tbody>
-    <tr><td>Mapa de calor</td><td>Para onde o jogador bateu, pela força da cor. Clique na quadra para listar os cinco mais próximos.</td></tr>
-    <tr><td>Trajetórias de saque</td><td>Todos os saques do jogador voam junto com o selecionado.</td></tr>
-    <tr><td>Pontos de queda</td><td>Os pontos de queda como pontinhos. Clique num ponto para ir à jogada.</td></tr>
-    <tr><td>Cones</td><td>Cinco direções abertas a partir do ponto de ataque, com a parte de cada uma.</td></tr>
-    <tr><td>Gráfico</td><td>O gráfico de direções do jogador, colorido pelo resultado, num canto.</td></tr>
-    <tr><td>Avaliação no toque</td><td>Com uma recepção ou defesa selecionada, as recepções (defesas) do jogador em todas as partidas como símbolos de avaliação no lugar do toque.</td></tr>
-    <tr><td>Avaliação por zona</td><td>A parte de # e + de cada zona e a contagem de cada símbolo, no chão: mais verde quando a parte é maior, mais vermelho quando é menor. Separado por <b>Onde foi jogada</b> (a zona do toque: áreas fortes e fracas) ou <b>De onde veio</b> (a zona de onde saiu o saque, mostrada do outro lado). Defesas sempre vão pelo lugar onde foram jogadas.</td></tr>
-    <tr><td>Filtros</td><td>Para os dois acima. Recepções pelo tipo de <b>saque</b> (em suspensão, flutuante em suspensão, flutuante); defesas pelo <b>toque no bloqueio</b> (deixadas de fora, como padrão; ou incluídas, ou só as tocadas) e pelo <b>golpe do ataque</b> (ataques fortes, ou largadas e golpes leves). Toque no bloqueio é o bloqueio da própria equipe lançado logo antes da defesa.</td></tr>
-    <tr><td>Distribuição de levantamentos</td><td>Com um levantamento ou o ataque seguinte selecionado, para onde esse levantador distribuiu naquela rotação, na quadra ou como gráfico.</td></tr>
+    <tr><td>Mapa de calor</td><td>Saque, ataque</td><td>Onde a bola mais cai, em cores. Clique nele no vídeo para listar as cinco mais próximas.</td></tr>
+    <tr><td>Trajetórias de saque</td><td>Saque</td><td>Todos os saques do jogador voam junto com o selecionado.</td></tr>
+    <tr><td>Pontos de queda</td><td>Saque, ataque</td><td>Cada queda como um pontinho. Clique num ponto para ir à jogada.</td></tr>
+    <tr><td>Percentual por direção</td><td>Ataque</td><td>Cinco direções abertas a partir do ponto de ataque, com o percentual de cada uma. Conta as jogadas com o mesmo código de ataque.</td></tr>
+    <tr><td>Gráfico de trajetórias</td><td>Saque, ataque</td><td>As direções do jogador vistas de cima, coloridas pelo resultado, num canto.</td></tr>
+    <tr><td>Gráfico de distribuição</td><td>Ataque, levantamento</td><td>Para quem esse levantador levantou nesta rotação, num gráfico no canto.</td></tr>
+    <tr><td>Distribuição na quadra</td><td>Ataque, levantamento</td><td>A mesma distribuição desenhada na própria quadra.</td></tr>
+    <tr><td>Avaliação por toque</td><td>Recepção, defesa</td><td>As recepções (defesas) do jogador em todas as partidas como símbolos de avaliação no lugar do toque.</td></tr>
+    <tr><td>Números por zona</td><td>Recepção, defesa</td><td>O percentual de # e + de cada zona e a contagem de cada símbolo, no chão: mais verde quando é maior, mais vermelho quando é menor. As recepções são separadas por <b>Onde foi jogada</b> (áreas fortes e fracas) ou <b>De onde veio</b> (mostrado do outro lado). Defesas sempre vão pelo lugar onde foram jogadas.</td></tr>
   </tbody>
 </table></div>
-''' + site_shot('court-serve.jpg', 'As trajetórias de saque de um jogador com um mapa de calor das quedas.') + site_shot('court-cones.jpg', 'Cinco cones a partir do ponto de ataque de um atacante, com as partes.') + '''
-<h2 id="auto">Sobreposições automáticas</h2>
-<p>Em <span class="ui">Placar e legendas</span>, escolha o que aparece nos clipes. <b>Vídeo inteiro</b> vale para todos os clipes do vídeo, e <b>Este clipe</b> só para o selecionado.</p>
-<ul class="dots">
-  <li><b>Placar</b>: pontos e sets antes do rali. A nossa equipe fica à esquerda.</li>
-  <li><b>Legenda</b>: número, nome, fundamento e avaliação do jogador. O nome pode ser reescrito para todos os vídeos, este vídeo ou este clipe.</li>
-  <li><b>Sobreposições de análise</b>: se "Esta jogada" e "Tendências deste jogador" aparecem naquele clipe.</li>
-  <li><b>Velocidade do saque</b>: marque o golpe do saque e o toque do receptor na aba <span class="ui">Corrigir dados</span> para mostrar a velocidade média.</li>
-  <li><b>Rotação</b>: os seis jogadores de cada equipe numa quadra pequena, a equipe próxima embaixo.</li>
-  <li><b>Prob. vit.</b>: a chance de a equipe analisada ganhar o set, como número e linha que se movem a cada toque. Coloque a posição em <span class="ui">Base da imagem, largura total (monitor)</span> nas configurações do vídeo para mostrar a linha do set inteiro na base da imagem, com uma linha vertical no momento atual. Com o monitor, marque <span class="ui">Mostrar a variação perto da jogada</span> para ver cada variação acima do jogador que tocou na bola (em partidas com grade da quadra). O <a href="08-data.html#winprob">capítulo 8</a> explica os números.</li>
-</ul>
-<p>A aba decide se aparecem. Lugar, tamanho, design e cores mudam em <span class="ui">Configurações do vídeo</span> (<a href="10-export.html">capítulo 10</a>).</p>
+<p>Avaliação por toque e Números por zona podem ser filtrados ao lado de Jogadas. Recepções pelo tipo de <b>saque</b> (em suspensão, flutuante em suspensão, flutuante); defesas pelo <b>toque no bloqueio</b> (deixadas de fora, como padrão; ou incluídas, ou só as tocadas) e pelo <b>golpe do ataque</b> (ataques fortes, ou largadas e golpes leves). Toque no bloqueio é o bloqueio da própria equipe lançado logo antes da defesa.</p>
+<p>Para tirar tudo de uma vez, clique em <span class="ui">Tirar todas as tendências deste jogador</span>.</p>
+''' + site_shot('court-serve.jpg', 'As trajetórias de saque de um jogador com um mapa de calor das quedas.') + site_shot('court-cones.jpg', 'Cinco direções a partir do ponto de ataque de um atacante, com os percentuais.') + '''
+<h2 id="save">Salvar e exportar</h2>
+<p>O que você vê sobre o vídeo sai igual na exportação.</p>
 <p>As opções da aba Exibir são salvas com cada vídeo.</p>
 '''
 

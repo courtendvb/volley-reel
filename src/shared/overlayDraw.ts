@@ -279,27 +279,45 @@ export function drawLineup(ctx: Ctx, W: number, H: number, d: LineupData, s: Ove
 // where it took the point, dark where the other did, so a run reads as a band of one color. The latest
 // one is outlined. Halfway up a side it stands as a column, one point under the other. Tiles are straight
 // in the looks without a slant. A board with no point yet keeps its empty tiles.
+// s.whole: all of the set's points in smaller tiles, the column folded into two strips. The room is that of
+// a set to 25-23 (the fifth: 15-13) from the first rally on, so that its length tells nothing of how the set
+// ends; a longer set adds tiles, and the plate is made smaller only where it would leave the picture.
 export function drawProgress(ctx: Ctx, W: number, H: number, d: ScoreboardData, s: OverlaySettings['progress'], theme: LookTheme, at?: At): void {
-  const points = d.points
-  if (!points) return
-  const k = (H / 720) * s.scale, L = lookOf(theme, k), light = paleplates(theme), column = s.anchor[0] === 'm'
-  const codeFont = font((column ? 14 : 16) * k)
+  if (!d.points) return
+  const whole = !!s.whole, points = whole ? d.points : d.points.slice(-PROGRESS_POINTS), column = s.anchor[0] === 'm'
+  const slots = whole ? Math.max(d.setsL + d.setsR === 4 ? 28 : 48, points.length) : PROGRESS_POINTS
+  const strips = whole && column ? 2 : 1, rows = Math.ceil(slots / strips) // rows: the places along a strip
+  // At 720p and 100%: the tile, its lean and its step, the numbers, the codes, a row's height and the way between its two lines.
+  const z = whole
+    ? column ? { tw: 27, th: 15, cut: 5, step: 16.5, num: 12, code: 12, h: 0, rowY: 0 } : { tw: 19, th: 22, cut: 4.5, step: 20.5, num: 12, code: 14, h: 58, rowY: 24 }
+    : column ? { tw: 46, th: 27.5, cut: 11, step: 29.5, num: 16, code: 14, h: 0, rowY: 0 } : { tw: 30, th: 30, cut: 7, step: 32, num: 16, code: 16, h: 76, rowY: 32 }
+  let k = (H / 720) * s.scale
+  if (whole && !column) {
+    ctx.save()
+    lookOf(theme, k).begin(ctx)
+    const codes = Math.max(measure(ctx, d.left, font(z.code * k), 0), measure(ctx, d.right, font(z.code * k), 0))
+    ctx.restore()
+    k *= Math.min(1, (W - H * 0.05) / (codes + (62 + z.step * rows) * k)) // 62: the ends, the lean and the space after the codes
+  }
+  const L = lookOf(theme, k), light = paleplates(theme)
+  const codeFont = font(z.code * k)
   ctx.save()
   L.begin(ctx)
   const codeL = measure(ctx, d.left, codeFont, 0), codeR = measure(ctx, d.right, codeFont, 0)
-  const tw = (column ? 46 : 30) * k, th = (column ? 27.5 : 30) * k, cut = L.cut((column ? 11 : 7) * k), step = (column ? 29.5 : 32) * k
+  const tw = z.tw * k, th = z.th * k, cut = L.cut(z.cut * k), step = z.step * k
   const slant = L.cut(18 * k), pad = 20 * k
   // A column: its two halves, as wide as the longer code. A row: the codes, then the tiles, leaning with the plate.
-  const half = Math.max(tw + 8 * k, codeL + 8 * k, codeR + 8 * k), rowY = 32 * k
-  const h = column ? 36 * k + step * PROGRESS_POINTS : 76 * k, lean = slant * rowY / h
+  const half = Math.max(tw + 8 * k, codeL + 8 * k, codeR + 8 * k), rowY = z.rowY * k
+  const h = column ? 36 * k + step * rows : z.h * k, lean = slant * rowY / h
   const x0 = pad + lean + Math.max(codeL, codeR) + 12 * k
-  const w = column ? half * 2 + 16 * k : x0 + step * PROGRESS_POINTS + pad
+  const strip = half * 2 + 10 * k // from one strip to the next
+  const w = column ? half * 2 + strip * (strips - 1) + 16 * k : x0 + step * rows + pad
   const spot = at ? at(w, h) : place(s.anchor, w, h, W, H)
   if (!spot) { ctx.restore(); return }
   const { x, y } = spot
   L.shape(ctx, 'plate', x, y, w, h, column ? {} : { tl: slant, br: slant }, { l: true, r: true })
   const centre = (side: 'L' | 'R', i: number): [number, number] => column
-    ? [x + w / 2 + (side === 'L' ? -half / 2 : half / 2), y + 32 * k + step * (i + 0.5)]
+    ? [x + 8 * k + strip * Math.floor(i / rows) + (side === 'L' ? half / 2 : half * 1.5), y + 32 * k + step * (i % rows + 0.5)]
     : [x + x0 + step * (i + 0.5) + (side === 'L' ? lean / 2 : -lean / 2), y + h / 2 + (side === 'L' ? -rowY / 2 : rowY / 2)]
   const tile = (cx: number, cy: number, grow: number, color: string) => {
     const a = tw / 2 + grow, b = th / 2 + grow, c = (cut / 2) * (b / (th / 2))
@@ -308,8 +326,10 @@ export function drawProgress(ctx: Ctx, W: number, H: number, d: ScoreboardData, 
   L.texts(ctx)
   ctx.textBaseline = 'middle'
   if (column) {
-    text(ctx, d.left, centre('L', 0)[0] - codeL / 2, y + 17 * k, codeFont, L.text, 0)
-    text(ctx, d.right, centre('R', 0)[0] - codeR / 2, y + 17 * k, codeFont, L.sub, 0)
+    for (let i = 0; i < strips; i++) {
+      text(ctx, d.left, centre('L', i * rows)[0] - codeL / 2, y + 17 * k, codeFont, L.text, 0)
+      text(ctx, d.right, centre('R', i * rows)[0] - codeR / 2, y + 17 * k, codeFont, L.sub, 0)
+    }
   } else {
     text(ctx, d.left, x + pad + lean, centre('L', 0)[1], codeFont, L.text, 0)
     text(ctx, d.right, x + pad, centre('R', 0)[1], codeFont, L.sub, 0)
@@ -318,16 +338,16 @@ export function drawProgress(ctx: Ctx, W: number, H: number, d: ScoreboardData, 
   // Without team colors ours takes the accent and the other white (dark on pale plates), as in the lineup.
   const fill = { L: d.colorL ?? theme.accent, R: d.colorR ?? (light ? '#444444' : '#FFFFFF') }
   const empty = light ? '#E4E4E4' : theme.look === 'float' ? 'rgba(0,0,0,0.35)' : mix(theme.base, '#FFFFFF', 0.1)
-  for (let i = 0; i < PROGRESS_POINTS; i++) {
+  for (let i = 0; i < rows * strips; i++) {
     const p = points[i]
     for (const side of ['L', 'R'] as const) if (p?.side !== side) tile(...centre(side, i), 0, empty)
   }
   // The latest last, so that its outline lies over its neighbours.
-  points.slice(0, PROGRESS_POINTS).forEach((p, i, all) => {
+  points.forEach((p, i, all) => {
     const [cx, cy] = centre(p.side, i), last = i === all.length - 1, color = fill[p.side]
-    if (last) { tile(cx, cy, 4 * k, light ? '#111111' : '#FFFFFF'); tile(cx, cy, 1.5 * k, light ? '#FFFFFF' : theme.base) }
+    if (last) { tile(cx, cy, (whole ? 3 : 4) * k, light ? '#111111' : '#FFFFFF'); tile(cx, cy, (whole ? 1 : 1.5) * k, light ? '#FFFFFF' : theme.base) }
     tile(cx, cy, 0, color)
-    const f = font((last ? 18 : 16) * k), n = String(p.n)
+    const f = font((last ? z.num * 1.125 : z.num) * k), n = String(p.n)
     text(ctx, n, cx - measure(ctx, n, f, 0) / 2, cy + 1 * k, f, onColor(color), 0)
   })
   ctx.restore()
@@ -650,6 +670,19 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     drawWinMonitor(ctx, W, H, p.monitor, o.winMonitor, monitorClear(W, H, o, taken))
   }
   if (p.scoreboard) drawScoreboard(ctx, W, H, p.scoreboard, o.scoreboard, theme, stack(o.scoreboard.anchor, rest, b => { sb = { ...b, anchor: o.scoreboard.anchor } }), o.scoreboard.pulse ? p.pulse : 0)
+  // The whole set's row reaches over the corners of its edge: it takes the edge itself (beyond a scoreboard there), and the
+  // other parts stand beyond it, so that it stays put while they come and go. Over the monitor's band it comes after them.
+  const pa = o.progress.anchor, edge = (['l', 'c', 'r'] as const).map(c => `${pa[0]}${c}` as Anchor)
+  const wide = !!p.progress?.points && !!o.progress.whole && pa[0] !== 'm', overBand = pa[0] === 'b' && winForm(o) === 'monitor'
+  const wideRow = (from: number) => {
+    const taken = Math.max(from, ...edge.map(a => used[a] ?? 0))
+    if (taken) used[pa] = taken
+    part = 'progress'
+    drawProgress(ctx, W, H, p.progress!, o.progress, theme, stack(pa, rest))
+    for (const a of edge) used[a] = used[pa]
+    last = null // nothing hangs from the scoreboard past the row
+  }
+  if (wide && !overBand) wideRow(0)
   if (p.lineup) {
     part = 'lineup'
     const board = sb as (Box & { anchor: Anchor }) | null
@@ -668,7 +701,9 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
   part = 'clipCount'
   if (p.count && !one) drawClipCount(ctx, W, H, shown(p.count), o.clipCount, theme, stack(o.clipCount.anchor, rest))
   part = 'progress'
-  if (p.progress) {
+  if (wide) {
+    if (overBand) wideRow(H * MONITOR_BAND * o.winMonitor.scale - H * 0.025 + gap)
+  } else if (p.progress) {
     // Over the band of the win probability's monitor, whose line would run behind it.
     const a = o.progress.anchor
     if (a[0] === 'b' && winForm(o) === 'monitor') used[a] = Math.max(used[a] ?? 0, H * MONITOR_BAND * o.winMonitor.scale - H * 0.025)
@@ -676,7 +711,9 @@ export function drawParts(ctx: Ctx, W: number, H: number, p: ScreenParts, o: Ove
     else {
       // The column reaches far up and down its side: it keeps between the parts in the side's corners (the lineup
       // under the scoreboard), a little smaller where it has to, and beside the figures when they stand there too.
-      const m = H * 0.025, end = (c: Anchor) => (used[c] === undefined ? m : m + used[c]! + gap)
+      // The serve speed comes up later on top of its corner's parts: its room is kept, unless it joins the caption.
+      const sp = o.serveSpeed, room = (c: Anchor) => (sp.enabled && sp.anchor === c && o.playerCaption.anchor !== c ? 50 * (H / 720) * sp.scale + gap : 0)
+      const m = H * 0.025, end = (c: Anchor) => (used[c] === undefined ? m : m + used[c]! + gap) + room(c)
       const top = end(`t${a[1]}` as Anchor), band = winForm(o) === 'monitor' ? H * MONITOR_BAND * o.winMonitor.scale + gap : 0
       const bottom = H - Math.max(end(`b${a[1]}` as Anchor), band)
       const f = figs as Box | null, inward = f && o.figures.anchor === a ? f.w + gap : 0

@@ -2395,6 +2395,8 @@ export const EN: Record<string, string> = {
   "得点経過の位置": "Score progress position",
   "得点経過のサイズ": "Score progress size",
   "そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります": "The last 10 points before the rally, as tiles in the color of the team that took each. At the middle left or right it stands upright",
+  "セット全部の点を出す": "Show the whole set",
+  "セットの最初の点から、数字を小さくして全部並べます。横は画面の幅いっぱい、縦は 2 列になります": "Every point from the start of the set, in smaller numbers. A row takes the width of the picture; upright it is two columns",
   "ローテーション（6人の並び）": "Rotation (the six on court)",
   "ローテーションの位置": "Rotation position",
   "ローテーションのサイズ": "Rotation size",

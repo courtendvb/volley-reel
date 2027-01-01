@@ -23,7 +23,7 @@ export const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上�
 // The standalone figures can also sit halfway up a side.
 export const SIDE_ANCHORS: [Anchor, string][] = [['ml', t('中央左')], ['mr', t('中央右')], ...ANCHORS]
 // Made-up points for the sample of the score progress, for a clip at the start of a set.
-const POINTS_SAMPLE: BoardPoint[] = [['R', 6], ['R', 7], ['L', 9], ['L', 10], ['R', 8], ['R', 9], ['R', 10], ['L', 11], ['L', 12], ['R', 11]].map(([side, n]) => ({ side, n }) as BoardPoint)
+const POINTS_SAMPLE = [...'LLRLRLLRLRRLLRRLLRRRLLR'].map((side, i, all) => ({ side, n: all.slice(0, i + 1).filter(x => x === side).length }) as BoardPoint)
 const PREVIEW_W = 560, PREVIEW_H = 315
 
 // The tabs, from what shapes the whole video down to its parts; the colors and design last.
@@ -203,7 +203,9 @@ export function OverlayDialog({ settings: s, onChange, onTheme, themeOwn, onThem
               {part('serveSpeed', t('サーブ速度'), [t('サーブ速度の位置'), t('サーブ速度のサイズ')], t('ヒットとタッチを打ったサーブに、タッチのコマから出ます'))}
               <span className="field-label">{t('補助の表示')}</span>
               <section><div className="filter-row" title={t('設定の「レセプションの定義」を、レセプションする側のコートの床に出します（この動画のすべて。コートを合わせた試合で）')}>{check(t('レセプション範囲'), s.reception.enabled, v => set('reception', { enabled: v }))}</div></section>
-              {part('progress', t('得点経過'), [t('得点経過の位置'), t('得点経過のサイズ')], t('そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります'))}
+              {part('progress', t('得点経過'), [t('得点経過の位置'), t('得点経過のサイズ')], t('そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります'),
+                <div className="filter-row indent" title={t('セットの最初の点から、数字を小さくして全部並べます。横は画面の幅いっぱい、縦は 2 列になります')}>
+                  {check(t('セット全部の点を出す'), !!s.progress.whole, v => set('progress', { whole: v || undefined }))}</div>)}
               {part('lineup', t('ローテーション（6人の並び）'), [t('ローテーションの位置'), t('ローテーションのサイズ')], t('両チームのコート上の6人を、小さなコートに背番号で出します。左が自チーム（スコアボードと同じ並び）'))}
               <section>
                 <div className="filter-row" title={winForm(s) === 'monitor' ? t('そのセットの最初から最後までの勝率を、画面の下に重ねた白い線で出し、今の位置を赤い縦線で追います（大きさ 100% で画面の下 4 分の 1）') : t('自チーム（対象チーム）がそのセットを取る確率と、そのセットの線を、ボールに触るたびに伸ばして出します（分析の「勝率の推移」と同じ計算）')}>

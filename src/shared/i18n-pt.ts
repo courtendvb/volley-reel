@@ -2389,6 +2389,8 @@ export const PT: Record<string, string> = {
   "得点経過の位置": "Posição da evolução do placar",
   "得点経過のサイズ": "Tamanho da evolução do placar",
   "そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります": "Os últimos 10 pontos antes do rali, em blocos da cor do time que fez cada um. No meio à esquerda ou à direita fica na vertical",
+  "セット全部の点を出す": "Mostrar o set inteiro",
+  "セットの最初の点から、数字を小さくして全部並べます。横は画面の幅いっぱい、縦は 2 列になります": "Todos os pontos desde o início do set, com números menores. Na horizontal ocupa a largura da imagem; na vertical são duas colunas",
   "ローテーション（6人の並び）": "Rotação (os seis em quadra)",
   "ローテーションの位置": "Posição da rotação",
   "ローテーションのサイズ": "Tamanho da rotação",

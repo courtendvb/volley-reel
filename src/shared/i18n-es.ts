@@ -2390,6 +2390,8 @@ export const ES: Record<string, string> = {
   "得点経過の位置": "Posición de la evolución del marcador",
   "得点経過のサイズ": "Tamaño de la evolución del marcador",
   "そのラリーの前までの直近 10 点を、取ったチームの色のマスで並べます。中央左・中央右に置くと縦になります": "Los últimos 10 puntos antes de la jugada, en casillas del color del equipo que ganó cada uno. En el centro a la izquierda o a la derecha se muestra en vertical",
+  "セット全部の点を出す": "Mostrar todo el set",
+  "セットの最初の点から、数字を小さくして全部並べます。横は画面の幅いっぱい、縦は 2 列になります": "Todos los puntos desde el inicio del set, con números más pequeños. En horizontal ocupa el ancho de la imagen; en vertical son dos columnas",
   "ローテーション（6人の並び）": "Rotación (los seis en cancha)",
   "ローテーションの位置": "Posición de la rotación",
   "ローテーションのサイズ": "Tamaño de la rotación",

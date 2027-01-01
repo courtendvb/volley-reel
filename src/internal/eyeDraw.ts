@@ -5,7 +5,7 @@ import { t } from '../shared/i18n'
 import { camOnWay, camRound, followHit, ease, lookAt, turned, V, type Cam, type V3 } from './eyeCam.ts'
 import type { Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
-import { ball as ballMesh, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
+import { ball as ballMesh, ballScale, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
 import { rolled, type Cast, type Dig, type DigFrame } from './digShot.ts'
 import { BALL, ballSpin, BLOCK_Y, flying, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
 
@@ -58,20 +58,27 @@ float wall=K.a>.5?0.:1.3;t=mix(t,B,off*max(smoothstep(edge.z,edge.w+wall,P.x),sm
 if(K.a>.1&&K.a<.4)t=mix(t,B,smoothstep(.55,.95,P.z)*off);
 if(K.a>.6){vec2 in2=smoothstep(vec2(.1,-1.4),vec2(.7,-.1),P.xy)*smoothstep(vec2(8.9,17.9),vec2(8.3,17.3),P.xy);
 if(has>.5&&lit>0.&&in2.x*in2.y>0.&&past<=0.){vec3 m=pow(textureLod(tex,c,5.6).rgb,vec3(2.2));float a=dot(t,vec3(.3,.6,.1)),b=dot(m,vec3(.3,.6,.1));t=mix(t,m,lit*in2.x*in2.y*smoothstep(.97,.74,a/max(b,.001)));}
-float s=0.;for(int i=0;i<24;i++){if(shade[i].w<=0.)continue;float d=length(P.xy-shade[i].xy)/shade[i].z;s=max(s,shade[i].w*exp(-d*d*1.6));}t*=1.-s*.75*lit;t*=1.-.5*lit*hid(P,.03,.45);
+vec2 post=vec2(abs(P.x-4.5)-5.5,P.y-9.);float s=.48*exp(-35.*dot(post,post));for(int i=0;i<24;i++){if(shade[i].w<=0.)continue;float d=length(P.xy-shade[i].xy)/shade[i].z;s=max(s,shade[i].w*exp(-d*d*1.6));}t*=1.-s*.75*lit;t*=1.-.5*lit*hid(P,.03,.45);
 if(P.y<6.4){float x=step(-.03,P.x)*step(P.x,9.03),y=step(-.03,P.y);float l=max(max(ln(P.x,.028),ln(P.x-9.,.028))*y,max(ln(P.y,.028),ln(P.y-6.,.028))*x);t=mix(t,vec3(.80)*(1.-s*.6*lit),l*.9);}
 if(lit>0.){vec4 g=textureLod(glass,gl_FragCoord.xy/size,2.2)*.4+textureLod(glass,gl_FragCoord.xy/size,3.6)*.6;float r=.07+.42*pow(1.-max(-view.z,0.),3.);t=mix(t,pow(g.rgb/max(g.a,.01),vec3(2.2)),g.a*r*lit);}
 if(lane>0.){vec2 a=way.xy-from.xy,b=way.zw-from.xy,p=P.xy-from.xy;float da=(a.x*p.y-a.y*p.x)/length(a),db=-(b.x*p.y-b.y*p.x)/length(b);t=mix(t,vec3(.05,.80,.62),smoothstep(-.02,.10,da)*smoothstep(-.02,.10,db)*step(P.y,8.6)*smoothstep(-.6,.2,P.y)*.55*lane);}}
 o=vec4(pow(t,vec3(1./2.2)),1.);}`
 const BODY = `${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
+uniform vec4 contactBall;
 float grain(vec3 p){vec3 q=abs(fract(p*165.)-.5);return q.x+q.y+q.z-.75;}
 void main(){vec3 n=normalize(N),v=normalize(C-P);if(dot(n,v)<0.&&dot(n,v)>-.2)n=normalize(n-v*dot(n,v)*1.02);float kind=floor(K.a*.5+.001),open=clamp(K.a-kind*2.,0.,1.);vec3 c=pow(K.rgb,vec3(2.2));
 float near=smoothstep(3.5,1.2,length(C-P));if(kind<.5)c*=1.+grain(P)*.12*near;
-o=vec4(pow(lit(c,n,v,open,kind,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
+vec3 light=lit(c,n,v,open,kind,hid(P+n*.02,.018,.10));
+if(contactBall.w>0.){
+  vec3 toBall=contactBall.xyz-P;
+  float occlusion=(1.-smoothstep(.09,.22,length(toBall)))*smoothstep(-.35,.5,dot(n,normalize(toBall)));
+  light*=1.-.53*occlusion;
+}
+o=vec4(pow(light,vec3(1./2.2)),1.);}`
 // The ball: on each of its six sides three panels, the middle one yellow, with a seam between them.
 const BALL_LOOK = `// The ball, 18 panels: six blue bands shaped like an S, which meet three at a time at four places, like a pinwheel's arms; between them four
 // rounded yellow triangles, each of three panels. All angles in degrees on the ball.
-uniform float spin;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
+uniform float spin,compression;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
 // A band's own measure, its middle at 0: along it (it ends at 54.7 either way), and across.
 vec2 along(vec3 q,float s){return degrees(vec2(atan((q.x+s*q.y)*.70711,s*q.z),asin(clamp((s*q.y-q.x)*.70711,-1.,1.))));}
 float edge(float a){float t=clamp(a/60.,-1.,1.);return 15.19+t*(20.85+t*(-14.92+t*(-57.23+t*(9.86+t*30.70))));}
@@ -97,6 +104,9 @@ float px=length(fwidth(q)),fine=smoothstep(.022,.008,px),e=max(.0035,px*.7),w=px
 vec3 t=normalize(abs(q.z)<.9?cross(q,vec3(0.,0.,1.)):cross(q,vec3(1.,0.,0.))),u=cross(q,t);float h=high(q,fine);
 vec3 m=normalize(M*(q-t*(high(normalize(q+t*e),fine)-h)/e-u*(high(normalize(q+u*e),fine)-h)/e));m=m*sc-cross(sv,m)*ss+sv*dot(sv,m)*(1.-sc);if(dot(m,v)<.02)m=normalize(m+v*(.02-dot(m,v)));
 float k=(navy(normalize(q+(t+u)*w))+navy(normalize(q+(t-u)*w))+navy(normalize(q-(t+u)*w))+navy(normalize(q-(t-u)*w)))*.25; // softened over a dot
+// Transform the lighting normal by the inverse scale without sliding the panels.
+vec3 axis=normalize(vec3(.12,.62,.78));
+m=normalize(m+axis*dot(axis,m)*compression);
 Spot s=spot(q);float hide=hid(P+n0*.02,.018,.10),sun=smoothstep(-.1,.8,dot(m,L))*(1.-.8*hide);
 vec3 c=mix(mix(vec3(1.30,.72,.006),vec3(1.,.63,.003),sun),vec3(.020,.004,.185),k); // yellow goes warmer where it is dark
 c*=mix(mix(.80,.55,k),1.,smoothstep(0.,.9+px*57.,s.seam))*mix(.82,1.,smoothstep(0.,.7+px*57.,s.rim));
@@ -323,6 +333,7 @@ export class EyeDrawer {
   private use(p: WebGLProgram, c: Cam) {
     const gl = this.gl
     gl.useProgram(p)
+    if (p === this.progs.body) gl.uniform4f(this.loc(p, 'contactBall'), 0, 0, 0, 0)
     for (const [k, v] of [['C', c.C], ['R', c.R], ['D', c.D], ['F', c.F]] as const) gl.uniform3fv(this.loc(p, k), v)
     gl.uniform2f(this.loc(p, 'f'), c.f, c.f * this.w / this.h)
     gl.uniform1f(this.loc(p, 'flip'), 1); gl.uniform4f(this.loc(p, 'lean'), 0, 0, 0, 0); gl.uniform1f(this.loc(p, 'under'), 1); gl.uniform1i(this.loc(p, 'taps'), this.taps); gl.uniform1f(this.loc(p, 'moment'), this.moment)
@@ -345,10 +356,12 @@ export class EyeDrawer {
     this.taps = rough ? 10 : 20; this.moment = rough ? (this.moment + 1) % 16 : 0
     const swing = o.swing ?? 0, me = cast?.me ?? hitter(s, s.shirt, s.shorts, swing), gap = s.gap, side = (d: number | null) => (d === null ? [4.2, 6.5] : [d + 0.05, d + 0.5]), blocks = cast?.blocks ?? s.blockers.map(b => b.figure)
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    const { axial, radial, compression } = ballScale(o.dig?.squash(t0) ?? 0)
     const ballAs = (m: Mesh) => { // flattened a little where it is hit
       ballMesh(m, o.ball!, this.fine ? 24 : 12)
-      const q = o.dig?.squash(t0) ?? 0, d = o.dig ? V.norm([0.12, 0.62, 0.78]) : null
-      if (d && q > 0.02) for (let i = 0; i < m.length; i += 10) { const v: V3 = [m[i] - o.ball![0], m[i + 1] - o.ball![1], m[i + 2] - o.ball![2]], along = V.dot(v, d), side = V.sub(v, V.mul(d, along)), w = V.add(V.mul(d, along * (1 - 0.15 * q)), V.mul(side, 1 + 0.065 * q)); for (let j = 0; j < 3; j++) m[i + j] = o.ball![j] + w[j] }
+      if (!compression) return
+      const d = V.norm([0.12, 0.62, 0.78])
+      for (let i = 0; i < m.length; i += 10) { const v: V3 = [m[i] - o.ball![0], m[i + 1] - o.ball![1], m[i + 2] - o.ball![2]], along = V.dot(v, d), side = V.sub(v, V.mul(d, along)), w = V.add(V.mul(d, along * axial), V.mul(side, radial)); for (let j = 0; j < 3; j++) m[i + j] = o.ball![j] + w[j] }
     }
     if (cast) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.dark.buf); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT)
@@ -370,7 +383,7 @@ export class EyeDrawer {
       this.unused.clear()
     }
     const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) { if (cast) this.stoop(body, cast, f); this.draw(this.body(f, close)) } }
-    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), ballSpin(t0, o.dig)); this.once(ballAs) }
+    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), ballSpin(t0, o.dig)); gl.uniform1f(this.loc(ball, 'compression'), compression); this.once(ballAs) }
     if (o.figures) { // the floor's shine
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glass.buf); gl.viewport(0, 0, this.glass.w, this.glass.h)
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -447,6 +460,7 @@ export class EyeDrawer {
     if (o.dig && !o.self) { // their own arms
       const mine = o.dig.arms(t0)
       this.use(body, cam); gl.uniform1f(this.loc(body, 'under'), 0)
+      if (o.ball) gl.uniform4f(this.loc(body, 'contactBall'), ...o.ball, 1)
       for (const i of [0, 1] as const) { const b = this.upload(solid(mine, !this.fine ? 0.03 : rough ? 0.018 : 0.012, i)); this.draw(b); this.free(b) }
     }
     if (o.figures && (o.me || o.arm) && !o.dig) {

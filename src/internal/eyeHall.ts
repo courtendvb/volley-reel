@@ -46,6 +46,23 @@ export function withoutNet(px: Uint8ClampedArray, w: number, h: number, cam: Cam
     const i = (y * w + x) * 4
     for (let k = 0; k < 3; k++) out[i + k] = px[i + k] + (c[k] * gain[k] - px[i + k]) * a
   }
+  // A photographed post would otherwise stretch across the floor when seen from the side.
+  // Bridge its narrow strip horizontally so the boards and court colours stay at the same height.
+  for (const x of [-1, 10]) {
+    const top = shown(cam, [x, 9, net + 0.17], A), base = shown(cam, [x, 9, -0.06], A), side = shown(cam, [x + 0.36, 9, 0], A)
+    if (!top || !base || !side || base.y <= top.y) continue
+    const width = Math.ceil(Math.abs(side.x - base.x) * w)
+    for (let y = Math.max(0, Math.floor(top.y * h)); y < Math.min(h, base.y * h); y++) {
+      const mid = Math.round(w * (top.x + (base.x - top.x) * (y / h - top.y) / (base.y - top.y)))
+      const left = mid - width, right = mid + width
+      if (left < 0 || right >= w) continue
+      const row = y * w * 4
+      for (let j = left + 1; j < right; j++) {
+        const a = (j - left) / (right - left)
+        for (let k = 0; k < 3; k++) out[row + j * 4 + k] = out[row + left * 4 + k] * (1 - a) + out[row + right * 4 + k] * a
+      }
+    }
+  }
   return out
 }
 

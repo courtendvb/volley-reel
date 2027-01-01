@@ -28,6 +28,20 @@ describe('the empty hall', () => {
     const mid = shown(cam, [4.5, 5, 0], A)!, i = (Math.floor(mid.y * H) * W + Math.floor(mid.x * W)) * 4
     expect(got[i]).toBeGreaterThan(180)
   })
+  it('removes the photographed posts without changing the source frame', () => {
+    const px = paint(false)
+    const indices = [-1, 10].map(x => {
+      const p = shown(cam, [x, 9, 0.55], A)!
+      const i = (Math.floor(p.y * H) * W + Math.floor(p.x * W)) * 4
+      px.fill(0, i, i + 3)
+      return i
+    })
+    const got = withoutNet(px, W, H, cam, 2.43)
+    for (const i of indices) {
+      expect(px[i]).toBe(0)
+      expect(got[i]).toBeGreaterThan(150)
+    }
+  })
   it('finds where the floor ends, and says none where it goes on', () => {
     const at = wallsOf(paint(false), W, H, cam)
     expect(at.end).toBeCloseTo(5, 0)

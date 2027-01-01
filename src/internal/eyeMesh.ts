@@ -36,6 +36,13 @@ export function joint(a: V3, b: V3, l1: number, l2: number, to: V3): V3 {
 export const BALL = 0.105 // metres
 export const ball = (m: Mesh, at: V3, fine: number): void => limb(m, at, V.add(at, [0, 0, 0.0002]), BALL, BALL, [1, 1, 1, 1], fine * 4) // its panels are the shader's
 
+// The normal scales inversely to the shape. Keep the ball's panel coordinates on the original sphere.
+export function ballScale(squash: number) {
+  const amount = squash > 0.02 ? squash : 0
+  const axial = 1 - 0.15 * amount, radial = 1 + 0.065 * amount
+  return { axial, radial, compression: radial / axial - 1 }
+}
+
 // The net's bands and antennas; the mesh itself is one sheet, drawn by its own shader.
 export function tapes(m: Mesh, net: number, fine: number): void {
   const white = colour('#F4F4F2'), low = net - 1
@@ -47,6 +54,16 @@ export function tapes(m: Mesh, net: number, fine: number): void {
   band(-0.35, 9.35, low, low + 0.05)
   for (const x of [0, 9]) {
     band(x - 0.025, x + 0.025, low + 0.05, net - 0.07, 0.008)
+    // Connect both tapes to the post beyond the sideline, leaving the antenna clear.
+    const sign = x ? 1 : -1, post = x + sign, edge = x + sign * 0.35
+    band(edge - 0.008, edge + 0.008, low, net)
+    const pad = colour('#192941'), steel = colour('#A2ACB5')
+    limb(m, [post, 9, 0.115], [post, 9, 1.91], 0.115, 0.115, pad, fine)
+    limb(m, [post, 9, 1.94], [post, 9, net + 0.08], 0.043, 0.043, steel, fine)
+    for (const z of [net - 0.035, low + 0.025]) {
+      limb(m, [edge, 9, z], [post, 9, z], 0.007, 0.007, white, 8)
+      limb(m, [post, 9, z - 0.02], [post, 9, z + 0.02], z < 2 ? 0.119 : 0.05, z < 2 ? 0.119 : 0.05, pad, fine)
+    }
     const a = x ? x + 0.03 : -0.03
     for (let i = 0; i < 18; i++) limb(m, [a, 9.02, low + i * 0.1], [a, 9.02, low + 0.1 + i * 0.1], 0.006, 0.006, colour(i % 2 ? '#F4F4F2' : '#D8232A'), Math.max(6, fine >> 1))
   }

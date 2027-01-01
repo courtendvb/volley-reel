@@ -59,6 +59,7 @@ export interface SmokeOpts {
   win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   marks?: boolean // the circles that follow the passers and the blockers: a serve's and an attack's clip on screen, then exported with a hold
+  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; boards?: { tab: string; wait?: string; sec?: number; score?: string; code?: string; marks?: [string, number][]; time?: number; open?: string }[]; shots: { fp: string; time: number; hands: [number, number][]; heads?: [number, number][]; left?: boolean; play?: boolean; board?: boolean; dig?: { side: string; time: number; at: [number, number] }; out?: string; stop?: boolean }[] } // 打つ瞬間の目線, or with dig ディグの目線, in the トラッキング page
   marksTimes?: number // with marks: the two clips this many times over, for how a long video holds up
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -226,6 +227,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.win) return smokeWin(res, opts.exportTo)
     if (opts.marks) return smokeMarks(res, opts)
+    if (opts.eye) return smokeEye(opts.eye)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
     if (opts.maximize) return smokeMaximize(res)
@@ -1826,6 +1828,129 @@ export function installSmoke(h: SmokeHost): void {
       rally: { state: latest.current.exportState?.status, message: latest.current.exportState?.message, size: [job.width, job.height], playedSec: dur,
         holds: it.kind === 'clip' ? it.timing?.holds ?? [] : [], layers: it.kind === 'clip' ? it.layers.map(l => [+(l.from ?? 0).toFixed(2), +(l.to ?? dur).toFixed(2), !!l.screen]) : [] },
       stopSet: { playId: stopSet.play.id, rallyId: stopSet.play.rallyId } }
+  }
+
+  // 図を描く from a tab of 「トラッキング」: pressed at what is on screen, the drawing seen, then closed back to the page.
+  const smokeBoard = async (name: string) => {
+    const t0 = performance.now(), press = await waitFor(() => document.querySelector<HTMLButtonElement>('.tracking-page .to-board:not(:disabled)'), 10000, 'to-board')
+    press.click()
+    const said = () => document.querySelector('.tracking-page .to-board + .error')?.textContent
+    await waitFor(() => document.querySelector('.report-board') || said(), 60000, 'the drawing')
+    const ms = Math.round(performance.now() - t0), error = said()
+    if (error) return { name, error }
+    await sleep(700); await api.smokeShot!(`board-${name}.png`)
+    ;[...document.querySelectorAll<HTMLButtonElement>('.report-board button')].find(b => b.textContent?.trim() === t('完了'))!.click()
+    await sleep(2500); await api.smokeShot!(`board-${name}-report.png`)
+    const kept = latest.current.settings?.reportSaved?.[0]
+    ;[...document.querySelectorAll<HTMLButtonElement>('.modal-backdrop button')].filter(b => b.textContent?.trim() === t('閉じる')).at(-1)!.click()
+    await waitFor(() => !document.querySelector('.modal-backdrop') || null, 5000, 'back on the page')
+    const block = kept?.template.pages.flat().at(-1), list = block ? JSON.parse(kept!.content[block.id]) as { fill?: string; doll: { pose: string; at: [number, number]; face: number; lift?: number } }[] : []
+    return { name, ms, report: kept?.name, title: block?.title, parts: kept?.template.pages.flat().length, dolls: list.map(a => `${a.doll.pose} ${a.doll.at.map(v => v.toFixed(1)).join(',')} ${a.doll.face} ${a.doll.lift?.toFixed(2) ?? ''} ${a.fill}`) }
+  }
+
+  const smokeEye = async ({ fit, offsetSec, shots, boards }: NonNullable<SmokeOpts['eye']>) => {
+    const m = (await api.getProject())!.matches[0]
+    await api.setMatchCourt(m.id, fit); await api.setMatchOffset(m.id, offsetSec)
+    await loadProject(await api.getProject())
+    const button = (says: string, within = '') => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(b => b.textContent?.trim() === says && !b.disabled) ?? null
+    ;(await waitFor(() => button(t('トラッキング')), 20000, 'tracking button')).click()
+    ;(await waitFor(() => button(t('アタックの目線'), '.tracking-page'), 20000, 'attack tab')).click()
+    const seen: Record<string, unknown>[] = []
+    for (const [i, b] of (boards ?? []).entries()) {
+      ;(await waitFor(() => button(t(b.tab), '.tracking-page .stage-tabs'), 20000, () => `tab: ${document.querySelector('.tracking-page .stage-tabs')?.innerHTML}`)).click(); await sleep(500)
+      if (b.wait) { button(t(b.wait))?.click(); await sleep((b.sec ?? 60) * 1000); button(t('中止'))?.click(); await sleep(1500) }
+      if (b.code) {
+        ;[...document.querySelectorAll<HTMLButtonElement>('.track-bar button')].filter(x => x.textContent?.startsWith(t('すべて {0}', '').trim())).at(-1)?.click()
+        await sleep(300)
+        let found = false
+        for (const row of [...document.querySelectorAll<HTMLElement>('.track-row')].filter(r => r.textContent?.includes(b.score!))) { row.click(); await sleep(150); if ((found = document.querySelector('.track-who code')?.textContent === b.code)) break }
+        if (!found) throw new Error(`no row for ${b.code}`)
+        const video = await waitFor(() => { const v = document.querySelector<HTMLVideoElement>('.track-video video'); return v && v.readyState >= 2 && !v.seeking ? v : null }, 20000, 'video')
+        await sleep(600)
+        for (const [says, time] of b.marks ?? []) { video.currentTime = time; await sleep(700); button(t(says))!.click(); await sleep(500) }
+        if (b.time !== undefined) { video.currentTime = b.time; await sleep(700) }
+      } else if (b.open) { document.querySelector<HTMLElement>(b.open)!.click(); await sleep(2500) }
+      await api.smokeShot!(`board-${i}-page.png`)
+      seen.push(await smokeBoard(String(i)))
+    }
+    if (boards) (button(t('アタックの目線'), '.tracking-page'))!.click()
+    for (const [i, shot] of shots.entries()) {
+      button(t(shot.dig ? 'ディグの目線' : 'アタックの目線'), '.tracking-page .stage-tabs')?.click(); await sleep(300)
+      const plays = latest.current.results.map(r => r.play), dug = (n: number) => { const q = plays[n + 1]?.skill === 'B' && plays[n + 1].side !== plays[n].side ? plays[n + 2] : plays[n + 1]; return q?.skill === 'D' && q.side !== plays[n].side }
+      const hitBy = /\|([*a])\d\d[A-Z]/.exec(shot.fp)![1], side = shot.dig?.side ?? hitBy, at = plays.filter((p, n) => p.skill === 'A' && p.side === hitBy && (!shot.dig || dug(n))).findIndex(p => p.fingerprint === shot.fp)
+      const who = await waitFor(() => document.querySelector<HTMLSelectElement>('.set-tracking .track-bar select'), 5000, 'who')
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(who, side); who.dispatchEvent(new Event('change', { bubbles: true }))
+      await sleep(200)
+      const row = document.querySelectorAll<HTMLElement>('.track-row')[at]
+      if (!row) throw new Error(`no row for ${shot.fp}`)
+      row.click(); await sleep(300) // the one before is gone
+      const video = await waitFor(() => { const v = document.querySelector<HTMLVideoElement>('.eye-video video'); return v && v.readyState >= 2 && !v.seeking ? v : null }, 20000, 'video')
+      const first = video.currentTime
+      await sleep(300)
+      video.currentTime = shot.time
+      await waitFor(() => (!video.seeking && Math.abs(video.currentTime - shot.time) < 0.02) || null, 20000, 'the frame')
+      await sleep(500)
+      await api.smokeShot!(`eye-${i}-frame.png`)
+      const svg = document.querySelector<SVGSVGElement>('.eye-video svg[viewBox]')!, r = svg.getBoundingClientRect(), whole = video.getBoundingClientRect()
+      for (const [x, y] of shot.hands) {
+        const where = { clientX: whole.left + x * whole.width, clientY: whole.top + y * whole.height, bubbles: true, pointerId: 1, button: 0, isPrimary: true }
+        if (where.clientX < r.left || where.clientX > r.right || where.clientY < r.top || where.clientY > r.bottom) throw new Error(`a hand of ${shot.fp} is off the part shown`)
+        svg.setPointerCapture = () => {} // a made-up pointer can't be captured
+        svg.dispatchEvent(new PointerEvent('pointerdown', where)); svg.dispatchEvent(new PointerEvent('pointerup', where))
+        await sleep(120)
+      }
+      if (shot.dig) {
+        ;(await waitFor(() => button(t('次へ：受けた瞬間'), '.eye-edit'), 90000, 'next')).click(); await sleep(600)
+        video.currentTime = shot.dig.time + 0.004
+        await waitFor(() => (!video.seeking && Math.abs(video.currentTime - shot.dig!.time) < 0.02) || null, 20000, 'the frame of the dig'); await sleep(500)
+        await api.smokeShot!(`eye-${i}-dig.png`)
+        const on = document.querySelector<SVGSVGElement>('.eye-video svg[viewBox]')!, v = video.getBoundingClientRect(), where = { clientX: v.left + shot.dig.at[0] * v.width, clientY: v.top + shot.dig.at[1] * v.height, bubbles: true, pointerId: 1, button: 0, isPrimary: true }
+        on.setPointerCapture = () => {}
+        on.dispatchEvent(new PointerEvent('pointerdown', where)); on.dispatchEvent(new PointerEvent('pointerup', where))
+      }
+      const t0 = performance.now(), make = await waitFor(() => button(t('動画を作る')), 90000, () => `make: ${document.querySelector('.eye-edit')?.textContent}`)
+      const wait = Math.round(performance.now() - t0)
+      for (const [x, y] of shot.heads ?? []) { // the nearest head there
+        const to = { clientX: whole.left + x * whole.width, clientY: whole.top + y * whole.height }
+        const from = [...document.querySelectorAll('.eye-head')].map(e => { const b = e.getBoundingClientRect(); return { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 } }).sort((a, b) => Math.abs(a.clientX - to.clientX) - Math.abs(b.clientX - to.clientX))[0]
+        const as = { bubbles: true, pointerId: 1, button: 0, isPrimary: true }
+        svg.hasPointerCapture = () => true
+        svg.dispatchEvent(new PointerEvent('pointerdown', { ...from, ...as })); await sleep(50)
+        svg.dispatchEvent(new PointerEvent('pointermove', { ...to, ...as })); await sleep(50)
+        svg.dispatchEvent(new PointerEvent('pointerup', { ...to, ...as })); await sleep(150)
+      }
+      if (shot.left) { const hand = [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].at(-1)!; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(hand, 'L'); hand.dispatchEvent(new Event('change', { bubbles: true })) }
+      await sleep(1200)
+      await api.smokeShot!(`eye-${i}-marks.png`)
+      const got: Record<string, unknown> = { fp: shot.fp, first, time: shot.time, wait, numbers: [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].map(s => s.value) }
+      if (shot.board) got.board = await smokeBoard(`eye-${i}`)
+      if (shot.play) {
+        const t0 = performance.now(), gaps: number[] = [], shots = shot.dig ? [3300, 5300, 6000, 8200, 10000, 11900] : [3500, 7000, 9500], stop = () => button(t('止める'), '.eye-edit')
+        button(t('プレビュー'), '.eye-edit')!.click()
+        await waitFor(stop, 5000, 'the preview')
+        if (shot.dig) { await sleep(300); await waitFor(() => !document.querySelector('.eye-edit')!.textContent!.includes(t('プレビューを準備しています…')) || null, 60000, 'the preview ready'); got.ready = Math.round(performance.now() - t0) }
+        const t1 = performance.now()
+        for (let last = performance.now(); stop();) { // how smoothly it goes
+          await new Promise(done => requestAnimationFrame(done))
+          const now = performance.now(); gaps.push(now - last)
+          if (shots.length && now - t1 > shots[0]) { await api.smokeShot!(`eye-${i}-play-${shots.shift()}.png`) }
+          last = performance.now()
+          if (now - t1 > 60000) throw new Error('the preview does not end')
+        }
+        got.played = { ms: Math.round(performance.now() - t1), frames: gaps.length, slow: gaps.filter(g => g > 60).map(Math.round) }
+      }
+      if (shot.out) {
+        await api.smokeNextSave!(shot.out)
+        const t1 = performance.now()
+        make.click()
+        if (shot.stop) { (await waitFor(() => button(t('中止'), '.eye-edit'), 10000, 'stop')).click(); await waitFor(() => button(t('動画を作る')), 20000, 'stopped') }
+        else await waitFor(() => button(t('フォルダを開く')) ?? document.querySelector('.eye-edit .error'), 600000, 'the video')
+        got.made = Math.round(performance.now() - t1); got.error = document.querySelector('.eye-edit .error')?.textContent
+        await api.smokeShot!(`eye-${i}-done.png`)
+      }
+      seen.push(got)
+    }
+    return { eye: seen }
   }
 
   const smokeZoom = async (fitJson: string, exportTo?: string, ball?: boolean) => {

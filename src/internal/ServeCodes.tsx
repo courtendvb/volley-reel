@@ -6,8 +6,10 @@ import type { ReportMatch } from '../shared/report'
 import type { MarkPatch } from '../shared/serveMark'
 import type { Match, Play } from '../shared/types'
 import { readPath, scoutSpot, serveFix, serveItems, servesHaveClicks, serveValues, type ServeEdit, type ServeItem } from './serveRead.ts'
-import { START_ZONES } from './serveStart.ts'
+import { START_ZONES, startU, validStart } from './serveStart.ts'
 import { spotIn, validPlace, zoneOfSpot, type CodeFix, type Spot } from './setPlace.ts'
+import { boardTitle } from './DrawBoard'
+import { onFloor, type Act } from './toBoard.ts'
 import { HalfCourt, TrackVideo, useKeys } from './TrackStage'
 import { useReceptionRows } from './useReceptionSpots.ts'
 import { useServeReads } from './useServeReads.ts'
@@ -78,6 +80,8 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
   const hit = v?.hit ?? (item ? scout(item) : 0), touch = v?.touch ?? hit + 1
   const path = item ? readPath(item, mine || undefined) : null
   const serverNear = !item || !match.court || nearSide(match.court, item.play) === item.play.side
+  const stood = v && (v.startU ?? (validStart(v.start) ? startU(v.start) : null)) // where the server is, along their end line
+  const acts: Act[] = [{ time: hit, near: serverNear, pose: 'serve', at: typeof stood === 'number' ? onFloor({ u: stood, v: -0.02 }, serverNear) : null }, { time: touch, near, pose: 'receive', at: spot && onFloor(spot, near) }]
   const put = (s: Spot) => { if (item) edit(item, { zone: zoneOfSpot(s), spot: s }) }
   const time = (i: ServeItem, sec: number | undefined, own: boolean) => <td className={`num${own ? ' mine' : ''}`}>{sec === undefined ? <span className="track-none">–</span> : signed(sec - scout(i))}</td>
   const read = fps.filter(x => reads[x] !== undefined).length
@@ -131,7 +135,8 @@ export function ServeCodes({ m, match, onFix }: { m: ReportMatch; match: Match; 
           <div className="track-stage">
             <TrackVideo key={match.id} match={match} play={fp(item)} moment={at === 'hit' ? hit : touch} from={hit - BEFORE} to={touch + AFTER} near={near} spot={spot}
               says={{ play: t('サーブからレセプションまでを再生 / 止める (Space)') }} onSpot={put} onNow={x => { now.current = x }}
-              moments={[{ label: t('ヒット'), time: hit, now: at === 'hit', go: () => setAt('hit') }, { label: t('タッチ'), time: touch, now: at === 'touch', go: () => setAt('touch') }]} />
+              moments={[{ label: t('ヒット'), time: hit, now: at === 'hit', go: () => setAt('hit') }, { label: t('タッチ'), time: touch, now: at === 'touch', go: () => setAt('touch') }]}
+              drawn={{ m, title: boardTitle(item.play, `${t('サーブ')} ${name(item.play)} → ${name(item.reception)}`), acts }} />
             <div className="track-edit">
               <HalfCourt near={near} spot={spot} label={t('レセプションの位置')} onSpot={put} />
               <div className="track-fields">

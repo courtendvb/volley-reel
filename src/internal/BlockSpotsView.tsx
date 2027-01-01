@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { attackRefsPick, type AnalysisPick } from '../shared/analysisPick'
+import { nearSide } from '../shared/courtGeometry'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
+import { boardTitle, DrawBoard } from './DrawBoard'
 import { NetLine } from './BlockNet'
-import { blockTargets, defenderX, type BlockPlayer, type BlockState } from './blockSpots.ts'
+import { blockTargets, defenderX, type BlockPlayer, type BlockRow, type BlockState } from './blockSpots.ts'
 
 // 「トラッキング」 › ブロック: a match's attacks, and where along the net the blockers
 // were, read from the video (blockJob.ts). The reading is a guess: a row opens its two pictures, so a
@@ -13,7 +15,7 @@ import { blockTargets, defenderX, type BlockPlayer, type BlockState } from './bl
 type Which = 'ours' | 'theirs' | 'both'
 const EMPTY: BlockState = { rows: [], excluded: [], running: null }
 
-function Picture({ matchId, time, players, caption }: { matchId: string; time: number; players: BlockPlayer[]; caption: string }) {
+function Picture({ matchId, time, players, caption, children }: { matchId: string; time: number; players: BlockPlayer[]; caption: string; children?: ReactNode }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let gone = false
@@ -31,6 +33,7 @@ function Picture({ matchId, time, players, caption }: { matchId: string; time: n
           </svg>
         )}
       </div>
+      {children}
     </figure>
   )
 }
@@ -78,6 +81,13 @@ export function BlockSpots({ m, match, roles, onPick }: {
   const exclude = (fp: string, on: boolean) => {
     setState(s => ({ ...s, excluded: on ? [...s.excluded, fp] : s.excluded.filter(x => x !== fp) }))
     void window.api.blockSpotsExclude(id, fp, on).catch(e => setError(String(e)))
+  }
+
+  // Both pictures' moments: the set, and the hit the block goes up to.
+  const draw = (r: BlockRow, time: number, what: string) => {
+    const near = !!match.court && nearSide(match.court, r) === r.side
+    return <DrawBoard match={match} time={() => time} drawn={{ m, title: boardTitle(r, `${what} ${name(r.side, r.attacker)}`), acts: [{ time: r.setTime, near, pose: 'set' }, { time: r.blockTime, near, pose: 'spike' }],
+      ...(time === r.blockTime ? { fixed: r.block.map(p => ({ near: !near, at: [p.across, near ? 9.5 : 8.5] as [number, number], pose: 'block' as const, lift: 0.45 })) } : {}) }} />
   }
 
   // Where the left, middle and right blocker stand at the set on average, by defending side.
@@ -131,8 +141,8 @@ export function BlockSpots({ m, match, roles, onPick }: {
                 <tr key={`${r.fp}|open`}>
                   <td colSpan={8}>
                     <div className="block-pictures">
-                      <Picture matchId={id} time={r.setTime} players={r.set} caption={t('トス時')} />
-                      <Picture matchId={id} time={r.blockTime} players={r.block} caption={t('ブロック')} />
+                      <Picture matchId={id} time={r.setTime} players={r.set} caption={t('トス時')}>{draw(r, r.setTime, t('トス時'))}</Picture>
+                      <Picture matchId={id} time={r.blockTime} players={r.block} caption={t('ブロック')}>{draw(r, r.blockTime, t('ブロック'))}</Picture>
                     </div>
                     {play && <button onClick={() => { const pick = attackRefsPick([{ m: id, p: play }]); if (pick) onPick(pick, t('ブロック位置')) }}>{t('このアタックを動画で見る')}</button>}
                   </td>

@@ -4,26 +4,30 @@ import type { AnalysisPick } from '../shared/analysisPick'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
+import { BoardWay } from './DrawBoard'
 import { BlockSpots } from './BlockSpotsView'
+import { Eye } from './EyeView'
 import { askReading } from './readAsked'
 import { ReceptionSpots } from './ReceptionSpotsView'
 import { ServeCodes, type OnFix } from './ServeCodes'
 import { SetTempo } from './SetTempoView'
+import type { TrackedBoard } from './toBoard.ts'
 
 // 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
-// checked against it and written back over the scout's codes. アタック is still to come.
+// checked against it and written back over the scout's codes. アタックの目線 and ディグの目線 make a video of what the hitter or the digger saw instead.
 
-const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
+const TABS = ['serve', 'reception', 'set', 'attack', 'block', 'dig'] as const
 type Tab = (typeof TABS)[number]
-const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタック', block: 'ブロック' }
+const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタックの目線', block: 'ブロック', dig: 'ディグの目線' }
 
-export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix }: {
+export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix, onDraw }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>
   ourCodes: string[] // the target team's codes
   roles?: Record<string, PlayerRole> // the positions set by hand
   first: string | null // the match open in the workspace
   onClose: () => void
   onPick: (p: AnalysisPick, label: string) => void // show these plays in the play list
+  onDraw: (b: TrackedBoard) => void // go over to the report's court drawing with this on it
   onFix: OnFix // corrections to a match's codes, and serve marks; false: not written
 }) {
   useEffect(askReading, []) // from here on the video is read
@@ -32,7 +36,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   useEffect(() => {
     const no = () => false
     void Promise.all([window.api.receptionAvailable().catch(no), window.api.setTempoAvailable().catch(no), window.api.blockSpotsAvailable().catch(no)])
-      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block }))
+      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block, attack: true, dig: true }))
   }, [])
   const [asked, setTab] = useState<Tab>('set')
   const tab = has?.[asked] ? asked : TABS.find(x => has?.[x])
@@ -59,7 +63,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
         <div className="stage-tabs analysis-tabs" role="tablist">
           {TABS.map(x => (
             <button key={x} role="tab" aria-selected={x === tab} className={x === tab ? 'on' : ''} disabled={!has?.[x]} onClick={() => setTab(x)}
-              title={x === 'attack' ? t('準備中です') : has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
+              title={has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
           ))}
         </div>
         <span className="spacer" />
@@ -68,15 +72,17 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
           {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>}
       </div>
-      <div className="tracking-body">
+      <BoardWay.Provider value={onDraw}><div className="tracking-body">
         {!m || !match ? <p className="muted">{t('DVW / VSM のある試合がありません')}</p>
           : has && !tab ? <p className="muted">{t('このパソコンでは使えません')}</p>
           : tab === 'set' ? <SetTempo key={m.id} m={m} match={match} onPick={onPick} onFix={onFix} />
           : tab === 'serve' ? <ServeCodes key={m.id} m={m} match={match} onFix={onFix} />
+          : tab === 'attack' ? <Eye key={`eye${m.id}`} m={m} match={match} roles={roles} />
+          : tab === 'dig' ? <Eye key={`dig${m.id}`} m={m} match={match} roles={roles} digs />
           : tab === 'block' ? <BlockSpots key={m.id} m={m} match={match} roles={roles} onPick={onPick} />
           : tab === 'reception' ? (ours.length ? <ReceptionSpots list={ours} matches={matches} roles={roles} /> : <p className="muted">{t('設定で対象チームを決めると、その試合のレセプションを読み取れます')}</p>)
           : null}
-      </div>
+      </div></BoardWay.Provider>
     </main>
   )
 }

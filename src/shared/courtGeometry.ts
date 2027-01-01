@@ -123,8 +123,21 @@ export function courtQuad(corners: CourtFit['corners'], part: CourtPart): [[numb
 // floor shows, u and v as court units and z in metres. Null when the corners can't tell (seen
 // straight from above, say), and then there is no height to show.
 export function courtCamera(corners: readonly [Pt, Pt, Pt, Pt], w: number, h: number): ((u: number, v: number, z: number) => Pt) | null {
-  const cx = w / 2, cy = h / 2
-  const H = homography(corners.map(p => ({ x: p.x - cx, y: p.y - cy })) as [Pt, Pt, Pt, Pt])
+  const pose = courtPose(corners, w, h)
+  if (!pose) return null
+  const { f, r1, r2, r3, t } = pose
+  return (u, v, z) => {
+    const p = [0, 1, 2].map(i => r1[i] * u * COURT_W + r2[i] * v * COURT_L + r3[i] * z + t[i])
+    return { x: (p[0] / p[2]) * f + w / 2, y: (p[1] / p[2]) * f + h / 2 }
+  }
+}
+
+// That camera itself: its focal length in pixels, and where a point X, Y, Z metres (across, far to near, up) is before
+// it, r1 X + r2 Y + r3 Z + t (right, down, ahead). Fitted corners are never exact, so the axes are not quite square to
+// each other: what is worked back from the picture must go through the full inverse.
+export interface CourtPose { f: number; r1: number[]; r2: number[]; r3: number[]; t: number[] }
+export function courtPose(corners: readonly [Pt, Pt, Pt, Pt], w: number, h: number): CourtPose | null {
+  const H = homography(corners.map(p => ({ x: p.x - w / 2, y: p.y - h / 2 })) as [Pt, Pt, Pt, Pt])
   // The floor's two axes in metres; rotated into the camera they are the same length and square.
   const c1 = [H.a / COURT_W, H.d / COURT_W, H.g / COURT_W], c2 = [H.b / COURT_L, H.e / COURT_L, H.h / COURT_L], c3 = [H.c, H.f, 1]
   const f2 = (c1[0] ** 2 + c1[1] ** 2 - c2[0] ** 2 - c2[1] ** 2) / (c2[2] ** 2 - c1[2] ** 2)
@@ -133,12 +146,8 @@ export function courtCamera(corners: readonly [Pt, Pt, Pt, Pt], w: number, h: nu
   const a = inCam(c1), b = inCam(c2), t0 = inCam(c3), s = 1 / Math.hypot(...a)
   const r1 = a.map(x => x * s), r2 = b.map(x => x * s), t = t0.map(x => x * s)
   const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]]
-  const show = (u: number, v: number, z: number, up: number): Pt => {
-    const p = [0, 1, 2].map(i => r1[i] * u * COURT_W + r2[i] * v * COURT_L + r3[i] * z * up + t[i])
-    return { x: (p[0] / p[2]) * f + cx, y: (p[1] / p[2]) * f + cy }
-  }
-  const up = show(0.5, 0.5, 2, 1).y < show(0.5, 0.5, 0, 1).y ? 1 : -1 // up goes up the picture
-  return (u, v, z) => show(u, v, z, up)
+  const y = (z: number) => { const p = [1, 2].map(i => r1[i] * COURT_W / 2 + r2[i] * COURT_L / 2 + r3[i] * z + t[i]); return p[0] / p[1] }
+  return { f, r1, r2, r3: y(2) < y(0) ? r3 : r3.map(x => -x), t } // up goes up the picture
 }
 
 // A point z metres above the floor, clicked in the picture (0..1): the floor under it, in court units (u across,

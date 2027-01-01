@@ -101,6 +101,7 @@ import { useInternal } from './account'
 import { BlockSpotsMarks } from '../../internal/BlockSpotsMarks'
 import type { CodeFix } from '../../internal/setPlace'
 import { TrackingPage } from '../../internal/TrackingPage'
+import type { TrackedBoard } from '../../internal/toBoard'
 import { ReceptionSpotsMarks } from '../../internal/ReceptionSpotsMarks'
 import { sameLook } from '../../shared/displayItems'
 import { TeamMarks } from '../../internal/TeamMarks'
@@ -1368,6 +1369,7 @@ export function App() {
   const [trackingOpen, setTrackingOpen] = useState(false) // トラッキング (the team's own): a page in place of the workspace
   useEffect(() => { if (!project) setTrackingOpen(false) }, [project])
   const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
+  const [brought, setBrought] = useState<TrackedBoard | null>(null) // a court drawing from 「トラッキング」, to open there
   const [scoutOpen, setScoutOpen] = useState(false) // 資料を作る (serve, attack and rotation sheets; the setter sheet is the team's own)
 
   // A title card's pictures to put on it: the photos of its clips' players (then the rest of those
@@ -1711,7 +1713,7 @@ export function App() {
           <p className="muted">{t('倉庫から、このプロジェクトで使う試合を選びます。')}</p>
           <button className="primary" onClick={() => setPicker('edit')}>{t('試合を選ぶ')}</button></div>
       ) : (<>
-        {trackingOpen && internal && <TrackingPage matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} first={matchId} onClose={() => setTrackingOpen(false)} onFix={fixCodes}
+        {trackingOpen && internal && <TrackingPage matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles} first={matchId} onClose={() => setTrackingOpen(false)} onFix={fixCodes} onDraw={b => { setBrought(b); setScoutOpen(true) }}
           onPick={(p, label) => {
             const f = { ...EMPTY_FILTER, ...p.f }
             setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null)
@@ -2133,7 +2135,7 @@ export function App() {
         <MatchReportDialog totals={analysisMatches} matches={project.matches.filter(m => dvws[m.id])} dvws={dvws} initial={match?.id ?? null} ourCodes={settings?.ourTeamCodes ?? []} onClose={() => setReportOpen(false)}
           onPick={p => { setMatchIds(p.m); if (!p.m.includes(matchId ?? '')) setMatchId(p.m[0] ?? null); setFilter({ ...EMPTY_FILTER, ...p.f }); setFocusEdit(false); setReportOpen(false) }} />
       )}
-      {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} codeCharts={settings?.attackCodeCharts ?? {}} onCodeCharts={c => { if (settings) void saveSettings({ ...settings, attackCodeCharts: c }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={async x => { const current = latest.current.settings; if (!current) throw new Error("Report project is no longer open"); await saveSettings({ ...current, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} onClose={() => setScoutOpen(false)} />)}
+      {scoutOpen && project && (<ServeScoutDialog matches={analysisMatches} dvws={dvws} ourCodes={settings?.ourTeamCodes ?? []} roles={settings?.roles ?? {}} internal={internal} onRoles={r => { if (settings) void saveSettings({ ...settings, roles: r }, false) }} runs={settings?.rotationRuns ?? {}} onRuns={r => { if (settings) void saveSettings({ ...settings, rotationRuns: r }, false) }} codeTable={settings?.codeTable ?? ''} onCodeTable={id => { if (settings) void saveSettings({ ...settings, codeTable: id }, false) }} layouts={settings?.sheetLayouts ?? {}} onLayouts={l => { if (settings) void saveSettings({ ...settings, sheetLayouts: l }, false) }} codeCharts={settings?.attackCodeCharts ?? {}} onCodeCharts={c => { if (settings) void saveSettings({ ...settings, attackCodeCharts: c }, false) }} report={{ templates: settings?.reportTemplates ?? [], content: settings?.reportContent ?? {}, saved: settings?.reportSaved ?? [] }} onReport={async x => { const current = latest.current.settings; if (!current) throw new Error("Report project is no longer open"); await saveSettings({ ...current, reportTemplates: x.templates, reportContent: x.content, reportSaved: x.saved }, false) }} draw={brought} onClose={() => { setScoutOpen(false); setBrought(null) }} />)}
       {picking && project && <AttackDialog serve={picking.serve} initialMarker={picking.marker} mode={picking.mode} reel={reel} matches={matches} refs={refsByMatch} rows={resultRefs}
         target={settings?.ourTeamCodes[0] ?? ''} cut={() => ({ mode: extractRef.current, keySec: soleSecRef.current })} range={c => infoFor(c, reel).range} whenIn={whenIn} close={() => setPicking(null)}
         commit={fn => { withReel(fn); setRightTab('scene'); setPicking(null) }} />}

@@ -98,7 +98,7 @@ export const trackFrom = (time: number) => Math.max(0, Math.round((time - TRACK_
 
 // Someone in a frame. across: metres along the net from the camera's left sideline; depth: metres from the
 // net into the defending side (from where the box ends, so less than the truth for someone in the air).
-export interface Person { across: number; depth: number; box: BlockPlayer['box']; color: number[] } // color: the shirt's
+export interface Person { across: number; depth: number; box: BlockPlayer['box']; color: number[]; worn?: number[]; trousers?: number } // color: the shirt's; trousers: 0..1, how much of the legs is dark
 export interface BlockTrack { fp: string; from: number; step: number; frames: Person[][] }
 export interface BlockRead { row: BlockRow; track: BlockTrack }
 

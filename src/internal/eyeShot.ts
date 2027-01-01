@@ -209,7 +209,8 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   const mid = (p: Seen) => (p.box[0] + p.box[2]) / 2, rest = new Set(o.people)
   const footAt = (p: Seen, y: number) => at({ x: mid(p), y: p.box[3] }, 1, y)
   // Whose shirt someone has on: a blocker is not one of the hitter's behind them.
-  const shirts = o.around ? courtAt({ ...o.around, cam, aspect: o.aspect, taken: [], far: 6, own: 6 }).colors : null
+  const all6 = o.around ? courtAt({ ...o.around, cam, aspect: o.aspect, taken: [], far: 6, own: 6 }) : null, shirts = all6?.colors ?? null
+  const beside = new Set(all6?.beside.map(String)) // a coach there is the hitter or a blocker only if nobody else can be
   const ours = (p: Seen) => {
     const q = o.around?.frames[o.around.hit].find(v => String(v.box) === String(p.box)), c = q && (q.worn ?? q.color)
     return !!c && !!shirts?.far && !!shirts.own && apart(c, shirts.own) < apart(c, shirts.far)
@@ -218,7 +219,7 @@ export function eyeScene(o: ShotInput): EyeScene | null {
     let best: Seen | null = null, least = Infinity
     for (const p of rest) {
       const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1], foot = footAt(p, along)
-      const off = Math.abs(mid(p) - x) / w + Math.abs(p.box[1] - y) / h + (blocks && ours(p) ? 0.4 : 0)
+      const off = Math.abs(mid(p) - x) / w + Math.abs(p.box[1] - y) / h + (blocks && ours(p) ? 0.4 : 0) + (beside.has(String(p.box)) ? 1 : 0)
       if (foot && foot[2] > -0.5 && foot[2] < 1.35 && Math.abs(mid(p) - x) < w && y > p.box[1] - h * 0.3 && y < p.box[1] + h * 0.4 && off < least) { best = p; least = off }
     }
     if (best) rest.delete(best)
@@ -306,6 +307,12 @@ export function ballSpin(t: number, dig?: { touch: number; sec: number }): numbe
   const { touch, sec } = dig
   const after = (Math.min(sec, Math.max(t, touch)) - sec) * 19
   return after + (Math.max(0, Math.min(t, touch)) - touch) * 40 + Math.min(t, 0) * 7
+}
+
+// What a ball with topspin turns round, as it is hit in an attack: its top goes the way it flies.
+export function topspin(from: V3, to: V3): V3 {
+  const x = to[0] - from[0], y = to[1] - from[1], d = Math.hypot(x, y)
+  return d > 0.05 ? [-y / d, x / d, 0] : [1, 0, 0] // over the net
 }
 
 export const flying = (near: boolean) => (near ? 42 : 60) // half round the court for an attack hit towards the camera

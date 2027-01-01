@@ -32,6 +32,20 @@ function most(channels: number[][]): number[] {
   return channels.map(c => mid(best.map(i => c[i])))
 }
 
+// Long dark trousers, as coaches and referees wear: how much of the way from the thigh to the shin a fifth of the width is dark. Shorts
+// leave the skin, or end in knee pads. px: three bytes to a pixel.
+export function darkLegs(px: Uint8Array, w: number, h: number, p: { x0: number; y0: number; x1: number; y1: number }): number {
+  const at = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.round(v))), t = p.y1 - p.y0
+  const x0 = at(p.x0, w), x1 = at(p.x1, w), y0 = at(p.y0 + t * 0.6, h), y1 = at(p.y0 + t * 0.87, h)
+  let rows = 0
+  for (let y = y0; y <= y1; y++) {
+    let dark = 0
+    for (let x = x0; x <= x1; x++) { const i = (y * w + x) * 3; if (Math.max(px[i], px[i + 1], px[i + 2]) < 62) dark++ }
+    if (dark > (x1 - x0 + 1) * 0.2) rows++
+  }
+  return Math.round(rows / (y1 - y0 + 1) * 100) / 100
+}
+
 export async function openDetector(dir: string) {
   const model = await openModel(join(dir, 'runtime', 'package.json'), modelPath(dir))
 
@@ -65,11 +79,11 @@ export async function openDetector(dir: string) {
       const w = p.x1 - p.x0, t = p.y1 - p.y0
       const channels: number[][] = [[], [], []]
       for (let y = at(p.y0 + t * 0.22); y <= at(p.y0 + t * 0.45); y++) for (let x = at(p.x0 + w * 0.35); x <= at(p.x0 + w * 0.65); x++) channels.forEach((v, c) => v.push(px[(y * SIZE + x) * 3 + c]))
-      return { color: channels.map(mid), ...(whole ? { worn: most(channels) } : {}) }
+      return { color: channels.map(mid), ...(whole ? { worn: most(channels), trousers: darkLegs(px, SIZE, SIZE, p) } : {}) }
     }
 
     // The people in one view's picture, boxes and shirt in the pixels of the whole frame.
-    const inView = async (px: Buffer, view: number): Promise<(Found & Pick<Person, 'color' | 'worn'>)[]> => {
+    const inView = async (px: Buffer, view: number): Promise<(Found & Pick<Person, 'color' | 'worn' | 'trousers'>)[]> => {
       const d = await model.run(px, SIZE, urgent)
       const found: Found[] = []
       let row = 0
@@ -105,7 +119,7 @@ export async function openDetector(dir: string) {
         // Those on the court and just off it only, in short numbers: a match's frames are kept by the thousand.
         const off = whole ? 4 : 1
         if (across <= -0.5 - off || across >= NET + 0.5 + off || Math.abs(depth) > COURT_L / 2 + off) return []
-        return [{ across: short(across, 2), depth: short(depth, 2), box: box.map(v => short(v, 4)) as Person['box'], color: p.color, ...(p.worn ? { worn: p.worn } : {}) }]
+        return [{ across: short(across, 2), depth: short(depth, 2), box: box.map(v => short(v, 4)) as Person['box'], color: p.color, ...(p.worn ? { worn: p.worn, trousers: p.trousers } : {}) }]
       })
     }
 

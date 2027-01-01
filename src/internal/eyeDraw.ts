@@ -7,7 +7,7 @@ import { boardsSeen, CROWD, HALL_R, standsOf, type Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
 import { ball as ballMesh, ballScale, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
 import { rolled, type Cast, type Dig, type DigFrame } from './digShot.ts'
-import { BALL, ballSpin, BLOCK_Y, flying, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
+import { BALL, ballSpin, topspin, BLOCK_Y, flying, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
 
 export interface Hall { px: Uint8ClampedArray; w: number; h: number; walls: Walls }
 
@@ -111,7 +111,7 @@ o=vec4(pow(light,vec3(1./2.2)),1.);}`
 // The ball: on each of its six sides three panels, the middle one yellow, with a seam between them.
 const BALL_LOOK = `// The ball, 18 panels: six blue bands shaped like an S, which meet three at a time at four places, like a pinwheel's arms; between them four
 // rounded yellow triangles, each of three panels. All angles in degrees on the ball.
-uniform float spin,compression;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
+uniform float spin,compression;uniform vec3 axle;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
 // A band's own measure, its middle at 0: along it (it ends at 54.7 either way), and across.
 vec2 along(vec3 q,float s){return degrees(vec2(atan((q.x+s*q.y)*.70711,s*q.z),asin(clamp((s*q.y-q.x)*.70711,-1.,1.))));}
 float edge(float a){float t=clamp(a/60.,-1.,1.);return 15.19+t*(20.85+t*(-14.92+t*(-57.23+t*(9.86+t*30.70))));}
@@ -131,7 +131,7 @@ const float PIT=2.5;
 float high(vec3 p,float fine){Spot s=spot(p);float h=-.0105*exp(-s.seam*s.seam/5.)-.010*exp(-s.seam/6.)-.0045*exp(-s.rim*s.rim/1.6)-.008*exp(-s.rim/6.);
 if(fine>0.){vec2 c=s.at/PIT;c.y*=1.1547;c.x+=.5*mod(floor(c.y),2.);vec2 k=fract(c)-.5;k.y/=1.1547;h-=.0016*fine*(1.-smoothstep(.10,.27,length(k)))*smoothstep(.5,1.3,min(s.seam,s.rim));}return h;}
 float navy(vec3 p){return step(0.,max(within(p),max(within(p.yzx),within(p.zxy))));}
-void main(){vec3 n0=normalize(N),v=normalize(C-P);float sc=cos(spin),ss=sin(spin);vec3 sv=normalize(vec3(.94,.34,0.)),n=n0*sc+cross(sv,n0)*ss+sv*dot(sv,n0)*(1.-sc);
+void main(){vec3 n0=normalize(N),v=normalize(C-P);float sc=cos(spin),ss=sin(spin);vec3 sv=-axle,n=n0*sc+cross(sv,n0)*ss+sv*dot(sv,n0)*(1.-sc);
 mat3 M=mat3(vec3(-0.4294,-0.1406,-0.8921),vec3(-0.8734,-0.1866,0.4498),vec3(0.2297,-0.9723,0.0427));vec3 q=normalize(n*M);
 float px=length(fwidth(q)),fine=smoothstep(.022,.008,px),e=max(.0035,px*.7),w=px*.5+.0005;
 vec3 t=normalize(abs(q.z)<.9?cross(q,vec3(0.,0.,1.)):cross(q,vec3(1.,0.,0.))),u=cross(q,t);float h=high(q,fine);
@@ -425,7 +425,8 @@ export class EyeDrawer {
       this.unused.clear()
     }
     const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) { if (cast) this.stoop(body, cast, f); this.draw(this.body(f, close)) } }
-    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), ballSpin(t0, o.dig)); gl.uniform1f(this.loc(ball, 'compression'), compression); this.once(ballAs) }
+    const from = o.dig?.touch ? o.dig.ball(o.dig.touch) : s.ball, axle = topspin(from, o.dig ? o.dig.ball(o.dig.sec) : s.flight(0.05) ?? s.ball)
+    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), ballSpin(t0, o.dig)); gl.uniform3fv(this.loc(ball, 'axle'), axle); gl.uniform1f(this.loc(ball, 'compression'), compression); this.once(ballAs) }
     if (o.figures) { // the floor's shine
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glass.buf); gl.viewport(0, 0, this.glass.w, this.glass.h)
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)

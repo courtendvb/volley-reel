@@ -27,6 +27,17 @@ describe('everybody on the court at the hit', () => {
     for (const [x, y] of far) { const p = near(got.far, x, y); expect(Math.hypot(p.foot[0] - x, p.foot[1] - y)).toBeLessThan(0.2) }
     for (const [x, y] of [...own, [4, 10.5]] as [number, number][]) { const p = near(got.own, x, y); expect(Math.hypot(p.foot[0] - x, p.foot[1] - y)).toBeLessThan(0.2) }
   })
+  it('leaves out a coach beside the court in the colour of the team, and keeps the hitter waiting there', () => {
+    const at = (x: number, trousers: number) => (f: number): Spotted => ({ ...seen(x + 0.15 * Math.sin(f / 2), 11 + f * 0.05, WHITE), trousers })
+    const all = (who: (f: number) => Spotted | null) => run([...base(), who]), there = (x: number, got = all(at(x, 0.95))) => got.own.some(p => Math.abs(p.foot[0] - x) < 0.4)
+    expect(there(-0.7)).toBe(false)
+    expect(all(at(-0.7, 0.95)).beside).toHaveLength(1)
+    expect(there(-0.7, all(at(-0.7, 0.4)))).toBe(true) // shorts and knee pads
+    expect(there(0.6)).toBe(true) // black tights, on the court
+    expect(there(-0.7, all(still(-0.7, 11, WHITE)))).toBe(true) // the legs not read
+    expect(all(f => at(f > 5 && f < 10 ? -0.2 : -0.7, 0.95)(f)).beside).toHaveLength(1) // the feet behind somebody now and then
+    expect(there(-0.7, all(f => at(-0.7, f % 2 ? 0.95 : 0.5)(f)))).toBe(true) // a runner's legs
+  })
   it('puts someone in the air over where they left the floor', () => {
     const got = run([...base(), f => seen(4, 10.5, WHITE, f >= 9 && f <= 15 ? 0.7 * (1 - ((f - 12) / 4) ** 2) : 0)]), p = near(got.own, 4, 10.5)
     expect(Math.hypot(p.foot[0] - 4, p.foot[1] - 10.5)).toBeLessThan(0.4)

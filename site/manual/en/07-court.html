@@ -11,7 +11,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Court overlays — SyncScout Video Editor Manual</title>
-<meta name="description" content="Zones, flight paths, heatmaps, cones, set distribution, auto overlays">
+<meta name="description" content="The scoreboard, zones, flight paths, heatmaps, set distribution">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
@@ -57,49 +57,76 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </nav>
   <main class="m-body">
 <h1>7. Court overlays</h1>
-<p class="m-lead">For matches with a fitted court grid, the positions in the scout file can be drawn on the court. The settings are in the <span class="ui">Shows</span> tab below the video. Its two halves are <span class="ui">Court &amp; effects</span>, for what is drawn on the court, and <span class="ui">Score &amp; captions</span>, for the scoreboard and the rest.</p>
-<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="The Shows tab: this play, after landing and this player&#x27;s tendencies. Court setup is folded below." loading="lazy"><figcaption>The Shows tab: this play, after landing and this player's tendencies. Court setup is folded below.</figcaption></figure>
+<p class="m-lead">The positions in the scout file can be drawn on the court in the video. The scoreboard and player names are turned on and off in the same place: the <span class="ui">Shows</span> tab below the video.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tab.jpg" alt="This play in the Shows tab. Pictures with a ✓ are on the video now." loading="lazy"><figcaption>This play in the Shows tab. Pictures with a ✓ are on the video now.</figcaption></figure>
+<h2 id="use">Showing and removing</h2>
+<p>Everything you can show is a small picture, in three groups: <span class="ui">Match info</span>, <span class="ui">This play</span> and <span class="ui">This player's tendencies</span>. The number beside a group is how many of its items are on the video.</p>
+<ol class="m-steps">
+  <li>Click a picture to show it on the video. It gets a ✓.</li>
+  <li>Its settings appear on the right. The ones you rarely need are folded under <span class="ui">More settings</span>.</li>
+  <li>To take it off, click the ✓ on the picture or <span class="ui">Remove</span> on the right.</li>
+</ol>
+<p>While the Shows tab is open, you can also select something by clicking it on the video.</p>
+
+<h3 id="scope">Changing just one clip</h3>
+<p>A change normally applies to every clip of the video. To change one clip, make the change, then choose <span class="ui">This clip only</span> under "The change applies to" on the right. For a clip in a marker, open <span class="ui">Another range</span> to choose <span class="ui">Every clip of this marker</span>.</p>
+<p>You can choose the range for the landing ripple, the detail of From and to, and the player's tendencies (except Evaluation by touch and Figures by zone). The scoreboard and player caption can be hidden on one clip. Everything else is the same on every clip.</p>
+<p><span class="ui">Drop this clip's own look</span> returns a clip's own court settings to the video's.</p>
+
 <h2 id="prepare">Court setup</h2>
-<p>Folded at the bottom of <span class="ui">Court &amp; effects</span>. Once fitted for a match, you rarely need it.</p>
-<p>Fit the grid's corners and <b>Near team (set 1)</b> (<a href="03-project.html#court">chapter 3</a>). Whether the grid shows, its strength and its range (whole court, top half or bottom half) are at the top of the <span class="ui">Shows</span> tab. ⚙ changes its colour and width.</p>
+<p>This play and This player's tendencies need a match with a fitted court grid. Fit it under <span class="ui">Court setup</span>, folded at the bottom of the Shows tab. Once fitted for a match, you rarely need it.</p>
+<p>Fit the grid's corners and <b>Near team (set 1)</b> here (<a href="03-project.html#court">chapter 3</a>).</p>
+
+<h2 id="auto">Match info</h2>
+<p>The scoreboard, captions and other items laid over the picture. They work without a fitted court too.</p>
+<ul class="dots">
+  <li><b>Scoreboard</b>: points and sets before the rally. Our team is on the left.</li>
+  <li><b>Player caption</b>: the player's number, name, skill and evaluation. The name can be rewritten for all videos, this video or this clip.</li>
+  <li><b>Player's figures</b>: numbers such as the player's kill and error rates.</li>
+  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Fix data</span> tab to show the average speed.</li>
+  <li><b>Score progress</b>: which team won each of the last 10 points.</li>
+  <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
+  <li><b>Win prob.</b>: the target team's chance of winning the set, as a number and a line that move with every touch. Set its position to <span class="ui">Bottom of the picture, full width (monitor)</span> to show the whole set's line across the bottom of the picture instead, with a vertical line at the current moment. With the monitor, tick <span class="ui">Show the change near the play</span> under <span class="ui">More settings</span> to show each change above the player who touched the ball (in a match with a court grid). <a href="08-data.html#winprob">Chapter 8</a> explains the numbers.</li>
+  <li><b>Clip number</b>: the clip's place in its marker, such as 2 / 5.</li>
+  <li><b>Marker name</b>: the name you gave the marker, shown for the whole clip.</li>
+</ul>
+<p>Select a picture to change its position and size on the right. Design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
 
 <h2 id="one">This play</h2>
-<p>What is drawn for the play selected in the list or the scene.</p>
+<p>What is drawn on the court for the play selected in the list or the scene. Only what fits that play is listed.</p>
 <ul class="dots">
-  <li><b>Zone</b>: the start zone in green and end zone in red, joined by an arrow. Sub-zones or the scout's clicked points can be shown instead.</li>
-  <li><b>Landing effect</b>: an effect such as a spreading ring where a serve or attack lands. Adjust its timing to the ball in the video.</li>
-  <li><b>Evaluation</b>: with a reception or dig selected, its evaluation symbol (# + ! − / =) shows in colour over where it was touched, for about 3 seconds from the touch.</li>
-  <li><b>After landing</b>: <b>Result badge</b> shows an icon for the result (star for ace or kill, cross for error, shield for blocked). <b>Colour by result</b> colours the path.</li>
+  <li><b>From and to</b>: the start zone in green and end zone in red, joined by an arrow. <b>Detail</b> switches to sub-zones or the scout's clicked points. Under <span class="ui">More settings</span>, choose whether to show an icon for the result after landing (star for ace or kill, cross for error, shield for blocked) and whether to colour the path by result.</li>
+  <li><b>Landing ripple</b>: an effect such as a spreading ring where a serve or attack lands. If it does not match the ball in the video, adjust the seconds under <span class="ui">More settings</span>.</li>
+  <li><b>Zoom in on the player</b>: zooms in only around the player's touch. The scoreboard and caption keep their size.</li>
+  <li><b>Set path</b>: with a set or attack selected, the real ball of the set, repeated along its path. It takes a few seconds to appear and does not work when the camera moves.</li>
+  <li><b>Set position</b>: with an attack selected, an S where the set before it was made.</li>
+  <li><b>Evaluation mark</b>: with a reception or dig selected, its evaluation symbol (# + ! − / =) in colour over where it was touched, for about 3 seconds from the touch.</li>
+  <li><b>Grid</b>: lines dividing the court into zones. You can change its range (whole court, top half or bottom half), opacity, colour and line width.</li>
+  <li><b>Reception evaluation areas</b>: colours on the floor for where a pass counts as # and where as +. Define them under <span class="ui">Reception areas</span> in the settings.</li>
 </ul>
 <figure class="m-shot"><img src="../../img/court-zone.jpg" alt="An attack&#x27;s start zone (green) and end zone (red) joined by an arrow." loading="lazy"><figcaption>An attack's start zone (green) and end zone (red) joined by an arrow.</figcaption></figure><figure class="m-shot"><img src="../../img/court-flight.jpg" alt="An attack&#x27;s path from the hitting height to where it landed." loading="lazy"><figcaption>An attack's path from the hitting height to where it landed.</figcaption></figure>
 <h2 id="all">This player's tendencies</h2>
-<p>With a serve, attack, set, reception or dig selected, that player's plays from all matches are drawn together. Serve, attack, set, and reception and dig each keep their own settings. <b>Plays</b> chooses all matches, or only this match, scene, marker or rally.</p>
+<p>The selected play's player, with their plays from all matches drawn together. Serve, attack, set, and reception and dig each keep their own settings. Once something is on, <b>Plays</b> appears below the pictures: choose all matches, only this match, scene, marker or rally, or only the search results.</p>
+<figure class="m-shot narrow"><img src="../img/en/view-tendencies.jpg" alt="This player&#x27;s tendencies with the heatmap on. An attack is selected, so what fits an attack is listed." loading="lazy"><figcaption>This player's tendencies with the heatmap on. An attack is selected, so what fits an attack is listed.</figcaption></figure>
 <div class="m-scroll"><table class="m-table">
-  <thead><tr><th>Overlay</th><th>What it shows</th></tr></thead>
+  <thead><tr><th>Overlay</th><th>Selected play</th><th>What it shows</th></tr></thead>
   <tbody>
-    <tr><td>Heatmap</td><td>Where the player hit to, by colour strength. Click the court to list the five nearest.</td></tr>
-    <tr><td>Serve paths</td><td>All of the player's serves fly with the selected one.</td></tr>
-    <tr><td>Landings</td><td>Landing points as dots. Press a dot to go to that play.</td></tr>
-    <tr><td>Cones</td><td>Five directions fanned out from the hitting point, with the share of each.</td></tr>
-    <tr><td>Chart</td><td>The player's direction chart, coloured by result, in a corner.</td></tr>
-    <tr><td>Evaluation at the touch</td><td>With a reception or dig selected, the player's receptions (digs) from all matches as their evaluation symbols where they were touched.</td></tr>
-    <tr><td>Evaluation by zone</td><td>Each zone's share of # and + and the count of each symbol, on the floor: greener for a higher share, redder for a lower one. Split by <b>Where played</b> (the zone touched: strong and weak areas) or <b>Where it came from</b> (the zone the serve was hit from, shown on the other side). Digs always go by where they were played.</td></tr>
-    <tr><td>Filters</td><td>For the two above. Receptions by the kind of <b>serve</b> (jump, jump float, float); digs by <b>block touch</b> (left out as usual; or included, or touched only) and by the <b>attack hit</b> (hard hits, or soft hits and tips). A block touch is the team's own block recorded right before the dig.</td></tr>
-    <tr><td>Set distribution</td><td>With a set or the following attack selected, where that setter set in that rotation, on the court or as a chart.</td></tr>
+    <tr><td>Heatmap</td><td>Serve, attack</td><td>Where the ball lands most, in colour. Click it on the video to list the five nearest.</td></tr>
+    <tr><td>Serve paths</td><td>Serve</td><td>All of the player's serves fly with the selected one.</td></tr>
+    <tr><td>Landing points</td><td>Serve, attack</td><td>Each landing as a dot. Click a dot to go to that play.</td></tr>
+    <tr><td>Share by direction</td><td>Attack</td><td>Five directions fanned out from the hitting point, with the share of each. Counts plays with the same attack code.</td></tr>
+    <tr><td>Course chart</td><td>Serve, attack</td><td>The player's directions seen from above, coloured by result, in a corner.</td></tr>
+    <tr><td>Set distribution chart</td><td>Attack, set</td><td>Who that setter set in this rotation, as a chart in a corner.</td></tr>
+    <tr><td>Set distribution on court</td><td>Attack, set</td><td>The same distribution drawn on the court itself.</td></tr>
+    <tr><td>Evaluation by touch</td><td>Reception, dig</td><td>The player's receptions (digs) from all matches as evaluation symbols where they were touched.</td></tr>
+    <tr><td>Figures by zone</td><td>Reception, dig</td><td>Each zone's share of # and + and the count of each symbol, on the floor: greener for a higher share, redder for a lower one. Receptions are split by <b>Where played</b> (strong and weak areas) or <b>Where it came from</b> (shown on the other side). Digs always go by where they were played.</td></tr>
   </tbody>
 </table></div>
-<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="One player&#x27;s serve paths with a heatmap of landings." loading="lazy"><figcaption>One player's serve paths with a heatmap of landings.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Five cones from an attacker&#x27;s hitting point, with their shares." loading="lazy"><figcaption>Five cones from an attacker's hitting point, with their shares.</figcaption></figure>
-<h2 id="auto">Auto overlays</h2>
-<p>Under <span class="ui">Score &amp; captions</span>, choose what appears on the clips. <b>Whole video</b> covers every clip of the video, and <b>This clip</b> only the selected one.</p>
-<ul class="dots">
-  <li><b>Scoreboard</b>: points and sets before the rally. Our team is on the left.</li>
-  <li><b>Caption</b>: the player's number, name, skill and evaluation. The name can be rewritten for all videos, this video or this clip.</li>
-  <li><b>Analysis overlays</b>: whether the This play and This player's tendencies overlays appear on that clip.</li>
-  <li><b>Serve speed</b>: mark the serve hit and the receiver's touch in the <span class="ui">Fix data</span> tab to show the average speed.</li>
-  <li><b>Rotation</b>: the six players of each team on a small court, the near team below.</li>
-  <li><b>Win prob.</b>: the target team's chance of winning the set, as a number and a line that move with every touch. Set its place to <span class="ui">Bottom of the picture, full width (monitor)</span> in the video settings to show the whole set's line across the bottom of the picture instead, with a vertical line at the current moment. With the monitor, tick <span class="ui">Show the change near the play</span> to show each change above the player who touched the ball (in a match with a court grid). <a href="08-data.html#winprob">Chapter 8</a> explains the numbers.</li>
-</ul>
-<p>The tab decides whether they show. Place, size, design and colours are changed in <span class="ui">Video settings</span> (<a href="10-export.html">chapter 10</a>).</p>
+<p>Evaluation by touch and Figures by zone can be filtered further beside Plays. Receptions by the kind of <b>serve</b> (jump, jump float, float); digs by <b>block touch</b> (left out as usual; or included, or touched only) and by the <b>attack hit</b> (hard hits, or soft hits and tips). A block touch is the team's own block recorded right before the dig.</p>
+<p>To remove them all at once, click <span class="ui">Take off all of this player's tendencies</span>.</p>
+<figure class="m-shot"><img src="../../img/court-serve.jpg" alt="One player&#x27;s serve paths with a heatmap of landings." loading="lazy"><figcaption>One player's serve paths with a heatmap of landings.</figcaption></figure><figure class="m-shot"><img src="../../img/court-cones.jpg" alt="Five directions from an attacker&#x27;s hitting point, with their shares." loading="lazy"><figcaption>Five directions from an attacker's hitting point, with their shares.</figcaption></figure>
+<h2 id="save">Saving and exporting</h2>
+<p>What you see on the video goes into the export as it is.</p>
 <p>Shows tab settings are saved with each video.</p>
     <nav class="m-pager" aria-label="Previous and next chapter"><a class="prev" href="06-draw.html"><small>Previous</small>Drawing on the video</a><a class="next" href="08-data.html"><small>Next</small>Data slides and reports</a></nav>
   </main>

@@ -9,7 +9,7 @@ CH = [
     ('04-find.html', 'Trovare le azioni', 'L\'elenco delle azioni, i filtri e la ricerca dettagliata'),
     ('05-scene.html', 'Scene e video', 'Ordinare le clip per marcatore ed esportare un MP4'),
     ('06-draw.html', 'Disegnare sul video', 'Oggetti e testo, tempi, rallentatore e fermi, cartelli, slide'),
-    ('07-court.html', 'Grafiche sul campo', 'Zone, traiettorie, heatmap, coni, distribuzione delle alzate, grafiche automatiche'),
+    ('07-court.html', 'Grafiche sul campo', 'Il tabellone, zone, traiettorie, heatmap, distribuzione delle alzate'),
     ('08-data.html', 'Slide dati e report', 'Slide dati, preset, report della partita, analisi'),
     ('09-compare.html', 'Video di confronto', 'Guardare due video affiancati'),
     ('10-export.html', 'L\'esportazione in dettaglio', 'Impostazioni del video, cosa esportare, slide e PDF'),
@@ -473,49 +473,76 @@ def build(shot, site_shot):
 
     B['07-court.html'] = '''
 <h1>7. Grafiche sul campo</h1>
-<p class="m-lead">Per le partite con la griglia adattata, le posizioni del file di scout si possono disegnare sul campo. Le opzioni sono nella scheda <span class="ui">Mostra</span> sotto il video. Ha due metà: <span class="ui">Campo ed effetti</span>, per ciò che si disegna sul campo, e <span class="ui">Punteggio e didascalie</span>, per il tabellone e il resto.</p>
-''' + shot('view-tab', 'La scheda Mostra: questa azione, dopo la caduta e le tendenze del giocatore. L\'impostazione del campo è ripiegata sotto.', narrow=True) + '''
+<p class="m-lead">Le posizioni del file di scout si possono disegnare sul campo nel video. Il tabellone e i nomi dei giocatori si mettono e si tolgono nello stesso posto: la scheda <span class="ui">Mostra</span> sotto il video.</p>
+''' + shot('view-tab', 'Questa azione, nella scheda Mostra. I disegni con ✓ sono ora nel video.', narrow=True) + '''
+<h2 id="use">Mostrare e togliere</h2>
+<p>Tutto ciò che si può mostrare è un piccolo disegno, in tre gruppi: <span class="ui">Dati della partita</span>, <span class="ui">Questa azione</span> e <span class="ui">Tendenze di questo giocatore</span>. Il numero accanto al gruppo dice quanti elementi sono nel video.</p>
+<ol class="m-steps">
+  <li>Clicca su un disegno per mostrarlo nel video. Compare un ✓.</li>
+  <li>Le sue opzioni appaiono a destra. Quelle che servono di rado sono ripiegate in <span class="ui">Altre impostazioni</span>.</li>
+  <li>Per toglierlo, clicca sul ✓ del disegno o su <span class="ui">Rimuovi</span> a destra.</li>
+</ol>
+<p>Con la scheda Mostra aperta, puoi anche selezionare un elemento cliccandolo nel video.</p>
+
+<h3 id="scope">Cambiare una sola clip</h3>
+<p>Di norma una modifica vale per tutte le clip del video. Per cambiarne una sola, fai la modifica e poi scegli <span class="ui">Solo questa clip</span> in "La modifica vale per", a destra. Se la clip è in un marcatore, apri <span class="ui">Altro ambito</span> per scegliere <span class="ui">Tutte le clip di questo marcatore</span>.</p>
+<p>Puoi scegliere l'ambito per l'onda alla caduta, per il dettaglio di Da dove a dove e per le tendenze del giocatore (tranne Valutazione per tocco e Numeri per zona). Il tabellone e la didascalia del giocatore si possono nascondere su una clip. Il resto è uguale su tutte le clip.</p>
+<p><span class="ui">Elimina l'aspetto proprio di questa clip</span> riporta le grafiche sul campo di quella clip alle impostazioni del video.</p>
+
 <h2 id="prepare">Impostazione campo</h2>
-<p>Ripiegata in fondo a <span class="ui">Campo ed effetti</span>. Una volta adattata per la partita, serve raramente.</p>
-<p>Adatta gli angoli della griglia e <b>Squadra vicina (1º set)</b> (<a href="03-project.html#court">capitolo 3</a>). Se la griglia si vede, la sua intensità e la sua estensione (tutto il campo, metà alta o metà bassa) sono in cima alla scheda <span class="ui">Mostra</span>. ⚙ ne cambia colore e spessore.</p>
+<p>Questa azione e Tendenze di questo giocatore richiedono una partita con la griglia adattata. Si adatta in <span class="ui">Impostazione campo</span>, ripiegata in fondo alla scheda Mostra. Una volta adattata per la partita, serve raramente.</p>
+<p>Adatta qui gli angoli della griglia e <b>Squadra vicina (1º set)</b> (<a href="03-project.html#court">capitolo 3</a>).</p>
+
+<h2 id="auto">Dati della partita</h2>
+<p>Il tabellone, le didascalie e gli altri elementi sopra l'immagine. Funzionano anche senza il campo adattato.</p>
+<ul class="dots">
+  <li><b>Tabellone</b>: punti e set prima dello scambio. La nostra squadra è a sinistra.</li>
+  <li><b>Didascalia giocatore</b>: numero, nome, fondamentale e valutazione del giocatore. Il nome si può riscrivere per tutti i video, per questo video o per questa clip.</li>
+  <li><b>Numeri del giocatore</b>: percentuali come quelle dei punti e degli errori del giocatore.</li>
+  <li><b>Velocità di battuta</b>: segna il colpo di battuta e il tocco del ricevitore nella scheda <span class="ui">Correggi dati</span> per mostrare la velocità media.</li>
+  <li><b>Andamento del punteggio</b>: quale squadra ha vinto ognuno degli ultimi 10 punti.</li>
+  <li><b>Rotazione</b>: i sei giocatori di ogni squadra su un piccolo campo, la squadra vicina in basso.</li>
+  <li><b>Prob. vitt.</b>: la probabilità che la squadra analizzata vinca il set, come numero e linea che si muovono a ogni tocco. Imposta la posizione su <span class="ui">In basso, a tutta larghezza (monitor)</span> per mostrare invece la linea di tutto il set in fondo all'immagine, con una linea verticale sul momento attuale. Con il monitor, spunta <span class="ui">Mostra la variazione vicino all'azione</span> in <span class="ui">Altre impostazioni</span> per vedere ogni variazione sopra il giocatore che ha toccato la palla (nelle partite con la griglia del campo). Il <a href="08-data.html#winprob">capitolo 8</a> spiega i numeri.</li>
+  <li><b>Numero della clip</b>: il posto della clip nel suo marcatore, per esempio 2 / 5.</li>
+  <li><b>Nome marcatore</b>: il nome che hai dato al marcatore, per tutta la clip.</li>
+</ul>
+<p>Seleziona un disegno per cambiarne posizione e dimensione a destra. Grafica e colori si cambiano in <span class="ui">Impostazioni del video</span> (<a href="10-export.html">capitolo 10</a>).</p>
 
 <h2 id="one">Questa azione</h2>
-<p>Ciò che si disegna per l'azione selezionata nell'elenco o nella scena.</p>
+<p>Ciò che si disegna sul campo per l'azione selezionata nell'elenco o nella scena. Compare solo ciò che si adatta a quell'azione.</p>
 <ul class="dots">
-  <li><b>Zona</b>: la zona di partenza in verde e quella di arrivo in rosso, unite da una freccia. Si possono mostrare le sottozone o i punti cliccati dallo scout.</li>
-  <li><b>Effetto nel punto di caduta</b>: un effetto, come un anello che si allarga, dove cade la battuta o l'attacco. Regola il momento sulla palla nel video.</li>
-  <li><b>Valutazione</b>: con una ricezione o difesa selezionata, il simbolo della valutazione (# + ! − / =) compare a colori sopra il punto del tocco, per circa 3 secondi dal tocco.</li>
-  <li><b>Dopo la caduta</b>: <b>Badge dell'esito</b> mostra un'icona del risultato (stella per ace o punto, croce per errore, scudo per murato). <b>Colora in base all'esito</b> colora la traiettoria.</li>
+  <li><b>Da dove a dove</b>: la zona di partenza in verde e quella di arrivo in rosso, unite da una freccia. <b>Dettaglio</b> passa alle sottozone o ai punti cliccati dallo scout. In <span class="ui">Altre impostazioni</span> scegli se mostrare un'icona del risultato dopo la caduta (stella per ace o punto, croce per errore, scudo per murato) e se dare alla traiettoria il colore del risultato.</li>
+  <li><b>Onda alla caduta</b>: un effetto, come un anello che si allarga, dove cade la battuta o l'attacco. Se non coincide con la palla nel video, regola i secondi in <span class="ui">Altre impostazioni</span>.</li>
+  <li><b>Avvicinati al giocatore</b>: zooma sul giocatore solo intorno al suo tocco. Il tabellone e la didascalia mantengono la loro dimensione.</li>
+  <li><b>Traiettoria dell'alzata</b>: con un'alzata o un attacco selezionato, la palla reale dell'alzata, ripetuta lungo la traiettoria. Compare dopo qualche secondo e non funziona se la telecamera si muove.</li>
+  <li><b>Posizione dell'alzata</b>: con un attacco selezionato, una S dove è stata fatta l'alzata precedente.</li>
+  <li><b>Simbolo di valutazione</b>: con una ricezione o difesa selezionata, il simbolo (# + ! − / =) a colori sopra il punto del tocco, per circa 3 secondi dal tocco.</li>
+  <li><b>Griglia</b>: linee che dividono il campo in zone. Puoi cambiarne l'ambito (tutto il campo, metà alta o metà bassa), l'intensità, il colore e lo spessore.</li>
+  <li><b>Aree di valutazione della ricezione</b>: colori sul pavimento che mostrano dove un passaggio vale # e dove vale +. Si definiscono in <span class="ui">Aree di ricezione</span>, nelle impostazioni.</li>
 </ul>
 ''' + site_shot('court-zone.jpg', 'La zona di partenza (verde) e quella di arrivo (rossa) di un attacco, unite da una freccia.') + site_shot('court-flight.jpg', 'La traiettoria di un attacco, dall\'altezza del colpo a dove è caduto.') + '''
 <h2 id="all">Tendenze di questo giocatore</h2>
-<p>Con una battuta, un attacco, un'alzata, una ricezione o una difesa selezionata, le azioni di quel giocatore di tutte le partite vengono disegnate insieme. Battuta, attacco, alzata, e ricezione e difesa conservano ognuna le proprie opzioni. <b>Azioni</b> sceglie tutte le partite, oppure solo questa partita, scena, marcatore o scambio.</p>
+<p>Le azioni di tutte le partite del giocatore selezionato, disegnate insieme. Battuta, attacco, alzata, e ricezione e difesa conservano ognuna le proprie opzioni. Quando c'è qualcosa nel video, sotto i disegni compare <b>Azioni</b>: scegli tutte le partite, solo questa partita, scena, marcatore o scambio, oppure solo i risultati della ricerca.</p>
+''' + shot('view-tendencies', 'Tendenze di questo giocatore con la heatmap attiva. È selezionato un attacco, quindi compare ciò che si adatta a un attacco.', narrow=True) + '''
 <div class="m-scroll"><table class="m-table">
-  <thead><tr><th>Grafica</th><th>Cosa mostra</th></tr></thead>
+  <thead><tr><th>Grafica</th><th>Azione selezionata</th><th>Cosa mostra</th></tr></thead>
   <tbody>
-    <tr><td>Heatmap</td><td>Dove ha tirato il giocatore, con l'intensità del colore. Clicca sul campo per elencare le cinque più vicine.</td></tr>
-    <tr><td>Traiettorie di battuta</td><td>Tutte le battute del giocatore volano insieme a quella selezionata.</td></tr>
-    <tr><td>Punti di caduta</td><td>I punti di caduta come puntini. Premi un punto per andare a quell'azione.</td></tr>
-    <tr><td>Coni</td><td>Cinque direzioni a ventaglio dal punto d'attacco, con la quota di ciascuna.</td></tr>
-    <tr><td>Grafico</td><td>Il grafico delle direzioni del giocatore, colorato per esito, in un angolo.</td></tr>
-    <tr><td>Valutazione al tocco</td><td>Con una ricezione o difesa selezionata, le ricezioni (difese) del giocatore di tutte le partite come simboli di valutazione nel punto del tocco.</td></tr>
-    <tr><td>Valutazione per zona</td><td>La quota di # e + di ogni zona e il conteggio di ogni simbolo, sul pavimento: più verde con quota alta, più rosso con quota bassa. Diviso per <b>Dove è stata giocata</b> (la zona del tocco: aree forti e deboli) o <b>Da dove è arrivata</b> (la zona da cui è partita la battuta, mostrata dall'altra parte). Le difese si basano sempre su dove sono state giocate.</td></tr>
-    <tr><td>Filtri</td><td>Per le due grafiche sopra. Ricezioni per tipo di <b>battuta</b> (in salto, float in salto, float); difese per <b>tocco del muro</b> (escluse come al solito; oppure incluse, o solo quelle toccate) e per <b>colpo d'attacco</b> (attacchi forti, o pallonetti e colpi leggeri). Il tocco del muro è il muro della propria squadra inserito subito prima della difesa.</td></tr>
-    <tr><td>Distribuzione delle alzate</td><td>Con un'alzata o l'attacco seguente selezionato, dove quel palleggiatore ha alzato in quella rotazione, sul campo o come grafico.</td></tr>
+    <tr><td>Heatmap</td><td>Battuta, attacco</td><td>Dove cade più spesso la palla, a colori. Cliccala nel video per elencare le cinque più vicine.</td></tr>
+    <tr><td>Traiettorie di battuta</td><td>Battuta</td><td>Tutte le battute del giocatore volano insieme a quella selezionata.</td></tr>
+    <tr><td>Punti di caduta</td><td>Battuta, attacco</td><td>Ogni caduta come un puntino. Clicca su un punto per andare a quell'azione.</td></tr>
+    <tr><td>Percentuale per direzione</td><td>Attacco</td><td>Cinque direzioni a ventaglio dal punto d'attacco, con la percentuale di ciascuna. Conta le azioni con lo stesso codice d'attacco.</td></tr>
+    <tr><td>Grafico delle traiettorie</td><td>Battuta, attacco</td><td>Le direzioni del giocatore viste dall'alto, colorate per esito, in un angolo.</td></tr>
+    <tr><td>Grafico della distribuzione</td><td>Attacco, alzata</td><td>A chi ha alzato quel palleggiatore in questa rotazione, in un grafico in un angolo.</td></tr>
+    <tr><td>Distribuzione sul campo</td><td>Attacco, alzata</td><td>La stessa distribuzione disegnata direttamente sul campo.</td></tr>
+    <tr><td>Valutazione per tocco</td><td>Ricezione, difesa</td><td>Le ricezioni (difese) del giocatore di tutte le partite come simboli di valutazione nel punto del tocco.</td></tr>
+    <tr><td>Numeri per zona</td><td>Ricezione, difesa</td><td>La percentuale di # e + di ogni zona e il conteggio di ogni simbolo, sul pavimento: più verde se alta, più rosso se bassa. Le ricezioni si dividono per <b>Dove è stata giocata</b> (aree forti e deboli) o <b>Da dove è arrivata</b> (mostrata dall'altra parte). Le difese si basano sempre su dove sono state giocate.</td></tr>
   </tbody>
 </table></div>
-''' + site_shot('court-serve.jpg', 'Le traiettorie di battuta di un giocatore con una heatmap delle cadute.') + site_shot('court-cones.jpg', 'Cinque coni dal punto d\'attacco di un attaccante, con le loro quote.') + '''
-<h2 id="auto">Grafiche automatiche</h2>
-<p>In <span class="ui">Punteggio e didascalie</span> scegli cosa compare sulle clip. <b>Intero video</b> vale per tutte le clip del video, <b>Questa clip</b> solo per quella selezionata.</p>
-<ul class="dots">
-  <li><b>Tabellone</b>: punti e set prima dello scambio. La nostra squadra è a sinistra.</li>
-  <li><b>Didascalia</b>: numero, nome, fondamentale e valutazione del giocatore. Il nome si può riscrivere per tutti i video, per questo video o per questa clip.</li>
-  <li><b>Grafiche di analisi</b>: se "Questa azione" e "Tendenze di questo giocatore" compaiono su quella clip.</li>
-  <li><b>Velocità di battuta</b>: segna il colpo di battuta e il tocco del ricevitore nella scheda <span class="ui">Correggi dati</span> per mostrare la velocità media.</li>
-  <li><b>Rotazione</b>: i sei giocatori di ogni squadra su un piccolo campo, la squadra vicina in basso.</li>
-  <li><b>Prob. vitt.</b>: la probabilità che la squadra analizzata vinca il set, come numero e linea che si muovono a ogni tocco. Imposta la posizione su <span class="ui">In basso, a tutta larghezza (monitor)</span> nelle impostazioni del video per mostrare invece la linea di tutto il set in fondo all'immagine, con una linea verticale sul momento attuale. Con il monitor, spunta <span class="ui">Mostra la variazione vicino all'azione</span> per vedere ogni variazione sopra il giocatore che ha toccato la palla (nelle partite con la griglia del campo). Il <a href="08-data.html#winprob">capitolo 8</a> spiega i numeri.</li>
-</ul>
-<p>La scheda decide se compaiono. Posizione, dimensione, grafica e colori si cambiano in <span class="ui">Impostazioni del video</span> (<a href="10-export.html">capitolo 10</a>).</p>
+<p>Valutazione per tocco e Numeri per zona si possono filtrare ancora accanto ad Azioni. Ricezioni per tipo di <b>battuta</b> (in salto, float in salto, float); difese per <b>tocco del muro</b> (escluse come al solito; oppure incluse, o solo quelle toccate) e per <b>colpo d'attacco</b> (attacchi forti, o pallonetti e colpi leggeri). Il tocco del muro è il muro della propria squadra inserito subito prima della difesa.</p>
+<p>Per toglierle tutte insieme, clicca su <span class="ui">Togli tutte le tendenze di questo giocatore</span>.</p>
+''' + site_shot('court-serve.jpg', 'Le traiettorie di battuta di un giocatore con una heatmap delle cadute.') + site_shot('court-cones.jpg', 'Cinque direzioni dal punto d\'attacco di un attaccante, con le loro percentuali.') + '''
+<h2 id="save">Salvare ed esportare</h2>
+<p>Ciò che vedi sul video finisce così com'è nell'esportazione.</p>
 <p>Le impostazioni della scheda Mostra vengono salvate con ogni video.</p>
 '''
 

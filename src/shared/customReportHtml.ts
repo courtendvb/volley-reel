@@ -2,14 +2,14 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, type AttackColumn, type Block, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
+import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, pickSetter, type AttackColumn, type Block, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
 import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
 import { GRADES as PASS_GRADES, GRADE_POINTS, receptionScore, attackRate, type FirstAttack, type PassCount, type Receiver } from './receptionTable'
 import type { Calls } from './rotationScout'
 import { asFan, card, COURT_LOOK, CSS, dateOf, esc, pc, rate, type CourtLook } from './serveScoutHtml'
-import { SET_PLACES, zeroDist, type SetCounts } from './setScout'
+import { SET_PLACES, setterOf, zeroDist, type SetCounts } from './setScout'
 import { SET_TABLE_CSS, setTable } from './setScoutHtml'
 import { serveEfficiency, type Server } from './serveTable'
 import { splitLabel, splitServer } from './serveSplit'
@@ -70,6 +70,7 @@ const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, ke
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
 // What a part is headed with when it is given no title. sets has its own heading; the charts and tables that stand empty need one.
 const TITLES: Partial<Record<BlockType, string>> = { lineup: 'Starting lineup', playerSummary: 'Player summary', reception: 'Reception', serveTable: 'Serve', attackTable: 'Attack', rotationTable: 'By rotation', recAttack: 'Attack after reception', sideOut: 'Side-out and break point', rotationSets: 'Set distribution by rotation', trend: 'Match by match', attackPie: 'Attack distribution', attackCombos: 'Attack by combination', insights: 'Insights', setPlaces: 'Set places by rotation', versus: 'Team vs opponents', pointShare: 'Points won and lost', scoreFlow: 'Score by set', lateGame: 'From 20 points', sets: 'Set distribution', attack: 'Attack', serve: 'Serve' }
+const NO_PLAYS = 'No plays match these conditions'
 const nameOf = (b: Block) => b.title ?? TITLES[b.type] ?? ''
 // A comment as written, in its row's look.
 const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
@@ -254,17 +255,17 @@ function setsOf(table: Block['table'], s: SetCounts, calls: Calls): string {
 
 // The team's sets by rotation, as the players stand: P1 P6 P5 over P4 P3 P2.
 const ROTATIONS = [1, 6, 5, 4, 3, 2]
-function setsByRotation(b: Block, sets: SetCounts[]): string {
+function setsByRotation(b: Block, sets: SetCounts[], setter: SetCounts | null): string {
   const dists = ROTATIONS.map(r => {
     const d = zeroDist()
-    for (const s of sets) for (const [pass, x] of Object.entries(s.rots[r] ?? {})) {
+    for (const s of setter ? [setter] : sets) for (const [pass, x] of Object.entries(s.rots[r] ?? {})) {
       if (b.passes && !(b.passes as string[]).includes(pass)) continue
       d.n += x.n
       for (const p of SET_PLACES) d.by[p] += x.by[p]
     }
     return d
   })
-  return `<div class="ctitle"><b>${esc(nameOf(b))}</b> · ${b.passes ? `${b.passes.join(' ')} pass` : 'all passes'} · ${dists.reduce((s, d) => s + d.n, 0)} sets after reception</div>`
+  return `<div class="ctitle"><b>${esc(nameOf(b))}</b>${setter ? ` · #${setter.jersey} ${esc(family(setter.name))}` : ''} · ${b.passes ? `${b.passes.join(' ')} pass` : 'all passes'} · ${dists.reduce((s, d) => s + d.n, 0)} sets after reception</div>`
     + `<div class="tables${b.width < 4 ? ' half' : ''}">${dists.map((d, i) => setTable(`P${ROTATIONS[i]}`, { fill: '#E2E8F0', color: '#0F172A' }, d)).join('')}</div>`
 }
 
@@ -336,7 +337,10 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'reception') return cell(b, title(nameOf(b)) + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
   if (b.type === 'serveTable') return cell(b, title(nameOf(b)) + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
   if (b.type === 'attackTable') return cell(b, title(nameOf(b)) + playerTable(ATTACKS, attackers, attackers.reduce((s, r) => s + r.all.n, 0), b))
-  if (b.type === 'rotationSets') return cell(b, setsByRotation(b, sets))
+  // A set part of a chosen setter who gave none of these sets says so, rather than showing someone else's.
+  const chosen = pickSetter(b.type) ? content[b.id] : undefined
+  if (chosen && !setterOf(sets, chosen)) return cell(b, title(nameOf(b) || 'Set distribution') + `<div class="nothing">${NO_PLAYS}</div>`)
+  if (b.type === 'rotationSets') return cell(b, setsByRotation(b, sets, chosen ? setterOf(sets, chosen) : null))
   if (b.type === 'rotationTable') return cell(b, rotationTable(b, x.matches ?? []))
   if (b.type === 'recAttack') return cell(b, recAttack(b, x.matches ?? [], tableNames(attackers)))
   if (b.type === 'sideOut') return cell(b, sideOut(b, x.matches ?? []))
@@ -347,12 +351,12 @@ function cells(b: Block, x: CustomReportInput): string {
     return cell(b, title(nameOf(b)) + `<div class="graph-what">${what}</div>` + pieSvg(pieSlices(x.matches ?? [], b.split ?? 'player', b.phase ?? 'all', k => roles.get(k) ?? null, tableNames(attackers)), b.width >= 2))
   }
   if (b.type === 'sets') {
-    const setter = [...sets].sort((a, c) => c.total.n - a.total.n)[0]
+    const setter = setterOf(sets, chosen)
     return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
   }
   if (b.type === 'attackCombos') return cell(b, title(nameOf(b)) + comboTable(x.matches ?? [], b.top ?? defaultTop(b.type), tableNames(attackers)))
   if (b.type === 'insights') return cell(b, title(nameOf(b)) + insightList(x.matches ?? [], b.top ?? defaultTop(b.type)))
-  if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets, b.passes); return cell(b, `<div class="ctitle"><b>${esc(nameOf(b))}</b>${s.head}</div>${s.body}`) }
+  if (b.type === 'setPlaces') { const s = setPlaces(x.matches ?? [], sets, b.passes, chosen); return cell(b, `<div class="ctitle"><b>${esc(nameOf(b))}</b>${s.head}</div>${s.body}`) }
   if (b.type === 'versus') return cell(b, title(nameOf(b)) + versusTable(x.matches ?? [], x.team.name))
   if (b.type === 'pointShare') return cell(b, title(nameOf(b)) + pointBars(x.matches ?? []))
   if (b.type === 'scoreFlow') {
@@ -422,13 +426,12 @@ function scopedCells(b: Block, x: CustomReportInput): string {
   const part = x.partData?.[b.id]
   if (!part) return cells(b, x)
   const label = part.caption ? `<div class="part-scope">${esc(part.caption)}</div>` : ''
-  const none = 'No plays match these conditions'
   const empty = (message: string) => cell(b, label + title(nameOf(b)) + `<div class="nothing">${esc(message)}</div>`)
   if (part.invalid) return empty(t('部品の対象試合を確認してください'))
-  if (!part.stats || part.emptyRallies) return empty(none)
+  if (!part.stats || part.emptyRallies) return empty(NO_PLAYS)
   const rendered = cells(b, { ...x, ...part.stats })
-  // Rallies, but none of what the part counts: a table of headings alone says nothing.
-  if (!rendered || (isTable(b.type) && !rendered.includes('<td'))) return empty(none)
+  // Rallies, but none of what the part counts: a table of headings alone says nothing (the set places are courts, not cells).
+  if (!rendered || (isTable(b.type) && !rendered.includes(b.type === 'setPlaces' ? 'class="sp-court"' : '<td'))) return empty(NO_PLAYS)
   return rendered.replace(/<div data-ink="[^"]*" class="cell [^"]*" style="[^"]*">/g, tag => tag + label)
 }
 

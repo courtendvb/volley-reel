@@ -13,7 +13,7 @@ import { killRate, efficiency, type Attacker } from './attackTable'
 import type { Receiver } from './receptionTable'
 import type { Server } from './serveTable'
 import type { SheetPlayer } from './playerSheet'
-import type { SetCounts } from './setScout'
+import { setterOf, type SetCounts } from './setScout'
 import type { ReportMatch } from './report'
 import type { Play, ProjectSettings, Side } from './types'
 import { esc, pc, rate } from './serveScoutHtml'
@@ -72,10 +72,11 @@ export function insightList(list: ReportMatch[], top: number): string {
 }
 
 // ---- the setter's places by rotation (setChart.ts) ----------------------------------------------
-// The team's main setter's sets after reception in each rotation, P1 P6 P5 over P4 P3 P2.
+// One setter's sets after reception in each rotation, P1 P6 P5 over P4 P3 P2: the chosen one's (by player
+// key), else the team's main setter's.
 const ROTATIONS = [1, 6, 5, 4, 3, 2]
-export function setterCharts(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { setter: SetCounts | null; charts: (SetChart | null)[] } {
-  const setter = [...sets].sort((a, b) => b.total.n - a.total.n)[0] ?? null
+export function setterCharts(list: ReportMatch[], sets: SetCounts[], passes?: string[], chosen?: string): { setter: SetCounts | null; charts: (SetChart | null)[] } {
+  const setter = setterOf(sets, chosen)
   if (!setter) return { setter, charts: ROTATIONS.map(() => null) }
   const plays = list.flatMap(m => m.d.plays)
   const rotOf = (p: Play) => (p.side === '*' ? p.homeRot : p.awayRot)
@@ -114,8 +115,8 @@ function setCourt(saved: SetChart | null, rot: number): string {
   const shares = SET_TARGETS.filter(k => c.by[k].n).map(k => `<span><i style="background:${placeColor(k, SET_COLORS[k])}"></i>${esc(setPlaceName(c, k))} <b>${Math.round((c.by[k].n / c.total) * 100)}%</b></span>`).join('')
   return `<div class="sp">${head}${court}<div class="sp-shares">${shares}</div></div>`
 }
-export function setPlaces(list: ReportMatch[], sets: SetCounts[], passes?: string[]): { head: string; body: string } {
-  const { setter, charts } = setterCharts(list, sets, passes)
+export function setPlaces(list: ReportMatch[], sets: SetCounts[], passes?: string[], chosen?: string): { head: string; body: string } {
+  const { setter, charts } = setterCharts(list, sets, passes, chosen)
   const mark = (fill: string, extra = '') => `<svg class="sp-mark" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" fill="${fill}" stroke="#475569" stroke-width="1"/>${extra}</svg>`
   const key = `<span>${mark('#475569')}Kill</span><span>${mark('#FFFFFF')}In play</span><span>${mark('#FFFFFF', '<circle cx="8" cy="2" r="1.6" fill="#0F172A"/>')}Lost</span><span>Colour: where the attack came from</span>`
   return {

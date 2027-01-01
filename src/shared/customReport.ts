@@ -117,6 +117,8 @@ export type Column = ReceptionColumn | AttackColumn | ServeColumn | SummaryColum
 // The passes a rotation table of sets can count, and the parts that are tables: always the page's width.
 export const SET_PASSES = ['#', '+', '!', '-', '/'] as const
 export type SetPass = typeof SET_PASSES[number]
+// The parts of sets that can show one setter, chosen for each opponent (ReportContent).
+export const pickSetter = (type: BlockType) => type === 'sets' || type === 'rotationSets' || type === 'setPlaces'
 // The analysis parts (the 分析 window's numbers) are tables too, each of its own width: by rotation a
 // quarter, the attack after each reception and side-out and break match by match the whole page.
 export const isTable = (type: BlockType) => type === 'playerSummary' || type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut' || type === 'attackCombos' || type === 'setPlaces' || type === 'scoreFlow'
@@ -166,7 +168,7 @@ export interface ReportTemplate { id: string; name: string; font?: FontId; head?
 export const HEAD_COLOR = '#E2E8F0'
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`). A photo or
-// player card part: the player's key; a score part: the match's (reportParts.ts matchKey); a QR or video part: its link.
+// player card part: the player's key; a set part: its setter's, where one is chosen; a score part: the match's (reportParts.ts matchKey); a QR or video part: its link.
 export type ReportContent = Record<string, string>
 export type ReportContents = Record<string, ReportContent> // by contentKey
 export const contentKey = (templateId: string, team: string) => `${templateId}|${team.toUpperCase()}`

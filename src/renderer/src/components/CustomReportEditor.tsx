@@ -8,7 +8,7 @@ import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, pickSetter, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { ZoomField } from './ZoomField'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, FAN_CLEAR, type CourtLook } from '../../../shared/serveScoutHtml'
@@ -226,6 +226,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const putBlock = (part: Partial<Block>) => putPage(page, blocks.map((x, k) => (k === i ? { ...x, ...part } : x)))
     const scoped = partData[b.id]
     const players = scoped ? scoped.stats?.players ?? [] : allPlayers
+    const setters = allPlayers.filter(p => p.set).sort((x, y) => y.set!.total.n - x.set!.total.n) // for a set part, those who set most first
     const exact = exactPartMatches(content, b.id)
     const scoreKey = matches.find(m => m.key === content[b.id])?.key ?? (matches.filter(m => m.label === content[b.id]).length === 1 ? matches.find(m => m.label === content[b.id])!.key : content[b.id] ?? '')
     const putScope = (part: PartScope) => putBlock({ scope: readPartScope({ ...b.scope, ...part }, b.type) })
@@ -353,7 +354,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
           <p className="small muted">{b.type === 'video' ? t('YouTube などのリンクを入れます。PDF ではボタンを押すと開き、紙では QR コードを読み取って開きます') : t('リンクを QR コードにします。紙に印刷してもスマートフォンで開けます')}</p>
         </>}
         {b.type === 'insights' && <p className="small muted">{t('試合データから、はっきり出ている傾向を自動で選んで並べます')}</p>}
-        {b.type === 'setPlaces' && <p className="small muted">{t('いちばん多くトスを上げたセッターの、レセプションからのトスです')}</p>}
+        {b.type === 'setPlaces' && !content[b.id] && <p className="small muted">{t('いちばん多くトスを上げたセッターの、レセプションからのトスです')}</p>}
         {b.type === 'image' && <div className="row">
           <input className="grow" type="file" accept="image/*" aria-label={t('画像')} onChange={e => {
             const file = e.target.files?.[0]
@@ -379,6 +380,13 @@ export function CustomReportEditor({ templates, template, content, players: allP
         </details>}
         {(chart || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
+          {pickSetter(b.type) && <label className="row" title={t('セッターはこの相手ごとに選べます')}><span>{t('セッター')}</span>
+            <select className="grow" value={content[b.id] ?? ''} onChange={e => write(b.id, e.target.value)}>
+              <option value="">{b.type === 'rotationSets' ? t('全員') : t('いちばん多く上げたセッター')}</option>
+              {setters.map(p => <option key={p.key} value={p.key}>{p.jersey} {p.name} ({p.set!.total.n})</option>)}
+              {content[b.id] && !setters.some(p => p.key === content[b.id]) && <option value={content[b.id]}>{t('選んだ試合にいないセッター')}</option>}
+            </select>
+          </label>}
           {supportsRallyScope(b.type) && <div className="report-part-scope">
             <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putScope({ rotation: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
             <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>

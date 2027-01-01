@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportMatch } from './report'
-import { binOf, density, dotLanes, playerSpreads, quantile, spreadGroups, spreadScale, summarize } from './spread'
+import { binOf, density, dotLanes, playerSpreads, quantile, rallySets, spreadGroups, spreadScale, summarize } from './spread'
 import type { ParsedDVW, Play, Rally, Side } from './types'
 
 // A match of 25–n sets: the winner kills in every rally it takes, after the loser's dug attack; the loser's points are
@@ -59,8 +59,13 @@ describe('the bars', () => {
     for (const v of [0, .5, 1]) expect(binOf(spreadScale([v, v]), v)).toBe(0)
     expect(spreadScale([0, 0]).bins).toBe(1)
   })
+  it('goes on past 1 for a mean', () => {
+    const s = spreadScale([.7, 1.62], [.7, 1.62], 'mean')
+    expect(s).toMatchObject({ step: .2, bins: 6 })
+    expect(s.from).toBeCloseTo(.6)
+  })
   it('gives each whole number its own bar', () => {
-    const s = spreadScale([0, 2, 20], [0, 2, 20], true)
+    const s = spreadScale([0, 2, 20], [0, 2, 20], 'count')
     expect(s).toMatchObject({ step: 1, from: -.5, bins: 21 })
     expect([0, 2, 20].map(v => binOf(s, v))).toEqual([0, 2, 20])
   })
@@ -99,6 +104,15 @@ describe('the values by set and rally', () => {
     expect(g.map(x => [x.key, x.points.length])).toEqual([['won', 45], ['lost', 40]])
     expect(g[0].points.filter(p => p.v === 2)).toHaveLength(25) // the rest are serve errors
     expect(g[0].points.filter(p => p.v === 0)).toHaveLength(20)
+  })
+  it('names one play a rally, its serve', () => {
+    for (const g of spreadGroups(list, 'rally')) for (const p of g.points) expect(p.plays.map(i => list[0].d.plays[i].skill)).toEqual(['S'])
+  })
+  it('averages the attacks of a set over its rallies', () => {
+    const g = rallySets(list)
+    expect(g.map(x => [x.key, x.points.map(p => p.share)])).toEqual([['won', [[50, 40]]], ['lost', [[50, 45]]]])
+    expect(g[0].points[0]).toMatchObject({ v: 1.25, set: 1, score: [25, 15] })
+    expect(g[0].points[0].plays).toHaveLength(50)
   })
 })
 

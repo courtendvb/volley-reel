@@ -34,11 +34,10 @@ export function summarize(values: number[]): SpreadSummary | null {
 }
 
 // The violin: how thick the values lie at each of `steps` + 1 places from the smallest to the largest, 1 at the thickest.
-// It stops at the ends of the data, so it never shows a value nobody had. least: the narrowest smoothing (a count of whole
-// numbers needs some, or the violin is a row of spikes).
-export function density(values: number[], sum: SpreadSummary, least = 0, steps = 60): { v: number; w: number }[] {
+// It stops at the ends of the data, so it never shows a value nobody had.
+export function density(values: number[], sum: SpreadSummary, steps = 60): { v: number; w: number }[] {
   const iqr = (sum.q3 - sum.q1) / 1.34, spread = iqr > 0 ? Math.min(sum.sd, iqr) : sum.sd
-  const h = Math.max(.9 * spread * sum.n ** -.2, least)
+  const h = .9 * spread * sum.n ** -.2
   if (!(h > 0) || sum.max <= sum.min) return []
   const at = Array.from({ length: steps + 1 }, (_, i) => sum.min + ((sum.max - sum.min) * i) / steps)
   const counts = new Map<number, number>()
@@ -52,18 +51,20 @@ export function density(values: number[], sum: SpreadSummary, least = 0, steps =
 // root of how many there are, within 8–16). all: the values drawn under the bars too, which the scale also has room for.
 const maxBins = (n: number) => Math.min(16, Math.max(8, Math.ceil(3 * Math.cbrt(n))))
 const STEPS = [1, 2, 5, 10, 20, 50] // in points of a percent
-export interface Scale { step: number; from: number; bins: number; whole: boolean } // bin i: from + i × step up to the next; whole: counts, each with a bar of its own, centred on it
-export function spreadScale(counted: number[], all: number[] = counted, whole = false): Scale {
+// share: a percent, 0–1 (an efficiency can be under 0); count: whole numbers, each with a bar of its own, centred on it; mean: any other number.
+export type SpreadKind = 'share' | 'count' | 'mean'
+export interface Scale { step: number; from: number; bins: number; kind: SpreadKind } // bin i: from + i × step up to the next
+export function spreadScale(counted: number[], all: number[] = counted, kind: SpreadKind = 'share'): Scale {
   const ends = (vs: number[]): [number, number] => vs.reduce<[number, number]>(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity])
   const [min, max] = ends(all)
-  if (whole) return { step: 1, from: min - .5, bins: max - min + 1, whole }
+  if (kind === 'count') return { step: 1, from: min - .5, bins: max - min + 1, kind }
   const bars = (s: number, [lo, hi]: [number, number]) => {
     const a = Math.floor((lo * 100) / s + 1e-9), b = Math.floor((hi * 100) / s + 1e-9)
     // 100% closes the bar below it instead of opening one past the end.
-    return { from: (a * s) / 100, bins: Math.max(1, b - a + (hi >= 1 - 1e-9 ? 0 : 1)) }
+    return { from: (a * s) / 100, bins: Math.max(1, b - a + (kind === 'share' && hi >= 1 - 1e-9 ? 0 : 1)) }
   }
   const step = STEPS.find(s => bars(s, ends(counted)).bins <= maxBins(counted.length)) ?? STEPS[STEPS.length - 1]
-  return { step: step / 100, ...bars(step, [min, max]), whole }
+  return { step: step / 100, ...bars(step, [min, max]), kind }
 }
 export const binOf = (s: Scale, v: number) => Math.max(0, Math.min(s.bins - 1, Math.floor((v - s.from) / s.step + 1e-9)))
 
@@ -102,13 +103,13 @@ const group = <K extends string>(key: K, points: SpreadPoint[]): SpreadGroup<K>[
 }
 
 // By set: those won, those lost and the opponents' in the same sets. By rally: those won and lost (both teams are in
-// each, so the opponents have none of their own). A group with no values is left out.
+// each, so the opponents have none of their own); its play is the serve, one a rally. A group with no values is left out.
 export type SpreadKey = 'won' | 'lost' | 'opp'
 export function spreadGroups(list: ReportMatch[], id: SpreadId): SpreadGroup<SpreadKey>[] {
   const cases = setCases(list)
   if (id === 'rally') {
     const rallies = (won: boolean) => cases.flatMap(c => c.facts.filter(f => (f.wonBy === c.m.side) === won).map((f): SpreadPoint => (
-      { v: f.plays.filter(p => p.skill === 'A').length, share: null, match: c.m, set: c.set, score: c.score, plays: f.plays.map(p => p.id) })))
+      { v: f.plays.filter(p => p.skill === 'A').length, share: null, match: c.m, set: c.set, score: c.score, plays: f.plays.filter((p, i, ps) => p === (ps.find(x => x.skill === 'S') ?? ps[0])).map(p => p.id) })))
     return [...group('won', rallies(true)), ...group('lost', rallies(false))]
   }
   const sets = (who: 'own' | 'opp', won?: boolean) => cases.flatMap((c): SpreadPoint[] => {
@@ -117,6 +118,16 @@ export function spreadGroups(list: ReportMatch[], id: SpreadId): SpreadGroup<Spr
     return [{ v, share: c[who][id], match: c.m, set: c.set, score: c.score, plays: playsOf(id, c.facts, who === 'own' ? c.m.side : other(c.m.side)).map(p => p.id) }]
   })
   return [...group('won', sets('own', true)), ...group('lost', sets('own', false)), ...group('opp', sets('opp'))]
+}
+
+// The attacks a rally had on average, set by set. Most rallies have one attack, so the rallies' own quartiles are all 1 and
+// say nothing: it is the sets that spread.
+export function rallySets(list: ReportMatch[]): SpreadGroup<SpreadKey>[] {
+  const cases = setCases(list), of = (won: boolean) => cases.filter(c => c.won === won).flatMap((c): SpreadPoint[] => {
+    const attacks = c.facts.flatMap(f => f.plays.filter(p => p.skill === 'A'))
+    return c.facts.length ? [{ v: attacks.length / c.facts.length, share: [attacks.length, c.facts.length], match: c.m, set: c.set, score: c.score, plays: attacks.map(p => p.id) }] : []
+  })
+  return [...group('won', of(true)), ...group('lost', of(false))]
 }
 
 // By player, match by match: a set has too few of one player's plays to tell. Only matches with PLAYER_MIN_PLAYS of them

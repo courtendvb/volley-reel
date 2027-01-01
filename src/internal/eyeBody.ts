@@ -1,210 +1,290 @@
-// 打つ瞬間の目線 (チーム専用): a figure as smooth surfaces: skin, shirt, shorts, hair, pads and shoes, each one body of
-// rounded pieces melted together, so that no joint shows. Plain on purpose: no face, nobody in particular.
-import { V, type V3 } from './eyeCam.ts'
-import { colour, joint } from './eyeMesh.ts'
+// 打つ瞬間の目線 (チーム専用): a figure as triangles: skin, shirt, shorts, hair, knee pads, socks and shoes on the body of eyeFigure.ts.
+// Plain on purpose: a mannequin's face, nobody in particular.
+import { ease, V, type V3 } from './eyeCam.ts'
+import { carried, faceWay, figureBody, hold, normals, relax, SIZE, type Held, type Part, type PartName } from './eyeFigure.ts'
+import { colour } from './eyeMesh.ts'
+import { shoeOf } from './eyeShoe.ts'
 import type { Figure } from './eyeShot.ts'
 
 export interface Solid { v: Float32Array; i: Uint32Array } // ten numbers to a corner, as a Mesh has; the last: how open it lies (0..1), and 2 more for skin, 4 for what shines
 
-// A piece: a cone with round ends, squashed along `front`, cut off by planes, bitten by a ball, melted into those before it over `k` metres.
-interface Piece { a: V3; b: V3; ra: number; rb: number; k: number; flat?: number; front?: V3; cuts?: [V3, number][]; bite?: [V3, number] }
-type Field = (x: number, y: number, z: number) => number
+const SKIN = '#D29A76', HAIR = '#1D1815', PAD = '#1A1B1F', SOCK = '#EEEFED'
+// slack: how little the cloth follows the body; fold: how deep its folds are, metres, and wave how many; hem: sewn double this far up.
+const CLOTH = {
+  shirt: { slack: 60, fold: 0.0085, wave: 19, hem: 0.02, fine: 2 }, shorts: { slack: 14, fold: 0.006, wave: 21, hem: 0.02, fine: 2 },
+  pads: { slack: 3, fold: 0, wave: 0, hem: 0, fine: 1 }, socks: { slack: 3, fold: 0.0008, wave: 40, hem: 0, fine: 1 }, hair: { slack: 5, fold: 0.0022, wave: 120, hem: 0, fine: 1 },
+} as const
+const WORN = Object.keys(CLOTH) as (keyof typeof CLOTH)[]
 
-const WIDTH = 26
-function field(pieces: Piece[], rough = 0, wave = 19): Field {
-  // All the numbers in one row: this runs millions of times.
-  const n = pieces.length, w = new Float64Array(n * WIDTH)
-  pieces.forEach((p, i) => {
-    const d = V.sub(p.b, p.a), [c0, c1] = p.cuts ?? []
-    w.set([...p.a, ...d, 1 / Math.max(1e-9, V.dot(d, d)), p.ra, p.rb - p.ra, p.k, p.flat ?? 1, ...(p.front ?? [0, 1, 0]), ...(c0 ? [...c0[0], c0[1]] : [0, 0, 0, 1e3]), ...(c1 ? [...c1[0], c1[1]] : [0, 0, 0, 1e3]), ...(p.bite ? [...p.bite[0], p.bite[1]] : [0, 0, 0, -1])], i * WIDTH)
+// --- a part made finer: every quad in four, rounded (Catmull-Clark), and cut along the cloth's edge. All of that is the same for every pose, so each
+// corner is kept as so much of this and that corner of the part.
+interface Fine {
+  n: number; from: Uint32Array; of: Uint16Array; much: Float32Array; tris: Uint32Array
+  keep: Float32Array; fold: Float32Array; arm: Float32Array // arm: 1 on the left one's, 2 on the right one's
+  rim: Uint32Array; rimTris: Uint32Array // the edge turned in: the corners along it, and the strip (even: the edge, odd: inside)
+}
+type Mix = Map<number, number>
+const mixed = (l: [Mix, number][]): Mix => { const m: Mix = new Map(); for (const [x, k] of l) for (const [i, w] of x) m.set(i, (m.get(i) ?? 0) + w * k); return m }
+function finer(at: Mix[], quads: number[][]): { at: Mix[]; quads: number[][] } {
+  const out = [...at], edges = new Map<number, { at: number; mids: number[]; ends: [number, number] }>(), mids = quads.map(q => out.push(mixed(q.map(i => [at[i], 0.25]))) - 1), key = (a: number, b: number) => Math.min(a, b) * 65536 + Math.max(a, b)
+  quads.forEach((q, n) => q.forEach((a, k) => { const b = q[(k + 1) % 4], e = edges.get(key(a, b)); if (e) e.mids.push(mids[n]); else edges.set(key(a, b), { at: 0, mids: [mids[n]], ends: [a, b] }) }))
+  const by = at.map(() => ({ mids: [] as number[], next: [] as number[], rim: [] as number[] }))
+  for (const e of edges.values()) {
+    const [a, b] = e.ends, two = e.mids.length === 2
+    e.at = out.push(mixed(two ? [[at[a], 0.25], [at[b], 0.25], [out[e.mids[0]], 0.25], [out[e.mids[1]], 0.25]] : [[at[a], 0.5], [at[b], 0.5]])) - 1
+    for (const [i, j] of [[a, b], [b, a]]) { by[i].next.push(j); if (!two) by[i].rim.push(j) }
+  }
+  quads.forEach((q, n) => q.forEach(i => by[i].mids.push(mids[n])))
+  by.forEach(({ mids: m, next, rim }, i) => {
+    const n = m.length
+    if (rim.length === 2) out[i] = mixed([[at[i], 0.75], [at[rim[0]], 0.125], [at[rim[1]], 0.125]])
+    else if (n && !rim.length) out[i] = mixed([[at[i], (n - 3) / n + 1 / n], ...m.map((j): [Mix, number] => [out[j], 1 / n / n]), ...next.map((j): [Mix, number] => [at[j], 1 / n / n])])
   })
-  return (x, y, z) => {
-    let all = 1e3
-    for (let i = 0, o = 0; i < n; i++, o += WIDTH) {
-      const X = x - w[o], Y = y - w[o + 1], Z = z - w[o + 2], t = (X * w[o + 3] + Y * w[o + 4] + Z * w[o + 5]) * w[o + 6], h = t < 0 ? 0 : t > 1 ? 1 : t, flat = w[o + 10], k = w[o + 9]
-      let dx = X - w[o + 3] * h, dy = Y - w[o + 4] * h, dz = Z - w[o + 5] * h
-      if (flat !== 1) { const s = (dx * w[o + 11] + dy * w[o + 12] + dz * w[o + 13]) * (1 / flat - 1); dx += w[o + 11] * s; dy += w[o + 12] * s; dz += w[o + 13] * s }
-      let d = (Math.sqrt(dx * dx + dy * dy + dz * dz) - w[o + 7] - w[o + 8] * h) * flat
-      const c0 = x * w[o + 14] + y * w[o + 15] + z * w[o + 16] - w[o + 17], c1 = x * w[o + 18] + y * w[o + 19] + z * w[o + 20] - w[o + 21]
-      if (c0 > d) d = c0
-      if (c1 > d) d = c1
-      if (w[o + 25] > 0) { const bx = x - w[o + 22], by = y - w[o + 23], bz = z - w[o + 24], b = w[o + 25] - Math.sqrt(bx * bx + by * by + bz * bz); if (b > d) d = b }
-      const m = k - Math.abs(d - all)
-      all = (d < all ? d : all) - (m > 0 ? m * m / k * 0.25 : 0)
-    }
-    if (rough && all < 0.06) { // folds: long and shallow, running more down than across
-      const u = x * wave + Math.sin(z * wave * 0.45 + y * 5) * 1.3, q = y * wave + Math.sin(z * wave * 0.38 + x * 6) * 1.2
-      all += rough * (Math.sin(u + 1.7 * Math.sin(q * 0.7)) * 0.6 + Math.sin(q * 1.3 + z * wave * 0.5) * 0.4)
-    }
-    return all
+  const mid = (a: number, b: number) => edges.get(key(a, b))!.at
+  return { at: out, quads: quads.flatMap((q, n) => q.map((a, k) => [a, mid(a, q[(k + 1) % 4]), mids[n], mid(q[(k + 3) % 4], a)])) }
+}
+
+// Folds: long and shallow, running more down than across.
+const ripple = (x: number, y: number, z: number, wave: number) => {
+  const u = x * wave + Math.sin(y * wave * 0.45 + z * 5) * 1.3, q = z * wave + Math.sin(y * wave * 0.38 + x * 6) * 1.2
+  return Math.abs(Math.sin(u * 0.62 + 1.7 * Math.sin(q * 0.5) + y * wave * 0.3)) * 1.3 - 0.8 + Math.sin(q * 1.3 + y * wave * 0.5) * 0.4
+}
+
+const fines = new Map<string, Fine>()
+function fine(name: PartName, times: number): Fine {
+  const key = `${name}/${times}`, had = fines.get(key)
+  if (had) return had
+  const { names, J, parts } = figureBody(), m = parts[name], cloth = name === 'skin' ? null : CLOTH[name], hipY = J.thigh_l[1]
+  let s = { at: Array.from({ length: m.n }, (_, i): Mix => new Map([[i, 1]])), quads: Array.from({ length: m.shown }, (_, f) => [...m.quads.subarray(f * 4, f * 4 + 4)]) }
+  for (let t = 0; t < times; t++) s = finer(s.at, s.quads)
+  const read = (x: Mix, v: (i: number) => number) => { let sum = 0; for (const [i, w] of x) sum += v(i) * w; return sum }
+  // Cut where `keep` falls under 0.
+  const at = s.at, keep = at.map(x => (cloth ? read(x, i => m.keep[i]) : 1)), tris: number[][] = [], cuts = new Map<string, number>()
+  const between = (a: number, b: number) => { const k = a < b ? `${a}/${b}` : `${b}/${a}`; let n = cuts.get(k); if (n === undefined) { const t = keep[a] / (keep[a] - keep[b]); n = at.push(mixed([[at[a], 1 - t], [at[b], t]])) - 1; keep.push(0); cuts.set(k, n) } return n }
+  for (const q of s.quads) for (const t of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+    const inn = t.map(i => keep[i] > 0), n = inn.filter(Boolean).length
+    if (n === 3) tris.push(t)
+    if (!n || n === 3) continue
+    const k = inn.indexOf(n === 1), [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]], ab = between(a, b), ac = between(a, c)
+    if (n === 1) tris.push([a, ab, ac]); else tris.push([ab, b, c], [ab, c, ac])
+  }
+  // Only the corners still in use.
+  const now = new Map<number, number>(), used: number[] = [], own = (i: number) => { let n = now.get(i); if (n === undefined) { n = used.length; now.set(i, n); used.push(i) } return n }
+  const list = tris.map(t => t.map(own)), open = new Map<string, [number, number]>(), rims = new Map<number, number>(), strip: number[] = []
+  if (cloth) for (const t of list) for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3], e = a < b ? `${a}/${b}` : `${b}/${a}`; if (open.has(e)) open.delete(e); else open.set(e, [a, b]) }
+  const rim = (i: number) => { let n = rims.get(i); if (n === undefined) { n = rims.size; rims.set(i, n) } return n * 2 }
+  for (const [a, b] of open.values()) { const p = rim(a), q = rim(b); strip.push(q, p, p + 1, q, p + 1, q + 1) }
+  const from = new Uint32Array(used.length + 1), of: number[] = [], much: number[] = []
+  used.forEach((i, n) => { for (const [j, w] of at[i]) { of.push(j); much.push(w) } from[n + 1] = of.length })
+  const limb = (side: string) => { const on = names.map(b => b.endsWith(side) && /arm|hand|thumb|index|middle|ring|pinky/.test(b)); return (i: number) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (on[m.bone[k]]) w += m.weight[k]; return w } }, left = limb('_l'), right = limb('_r')
+  const made: Fine = {
+    n: used.length, from, of: Uint16Array.from(of), much: Float32Array.from(much), tris: Uint32Array.from(list.flat()), keep: Float32Array.from(used, i => keep[i]),
+    fold: Float32Array.from(used, i => {
+      if (!cloth?.fold) return 0
+      const [x, y, z] = [0, 1, 2].map(c => read(at[i], j => m.rest[j * 3 + c])), h = y - hipY
+      return cloth.fold * (ripple(x, h, z, cloth.wave) + 0.3 * ripple(z + 0.3, h, x, cloth.wave * 2.1)) * (name === 'shirt' ? 1 - 0.5 * ease((h - 0.3) / 0.12) : 1)
+    }),
+    arm: Float32Array.from(used, i => (read(at[i], left) > 0.5 ? 1 : read(at[i], right) > 0.5 ? 2 : 0)), rim: Uint32Array.from(rims.keys()), rimTris: Uint32Array.from(strip),
+  }
+  fines.set(key, made)
+  return made
+}
+// What the corners of a part have, for the finer ones.
+function spread(f: Fine, v: ArrayLike<number>, size: number): Float64Array {
+  const out = new Float64Array(f.n * size)
+  for (let i = 0; i < f.n; i++) for (let k = f.from[i]; k < f.from[i + 1]; k++) { const w = f.much[k], j = f.of[k] * size, o = i * size; for (let c = 0; c < size; c++) out[o + c] += v[j + c] * w }
+  return out
+}
+
+// --- one pose: every part's corners, and how open each lies
+interface Dressed { held: Held; at: Record<PartName, Float64Array>; open?: Record<PartName, Float64Array> }
+const worn = new WeakMap<Figure, Dressed>(), sleeves = new WeakMap<Figure, Dressed>()
+
+// Cloth hangs from where it touches: smoother than the body under it, but never under its skin.
+function hung(m: Part, body: Float64Array, slack: number): Float64Array {
+  const out = relax(m, body, slack), n = normals(relax(m, body, Math.min(8, slack)), m.quads, 4)
+  for (let o = 0, i = 0; i < m.n; i++, o += 3) {
+    const d = m.off[i] - (out[o] - body[o]) * n[o] - (out[o + 1] - body[o + 1]) * n[o + 1] - (out[o + 2] - body[o + 2]) * n[o + 2]
+    if (d > 0) for (let c = 0; c < 3; c++) out[o + c] += n[o + c] * d
+  }
+  return relax(m, out, 3, 0.4)
+}
+// The shirt goes over the shorts.
+function over(m: Part, p: Float64Array, under: Part, q: Float64Array, below: number): void {
+  const n = normals(q, under.quads, 4), GAP = 0.011
+  for (let i = 0; i < m.n; i++) {
+    if (m.rest[i * 3 + 1] > below) continue
+    let near = 0.01, at = -1
+    for (let j = 0; j < under.n; j++) { const d = (p[i * 3] - q[j * 3]) ** 2 + (p[i * 3 + 1] - q[j * 3 + 1]) ** 2 + (p[i * 3 + 2] - q[j * 3 + 2]) ** 2; if (d < near) { near = d; at = j } }
+    if (at < 0) continue
+    let d = GAP
+    for (let c = 0; c < 3; c++) d -= (p[i * 3 + c] - q[at * 3 + c]) * n[at * 3 + c]
+    if (d > 0) for (let c = 0; c < 3; c++) p[i * 3 + c] += n[at * 3 + c] * d
   }
 }
 
-function boxOf(pieces: Piece[], more: number): [V3, V3] {
-  const lo: V3 = [1e3, 1e3, 1e3], hi: V3 = [-1e3, -1e3, -1e3]
-  for (const p of pieces) for (const [c, r] of [[p.a, p.ra], [p.b, p.rb]] as const) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], c[i] - r - more); hi[i] = Math.max(hi[i], c[i] + r + more) }
-  return [lo, hi]
-}
-
-class Build {
-  v: number[] = []
-  i: number[] = []
-
-  // The surface where f is 0, in cells of `cell` metres. open: how far everything is from a point, for the light that gets there.
-  add(f: Field, [from, to]: [V3, V3], cell: number, k: number[], shine: number, open: Field): void {
-    const lo = from.map(c => c - cell * 1.5), hi = to.map(c => c + cell * 1.5) // room for the surface to close
-    const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell) + 1), [nx, ny, nz] = n, at = new Float32Array(nx * ny * nz).fill(1), B = 6
-    // Only the blocks the surface can pass through are worked out.
-    for (let bz = 0; bz < nz; bz += B) for (let by = 0; by < ny; by += B) for (let bx = 0; bx < nx; bx += B) {
-      const mid = f(lo[0] + (bx + B / 2) * cell, lo[1] + (by + B / 2) * cell, lo[2] + (bz + B / 2) * cell), far = Math.abs(mid) > B * cell * 0.9 + 0.02
-      for (let z = bz; z < Math.min(nz, bz + B); z++) for (let y = by; y < Math.min(ny, by + B); y++) for (let x = bx, j = (z * ny + y) * nx + bx; x < Math.min(nx, bx + B); x++, j++) {
-        at[j] = far ? mid : f(lo[0] + x * cell, lo[1] + y * cell, lo[2] + z * cell)
+// How much of the light gets to each corner: less the closer something else is, looked for a little way off the surface.
+const CELL = 0.03, REACH = [[0.035, 0.7], [0.09, 0.75]] as const
+function opened(list: { m: Part; p: Float64Array; solid: (i: number) => boolean; seen?: (i: number) => boolean }[]): Float64Array[] {
+  let count = 0
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]
+  for (const { m, p } of list) { count += m.n; for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], p[i]); hi[i % 3] = Math.max(hi[i % 3], p[i]) } }
+  const size = lo.map((c, i) => Math.ceil((hi[i] - c) / CELL) + 1), first = new Int32Array(size[0] * size[1] * size[2]).fill(-1), next = new Int32Array(count), at = new Float64Array(count * 3)
+  let n = 0
+  for (const { m, p, solid } of list) for (let i = 0; i < m.n; i++) {
+    if (!solid(i)) continue
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], c = (Math.floor((z - lo[2]) / CELL) * size[1] + Math.floor((y - lo[1]) / CELL)) * size[0] + Math.floor((x - lo[0]) / CELL)
+    at[n * 3] = x; at[n * 3 + 1] = y; at[n * 3 + 2] = z; next[n] = first[c]; first[c] = n++
+  }
+  const nearest = (x: number, y: number, z: number, r: number) => {
+    let best = r * r
+    const X = x - lo[0], Y = y - lo[1], Z = z - lo[2], [nx, ny, nz] = size
+    for (let c = Math.max(0, Math.floor((Z - r) / CELL)); c <= Math.min(nz - 1, Math.floor((Z + r) / CELL)); c++) {
+      const dz = Math.max(0, c * CELL - Z, Z - (c + 1) * CELL)
+      for (let b = Math.max(0, Math.floor((Y - r) / CELL)); b <= Math.min(ny - 1, Math.floor((Y + r) / CELL)); b++) {
+        const dy = Math.max(0, b * CELL - Y, Y - (b + 1) * CELL), far = dz * dz + dy * dy
+        if (far >= best) continue
+        for (let a = Math.max(0, Math.floor((X - r) / CELL)); a <= Math.min(nx - 1, Math.floor((X + r) / CELL)); a++) {
+          const dx = Math.max(0, a * CELL - X, X - (a + 1) * CELL)
+          if (far + dx * dx >= best) continue
+          for (let j = first[(c * ny + b) * nx + a]; j >= 0; j = next[j]) { const d = (at[j * 3] - x) ** 2 + (at[j * 3 + 1] - y) ** 2 + (at[j * 3 + 2] - z) ** 2; if (d < best) best = d }
+        }
       }
     }
-    const own = new Int32Array(nx * ny * nz).fill(-1), step = [1, nx, nx * ny], e = cell * 0.6
-    for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
-      const j = (z * ny + y) * nx + x
-      let inside = 0
-      for (let c = 0; c < 8; c++) if (at[j + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * nx * ny] < 0) inside++
-      if (!inside || inside === 8) continue
-      let sx = 0, sy = 0, sz = 0, m = 0
-      for (let c = 0; c < 8; c++) for (let a = 0; a < 3; a++) {
-        if (c >> a & 1) continue
-        const p = at[j + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * nx * ny], q = at[j + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * nx * ny + step[a]]
-        if (p < 0 === q < 0) continue
-        const t = p / (p - q)
-        sx += (c & 1) + (a === 0 ? t : 0); sy += (c >> 1 & 1) + (a === 1 ? t : 0); sz += (c >> 2) + (a === 2 ? t : 0); m++
-      }
-      const px = lo[0] + (x + sx / m) * cell, py = lo[1] + (y + sy / m) * cell, pz = lo[2] + (z + sz / m) * cell
-      const g = V.norm([f(px + e, py, pz) - f(px - e, py, pz), f(px, py + e, pz) - f(px, py - e, pz), f(px, py, pz + e) - f(px, py, pz - e)])
+    return Math.sqrt(best)
+  }
+  return list.map(({ m, p, solid, seen }) => {
+    const nn = normals(p, m.quads, 4), out = new Float64Array(m.n).fill(1)
+    for (let i = 0; i < m.n; i++) {
+      if (!solid(i) || (seen && !seen(i))) continue
       let shut = 0
-      for (const [d, w] of [[0.025, 0.9], [0.06, 0.6], [0.13, 0.4]]) shut += w * Math.max(0, Math.min(1, 1 - open(px + g[0] * d, py + g[1] * d, pz + g[2] * d) / d))
-      own[j] = this.v.length / 10
-      this.v.push(px, py, pz, g[0], g[1], g[2], k[0], k[1], k[2], Math.max(0.12, 1 - shut * 0.62) * 0.99 + shine * 2)
+      for (const [r, w] of REACH) shut += w * Math.max(0, 1 - 1.08 * nearest(p[i * 3] + nn[i * 3] * r, p[i * 3 + 1] + nn[i * 3 + 1] * r, p[i * 3 + 2] + nn[i * 3 + 2] * r, r) / r)
+      out[i] = Math.max(0.12, 1 - shut * 0.75)
     }
-    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-      const j = (z * ny + y) * nx + x, here = at[j] < 0
-      for (let a = 0; a < 3; a++) {
-        if (at[j + step[a]] < 0 === here) continue
-        const u = step[(a + 1) % 3], w = step[(a + 2) % 3], q = [own[j - u - w], own[j - w], own[j], own[j - u]]
-        if (q.some(c => c < 0)) continue
-        this.i.push(...(here ? [q[0], q[1], q[2], q[0], q[2], q[3]] : [q[0], q[2], q[1], q[0], q[3], q[2]]))
-      }
-    }
-  }
-
-  done(): Solid { return { v: new Float32Array(this.v), i: new Uint32Array(this.i) } }
+    return relax(m, Float64Array.from({ length: m.n * 3 }, (_, i) => out[Math.floor(i / 3)]), 1).filter((_, i) => i % 3 === 0)
+  })
 }
 
-const FOLD = 0.0065 // metres: how deep the cloth's folds are
-const SKIN = '#D29A76', HAIR = '#1D1815', PAD = '#1A1B1F', SHOE = '#E6E8EA', SOLE = '#8E9399'
-
-// The pieces of a figure by what they are made of. only: just this arm (0 or 1), as its owner sees it.
-function pieces(o: Figure, only?: 0 | 1) {
-  const wide = o.wide ?? ([1, 0, 0] as V3), front: V3 = o.front ?? [0, o.face, 0], up: V3 = [0, 0, 1]
-  const to = (p: V3, ...by: [V3, number][]) => by.reduce((q, [d, n]) => V.add(q, V.mul(d, n)), p)
-  const skin: Piece[] = [], shirt: Piece[] = [], shorts: Piece[] = [], hair: Piece[] = [], pads: Piece[] = [], shoes: Piece[] = [], soles: Piece[] = [], palms: Piece[][] = []
-  const one = (list: Piece[], a: V3, b: V3, ra: number, rb: number, k: number, more: Partial<Piece> = {}) => { list.push({ a, b, ra, rb, k, ...more }) }
-  const end = (n: V3, p: V3): [V3, number] => [n, V.dot(n, p)] // cut off past p, the way of n
-  const shoulders = [-1, 1].map(s => to(o.neck, [wide, s * 0.18], [up, -0.05])), hips = [-1, 1].map(s => to(o.hip, [wide, s * 0.095]))
-  const spine = V.norm(V.sub(o.neck, o.hip))
-
-  if (only === undefined) {
-    one(skin, to(o.neck, [spine, -0.07]), V.mix(o.neck, o.head, 0.55), 0.056, 0.054, 0.03)
-    one(skin, to(o.head, [up, 0.026], [front, -0.012]), to(o.head, [up, 0.03], [front, 0.012]), 0.091, 0.088, 0.03)
-    one(skin, to(o.head, [up, -0.02], [front, 0.012]), to(o.head, [up, -0.077], [front, 0.03]), 0.078, 0.05, 0.03)
-    for (const s of [-1, 1]) one(skin, to(o.head, [wide, s * 0.088], [up, 0.006]), to(o.head, [wide, s * 0.084], [up, -0.026]), 0.016, 0.011, 0.012)
-    one(hair, to(o.head, [up, 0.032], [front, -0.022]), to(o.head, [up, 0.044], [front, 0.004]), 0.1, 0.098, 0.02, { bite: [to(o.head, [front, 0.092], [up, -0.058]), 0.112], cuts: [end([0, 0, -1], to(o.head, [up, -0.066]))] })
-    one(hair, to(o.head, [up, 0.085], [front, 0.02]), to(o.head, [up, 0.092], [front, -0.03]), 0.05, 0.052, 0.04)
-
-    const waist = V.mix(o.hip, o.neck, 0.36), chest = V.mix(o.hip, o.neck, 0.72), hem = end(V.mul(spine, -1), to(o.hip, [spine, -0.035]))
-    one(shirt, chest, waist, 0.168, 0.15, 0.05, { flat: 0.68, front, cuts: [hem] })
-    one(shirt, waist, to(o.hip, [spine, -0.06]), 0.15, 0.176, 0.05, { flat: 0.8, front, cuts: [hem] })
-    one(shirt, to(hips[0], [spine, 0.03]), to(hips[1], [spine, 0.03]), 0.119, 0.119, 0.05, { flat: 0.96, front, cuts: [hem] }) // over the shorts
-    for (const s of [0, 1]) {
-      one(shirt, to(o.neck, [up, -0.055]), shoulders[s], 0.062, 0.066, 0.05, { flat: 0.95, front })
-      one(shirt, to(chest, [wide, (s * 2 - 1) * 0.075], [front, 0.045], [up, 0.02]), to(chest, [wide, (s * 2 - 1) * 0.06], [front, 0.045]), 0.062, 0.062, 0.07)
-    }
-    one(shirt, to(o.neck, [up, -0.02], [front, 0.006]), to(o.neck, [up, 0.004], [front, 0.002]), 0.078, 0.072, 0.02, { cuts: [end(up, to(o.neck, [up, 0.012]))] })
-    one(shorts, hips[0], hips[1], 0.106, 0.106, 0.04, { flat: 0.88, front })
-    one(shorts, to(o.hip, [spine, 0.02]), to(o.hip, [spine, 0.05]), 0.138, 0.136, 0.05, { flat: 0.8, front })
+// arms: nothing but the skin and the shirt, for someone who sees only their own arms.
+function dress(f: Figure, arms = false): Dressed {
+  const had = worn.get(f) ?? (arms ? sleeves.get(f) : undefined)
+  if (had) return had
+  const { parts, J } = figureBody(), held = hold(f), at = { skin: carried(parts.skin, held) } as Dressed['at']
+  for (const name of arms ? (['shirt'] as const) : WORN) at[name] = hung(parts[name], carried(parts[name], held), CLOTH[name].slack)
+  const low = J.thigh_l[1] + 0.13
+  if (!arms) for (const times of [4, 1]) {
+    over(parts.shirt, at.shirt, parts.shorts, at.shorts, low)
+    const soft = relax(parts.shirt, at.shirt, times)
+    for (let i = 0; i < soft.length; i++) if (parts.shirt.rest[i - i % 3 + 1] < low) at.shirt[i] = soft[i]
   }
-  for (const i of only === undefined ? [0, 1] : [only]) {
-    const s = i ? 1 : -1, h = o.hands[i], sh = shoulders[i], long = o.arm?.[i] ?? 0.58, el = joint(sh, h, long * 0.516, long * 0.484, o.elbow ? o.elbow[i] : to(V.mul(wide, s * 0.8), [front, -0.2], [up, -0.35]))
-    const down = V.norm(V.sub(el, sh)), on = V.norm(V.sub(h, el)), sleeve = V.mix(sh, el, 0.56)
-    one(shirt, sh, sleeve, 0.071, 0.067, 0.045, { cuts: [end(down, sleeve)] })
-    one(skin, sh, V.mix(sh, el, 0.45), 0.05, 0.0475, 0.02)
-    one(skin, V.mix(sh, el, 0.45), el, 0.0475, 0.0375, 0.004)
-    one(skin, el, V.mix(el, h, 0.27), 0.0375, 0.0405, 0.004)
-    one(skin, V.mix(el, h, 0.27), h, 0.0405, 0.0265, 0.004)
-    // The hand: open, a palm and five fingers a little bent.
-    const list: Piece[] = [], d = V.norm(o.reach ? o.reach[i] : V.sub(h, el)), side = V.norm(o.palm ? o.palm[i] : V.mul(wide, -s)), flat = V.norm(V.cross(d, side)), curl = V.mul(flat, V.dot(flat, front) > 0 ? 1 : -1)
-    one(list, to(h, [on, -0.09]), h, 0.0327, 0.0265, 0.02)
-    one(list, h, to(h, [d, 0.03]), 0.027, 0.032, 0.02, { flat: 0.62, front: flat })
-    one(list, to(h, [d, 0.045], [side, -0.016]), to(h, [d, 0.045], [side, 0.016]), 0.0335, 0.0335, 0.02, { flat: 0.42, front: flat })
-    for (const [off, long, spread] of [[-0.0345, 0.084, -0.3], [-0.012, 0.099, -0.09], [0.012, 0.097, 0.09], [0.034, 0.078, 0.27]]) {
-      const root = to(h, [d, 0.072], [side, off]), way = V.norm(V.add(d, V.mul(side, spread))), knuckle = to(root, [way, long * 0.55], [curl, 0.003])
-      one(list, root, knuckle, 0.0108, 0.0096, 0.008)
-      one(list, knuckle, to(knuckle, [way, long * 0.5], [curl, 0.01]), 0.0096, 0.008, 0.004)
-    }
-    const thumb = to(h, [d, 0.03], [side, 0.03]), bend = to(thumb, [d, 0.026], [side, 0.034])
-    one(list, thumb, bend, 0.0155, 0.0125, 0.018)
-    one(list, bend, to(bend, [d, 0.026], [side, 0.016]), 0.0125, 0.0095, 0.006)
-    palms.push(list)
-    if (only !== undefined) continue
-
-    const foot = o.feet[i], ankle = to(foot, [up, 0.085]), knee = joint(hips[i], ankle, 0.47, 0.46, to(front, [wide, s * 0.12]))
-    const thigh = V.norm(V.sub(knee, hips[i])), shin = V.norm(V.sub(ankle, knee)), leg = V.mix(hips[i], knee, 0.64), back = V.norm(V.sub(V.mul(front, -1), V.mul(shin, -V.dot(front, shin))))
-    one(shorts, hips[i], leg, 0.1, 0.099, 0.04, { cuts: [end(thigh, leg)] })
-    one(skin, hips[i], V.mix(hips[i], knee, 0.5), 0.086, 0.078, 0.02)
-    one(skin, V.mix(hips[i], knee, 0.5), knee, 0.078, 0.053, 0.004)
-    one(skin, knee, ankle, 0.053, 0.035, 0.004)
-    one(skin, to(V.mix(knee, ankle, 0.22), [back, 0.018]), to(V.mix(knee, ankle, 0.46), [back, 0.012]), 0.05, 0.043, 0.04)
-    one(pads, to(knee, [thigh, -0.085]), knee, 0.072, 0.067, 0.02, { cuts: [end(V.mul(thigh, -1), to(knee, [thigh, -0.08]))] })
-    one(pads, knee, to(knee, [shin, 0.09]), 0.067, 0.062, 0.02, { cuts: [end(shin, to(knee, [shin, 0.085]))] })
-    one(pads, to(knee, [front, 0.016]), to(knee, [front, 0.016], [shin, 0.03]), 0.06, 0.056, 0.03)
-    const floor = end([0, 0, -1], foot), sock = V.mix(ankle, knee, 0.27)
-    one(shoes, ankle, V.mix(ankle, knee, 0.3), 0.042, 0.049, 0.02, { cuts: [end(V.mul(shin, -1), sock)] })
-    one(shoes, to(foot, [front, -0.055], [up, 0.05]), to(foot, [front, 0.03], [up, 0.055]), 0.045, 0.044, 0.03, { cuts: [floor] })
-    one(shoes, to(foot, [front, 0.03], [up, 0.045]), to(foot, [front, 0.145], [up, 0.03]), 0.046, 0.037, 0.04, { cuts: [floor] })
-    const rim = end(up, to(foot, [up, 0.022]))
-    one(soles, to(foot, [front, -0.055], [up, 0.025]), to(foot, [front, 0.15], [up, 0.025]), 0.049, 0.045, 0.02, { cuts: [floor, rim] })
-  }
-  return { skin, shirt, shorts, hair, pads, shoes, soles, palms }
+  const made: Dressed = { held, at }
+  ;(arms ? sleeves : worn).set(f, made)
+  return made
+}
+// How open each corner lies. rough: for one of many poses in a preview, as it was for the first one with its arms alike (finding it is most of the work).
+const alike = new Map<string, Record<PartName, Float64Array>>()
+function light(f: Figure, d: Dressed, arms: boolean, rough: boolean): Record<PartName, Float64Array> {
+  const key = `${arms}/${f.hands.map(h => h[2] > f.neck[2])}`, had = d.open ?? (rough ? alike.get(key) : undefined)
+  if (had) return had
+  const { parts, names } = figureBody(), skin = parts.skin, shown = new Uint8Array(skin.n); for (let i = 0; i < skin.shown * 4; i++) shown[skin.quads[i]] = 1
+  const limb = names.map(b => /arm|hand|thumb|index|middle|ring|pinky/.test(b)), onArm = (m: Part) => (i: number) => { for (let k = i * 4; k < i * 4 + 4; k++) if (limb[m.bone[k]] && m.weight[k] > 0.1) return true; return false }
+  const list = (Object.keys(d.at) as PartName[]), open = opened(list.map(name => ({ m: parts[name], p: d.at[name], solid: name === 'skin' ? i => !!shown[i] : i => parts[name].keep[i] > -0.012, ...(arms ? { seen: onArm(parts[name]) } : {}) })))
+  const made = Object.fromEntries(list.map((name, i) => [name, open[i]])) as Record<PartName, Float64Array>
+  if (rough) alike.set(key, made); else d.open = made
+  return made
 }
 
-// cell: how fine, in metres; the hands are cut finer.
+// The finer surface of one part in that pose.
+function surface(name: PartName, d: Dressed, times: number): { f: Fine; p: Float64Array; n: Float64Array } {
+  const f = fine(name, times), p = spread(f, d.at[name], 3)
+  let n: Float64Array
+  if (name === 'skin') n = normals(p, f.tris, 3)
+  else {
+    // At an edge the cut leaves slivers, which say nothing of which way the cloth looks: there as the cloth does before it is cut.
+    const way = spread(f, normals(d.at[name], figureBody().parts[name].quads, 4), 3)
+    for (let o = 0; o < way.length; o += 3) { const l = Math.hypot(way[o], way[o + 1], way[o + 2]) || 1; for (let c = 0; c < 3; c++) { way[o + c] /= l; p[o + c] += way[o + c] * f.fold[o / 3] } }
+    n = normals(p, f.tris, 3)
+    for (const i of f.rim) for (let c = 0; c < 3; c++) n[i * 3 + c] = way[i * 3 + c]
+  }
+  const { face } = figureBody().parts[name]
+  if (face) { // the face is shaded as the one smooth sheet it was made from
+    const k = spread(f, face, 4)
+    for (let i = 0; i < f.n; i++) {
+      const w = k[i * 4]; if (w < 0.01) continue
+      const a = faceWay(d.held, V.norm([k[i * 4 + 1], k[i * 4 + 2], k[i * 4 + 3]])), g = V.norm([0, 1, 2].map(c => n[i * 3 + c] * (1 - w) + a[c] * w) as V3)
+      n.set(g, i * 3)
+    }
+  }
+  return { f, p, n }
+}
+
+// cell: how fine, in metres. only: just this arm (0 or 1), as its owner sees it.
 export function solid(o: Figure, cell: number, only?: 0 | 1): Solid {
-  const p = pieces(o, only), b = new Build(), rgb = (h: string) => colour(h).slice(0, 3), small = Math.max(0.0042, cell * 0.5)
-  const shirt = field(p.shirt, FOLD), shorts = field(p.shorts, FOLD, 21), rest = field([...p.skin, ...p.hair, ...p.pads, ...p.shoes]), hands = p.palms.map(l => ({ f: field(l), box: boxOf(l, 0.012) }))
-  const near = ([lo, hi]: [V3, V3], x: number, y: number, z: number) => x > lo[0] - 0.2 && x < hi[0] + 0.2 && y > lo[1] - 0.2 && y < hi[1] + 0.2 && z > lo[2] - 0.2 && z < hi[2] + 0.2
-  const open: Field = (x, y, z) => {
-    let d = Math.min(rest(x, y, z), p.shirt.length ? shirt(x, y, z) : 1, p.shorts.length ? shorts(x, y, z) : 1)
-    for (const h of hands) if (near(h.box, x, y, z)) d = Math.min(d, h.f(x, y, z))
-    return d
+  const arms = only !== undefined, d = dress(o, arms), open = light(o, d, arms, cell >= 0.03), rough = cell > 0.03, close = cell < 0.016, bits: Solid[] = []
+  const add = (name: PartName, paint: string, kind: number) => {
+    const times = rough ? (name === 'skin' ? 0 : 1) : name === 'skin' ? (close ? 1 : 0) : close ? CLOTH[name].fine : 1, { f, p, n } = surface(name, d, times), lit = spread(f, open[name], 1), k = colour(paint), hem = name === 'skin' ? 0 : CLOTH[name].hem
+    const out = new Float32Array((f.n + f.rim.length * 2) * 10)
+    for (let i = 0; i < f.n; i++) { const t = f.keep[i] < hem ? 0.86 : 1, q = i * 10; for (let c = 0; c < 3; c++) { out[q + c] = p[i * 3 + c]; out[q + 3 + c] = n[i * 3 + c]; out[q + 6 + c] = k[c] * t } out[q + 9] = Math.max(0.12, Math.min(1, lit[i])) * 0.99 + kind * 2 }
+    f.rim.forEach((i, r) => { for (const inn of [0, 1]) { const q = (f.n + r * 2 + inn) * 10; for (let c = 0; c < 3; c++) { out[q + c] = p[i * 3 + c] - n[i * 3 + c] * 0.011 * inn; out[q + 3 + c] = n[i * 3 + c]; out[q + 6 + c] = k[c] * 0.55 } out[q + 9] = 0.6 + kind * 2 } })
+    let list = [f.tris, f.rimTris.map(i => i + f.n)]
+    if (only !== undefined) { const on = (i: number) => f.arm[i < f.n ? i : f.rim[(i - f.n) >> 1]] === (d.held.sides[only] === '_l' ? 1 : 2); list = list.map(l => { const some: number[] = []; for (let t = 0; t < l.length; t += 3) if (on(l[t]) && on(l[t + 1]) && on(l[t + 2])) some.push(l[t], l[t + 1], l[t + 2]); return Uint32Array.from(some) }) }
+    const i = new Uint32Array(list[0].length + list[1].length); i.set(list[0]); i.set(list[1], list[0].length)
+    bits.push(only === undefined ? { v: out, i } : packed(out, i))
   }
-  b.add(field(p.skin), boxOf(p.skin, 0.03), cell, rgb(SKIN), 1, open)
-  for (const h of hands) b.add(h.f, h.box, small, rgb(SKIN), 1, open)
-  b.add(shirt, boxOf(p.shirt, 0.035), cell, rgb(o.shirt), 0, open)
-  if (only !== undefined) return b.done()
-  b.add(shorts, boxOf(p.shorts, 0.035), cell, rgb(o.shorts), 0, open)
-  b.add(field(p.hair, 0.0034, 62), boxOf(p.hair, 0.02), Math.min(cell, 0.009), rgb(HAIR), 0, open)
-  b.add(field(p.pads), boxOf(p.pads, 0.02), cell, rgb(PAD), 0, open)
-  b.add(field(p.shoes), boxOf(p.shoes, 0.02), Math.min(cell, 0.01), rgb(SHOE), 2, open)
-  b.add(field(p.soles), boxOf(p.soles, 0.02), Math.min(cell, 0.009), rgb(SOLE), 2, open)
-  return b.done()
+  add('skin', SKIN, 1); add('shirt', o.shirt, 0)
+  if (only === undefined) {
+    add('shorts', o.shorts, 0); add('hair', HAIR, 0); add('pads', PAD, 0); add('socks', SOCK, 0)
+    d.held.feet.forEach(({ at, toes, top }, i) => {
+      const s = shoeOf(d.held.sides[i] === '_r' ? 1 : -1, close ? 0.009 : 0.014), x = V.cross(toes, top), w = s.v.slice()
+      for (let q = 0; q < w.length; q += 10) for (const [b, from] of [[q, at], [q + 3, [0, 0, 0]]] as [number, V3][]) { const [a, c, e] = [w[b], w[b + 1], w[b + 2]]; for (let j = 0; j < 3; j++) w[b + j] = from[j] + x[j] * a + toes[j] * c + top[j] * e }
+      bits.push({ v: w, i: s.i })
+    })
+  }
+  const all: Solid = { v: new Float32Array(bits.reduce((a, b) => a + b.v.length, 0)), i: new Uint32Array(bits.reduce((a, b) => a + b.i.length, 0)) }
+  let a = 0, b = 0
+  for (const s of bits) { all.v.set(s.v, a); for (let k = 0; k < s.i.length; k++) all.i[b + k] = s.i[k] + a / 10; a += s.v.length; b += s.i.length }
+  return all
+}
+// Only the corners its triangles use.
+function packed(v: Float32Array, i: Uint32Array): Solid {
+  const now = new Map<number, number>(), at = i.map(k => { let n = now.get(k); if (n === undefined) { n = now.size; now.set(k, n) } return n }), out = new Float32Array(now.size * 10)
+  for (const [k, n] of now) out.set(v.subarray(k * 10, k * 10 + 10), n * 10)
+  return { v: out, i: at }
 }
 
-// A number laid on the chest: the cell i of n in the numbers' picture; the corner's colour carries the place in it.
-export function chestNumber(o: Figure, i: number, n: number, back = false): Solid {
-  const shirt = field(pieces(o).shirt, FOLD), ahead: V3 = o.front ?? [0, o.face, 0], front: V3 = back ? V.mul(ahead, -1) : ahead, wide = V.norm(V.cross(front, [0, 0, 1])), across = V.mul(wide, V.dot(V.cross(front, wide), [0, 0, 1]) > 0 ? -1 : 1)
-  const spine = V.norm(V.sub(o.neck, o.hip)), mid = V.mix(o.neck, o.hip, 0.34), N = 14, v: number[] = [], at: number[] = []
-  for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) {
-    let p = V.add(V.add(mid, V.mul(front, 0.4)), V.add(V.mul(across, (c / N - 0.5) * 0.25), V.mul(spine, (0.5 - r / N) * 0.25)))
-    for (let k = 0; k < 40; k++) { const d = shirt(...p) - 0.003; if (Math.abs(d) < 0.0004) break; p = V.add(p, V.mul(front, -d)) }
-    const e = 0.006, g = V.norm([shirt(p[0] + e, p[1], p[2]) - shirt(p[0] - e, p[1], p[2]), shirt(p[0], p[1] + e, p[2]) - shirt(p[0], p[1] - e, p[2]), shirt(p[0], p[1], p[2] + e) - shirt(p[0], p[1], p[2] - e)])
-    v.push(...p, ...g, (i + c / N) / n, r / N, 1, 1)
-    if (r < N && c < N) { const j = r * (N + 1) + c; at.push(j, j + 1, j + N + 2, j, j + N + 2, j + N + 1) }
+// A number printed on the shirt: the cell i of n in the numbers' picture; the corner's colour carries the place in it. It goes along with the cloth:
+// each of its corners is a place on one of the shirt's triangles. An arm that goes up draws the cloth together, so how much of the cloth it takes is
+// measured, for a number as wide and as high in every pose.
+const GRID = 24, WIDE = 0.25
+const prints = new Map<string, { t: number; w: V3 }[]>()
+function print(back: boolean, top: number, low: number, sy: number): { t: number; w: V3 }[] {
+  const key = `${back}/${top}/${low}/${sy}`, had = prints.get(key)
+  if (had) return had
+  const { parts, J } = figureBody(), f = fine('shirt', 2), p = spread(f, parts.shirt.rest, 3), hip = J.thigh_l[1], midY = J.neck_01[1] + (hip - J.neck_01[1]) * 0.34, side = back ? -1 : 1
+  // The court is drawn with x to the right and y away from the hitter's end, a mirror of the body's own measure: so is the number.
+  const dy = -WIDE / SIZE * sy / GRID, y0 = midY - dy * GRID / 2, made = Array.from({ length: (GRID + 1) ** 2 }, () => ({ t: 0, w: [1, 0, 0] as V3 })), z = new Float64Array(made.length).fill(-1e9)
+  for (let t = 0; t < f.tris.length; t += 3) {
+    const [a, b, c] = [f.tris[t] * 3, f.tris[t + 1] * 3, f.tris[t + 2] * 3], d = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a])
+    if (Math.abs(d) < 1e-12) continue
+    const rows = [a, b, c].map(q => (p[q + 1] - y0) / dy)
+    for (let r = Math.max(0, Math.ceil(Math.min(...rows))); r <= Math.min(GRID, Math.floor(Math.max(...rows))); r++) for (let dx = -side * WIDE / SIZE * (top + (low - top) * r / GRID) / GRID, cols = [a, b, c].map(e => p[e] / dx + GRID / 2), q = Math.max(0, Math.ceil(Math.min(...cols))); q <= Math.min(GRID, Math.floor(Math.max(...cols))); q++) {
+      const x = (q - GRID / 2) * dx, y = y0 + r * dy, k = r * (GRID + 1) + q
+      const v = ((x - p[a]) * (p[c + 1] - p[a + 1]) - (y - p[a + 1]) * (p[c] - p[a])) / d, w = ((p[b] - p[a]) * (y - p[a + 1]) - (p[b + 1] - p[a + 1]) * (x - p[a])) / d, at = side * (p[a + 2] * (1 - v - w) + p[b + 2] * v + p[c + 2] * w)
+      if (v >= 0 && w >= 0 && v + w <= 1 && at > z[k]) { z[k] = at; made[k] = { t, w: [1 - v - w, v, w] } }
+    }
   }
+  prints.set(key, made)
+  return made
+}
+export function chestNumber(o: Figure, i: number, n: number, back = false): Solid {
+  const { f, p, n: way } = surface('shirt', dress(o), 2), v: number[] = [], at: number[] = []
+  const on = (m: Float64Array, { t, w }: { t: number; w: V3 }) => [0, 1, 2].map(a => w.reduce((s, x, j) => s + m[f.tris[t + j] * 3 + a] * x, 0)) as V3
+  const flat = print(back, 1, 1, 1).map(q => on(p, q)), half = GRID / 2, far = (a: number, b: number) => V.len(V.sub(flat[a], flat[b])), fit = (long: number) => Math.round(Math.max(0.7, Math.min(1.5, WIDE / long)) * 20) / 20
+  const last = GRID * (GRID + 1)
+  print(back, fit(far(0, GRID)), fit(far(last, last + GRID)), fit(far(half, last + half))).forEach((q, k) => {
+    const c = k % (GRID + 1), r = Math.floor(k / (GRID + 1)), g = V.norm(on(way, q))
+    v.push(...V.add(on(p, q), V.mul(g, 0.0045)), ...g, (i + c / GRID) / n, r / GRID, 1, 1)
+    if (r < GRID && c < GRID) at.push(k, k + 1, k + GRID + 2, k, k + GRID + 2, k + GRID + 1)
+  })
   return { v: new Float32Array(v), i: new Uint32Array(at) }
 }

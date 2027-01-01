@@ -123,17 +123,19 @@ export function digOf(s: EyeScene, o: DigIn, rate = 90): Dig {
   }
   // How the others move. Worked out, not read: up to the hit and down again as anything falls, arms with it, and a bend of the knees on landing.
   const up = (f: Figure) => Math.max(0, Math.min(f.feet[0][2], f.feet[1][2])), fallen = (f: Figure, t: number) => (t < 0 ? 4.9 * t * t : Math.min(up(f), 4.9 * t * t))
+  const aloft = (z: number) => Math.round(Math.max(0, z) * 50) / 50
+  const dropped = (t: number) => (t < 0 ? 4.9 * t * t : Math.min(Math.max(0, s.eye[2] - 1.78), 4.9 * t * t)) // the hitter
   const block = (f: Figure, t: number): Figure => {
     const land = Math.sqrt(up(f) / 4.9), bend = 0.2 * ease((t - land + 0.02) / 0.13), k = t < 0 ? ease(-t / 0.3) * 0.55 : ease((t - 0.09) / 0.3), wide = f.wide ?? [1, 0, 0]
     const low = two(i => V.add(f.neck, [wide[0] * (i ? 0.24 : -0.24), 0.26, t < 0 ? 0.3 : 0.16])), g = moved(f, [0, -0.05 * ease(t / 0.3), -bend], two(i => V.mix(f.hands[i], low[i], k)))
-    return { ...g, reach: two(i => V.norm(V.mix(f.reach?.[i] ?? [0, 0, 1], [0, 0.5, 0.85], k))), elbow: two(i => V.norm([i ? 0.8 : -0.8, 0.35, -0.5 * k])) }
+    return { ...g, air: aloft(up(f) - fallen(f, t)), reach: two(i => V.norm(V.mix(f.reach?.[i] ?? [0, 0, 1], [0, 0.5, 0.85], k))), elbow: two(i => V.norm([i ? 0.8 : -0.8, 0.35, -0.5 * k])) }
   }
   const spike = (t: number): Figure => {
     const f = hitter(s, s.shirt, s.shorts, ease(t / 0.1)), hits = s.hand > 0 ? 1 : 0, m = (x: number, y: number, z: number): V3 => V.add(s.eye, [s.hand * x, y, z])
     const back = ease(-t / 0.17), on = ease((t - 0.09) / 0.26), arch = V.mul([0, 0.09, 0], back), lean = V.mul([0, -0.14, -0.03], on)
     const swap = (a: [V3, V3] | undefined, i: 0 | 1, v: V3, k: number): [V3, V3] => two(j => (j === i ? V.norm(V.mix(a![j], v, k)) : a![j])), other = (1 - hits) as 0 | 1
     const hands = two(i => (i === hits ? V.mix(V.mix(f.hands[i], m(0.4, 0.34, 0.06), back), m(0.02, -0.42, -0.72), on) : V.mix(V.mix(f.hands[i], m(-0.26, -0.42, 0.34), back), m(-0.38, 0.02, -0.5), on)))
-    return { ...f, head: V.add(V.add(f.head, V.mul(arch, 0.5)), lean), neck: V.add(V.add(f.neck, arch), V.mul(lean, 0.9)), hands, feet: two(i => V.add(f.feet[i], [0, 0.24 * back - 0.06 * on, 0.14 * back])),
+    return { ...f, air: aloft(s.eye[2] - 1.78 - dropped(t)), head: V.add(V.add(f.head, V.mul(arch, 0.5)), lean), neck: V.add(V.add(f.neck, arch), V.mul(lean, 0.9)), hands, feet: two(i => V.add(f.feet[i], [0, 0.24 * back - 0.06 * on, 0.14 * back])),
       elbow: swap(f.elbow, hits, [s.hand * 0.9, 0.5, 0.25], back), reach: swap(swap(f.reach, hits, [0, 0.35, 1], back), other, [0, -0.3, 1], back) }
   }
   const watch = (f: Figure, t: number, much: number): V3 => { // to where the ball goes
@@ -145,7 +147,7 @@ export function digOf(s: EyeScene, o: DigIn, rate = 90): Dig {
     const key = Math.round(at * rate), t = key / rate, had = casts.get(key)
     const c: Cast = had ?? { key, blocks: s.blockers.map(b => block(b.figure, t)), me: spike(t), down: new Map(), lean: new Map() }
     casts.set(key, c)
-    c.blocks.forEach((f, i) => c.down.set(f, fallen(s.blockers[i].figure, at))); c.down.set(c.me, at < 0 ? 4.9 * at * at : Math.min(Math.max(0, s.eye[2] - 1.78), 4.9 * at * at))
+    c.blocks.forEach((f, i) => c.down.set(f, fallen(s.blockers[i].figure, at))); c.down.set(c.me, dropped(at))
     s.far.forEach(f => c.lean.set(f, watch(f, at, 1))); s.mates.forEach(f => c.lean.set(f, watch(f, at, 0.7)))
     return c
   }

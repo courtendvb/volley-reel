@@ -91,7 +91,7 @@ const SHADOWS = 4096 // the shadows' picture, corners to a side
 const BLUR = 5 // at most: moments in one frame while the camera moves; between them each dot is spread along its own way
 
 interface Buffer { vao: WebGLVertexArrayObject; buf: WebGLBuffer; at?: WebGLBuffer; n: number }
-const MOST = 300 // bodies kept
+const MOST = 5e7 // of the bodies kept, corners drawn in all: some 120 of the finest (five megabytes each), many more of a preview's
 interface Look { figures?: boolean; me?: boolean; arm?: boolean; swing?: number; ball?: V3 | null; gap?: number; off?: number; lens?: number; sharp?: number; soft?: number; move?: [Cam, Cam]; dig?: Dig; sec?: number; self?: boolean; after?: number }
 
 export class EyeDrawer {
@@ -256,7 +256,10 @@ export class EyeDrawer {
     const b = had ?? this.upload(solid(f, this.quick ? 0.04 : (this.fine ? 1 : close && this.posing ? 3.4 : 2) * (close ? 0.01 : 0.014), only))
     this.bodies.set(as, b)
     // A dig has a body for every pose: the ones built first go, all but those standing (they are in every frame).
-    if (!had && this.bodies.size > MOST) for (const [k, old] of this.bodies) { if (k !== as && k.includes('true/')) { this.free(old); this.bodies.delete(k) } if (this.bodies.size <= MOST - 20) break }
+    if (!had) {
+      let all = 0; for (const x of this.bodies.values()) all += x.n
+      if (all > MOST) for (const [k, old] of this.bodies) { if (k !== as && k.includes('true/')) { all -= old.n; this.free(old); this.bodies.delete(k) } if (all <= MOST * 0.85) break }
+    }
     this.unused.delete(as)
     return b
   }

@@ -74,6 +74,7 @@ import { CompareView } from './components/CompareView'
 import { CompareMenu } from './components/CompareMenu'
 import { TopMenu } from './components/TopMenu'
 import { TopIcon } from './components/TopIcons'
+import { useSnugBar } from './useSnugBar'
 import { useCompare } from './app/useCompare'
 import { ScanDialog } from './components/ScanDialog'
 import { cleanError } from './format'
@@ -1366,6 +1367,7 @@ export function App() {
   })
   const [reportOpen, setReportOpen] = useState(false) // the match report
   const [analysisOpen, setAnalysisOpen] = useState(false) // 分析
+  const topbar = useSnugBar()
   const [trackingOpen, setTrackingOpen] = useState(false) // トラッキング (選手の目線 where the team's own features are not open): a page in place of the workspace
   useEffect(() => { if (!project) setTrackingOpen(false) }, [project])
   const [rotationOpen, setRotationOpen] = useState(false) // ローテーション (the rotation tables)
@@ -1597,7 +1599,7 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className="topbar" ref={topbar}>
         <strong className="brand">{APP_NAME}</strong>
         {appVersion && <span className="app-version" title={t('このアプリのバージョン')}>v{appVersion}</span>}
         {project && <button className="top-btn" onClick={() => void goHome()} title={t('倉庫とプロジェクトの一覧に戻る')}><TopIcon name="home" />{t('ホーム')}</button>}
@@ -1629,7 +1631,7 @@ export function App() {
           { label: t('マニュアル'), icon: 'manual', note: t('使い方の説明を、パソコンのブラウザで開きます（インターネットがなくても読めます）'), onClick: () => void window.api.openManual() },
           { label: t('ショートカット'), icon: 'keys', note: t('ショートカット一覧 (?)'), onClick: () => setShortcutsOpen(true) },
         ]} />
-        {(project || !cmp.open) && <button className="top-btn" onClick={() => setSettingsOpen(true)} title={project ? undefined : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}><TopIcon name="settings" />{t('設定')}</button>}
+        {(project || !cmp.open) && <button className="top-btn" onClick={() => setSettingsOpen(true)} title={project ? t('設定') : t('チームのロゴ・選手表・アドオンと、このパソコンの設定')}><TopIcon name="settings" />{t('設定')}</button>}
       </header>
 
       <Banners progress={progress} update={update} updateLater={updateLater} updateBusy={updateBusy} onRestart={() => void restartToUpdate()} onUpdateLater={() => setUpdateLater(true)}

@@ -5,6 +5,8 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match } from '../shared/types'
 import { editedCode, readsOther, setsHaveClicks, spotIn, spotOf, takenAsRead, validPlace, withSetter, zoneOfSpot, type CodeFix, type SetEdit, type SetItem, type Spot } from './setPlace.ts'
+import { boardTitle } from './DrawBoard'
+import { onFloor } from './toBoard.ts'
 import { HalfCourt, TrackVideo, useKeys } from './TrackStage'
 import { withoutPlays, type SetDraft } from './useSetDraft.ts'
 
@@ -95,7 +97,8 @@ export function SetCodes({ m, match, items, team, all, draft, change, onFix }: {
       {item && (
         <div className="track-stage">
           <TrackVideo key={match.id} match={match} play={fp(item)} moment={moment} from={moment - AROUND} to={moment + AROUND} near={near} spot={spot} ball={item.row?.setAt}
-            says={{ play: t('セットの前後を再生 / 止める (Space)') }} moments={[{ label: t('セットの瞬間'), time: moment, now: true, go: () => {} }]} onSpot={put} />
+            says={{ play: t('セットの前後を再生 / 止める (Space)') }} moments={[{ label: t('セットの瞬間'), time: moment, now: true, go: () => {} }]} onSpot={put}
+            drawn={{ m, title: boardTitle(item.play, `${t('セット')} ${name(item)}`), acts: [{ time: moment, near, pose: 'set', at: spot && onFloor(spot, near) }] }} />
           <div className="track-edit">
             <HalfCourt near={near} spot={spot} label={t('セットの位置')} onSpot={put} />
             <div className="track-fields">

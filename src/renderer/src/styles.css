@@ -2024,6 +2024,12 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-transport button.main { min-width: 40px; margin-right: var(--space-2); background: #334155; color: #FFF; }
 .track-transport button.main:hover:not(:disabled) { background: #475569; }
 .track-transport button:focus-visible { outline: 2px solid #FFF; outline-offset: -2px; }
+.to-board { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+/* over the small courts' own width */
+.reception-spots-grid .to-board svg { width: 16px; }
+.track-transport .to-board { margin-left: auto; background: #334155; color: #FFF; }
+.track-transport .to-board + .error { color: #FCA5A5; font-size: var(--fs-label); }
+.track-transport .to-board ~ .time { margin-left: var(--space-4); }
 .track-transport .time { margin-left: auto; color: #CBD5E1; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .track-edit { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
 .track-fields { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }

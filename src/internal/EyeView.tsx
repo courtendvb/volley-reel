@@ -7,11 +7,13 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole, Play } from '../shared/types'
 import { blockTargets } from './blockSpots.ts'
-import { matchCam, shown, V } from './eyeCam.ts'
+import { boardTitle, DrawBoard } from './DrawBoard'
+import { matchCam, shown, turned, V } from './eyeCam.ts'
 import { EyeDrawer } from './eyeDraw.ts'
 import type { EyeLook, EyeMade } from './eyeJob.ts'
 import { aspectOf, attackShot, ballPath, hallOf, makeEyeVideo, rateOf, seenIn } from './eyeMake.ts'
 import { BACK, ballAtHit, blockersOf, eyeFrame, eyeFrames, eyeScene, handPairs, LEAD, SLOW, TAIL, type Seen } from './eyeShot.ts'
+import type { Fixed } from './toBoard.ts'
 import { useKeys } from './TrackStage'
 
 // 「トラッキング」 › アタックの目線. An attack is picked, the frame of the hit found, the blockers' hands pressed in
@@ -161,6 +163,9 @@ function EyeStage({ m, match, play, roles, hit, onBusy }: { m: ReportMatch; matc
   const scene = useMemo(() => (ready && marks.ball ? eyeScene({ ...shot, hand: left ? -1 : 1, heads: handPairs(marks.hands).map((_, i) => marks.heads[i] ?? null), hands: marks.hands, ball: marks.ball, people: marks.people, ...(marks.look ? { path: ballPath(marks.look), ...(marks.look.around ? { around: marks.look.around } : {}) } : {}) }) : null), [ready, marks.hands, marks.heads, marks.ball, marks.people, marks.look, shot, left])
   const heads = scene ? scene.blockers.flatMap(b => { const at = marks.heads[b.pair] ?? shown(scene.cam, b.figure.head, aspect); return at ? [{ pair: b.pair, at, set: !!marks.heads[b.pair] }] : [] }) : []
 
+  // The marked blockers, for 図を描く: the scene is seen from the hitter's end, the drawing from the camera's.
+  const marked = scene?.blockers.map(({ figure: { feet: [p, q] } }): Fixed => { const mid = V.mul(V.add(p, q), 0.5), at = shot.near ? mid : turned(mid); return { near: !shot.near, at: [at[0], 18 - at[1]], pose: 'block', lift: mid[2] } })
+
   // Who they are: from the front row and where along the net they jumped; can be put right.
   const them = play.side === '*' ? 'a' : '*'
   const front = useMemo(() => blockTargets(m.d, court, match.offsetSec, roles).find(k => k.fp === play.fingerprint)?.front?.map(b => b.jersey) ?? null, [m.d, court, match.offsetSec, roles, play])
@@ -283,6 +288,8 @@ function EyeStage({ m, match, play, roles, hit, onBusy }: { m: ReportMatch; matc
           <button disabled={set} onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}><UiIcon name="stepForward" /></button>
           {set ? <button disabled={busy || playing} onClick={() => change(() => NONE)}>{t('コマを選び直す')}</button> : <button onClick={() => seek(guess)}>{hit ? t('読み取った打点へ') : t('スカウトの時刻へ')}</button>}
           {set && <button disabled={busy || playing} onClick={back} title={t('最後に押した手を消す (Backspace)')}>{t('1つ消す')}</button>}
+          <DrawBoard match={match} disabled={busy || playing} time={() => { video.current?.pause(); return marks.time ?? frameAt.current ?? guess }}
+            drawn={{ m, title: boardTitle(play, `${t('アタック')} ${play.jersey} ${m.d.players[`${play.side}${play.jersey}`]?.lastName ?? ''}`.trim()), acts: [{ time: marks.time ?? guess, near: shot.near, pose: 'spike' }], fixed: marked, look: marks.time === null ? null : marks.look }} />
           <span className="time">{formatTime(now, true)}</span>
         </div>
       </div>

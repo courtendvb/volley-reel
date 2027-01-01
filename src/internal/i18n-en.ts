@@ -237,4 +237,10 @@ export const INTERNAL_EN: Record<string, string> = {
   "再生 / 止める (Space)": "Play / pause (Space)",
   "ブロッカー": "Blockers",
   "動画を作る": "Make the video",
+  "この瞬間の選手を読み取れませんでした": "Could not read the players at this moment",
+  "この瞬間の選手とボールをマネキンで置いて、図を描く画面を開きます": "Opens the drawing window with the players and the ball of this moment placed as mannequins",
+  "選手を読み取り中…": "Reading the players…",
+  "この3人をマネキンで置いて、図を描く画面を開きます": "Opens the drawing window with these three placed as mannequins",
+  "トラッキングの図": "Tracking drawings",
+  "保存したレポートがいっぱいです。使わないものを消してから、もう一度試してください": "No more reports can be saved. Delete ones you no longer use and try again",
 }

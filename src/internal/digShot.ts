@@ -80,14 +80,20 @@ export function digOf(s: EyeScene, o: DigIn, rate = 90): Dig {
   const [ox, oy] = s.far[mine] ? was(s.far[mine]) : [0, 0]
   // Their head a little before their feet, and the face before that.
   const fwd = V.norm([from[0] - start[0] - ox, from[1] - start[1] - oy, 0])
-  const heads = gone ? gone.map((h, i) => { const y = [i - 1, i, i + 1].map(j => gone[Math.max(0, Math.min(gone.length - 1, j))].foot[1]).sort((a, b) => a - b)[1]; const p = onPlane(s.cam, h.at, s.aspect, 1, y + 0.34); if (!p) return { sec: h.sec, p: stands }; return { sec: h.sec, p: ox || oy ? [p[0] + ox, p[1] + oy, (onPlane(s.cam, h.at, s.aspect, 1, y + 0.34 + oy) ?? p)[2]] as V3 : p } }) : [{ sec: 0, p: stands }]
+  const heads = gone ? gone.map((h, i) => { const y = [i - 1, i, i + 1].map(j => gone[Math.max(0, Math.min(gone.length - 1, j))].foot[1]).sort((a, b) => a - b)[1]; const p = onPlane(s.cam, h.at, s.aspect, 1, y + 0.34); return { sec: h.sec, p: p ? V.add(p, [ox, oy, 0]) : stands } }) : [{ sec: 0, p: stands }]
   const eye = (t: number): V3 => { // through the places followed, evened out
     const line = (u: number): V3 => { const i = heads.findIndex(h => h.sec >= u); if (i === 0) return heads[0].p; if (i < 0) return heads.at(-1)!.p; const a = heads[i - 1], b = heads[i]; return V.mix(a.p, b.p, (u - a.sec) / (b.sec - a.sec)) }
     const all = [-0.06, -0.03, 0, 0.03, 0.06].map(d => line(t + d)).reduce((a, b) => V.add(a, b)), p = V.add(V.mul(all, 0.2), V.mul(fwd, 0.09))
     return [p[0], p[1], Math.max(0.55, Math.min(1.95, p[2]))]
   }
   // On the arms: as deep as arms reach, and no further from the eyes than they can be.
-  const e0 = eye(o.sec), seen = V.sub(onPlane(s.cam, o.at, s.aspect, 1, e0[1] + 0.48 * fwd[1]) ?? V.add(e0, [fwd[0] * 0.48, fwd[1] * 0.48, -0.45]), e0), flat = Math.hypot(seen[0], seen[1]), keep = Math.min(1, 0.85 / Math.max(1e-6, flat))
+  const before = (e: V3, f: V3): V3 => V.sub(onPlane(s.cam, o.at, s.aspect, 1, e[1] + 0.48 * f[1]) ?? V.add(e, [f[0] * 0.48, f[1] * 0.48, -0.45]), e)
+  // Put elsewhere by hand, they have the ball before them as they had it where they were followed: the picture says nothing of the new place.
+  const e0 = eye(o.sec), held = (): V3 => {
+    const f = V.norm([from[0] - start[0], from[1] - start[1], 0]), p = before(V.sub(e0, [ox, oy, 0]), f), out = p[0] * f[0] + p[1] * f[1], aside = p[0] * f[1] - p[1] * f[0]
+    return [fwd[0] * out + fwd[1] * aside, fwd[1] * out - fwd[0] * aside, p[2]]
+  }
+  const seen = ox || oy ? held() : before(e0, fwd), flat = Math.hypot(seen[0], seen[1]), keep = Math.min(1, 0.85 / Math.max(1e-6, flat))
   const to = V.add(e0, [seen[0] * keep, seen[1] * keep, Math.max(-1, Math.min(0.55, seen[2]))]), over = V.add(to, V.add(V.mul(fwd, 0.35), [0, 0, 0.75])), UP = 0.16
   const all = s.blockers.flatMap(b => b.hands), rise = o.rise ?? [0, 0, -2.2], lead = BEFORE
   // Touched: by the hand nearest its way, of the one who the scout says it was.

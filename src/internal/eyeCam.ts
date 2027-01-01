@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): the match's camera as a place in the hall, and the way back from the picture to the
+// 打つ瞬間の目線: the match's camera as a place in the hall, and the way back from the picture to the
 // court. Everything is seen from the hitter's side: X across the court and Y along it in metres, the hitter's half
 // from the net (9) to 18, Z up. For an attack from the far side the court is turned half round, camera and all.
 import { courtPose, type CourtFit, type Pt } from '../shared/courtGeometry.ts'

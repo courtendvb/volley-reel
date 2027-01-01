@@ -1,4 +1,4 @@
-// 打つ瞬間の目線 (チーム専用): where everybody on the court was at the hit, from the people found in the frames round it.
+// 打つ瞬間の目線: where everybody on the court was at the hit, from the people found in the frames round it.
 // One frame is not enough: some are behind others in it, and some are off the floor, which reads as metres further away.
 // So each is followed through a second or so, and the six of each side are told from the referees and the bench by what
 // volleyball allows: six on a side, five of them in one shirt and at most one, the libero, in another.

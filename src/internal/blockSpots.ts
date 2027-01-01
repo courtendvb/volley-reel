@@ -3,7 +3,7 @@
 // read from the video (blockDetect.ts); this file has what both sides of the app share: the attacks to
 // look at, the types of what is found, and x as the defending side sees it.
 import { floorAt, homography, nearSide, project, type CourtFit } from '../shared/courtGeometry.ts'
-import type { ParsedDVW, PlayerRole, Side } from '../shared/types'
+import type { ParsedDVW, Play, PlayerRole, Side } from '../shared/types'
 
 export const NET = 9 // metres
 export type BlockRole = Exclude<PlayerRole, 'L'>
@@ -59,6 +59,9 @@ export type BlockEvent =
 
 // Where each position blocks, from the defending side's left.
 const SLOT: Record<BlockRole, number> = { OH: 0, MB: 1, OP: 2, S: 2 }
+
+// Scouted with nobody at the net against it (0 in the 13th column; '~' says nothing).
+export const unblocked = (attack: Play): boolean => attack.code[13] === '0'
 
 export function blockTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles: Record<string, PlayerRole> = {}): BlockTarget[] {
   const byKey = new Map(Object.values(dvw.players).map(p => [`${p.side}|${p.key}`, p]))

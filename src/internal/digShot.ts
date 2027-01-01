@@ -1,4 +1,4 @@
-// ディグの目線 (チーム専用): the same attack as a scene (eyeShot.ts), seen from who digs it. Where the ball is on their arms is marked;
+// ディグの目線: the same attack as a scene (eyeShot.ts), seen from who digs it. Where the ball is on their arms is marked;
 // their head is followed through the frames, the set read before the hit. How the others move between is worked out.
 import type { Pt } from '../shared/courtGeometry.ts'
 import { t } from '../shared/i18n.ts'

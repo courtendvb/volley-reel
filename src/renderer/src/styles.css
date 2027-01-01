@@ -2009,6 +2009,20 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .eye-ball { fill: none; stroke: #FACC15; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .eye-edit { align-items: flex-start; justify-content: space-between; }
 .eye-preview { flex: none; width: min(46%, 440px); height: auto; background: #1C1F25; }
+.eye-foot { fill: rgba(52, 245, 197, .14); stroke: #34F5C5; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eye-foot.held { fill: rgba(250, 204, 21, .3); stroke: #FACC15; stroke-width: 3; }
+.player-place { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.player-place .field-label { width: auto; min-width: 0; white-space: nowrap; }
+.player-court { width: 128px; height: 220px; cursor: crosshair; touch-action: none; border-radius: var(--radius-sm); }
+.player-court.idle { opacity: .5; cursor: default; }
+.player-court.off { background: var(--soft); opacity: .7; }
+.player-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .08; }
+.player-court path { stroke: var(--border-strong); stroke-width: .06; }
+.player-court path.net { stroke: var(--text); stroke-width: .18; }
+.player-court circle { stroke: var(--sub); stroke-width: .1; cursor: grab; }
+.player-court circle.set { opacity: .45; cursor: default; }
+.player-court circle.moved { stroke: var(--primary); stroke-width: .24; }
+.player-court circle.me { stroke: var(--text); stroke-width: .24; opacity: 1; }
 .eye-edit .track-change { flex-wrap: wrap; }
 .eye-edit .track-change select { max-width: 150px; min-height: var(--control-lg); }
 .track-rows td.eye-score, .track-rows th.eye-score { width: 72px; }

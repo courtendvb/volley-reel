@@ -59,7 +59,7 @@ export interface SmokeOpts {
   win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   marks?: boolean // the circles that follow the passers and the blockers: a serve's and an attack's clip on screen, then exported with a hold
-  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; boards?: { tab: string; wait?: string; sec?: number; score?: string; code?: string; marks?: [string, number][]; time?: number; open?: string }[]; shots: { fp: string; time: number; hands: [number, number][]; heads?: [number, number][]; left?: boolean; play?: boolean; board?: boolean; dig?: { side: string; time: number; at: [number, number] }; out?: string; stop?: boolean }[] } // 打つ瞬間の目線, or with dig ディグの目線, in the トラッキング page
+  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; boards?: { tab: string; wait?: string; sec?: number; score?: string; code?: string; marks?: [string, number][]; time?: number; open?: string }[]; shots: { fp: string; time: number; hands: [number, number][]; heads?: [number, number][]; left?: boolean; play?: boolean; board?: boolean; dig?: { side: string; time: number; at: [number, number] }; court?: [number, number, number, number][]; out?: string; stop?: boolean }[] } // court: drags on the small court, from and to in its own metres; 打つ瞬間の目線, or with dig ディグの目線, in the トラッキング page
   marksTimes?: number // with marks: the two clips this many times over, for how a long video holds up
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -1922,6 +1922,18 @@ export function installSmoke(h: SmokeHost): void {
       if (shot.left) { const hand = [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].at(-1)!; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(hand, 'L'); hand.dispatchEvent(new Event('change', { bubbles: true })) }
       await sleep(1200)
       await api.smokeShot!(`eye-${i}-marks.png`)
+      for (const [n, [x0, y0, x1, y1]] of (shot.court ?? []).entries()) {
+        const c = document.querySelector<SVGSVGElement>('.player-court')!, b = c.getBoundingClientRect(), v = c.viewBox.baseVal
+        const on = (x: number, y: number) => ({ clientX: b.left + (x - v.x) / v.width * b.width, clientY: b.top + (y - v.y) / v.height * b.height, bubbles: true, pointerId: 1, button: 0, isPrimary: true })
+        c.setPointerCapture = () => {}; c.hasPointerCapture = () => true
+        c.dispatchEvent(new PointerEvent('pointerover', on(x0, y0))); await sleep(50)
+        c.dispatchEvent(new PointerEvent('pointerdown', on(x0, y0))); await sleep(50)
+        for (const k of [0.5, 1]) { c.dispatchEvent(new PointerEvent('pointermove', on(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k))); await sleep(50) }
+        await sleep(600); await api.smokeShot!(`eye-${i}-court-${n}.png`)
+        c.dispatchEvent(new PointerEvent('pointerup', on(x1, y1))); await sleep(50)
+        c.dispatchEvent(new PointerEvent('pointerout', { ...on(x1, y1), relatedTarget: document.body })); await sleep(700)
+        await api.smokeShot!(`eye-${i}-court-${n}-after.png`)
+      }
       const got: Record<string, unknown> = { fp: shot.fp, first, time: shot.time, wait, numbers: [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].map(s => s.value) }
       if (shot.board) got.board = await smokeBoard(`eye-${i}`)
       if (shot.play) {

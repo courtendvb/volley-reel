@@ -14,6 +14,8 @@ import type { EyeLook, EyeMade } from './eyeJob.ts'
 import type { Dig } from './digShot.ts'
 import { aspectOf, attackShot, ballPath, digShot, filmOf, hallOf, makeEyeVideo, rateOf, seenIn } from './eyeMake.ts'
 import { BACK, ballAtHit, blockersOf, eyeScene, handPairs, LEAD, SLOW, TAIL, type Seen } from './eyeShot.ts'
+import type { Move, Spot2 } from './eyePlace.ts'
+import { PlayerCourt, standingIn } from './PlayerCourt'
 import type { Fixed } from './toBoard.ts'
 import { useKeys } from './TrackStage'
 
@@ -22,11 +24,12 @@ import { useKeys } from './TrackStage'
 // others are placed by the app, and the blockers' heads until they are put where they were.
 // ディグの目線 is the same attack from who dug it: the same marks, and the ball on their arms, pressed in that frame.
 
-interface Marks { time: number | null; hands: Pt[]; heads: Record<number, Pt>; ball: Pt | null; look: EyeLook | null; people: Seen[]; numbers: Record<number, string>; dug: { time: number; at: Pt; look: EyeLook | null } | null } // time: null until the first hand; heads: by pair of hands, where moved
-const NONE: Marks = { time: null, hands: [], heads: {}, ball: null, look: null, people: [], numbers: {}, dug: null }
+interface Marks { time: number | null; hands: Pt[]; heads: Record<number, Pt>; ball: Pt | null; look: EyeLook | null; people: Seen[]; numbers: Record<number, string>; moves: Move[]; dug: { time: number; at: Pt; look: EyeLook | null } | null } // time: null until the first hand; heads: by pair of hands, where moved; moves: the others, put right on the small court
+const NONE: Marks = { time: null, hands: [], heads: {}, ball: null, look: null, people: [], numbers: {}, moves: [], dug: null }
 const drafts = new Map<string, Marks>() // by attack: going to another and back, or to the other tab, loses nothing
 const FRAME = 1 / 30, WIDE_M = 7, MOST = 6 // metres of the net on screen; hands
 const PREVIEW_W = 960
+const WHOLE = { x: 0, y: 0, w: 1 }
 const DIG_AFTER = 0.4 // seconds from a hit to its dig, to begin looking from
 
 // Who hits with the left hand: said once, kept on this computer.
@@ -123,7 +126,9 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
     return { x: keep((a?.x ?? 0.5) - w / 2), y: keep((a?.y ?? 0.5) - w / 2), w }
   }, [shot, cam, aspect])
   const [second, setSecond] = useState(false) // the frame of the dig is being looked for, or is on screen
-  const view = second ? atDig : atHit
+  // Over the small court the whole picture of the hit shows, with everybody's feet ringed; held: who is being moved there.
+  const [over, setOver] = useState(false), [held, setHeld] = useState<Spot2 | null>(null), placing = over && !second && marks.hands.length >= 2
+  const view = second ? atDig : placing ? WHOLE : atHit
 
   const video = useRef<HTMLVideoElement>(null), frameAt = useRef<number | null>(null) // the start of the frame on screen
   const [paused, setPaused] = useState(true), [now, setNow] = useState(0)
@@ -195,7 +200,7 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
   const me = `${m.d.teams[play.side === '*' ? 0 : 1].code}|${play.jersey}|${m.d.players[`${play.side}${play.jersey}`]?.lastName ?? ''}`
   const [left, setLeft] = useState(() => lefties().includes(me))
   const hitsWith = (on: boolean) => { setLeft(on); try { localStorage.setItem(LEFT, JSON.stringify([...lefties().filter(k => k !== me), ...(on ? [me] : [])])) } catch { /* not kept */ } }
-  const scene = useMemo(() => (ready && marks.ball ? eyeScene({ ...shot, hand: left ? -1 : 1, heads: handPairs(marks.hands).map((_, i) => marks.heads[i] ?? null), hands: marks.hands, ball: marks.ball, people: marks.people, ...(marks.look ? { path: ballPath(marks.look), ...(marks.look.around ? { around: marks.look.around } : {}) } : {}) }) : null), [ready, marks.hands, marks.heads, marks.ball, marks.people, marks.look, shot, left])
+  const scene = useMemo(() => (ready && marks.ball ? eyeScene({ ...shot, hand: left ? -1 : 1, heads: handPairs(marks.hands).map((_, i) => marks.heads[i] ?? null), hands: marks.hands, ball: marks.ball, people: marks.people, moves: marks.moves, ...(marks.look ? { path: ballPath(marks.look), ...(marks.look.around ? { around: marks.look.around } : {}) } : {}) }) : null), [ready, marks.hands, marks.heads, marks.ball, marks.people, marks.moves, marks.look, shot, left])
   const heads = scene ? scene.blockers.flatMap(b => { const at = marks.heads[b.pair] ?? shown(scene.cam, b.figure.head, aspect); return at ? [{ pair: b.pair, at, set: !!marks.heads[b.pair] }] : [] }) : []
 
   // The marked blockers, for 図を描く: the scene is seen from the hitter's end, the drawing from the camera's.
@@ -307,7 +312,8 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
   }
 
   const lookId = `eye-look-${match.id.replace(/[^\w-]/g, '_')}`, R = (p: Pt) => ({ cx: (p.x - view.x) / view.w * 1000, cy: (p.y - view.y) / view.w * 1000 / aspect })
-  const says = !cam ? t('四隅からカメラの位置が分かりません。コートの四隅を合わせ直してください')
+  const says = scene && over && !busy && !playing && !(second && !marks.dug) ? t('丸をドラッグすると、ほかの選手の位置を直せます。いない所を押すと選手を足し、コート図の外へ出すと消えます')
+    : !cam ? t('四隅からカメラの位置が分かりません。コートの四隅を合わせ直してください')
     : !set && unblocked(play) ? t('スカウトではブロック0枚のアタックです。動画にはブロッカーの手の印が必要なので、ブロックのあるアタックを選んでください（ブロッカーが跳んでいれば、手のひらの真ん中を1つずつ押すと作れます）')
     : !set ? t('ボールを打った瞬間のコマに合わせて、ブロッカーの手のひらの真ん中を1つずつ押してください（2枚なら4か所）。隠れた手はおおよその位置で')
     : !ready ? t('同じブロッカーのもう片方の手も押してください')
@@ -328,7 +334,10 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
             {!playing && cam && second && <svg viewBox={`0 0 1000 ${1000 / aspect}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }}>
               {marks.dug && Math.abs(now - marks.dug.time) < FRAME * 0.7 && <circle className="eye-ball" {...R(marks.dug.at)} r={17} />}
             </svg>}
-            {!playing && cam && !second && <svg viewBox={`0 0 1000 ${1000 / aspect}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }}>
+            {!playing && cam && placing && scene && <svg viewBox={`0 0 1000 ${1000 / aspect}`}>
+              {standingIn(scene).map((p, i) => { const q = shown(scene.cam, [p.at[0], p.at[1], 0], aspect); return q && <ellipse key={i} className={`eye-foot${held && Math.hypot(held[0] - p.at[0], held[1] - p.at[1]) < 0.02 ? ' held' : ''}`} {...R(q)} rx={17} ry={7} /> })}
+            </svg>}
+            {!playing && cam && !second && !(placing && scene) && <svg viewBox={`0 0 1000 ${1000 / aspect}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }}>
               {marks.ball && <circle className="eye-ball" {...R(marks.ball)} r={17} />}
               {heads.map(h => <circle key={`head${h.pair}`} className={`eye-head${h.set ? ' set' : ''}`} {...R(h.at)} r={15} />)}
               {marks.hands.map((h, i) => <g key={i}><circle className="eye-hand" {...R(h)} r={9} /><circle className="eye-dot" {...R(h)} r={1.6} /></g>)}
@@ -377,6 +386,12 @@ function EyeStage({ m, match, play, dig, roles, hit, onBusy }: { m: ReportMatch;
           {error && <p className="error">{error}</p>}
           {whole && <p className="muted">{dig ? t('手とボールの位置は押した場所から、受けた選手の動きは映像から計算したものです。体の形とほかの選手の動きは推定です') : t('手の位置は押した場所から計算したものです。体の形・打つ選手の奥行き・ボールの通り道は推定です')}</p>}
         </div>
+        {scene && <div className="player-place">
+          <span className="field-label">{t('選手の位置')}</span>
+          <PlayerCourt scene={scene} moves={marks.moves} mine={dig ? dug?.mine ?? -1 : null} disabled={busy || playing || (second && !marks.dug)}
+            onMoves={moves => change(d => ({ ...d, moves }))} onOver={setOver} onHold={at => { setHeld(at); if (at && second) turnTo(false) }} />
+          <button disabled={busy || playing || !marks.moves.length} onClick={() => change(d => ({ ...d, moves: [] }))}>{t('自動に戻す')}</button>
+        </div>}
         <canvas ref={canvas} className="eye-preview" width={PREVIEW_W} height={Math.round(PREVIEW_W / aspect)} style={{ aspectRatio: aspect, visibility: whole ? undefined : 'hidden' }} aria-label={dig ? t('受ける瞬間の、自分の目') : t('打つ瞬間の、自分の目')} />
       </div>
     </div>

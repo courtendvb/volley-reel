@@ -73,11 +73,14 @@ const two = <T,>(f: (i: 0 | 1) => T): [T, T] => [f(0), f(1)]
 export function digOf(s: EyeScene, o: DigIn, rate = 90): Dig {
   const from = s.ball, gone = o.heads.length ? o.heads : null
   const start = gone ? gone.reduce((a, h) => (Math.abs(h.sec) < Math.abs(a.sec) ? h : a)).foot : onPlane(s.cam, o.at, s.aspect, 2, 0.6) ?? [4.5, 3, 0]
-  const off = (f: Figure) => Math.hypot(f.hip[0] - start[0], f.hip[1] - start[1]), near = s.far.reduce((a, f, i) => (a < 0 || off(f) < off(s.far[a]) ? i : a), -1)
+  // Put somewhere else by hand, the one followed is still them, and the eyes go along.
+  const was = (f: Figure): [number, number] => (gone && f.moved?.off) || [0, 0]
+  const off = (f: Figure) => Math.hypot(f.hip[0] - was(f)[0] - start[0], f.hip[1] - was(f)[1] - start[1]), near = s.far.reduce((a, f, i) => (a < 0 || off(f) < off(s.far[a]) ? i : a), -1)
   const mine = near >= 0 && off(s.far[near]) < 1.6 ? near : -1, stands: V3 = s.far[mine]?.head ?? [start[0], start[1] + 0.3, 1.35]
+  const [ox, oy] = s.far[mine] ? was(s.far[mine]) : [0, 0]
   // Their head a little before their feet, and the face before that.
-  const fwd = V.norm([from[0] - start[0], from[1] - start[1], 0])
-  const heads = gone ? gone.map((h, i) => { const y = [i - 1, i, i + 1].map(j => gone[Math.max(0, Math.min(gone.length - 1, j))].foot[1]).sort((a, b) => a - b)[1]; return { sec: h.sec, p: onPlane(s.cam, h.at, s.aspect, 1, y + 0.34) ?? stands } }) : [{ sec: 0, p: stands }]
+  const fwd = V.norm([from[0] - start[0] - ox, from[1] - start[1] - oy, 0])
+  const heads = gone ? gone.map((h, i) => { const y = [i - 1, i, i + 1].map(j => gone[Math.max(0, Math.min(gone.length - 1, j))].foot[1]).sort((a, b) => a - b)[1]; const p = onPlane(s.cam, h.at, s.aspect, 1, y + 0.34); if (!p) return { sec: h.sec, p: stands }; return { sec: h.sec, p: ox || oy ? [p[0] + ox, p[1] + oy, (onPlane(s.cam, h.at, s.aspect, 1, y + 0.34 + oy) ?? p)[2]] as V3 : p } }) : [{ sec: 0, p: stands }]
   const eye = (t: number): V3 => { // through the places followed, evened out
     const line = (u: number): V3 => { const i = heads.findIndex(h => h.sec >= u); if (i === 0) return heads[0].p; if (i < 0) return heads.at(-1)!.p; const a = heads[i - 1], b = heads[i]; return V.mix(a.p, b.p, (u - a.sec) / (b.sec - a.sec)) }
     const all = [-0.06, -0.03, 0, 0.03, 0.06].map(d => line(t + d)).reduce((a, b) => V.add(a, b)), p = V.add(V.mul(all, 0.2), V.mul(fwd, 0.09))

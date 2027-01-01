@@ -196,8 +196,8 @@ export function solid(o: Figure, cell: number, only?: 0 | 1): Solid {
 }
 
 // A number laid on the chest: the cell i of n in the numbers' picture; the corner's colour carries the place in it.
-export function chestNumber(o: Figure, i: number, n: number): Solid {
-  const shirt = field(pieces(o).shirt, FOLD), front: V3 = o.front ?? [0, o.face, 0], wide = V.norm(V.cross(front, [0, 0, 1])), across = V.mul(wide, V.dot(V.cross(front, wide), [0, 0, 1]) > 0 ? -1 : 1)
+export function chestNumber(o: Figure, i: number, n: number, back = false): Solid {
+  const shirt = field(pieces(o).shirt, FOLD), ahead: V3 = o.front ?? [0, o.face, 0], front: V3 = back ? V.mul(ahead, -1) : ahead, wide = V.norm(V.cross(front, [0, 0, 1])), across = V.mul(wide, V.dot(V.cross(front, wide), [0, 0, 1]) > 0 ? -1 : 1)
   const spine = V.norm(V.sub(o.neck, o.hip)), mid = V.mix(o.neck, o.hip, 0.34), N = 14, v: number[] = [], at: number[] = []
   for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) {
     let p = V.add(V.add(mid, V.mul(front, 0.4)), V.add(V.mul(across, (c / N - 0.5) * 0.25), V.mul(spine, (0.5 - r / N) * 0.25)))

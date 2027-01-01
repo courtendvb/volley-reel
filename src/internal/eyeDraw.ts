@@ -6,15 +6,16 @@ import { camOnWay, camRound, ease, lookAt, turned, V, type Cam, type V3 } from '
 import type { Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
 import { ball as ballMesh, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
+import { rolled, type Cast, type Dig, type DigFrame } from './digShot.ts'
 import { BALL, BLOCK_Y, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
 
 export interface Hall { px: Uint8ClampedArray; w: number; h: number; walls: Walls }
 
-const VERT = `uniform vec3 C,R,D,F;uniform vec2 f;uniform float flip;layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec4 c;out vec3 P,N;out vec4 K;
-void main(){P=p;N=n;K=c;vec3 q=vec3(p.xy,p.z*flip)-C;float z=dot(q,F),a=.04,b=120.;gl_Position=vec4(dot(q,R)*f.x*2.,-dot(q,D)*f.y*2.,z*(b+a)/(b-a)-2.*a*b/(b-a),z);}`
+const VERT = `uniform vec3 C,R,D,F;uniform vec2 f;uniform float flip;uniform vec4 lean;layout(location=0)in vec3 p0;layout(location=1)in vec3 n;layout(location=2)in vec4 c;out vec3 P,N;out vec4 K;
+void main(){vec3 p=p0+lean.xyz*clamp(p0.z/1.5,0.,1.)-vec3(0.,0.,lean.w);P=p;N=n;K=c;vec3 q=vec3(p.xy,p.z*flip)-C;float z=dot(q,F),a=.04,b=120.;gl_Position=vec4(dot(q,R)*f.x*2.,-dot(q,D)*f.y*2.,z*(b+a)/(b-a)-2.*a*b/(b-a),z);}`
 // The hall's lamps as one broad light, nearly overhead. Seen from it: 28 m of floor, the net in the middle.
 const LAMP = `const vec3 L=vec3(-.2170,.3256,.9203),LX=vec3(.9762,.0724,.2046),LY=vec3(0.,.9427,-.3335);const vec3 MID=vec3(4.5,9.,0.);`
-const SHADOW = `${LAMP}layout(location=0)in vec3 p;void main(){vec3 q=p-MID;gl_Position=vec4(dot(q,LX)/14.,dot(q,LY)/14.,-dot(q,L)/16.,1.);}`
+const SHADOW = `${LAMP}uniform vec4 lean;layout(location=0)in vec3 p;void main(){vec3 q=p+lean.xyz*clamp(p.z/1.5,0.,1.)-vec3(0.,0.,lean.w)-MID;gl_Position=vec4(dot(q,LX)/14.,dot(q,LY)/14.,-dot(q,L)/16.,1.);}`
 // How much of the lamps is hidden: softer the further what hides them is.
 const SHADE = `${LAMP}uniform highp sampler2D dark;uniform float under,moment;uniform int taps;
 float hid(vec3 P,float least,float most){if(under<.5)return 0.;vec3 q=P-MID;vec2 u=vec2(dot(q,LX),dot(q,LY))/28.+.5;if(u!=clamp(u,.01,.99))return 0.;float z=.5-dot(q,L)/32.,turn=6.283*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))+moment*.618),n=0.,sum=0.;
@@ -52,10 +53,10 @@ void main(){vec3 n=normalize(N),v=normalize(C-P);if(dot(n,v)<0.&&dot(n,v)>-.2)n=
 float near=smoothstep(3.5,1.2,length(C-P));if(kind<.5)c*=1.+grain(P)*.12*near;
 o=vec4(pow(lit(c,n,v,open,kind,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
 // The ball: on each of its six sides three panels, the middle one yellow, with a seam between them.
-const BALL_LOOK = `${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
-void main(){vec3 n=normalize(N),v=normalize(C-P),q=vec3(dot(n,vec3(.80,.36,-.48)),dot(n,vec3(-.60,.48,-.64)),dot(n,vec3(0.,.80,.60))),a=abs(q);vec2 g=a.x>a.y&&a.x>a.z?q.yz/a.x:a.y>a.z?q.zx/a.y:q.xy/a.z;
+const BALL_LOOK = `uniform float spin;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
+void main(){vec3 n=normalize(N),v=normalize(C-P);float sc=cos(spin),ss=sin(spin);vec3 sv=vec3(.94,.34,0.),n0=n;n=n*sc+cross(sv,n)*ss+sv*dot(sv,n)*(1.-sc);vec3 q=vec3(dot(n,vec3(.80,.36,-.48)),dot(n,vec3(-.60,.48,-.64)),dot(n,vec3(0.,.80,.60))),a=abs(q);vec2 g=a.x>a.y&&a.x>a.z?q.yz/a.x:a.y>a.z?q.zx/a.y:q.xy/a.z;
 float s=g.x+.16*sin(g.y*1.6),e=fwidth(s)+.004,mid=1.-smoothstep(.36-e,.36+e,abs(s)),seam=min(abs(abs(s)-.36),min(1.-abs(g.x),1.-abs(g.y)));
-vec3 c=mix(vec3(.025,.10,.36),vec3(.86,.55,.035),mid);c*=mix(.45,1.,smoothstep(.0,.035+e,seam));
+vec3 c=mix(vec3(.025,.10,.36),vec3(.86,.55,.035),mid);c*=mix(.45,1.,smoothstep(.0,.035+e,seam));n=n0;
 o=vec4(pow(lit(c,n,v,1.,2.,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
 const NET = `uniform float base,least;in vec3 P,N;in vec4 K;out vec4 o;void main(){vec2 q=vec2(P.x,P.z-base)*10.,h=(fract(q)-.5)*.1,g=.05-abs(h),w=fwidth(P.xz)*.75+.0001,a=(1.-smoothstep(vec2(.0022),vec2(.0022)+w,g))*min(vec2(1.),vec2(.0055)/w+.25);
 float top=a.y*smoothstep(.0,.0022,h.y<0.?.05+h.y:0.);float k=max(a.x,a.y)*.92;if(k<=least)discard;o=vec4(vec3(.055,.055,.062)+top*.13,k);}`
@@ -90,7 +91,8 @@ const SHADOWS = 4096 // the shadows' picture, corners to a side
 const BLUR = 5 // at most: moments in one frame while the camera moves; between them each dot is spread along its own way
 
 interface Buffer { vao: WebGLVertexArrayObject; buf: WebGLBuffer; at?: WebGLBuffer; n: number }
-interface Look { figures?: boolean; me?: boolean; arm?: boolean; swing?: number; ball?: V3 | null; gap?: number; off?: number; lens?: number; sharp?: number; soft?: number; move?: [Cam, Cam] }
+const MOST = 300 // bodies kept
+interface Look { figures?: boolean; me?: boolean; arm?: boolean; swing?: number; ball?: V3 | null; gap?: number; off?: number; lens?: number; sharp?: number; soft?: number; move?: [Cam, Cam]; dig?: Dig; sec?: number; self?: boolean; after?: number }
 
 export class EyeDrawer {
   readonly canvas: HTMLCanvasElement
@@ -251,11 +253,16 @@ export class EyeDrawer {
   private body(f: Figure, close: boolean, only?: 0 | 1): Buffer {
     const key = `${close}/${only ?? ''}/${JSON.stringify(f)}`
     const rough = `rough/${key}`, had = this.bodies.get(key) ?? (this.quick ? this.bodies.get(rough) : undefined), as = this.quick && !this.bodies.has(key) ? rough : key
-    const b = had ?? this.upload(solid(f, this.quick ? 0.04 : (this.fine ? 1 : 2) * (close ? 0.01 : 0.014), only))
+    const b = had ?? this.upload(solid(f, this.quick ? 0.04 : (this.fine ? 1 : close && this.posing ? 3.4 : 2) * (close ? 0.01 : 0.014), only))
     this.bodies.set(as, b)
+    // A dig has a body for every pose: the ones built first go, all but those standing (they are in every frame).
+    if (!had && this.bodies.size > MOST) for (const [k, old] of this.bodies) { if (k !== as && k.includes('true/')) { this.free(old); this.bodies.delete(k) } if (this.bodies.size <= MOST - 20) break }
     this.unused.delete(as)
     return b
   }
+  // As far down and as far over as they are at the moment.
+  private posing = false // a pose of many: in a preview built roughly, or it would take too long
+  private stoop(p: WebGLProgram, c: Cast, f: Figure | null) { const [x, y, z] = (f && c.lean.get(f)) ?? [0, 0, 0]; this.gl.uniform4f(this.loc(p, 'lean'), x, y, z, (f && c.down.get(f)) ?? 0) }
   private draw(b: Buffer) { this.gl.bindVertexArray(b.vao); if (b.at) this.gl.drawElements(this.gl.TRIANGLES, b.n, this.gl.UNSIGNED_INT, 0); else this.gl.drawArrays(this.gl.TRIANGLES, 0, b.n) }
   private once(make: (m: Mesh) => void) { const m: Mesh = []; make(m); const b = this.upload(m); this.draw(b); this.free(b) }
 
@@ -270,7 +277,7 @@ export class EyeDrawer {
     gl.useProgram(p)
     for (const [k, v] of [['C', c.C], ['R', c.R], ['D', c.D], ['F', c.F]] as const) gl.uniform3fv(this.loc(p, k), v)
     gl.uniform2f(this.loc(p, 'f'), c.f, c.f * this.w / this.h)
-    gl.uniform1f(this.loc(p, 'flip'), 1); gl.uniform1f(this.loc(p, 'under'), 1); gl.uniform1i(this.loc(p, 'taps'), this.taps); gl.uniform1f(this.loc(p, 'moment'), this.moment)
+    gl.uniform1f(this.loc(p, 'flip'), 1); gl.uniform4f(this.loc(p, 'lean'), 0, 0, 0, 0); gl.uniform1f(this.loc(p, 'under'), 1); gl.uniform1i(this.loc(p, 'taps'), this.taps); gl.uniform1f(this.loc(p, 'moment'), this.moment)
     gl.uniform3fv(this.loc(p, 'air'), this.air); gl.uniform3fv(this.loc(p, 'low'), this.low)
     for (const [i, [name, tex]] of ([['tex', null], ['dark', this.dark.tex], ['glass', this.glass.tex]] as const).entries()) {
       gl.uniform1i(this.loc(p, name), i)
@@ -281,12 +288,30 @@ export class EyeDrawer {
 
   // rough: at the frame's own size, for one of several laid over each other.
   private render(cam: Cam, o: Look, rough = false): void {
-    const s = this.scene!, gl = this.gl, { room, body, ball, net, flat, text, shadow, lens } = this.progs, N = this.fine ? 22 : 12
+    const t0 = o.sec ?? 0
+    const all = this.scene!, gl = this.gl, { room, body, ball, net, flat, text, shadow, lens } = this.progs, N = this.fine ? 22 : 12
+    const cast = o.dig?.cast(t0)
+    this.posing = !!cast && cast.key !== 0
+    const s = cast ? { ...all, far: all.far.filter((_, i) => o.self || i !== o.dig!.mine) } : all
     const W = rough ? this.w : this.canvas.width, H = rough ? this.h : this.canvas.height
     this.taps = rough ? 10 : 20; this.moment = rough ? (this.moment + 1) % 16 : 0
-    const swing = o.swing ?? 0, me = hitter(s, s.shirt, s.shorts, swing), gap = s.gap, side = (d: number | null) => (d === null ? [4.2, 6.5] : [d + 0.05, d + 0.5]), blocks = s.blockers.map(b => b.figure)
+    const swing = o.swing ?? 0, me = cast?.me ?? hitter(s, s.shirt, s.shorts, swing), gap = s.gap, side = (d: number | null) => (d === null ? [4.2, 6.5] : [d + 0.05, d + 0.5]), blocks = cast?.blocks ?? s.blockers.map(b => b.figure)
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    if (!this.shadowed) { // nobody moves but the hitter's arm: once for the scene
+    const ballAs = (m: Mesh) => { // flattened a little where it is hit
+      ballMesh(m, o.ball!, this.fine ? 12 : 8)
+      const q = o.dig?.squash(t0) ?? 0, d = o.dig ? V.norm([0.12, 0.62, 0.78]) : null
+      if (d && q > 0.02) for (let i = 0; i < m.length; i += 10) { const v: V3 = [m[i] - o.ball![0], m[i + 1] - o.ball![1], m[i + 2] - o.ball![2]], along = V.dot(v, d), side = V.sub(v, V.mul(d, along)), w = V.add(V.mul(d, along * (1 - 0.15 * q)), V.mul(side, 1 + 0.065 * q)); for (let j = 0; j < 3; j++) m[i + j] = o.ball![j] + w[j] }
+    }
+    if (cast) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.dark.buf); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.useProgram(shadow)
+      for (const f of [...blocks, me]) { this.stoop(shadow, cast, f); this.draw(this.body(f, true)) }
+      for (const f of [...all.far, ...all.mates]) { this.stoop(shadow, cast, f); this.draw(this.body(f, false)) }
+      this.stoop(shadow, cast, null)
+      this.draw(this.keep('tapes', m => tapes(m, s.net, N)))
+      if (o.ball) this.once(ballAs)
+    }
+    if (!this.shadowed && !cast) { // nobody moves but the hitter's arm: once for the scene
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.dark.buf); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.useProgram(shadow)
       for (const f of [...blocks, hitter(s, s.shirt, s.shorts)]) this.draw(this.body(f, true))
@@ -296,12 +321,12 @@ export class EyeDrawer {
       for (const k of this.unused) if (this.bodies.has(k)) { this.free(this.bodies.get(k)!); this.bodies.delete(k) }
       this.unused.clear()
     }
-    const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) this.draw(this.body(f, close)) }
-    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); this.once(m => ballMesh(m, o.ball!, this.fine ? 12 : 8)) }
+    const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) { if (cast) this.stoop(body, cast, f); this.draw(this.body(f, close)) } }
+    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), !o.dig ? 0 : t0 <= 0 ? t0 * 7 : t0 < o.dig.touch ? t0 * 40 : o.dig.touch * 40 + Math.min(t0, o.dig.sec) * 19); this.once(ballAs) }
     if (o.figures) { // the floor's shine
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glass.buf); gl.viewport(0, 0, this.glass.w, this.glass.h)
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      people([...blocks, ...(o.me ? [me] : [])], true, -1); people([...s.far, ...s.mates], false, -1)
+      people([...blocks, ...(o.me || o.dig ? [me] : [])], true, -1); people([...s.far, ...s.mates], false, -1)
       if (o.ball) drawBall(-1)
       gl.bindTexture(gl.TEXTURE_2D, this.glass.tex); gl.generateMipmap(gl.TEXTURE_2D)
     }
@@ -317,7 +342,7 @@ export class EyeDrawer {
     gl.uniform3fv(this.loc(room, 'from'), s.ball)
     if (gap) gl.uniform4f(this.loc(room, 'way'), gap.x0 - 0.01, BLOCK_Y, gap.x1 + 0.01, BLOCK_Y)
     const shade = [...s.far, ...s.mates].flatMap(p => p.feet.flatMap(q => [q[0], q[1], 0.2, q[2] > 0.1 ? 0 : 0.62]))
-    for (const p of [...blocks, me]) shade.push(p.hip[0], p.hip[1], 0.55, 0.2)
+    for (const p of [...blocks, me]) shade.push(p.hip[0], p.hip[1], 0.55, 0.2 + 0.25 * ease((cast?.down.get(p) ?? 0) / 0.5))
     gl.uniform4fv(this.loc(room, 'shade'), [...shade, ...new Array<number>(96).fill(0)].slice(0, 96))
     gl.bindTexture(gl.TEXTURE_2D, this.hallTex)
     gl.depthMask(false)
@@ -336,10 +361,15 @@ export class EyeDrawer {
     }))
 
     if (o.figures) {
-      people(blocks, true); people(s.far, false)
+      if (o.dig) { people([...blocks, me], true); people([...s.far, ...s.mates], false); if (o.ball) drawBall() } else { people(blocks, true); people(s.far, false) }
       this.use(text, cam)
       gl.bindTexture(gl.TEXTURE_2D, this.textTex)
-      s.blockers.forEach((b, i) => { if (i < NUMBERS && this.numbers[i]) this.draw(this.keep(`number${i}`, () => chestNumber(b.figure, i, NUMBERS))) })
+      s.blockers.forEach((_, i) => { if (i >= NUMBERS || !this.numbers[i]) return
+        const f = blocks[i]
+        if (cast) this.stoop(text, cast, f)
+        const which = cast?.key ?? ''
+        this.draw(this.keep(`number${i}/${which}`, () => chestNumber(f, i, NUMBERS)))
+        if (cast) this.draw(this.keep(`back${i}/${which}`, () => chestNumber(f, i, NUMBERS, true))) })
     }
     if (gap && o.gap) { // the way through, over the net between the hands
       this.use(flat, cam)
@@ -355,7 +385,7 @@ export class EyeDrawer {
       })
       gl.depthMask(true)
     }
-    if (o.ball && o.ball[1] < 9) drawBall()
+    if (o.ball && o.ball[1] < 9 && !o.dig) drawBall()
     this.use(net, cam)
     gl.uniform1f(this.loc(net, 'base'), s.net - 1)
     const mesh = this.keep('net', m => quad(m, [-0.35, 9, s.net - 1], [9.35, 9, s.net - 1], [9.35, 9, s.net], [-0.35, 9, s.net], [0, 1, 0], colour('#000000')))
@@ -364,9 +394,14 @@ export class EyeDrawer {
     gl.colorMask(true, true, true, true)
     this.use(body, cam)
     this.draw(this.keep('tapes', m => tapes(m, s.net, N)))
-    if (o.ball && o.ball[1] >= 9) drawBall()
-    if (o.figures) people(s.mates, false)
-    if (o.figures && (o.me || o.arm)) {
+    if (o.ball && o.ball[1] >= 9 && !o.dig) drawBall()
+    if (o.figures && !o.dig) people(s.mates, false)
+    if (o.dig && !o.self) { // their own arms
+      const mine = o.dig.arms(t0)
+      this.use(body, cam); gl.uniform1f(this.loc(body, 'under'), 0)
+      for (const i of [0, 1] as const) { const b = this.upload(solid(mine, !this.fine ? 0.03 : rough ? 0.018 : 0.012, i)); this.draw(b); this.free(b) }
+    }
+    if (o.figures && (o.me || o.arm) && !o.dig) {
       const only = o.me ? undefined : s.hand > 0 ? 1 : 0
       this.use(body, cam)
       if (only !== undefined) gl.uniform1f(this.loc(body, 'under'), 0) // the shadows are of the arm as it was at the hit
@@ -460,6 +495,36 @@ export class EyeDrawer {
     match(f.out)
   }
 
+  // What the digger sees at the hit, for the marks' own check.
+  digStill(out: CanvasRenderingContext2D, d: Dig): void { const cam = d.cam(0, 0, 1.3); this.put(out, cam, { dig: d, sec: 0, ball: d.ball(0), off: 1, gap: 1, lens: 1, sharp: V.dot(V.sub(d.ball(0), cam.C), cam.F), soft: SOFT * 0.55 }) }
+
+  // One frame of the digger's video.
+  digs(out: CanvasRenderingContext2D, d: Dig, f: DigFrame, real: CanvasImageSource | null, jersey: number): void {
+    const s = this.scene!, { w, h } = this
+    out.imageSmoothingQuality = 'high'
+    const match = (a: number) => { if (real && a > 0) { out.globalAlpha = a; out.drawImage(real, 0, 0, w, h); out.globalAlpha = 1 } }
+    if (f.kind === 'real') { match(1); return }
+    if (f.kind === 'in') { this.put(out, s.cam, { dig: d, self: true, ball: s.ball }); match(1 - f.k); return }
+    if (f.kind === 'fly') { // off slowly, over fast and leaning into the turn, and gently in
+      const c1 = d.cam(-d.lead, 0, 1), to = V.add(c1.C, V.mul(c1.F, 8.6)), pace = (x: number) => { const a = ease(x); return a + (ease(a) - a) * 0.55 }
+      const way = (j: number) => { const e = pace(f.k + j * 0.5 / 70); return rolled(camOnWay(s.cam, c1.C, to, c1.f, e), -0.16 * Math.sin(Math.PI * e) ** 2) }, M = this.moments(way(-0.5), way(0.5))
+      for (let j = 0; j < M; j++) {
+        const at = (j + 0.5) / M - 0.5, e = pace(f.k + at * 0.5 / 70), cam = way(at)
+        this.put(out, cam, { dig: d, sec: f.sec, self: V.len(V.sub(cam.C, c1.C)) > 1.1, ball: d.ball(f.sec), off: ease(e * 2.2), lens: ease(e * 1.4 - 0.4), move: [way(at - 0.5 / M), way(at + 0.5 / M)] }, 1 / (j + 1), M > 1)
+      }
+      this.edges(out, pace(f.k))
+      return
+    }
+    const cams = (t: number) => d.cam(t, f.n, f.zoom, f.after), px = f.span > 0 ? this.moments(cams(f.sec - f.span), cams(f.sec)) * 2 : 1, M = !this.fine ? (f.span > 0.02 ? 2 : 1) : f.span > 0.02 ? Math.max(8, Math.min(14, px)) : f.span > 0.0015 ? Math.max(3, Math.min(6, px)) : 1, at = (j: number) => f.sec - f.span * 0.55 * (1 - (j + 0.5) / M)
+    for (let j = 0; j < M; j++) {
+      const t = at(j), cam = cams(t), b = d.ball(t), far = V.dot(V.sub(b, cam.C), cam.F)
+      this.put(out, cam, { dig: d, sec: t, ball: b, off: 1, lens: 1, gap: f.gap, ...(M > 1 ? { move: [cams(at(j - 0.5)), cams(at(j + 0.5))] as [Cam, Cam] } : {}), sharp: Math.max(0.55, far), soft: SOFT * (0.55 + 0.9 * ease((3.5 - far) / 3)) }, 1 / (j + 1), M > 1)
+    }
+    this.edges(out, 1)
+    this.caption(out, jersey, f.tag > 0 ? 1 - f.out : 0, t('受ける瞬間の、自分の目'), f.says, f.tag, f.pop, f.hot)
+    match(f.out)
+  }
+
   // The picture's edges a little darker, as eyes and lenses have them.
   private edges(c: CanvasRenderingContext2D, a: number) {
     if (a <= 0) return
@@ -468,12 +533,13 @@ export class EyeDrawer {
     c.fillStyle = g; c.fillRect(0, 0, w, h)
   }
 
-  private caption(c: CanvasRenderingContext2D, jersey: number, a: number) {
+  private caption(c: CanvasRenderingContext2D, jersey: number, a: number, own?: string, pace = '', come = 1, pop = 1, hot = false) {
     if (a <= 0) return
-    const k = this.w / 1280, says = t('打つ瞬間の、自分の目')
+    const k = this.w / 1280, says = own ?? t('打つ瞬間の、自分の目')
     c.save()
     c.globalAlpha = a
-    c.translate(48 * k, this.h - 98 * k); c.scale(k, k); c.transform(1, 0, -0.12, 1, 0, 0)
+    const spring = (x: number) => (x >= 1 ? 1 : x <= 0 ? 0 : 1 - Math.exp(-5.5 * x) * Math.cos(6.5 * x))
+    c.translate(48 * k - (own ? (1 - spring(come)) * 460 * k : 0), this.h - 98 * k); c.scale(k, k); c.transform(1, 0, -0.12, 1, 0, 0)
     c.textBaseline = 'middle'
     c.font = '800 21px "Segoe UI", "Yu Gothic UI", "Hiragino Sans", sans-serif'
     const wide = c.measureText(says).width + 34
@@ -481,6 +547,7 @@ export class EyeDrawer {
     c.fillStyle = '#0E1116'; c.fillRect(50, 0, wide, 46)
     c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(says, 66, 24)
     c.font = '700 30px Bahnschrift, "DIN Condensed", Arial'; c.textAlign = 'center'; c.fillText(String(jersey), 25, 25)
+    if (pace) { c.font = '800 21px "Segoe UI", "Yu Gothic UI", sans-serif'; const p = c.measureText(pace.replace(/[0-9]/g, '0')).width + 30, up = 46 * spring(pop); c.fillStyle = hot ? '#19C79E' : '#fff'; c.beginPath(); c.rect(50 + wide, 46 - up, p, Math.min(46, up)); c.clip(); c.fillRect(50 + wide, 0, p, 46); c.fillStyle = '#0E1116'; c.textAlign = 'left'; c.fillText(pace, 65 + wide, 24) }
     c.restore()
   }
 }

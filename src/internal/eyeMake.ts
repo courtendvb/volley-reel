@@ -1,16 +1,17 @@
 // 打つ瞬間の目線 (チーム専用), the page's part of the work: the empty hall of a match, what is known of one attack, and the
 // video, frame by frame, to the main process (eyeJob.ts).
 import { grabFrames, pixelsOf } from '../renderer/src/frameGrab'
-import { getStrikeHeights, nearSide, playPoints } from '../shared/court'
+import { getStrikeHeights, nearSide, playPoints, type Pt } from '../shared/court'
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, Play } from '../shared/types'
+import { digFrame, digFrames, digOf, followDigger, riseOf, type Dig } from './digShot.ts'
 import { matchCam } from './eyeCam.ts'
 import { EyeDrawer, type Hall } from './eyeDraw.ts'
 import { wornBy } from './eyeHall.ts'
 import HallWorker from './eyeHallWorker?worker&inline'
 import type { HallJob } from './eyeHallWorker.ts'
 import type { EyeLook, EyeMade } from './eyeJob.ts'
-import { eyeFrame, eyeFrames, hitDepth, type EyeScene, type Seen, type ShotInput } from './eyeShot.ts'
+import { BACK, eyeFrame, eyeFrames, hitDepth, type EyeScene, type Seen, type ShotInput } from './eyeShot.ts'
 
 export const aspectOf = (m: Match) => (m.width && m.height ? m.width / m.height : 16 / 9)
 const HALL_W = 1280, HALL_FRAMES = 31
@@ -72,7 +73,26 @@ export function rateOf(m: Pick<Match, 'fps' | 'fpsStr'>): { fps: number; text: s
   return { fps: num / den / half, text: `${num}/${den * half}` }
 }
 
-export async function makeEyeVideo(o: { match: Match; scene: EyeScene; numbers: string[]; hall: Hall; jersey: number; time: number; outPath: string; stopped: () => boolean; onProgress: (ratio: number) => void }): Promise<EyeMade | null> {
+// The dig as marked: hit, time: of the frames of the two; at: the ball on the arms; look: round the dig.
+export const digShot = (scene: EyeScene, o: { hit: number; time: number; at: Pt; ball: EyeLook['ball']; look: EyeLook; touched: boolean; by?: number }, rate?: number): Dig => {
+  const sec = Math.max(0.1, o.time - o.hit)
+  return digOf(scene, { sec, at: o.at, heads: followDigger(scene, o.look.around, sec, o.at), rise: riseOf(scene, o.ball), touched: o.touched, ...(o.by === undefined ? {} : { by: o.by }) }, rate)
+}
+
+// The video of either, frame by frame: whether it is the match's alone, which moment of the match it shows (null none), which of the poses
+// everybody is in (they are built once each), and its drawing.
+export interface Film { total: number; real: (i: number) => boolean; at: (i: number) => number | null; pose: (i: number) => number; draw: (d: EyeDrawer, out: CanvasRenderingContext2D, i: number, real: CanvasImageSource | null) => void }
+export function filmOf(scene: EyeScene, dig: Dig | null, fps: number, jersey: number): Film {
+  const frame = (i: number) => (dig ? digFrame(i, dig, fps) : eyeFrame(i, scene.near, fps))
+  return {
+    total: dig ? digFrames(dig, fps) : eyeFrames(scene.near), real: i => frame(i).kind === 'real',
+    at: i => { const f = frame(i); return f.kind === 'real' ? f.at : f.kind === 'in' ? 0 : 'out' in f && f.out > 0 ? -BACK / fps : null },
+    pose: i => { const f = dig && digFrame(i, dig, fps); return f && 'sec' in f ? dig.cast(f.sec).key : 0 },
+    draw: (d, out, i, real) => (dig ? d.digs(out, dig, digFrame(i, dig, fps), real, jersey) : d.frame(out, eyeFrame(i, scene.near, fps), real, jersey)),
+  }
+}
+
+export async function makeEyeVideo(o: { match: Match; scene: EyeScene; dig: Dig | null; numbers: string[]; hall: Hall; jersey: number; time: number; outPath: string; stopped: () => boolean; onProgress: (ratio: number) => void }): Promise<EyeMade | null> {
   const { match: m, scene } = o, rate = rateOf(m), aspect = aspectOf(m)
   const w = Math.min(1920, m.width || 1280) & ~1, h = Math.round(w / aspect) & ~1
   const drawer = new EyeDrawer(w, h, true)
@@ -82,7 +102,7 @@ export async function makeEyeVideo(o: { match: Match; scene: EyeScene; numbers: 
     drawer.setScene(scene, o.numbers)
     const out = Object.assign(document.createElement('canvas'), { width: w, height: h }), ctx = out.getContext('2d', { alpha: false })!
     await window.api.eyeStart({ matchId: m.id, outPath: o.outPath, fps: rate.text })
-    const total = eyeFrames(scene.near)
+    const film = filmOf(scene, o.dig, rate.fps, o.jersey), { total } = film
     let real: ImageBitmap | null = null, realAt = NaN
     const picture = async (at: number) => {
       if (at === realAt) return real
@@ -92,9 +112,8 @@ export async function makeEyeVideo(o: { match: Match; scene: EyeScene; numbers: 
     }
     for (let i = 0; i < total; i++) {
       if (o.stopped()) { await window.api.eyeCancel(); return null }
-      const f = eyeFrame(i, scene.near, rate.fps)
-      const at = f.kind === 'real' ? f.at : f.kind === 'in' ? 0 : f.kind === 'ball' && f.out > 0 ? -10 / rate.fps : null
-      drawer.frame(ctx, f, at === null ? null : await picture(at), o.jersey)
+      const at = film.at(i)
+      film.draw(drawer, ctx, i, at === null ? null : await picture(at))
       const jpeg = await new Promise<Blob | null>(done => out.toBlob(done, 'image/jpeg', 0.95))
       if (!jpeg) throw new Error(t('動画のコマを作れませんでした'))
       await window.api.eyeFrame(await jpeg.arrayBuffer())

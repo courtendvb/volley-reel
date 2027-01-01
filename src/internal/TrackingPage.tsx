@@ -14,11 +14,11 @@ import { SetTempo } from './SetTempoView'
 import type { TrackedBoard } from './toBoard.ts'
 
 // 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
-// checked against it and written back over the scout's codes. アタックの目線 makes a video of what the hitter saw instead.
+// checked against it and written back over the scout's codes. アタックの目線 and ディグの目線 make a video of what the hitter or the digger saw instead.
 
-const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
+const TABS = ['serve', 'reception', 'set', 'attack', 'block', 'dig'] as const
 type Tab = (typeof TABS)[number]
-const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタックの目線', block: 'ブロック' }
+const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタックの目線', block: 'ブロック', dig: 'ディグの目線' }
 
 export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix, onDraw }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>
@@ -36,7 +36,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   useEffect(() => {
     const no = () => false
     void Promise.all([window.api.receptionAvailable().catch(no), window.api.setTempoAvailable().catch(no), window.api.blockSpotsAvailable().catch(no)])
-      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block, attack: true }))
+      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block, attack: true, dig: true }))
   }, [])
   const [asked, setTab] = useState<Tab>('set')
   const tab = has?.[asked] ? asked : TABS.find(x => has?.[x])
@@ -77,7 +77,8 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
           : has && !tab ? <p className="muted">{t('このパソコンでは使えません')}</p>
           : tab === 'set' ? <SetTempo key={m.id} m={m} match={match} onPick={onPick} onFix={onFix} />
           : tab === 'serve' ? <ServeCodes key={m.id} m={m} match={match} onFix={onFix} />
-          : tab === 'attack' ? <Eye key={m.id} m={m} match={match} roles={roles} />
+          : tab === 'attack' ? <Eye key={`eye${m.id}`} m={m} match={match} roles={roles} />
+          : tab === 'dig' ? <Eye key={`dig${m.id}`} m={m} match={match} roles={roles} digs />
           : tab === 'block' ? <BlockSpots key={m.id} m={m} match={match} roles={roles} onPick={onPick} />
           : tab === 'reception' ? (ours.length ? <ReceptionSpots list={ours} matches={matches} roles={roles} /> : <p className="muted">{t('設定で対象チームを決めると、その試合のレセプションを読み取れます')}</p>)
           : null}

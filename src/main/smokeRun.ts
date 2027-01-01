@@ -148,6 +148,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_HOME=<step>: library and project flow from the home screen; VR_LIBRARY=<dir>]
 // [VR_SMOKE_M8=relink|flush-write|report|undo] [VR_SMOKE_CORRUPT=1: break the first reel file before loading] [VR_SMOKE_MINIMIZE=1]
 // [VR_SMOKE_PHOTOS=<pack.vrpack>: read a pack in, put the play's player's photo on a clip, set and remove one]
+// [VR_SMOKE_DISPLAY=<CourtFit JSON>: the 表示 tab: everything put on and taken off for each kind of play, then for one clip and one marker]
 // [VR_SMOKE_COURT=1: fit the court grid by dragging a corner, save it with the match, swap the near side, light a play's zones,
 //  lay a picture on the near half with perspective and drag a corner, move its transparency slider with the real
 //  mouse and keys; with VR_SMOKE_EXPORT=<out.mp4> also export the clip with the court]
@@ -167,6 +168,7 @@ export function corruptFirstReel(dir: string): void {
 // [VR_SMOKE_SCENETITLE=1: a scene card with a long name; dragging its title saves a top-left on that card; its size stops at what fits]
 // [VR_SMOKE_ARRANGE=1: objects lined up (配置) and smart guides, on a clip and on a blank slide; screenshots mid-drag]
 // [VR_SMOKE_MARKS=<times the two clips are repeated> VR_SMOKE_EXPORT=<out.mp4>: the circles following the passers and the blockers, on screen and in an export; a match whose tracking has been read]
+// [VR_SMOKE_EYE=<a JSON file: {fit, offsetSec, shots: [{fp, time, hands: [[x, y], ...] of the picture, dig?: {side, time, at}, out?, stop?}]}>: 打つ瞬間の目線: each attack picked, its hands pressed, its video made (stop: given up part way)]
 // [VR_SMOKE_REEL=<{markers, groupOrder?, scope?, shotAt?} JSON>: build a reel from the results and play it through]
 // imports matches if needed, applies the filter, jumps to the n-th result, and saves a screenshot.
 export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string): Promise<void> {
@@ -217,6 +219,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       captionPhoto: !!process.env.VR_SMOKE_CAPTIONPHOTO,
       captionNames: !!process.env.VR_SMOKE_CAPTIONNAMES,
       courtPoints: process.env.VR_SMOKE_COURTPOINTS,
+      display: process.env.VR_SMOKE_DISPLAY,
       rally: process.env.VR_SMOKE_RALLY,
       zoom: process.env.VR_SMOKE_ZOOM,
       ball: !!process.env.VR_SMOKE_BALL,
@@ -225,6 +228,7 @@ export async function runSmoke(c: SmokeContext, w: BrowserWindow, outPng: string
       slowHold: !!process.env.VR_SMOKE_SLOWHOLD,
       marks: !!process.env.VR_SMOKE_MARKS,
       marksTimes: Number(process.env.VR_SMOKE_MARKS) || 1,
+      eye: process.env.VR_SMOKE_EYE ? JSON.parse(readFileSync(process.env.VR_SMOKE_EYE, 'utf8')) : undefined,
       serveTouch: !!process.env.VR_SMOKE_SERVETOUCH,
       win: !!process.env.VR_SMOKE_WIN,
       direction: !!process.env.VR_SMOKE_DIRECTION,

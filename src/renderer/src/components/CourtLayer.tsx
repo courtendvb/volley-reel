@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AFTER_END_SEC, FORECAST_FADE_SEC, afterOn, drawCourt, flightMoves, hasSetMarks, withoutSetMarks, forecastOn, handleAt, isConvexQuad, rippleImpact, rippleStart, type CourtFit, type Flight, type GridStyle, type PlayZones, type Pt } from '../../../shared/court'
 import { playback } from '../playback'
 import { prepareCanvas } from '../canvas'
+import { courtHits, type PartHits } from '../partHits'
 
 interface Props {
   size: { w: number; h: number }
@@ -12,6 +13,7 @@ interface Props {
   setSpan?: { from?: number; to?: number } | null // video times the set distribution shows between; none: all along
   fitting: boolean // the corners can be dragged; clicks don't reach the layers underneath
   onCorners: (corners: CourtFit['corners']) => void // when a drag ends
+  hits?: { current: PartHits } // what is drawn where, for 表示タブ's clicks
   onPoint?: (p: Pt) => boolean // a click on the picture (0..1); true when it was for the court
 }
 
@@ -20,7 +22,7 @@ const HIT = 18
 
 // The court grid (CourtEnd Vision) and the selected play's zones. Under the scoreboard and the
 // annotations; while fitting it sits on top and the four corners are dragged onto the court.
-export function CourtLayer({ size, fit, style, zones, flight, setSpan, fitting, onCorners, onPoint }: Props) {
+export function CourtLayer({ size, fit, style, zones, flight, setSpan, fitting, onCorners, onPoint, hits }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [drag, setDrag] = useState<{ i: number; corners: CourtFit['corners'] } | null>(null)
   const corners = drag?.corners ?? fit.corners
@@ -72,7 +74,9 @@ export function CourtLayer({ size, fit, style, zones, flight, setSpan, fitting, 
     if (!c) return
     const ctx = prepareCanvas(c, size.w, size.h)
     // While fitting the grid is always drawn, so the lines can be laid on the court's.
-    drawCourt(ctx, size.w, size.h, { ...fit, corners }, fitting ? { ...style, grid: true, gridSide: undefined } : style, fitting ? null : zones && !setsOn ? withoutSetMarks(zones) : zones, flies ? progress : 1, rippling ? rippleSec ?? -1 : undefined, forecasting && forecastSec !== undefined && flight ? { t: forecastSec, dur: flight.sec } : null, afterwards ? afterSec ?? null : null)
+    const args = [flies ? progress : 1, rippling ? rippleSec ?? -1 : undefined, forecasting && forecastSec !== undefined && flight ? { t: forecastSec, dur: flight.sec } : null, afterwards ? afterSec ?? null : null] as const
+    drawCourt(ctx, size.w, size.h, { ...fit, corners }, fitting ? { ...style, grid: true, gridSide: undefined } : style, fitting ? null : zones && !setsOn ? withoutSetMarks(zones) : zones, ...args)
+    if (hits) hits.current.court = fitting ? null : courtHits(size, fit, style, zones && !setsOn ? withoutSetMarks(zones) : zones, [...args])
     if (!fitting) return
     for (const p of corners) {
       const at = handleAt(p, size.w, size.h, HANDLE + 2), x = at.x * size.w, y = at.y * size.h
@@ -81,6 +85,8 @@ export function CourtLayer({ size, fit, style, zones, flight, setSpan, fitting, 
       ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill()
     }
   }, [size.w, size.h, fit, corners, style, zones, fitting, flies, progress, rippling, rippleSec, forecasting, forecastSec, afterwards, afterSec, setsOn])
+
+  useEffect(() => () => { if (hits) hits.current.court = null }, [hits])
 
   // Clicks are looked at before the layers above see them, and pass on when they aren't for the court.
   const point = useRef(onPoint)

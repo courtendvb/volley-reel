@@ -6,6 +6,7 @@ import { attackScoutHtml } from '../../../shared/attackScoutHtml'
 import { attackScoutXlsx } from '../../../shared/attackScoutXlsx'
 import type { CodeCharts, TeamCodeCharts } from '../../../shared/attackCodeCharts'
 import { AttackCodePicker } from './AttackCodePicker'
+import { addBoard, type TrackedBoard } from '../../../internal/toBoard'
 import { setterScout } from '../../../internal/setterScout'
 import { optionCourt, setterScoutHtml } from '../../../internal/setterScoutHtml'
 import { setterScoutXlsx } from '../../../internal/setterScoutXlsx'
@@ -259,7 +260,7 @@ function useSame<T>(value: T): T {
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, codeCharts: projectCodeCharts, onCodeCharts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, onClose }: {
+export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, codeCharts: projectCodeCharts, onCodeCharts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, draw, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
@@ -268,6 +269,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   codeCharts: TeamCodeCharts; onCodeCharts: (charts: TeamCodeCharts) => void // the attack sheet's by attack code, kept in the project
   report: ReportState; onReport: (report: ReportState) => Promise<void> // the custom report's forms and what is written in them
   codeTable: string; onCodeTable: (id: string) => void // the attack code table the project reads with ('': none)
+  draw?: TrackedBoard | null // a drawing brought from 「トラッキング」: kept in its report, and opened
   onClose: () => void
 }) {
   const matches = useSame(givenMatches), ourCodes = useSame(givenCodes)
@@ -287,7 +289,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   }
   const [openId, setOpenId] = useState<string | null>(null) // the saved report being worked on
   const [first] = useState(savedView) // as the window was last left
-  const [picked, setKind] = useState<Kind>(first.kind)
+  const [picked, setKind] = useState<Kind>(draw ? 'custom' : first.kind)
   const kind: Kind = !internal && picked === 'setter' ? 'serve' : picked // which sheet
   const open = kind === 'custom' ? report.saved.find(x => x.id === openId) : undefined
   // A saved report keeps the positions it was made with.
@@ -495,8 +497,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     const made: SavedReport = { id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: selection.matches.map(m => m.id), sourceRevisions, codeTableId: effectiveTableId, calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
     keepReport({ ...report, saved: [made, ...report.saved] }); setOpenId(id)
   }
-  const openReport = (id: string) => {
-    const x = report.saved.find(y => y.id === id)
+  const openReport = (id: string, list = report.saved) => {
+    const x = list.find(y => y.id === id)
     if (!x) return
     setTeam(x.team); setOpenId(id); setScope(null); setSaved(null)
     const kept = { ...COURT_LOOK, ...x.view.look } as CourtLook
@@ -560,6 +562,18 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const loading = logo?.for !== logoCode || (withPhotos && photos?.for !== people)
   const shown = useMemo(() => (withPhotos && photos ? photos.pics : {}), [withPhotos, photos])
   const [drawing, setDrawing] = useState<Block | null>(null) // the court part being drawn on
+  const brought = useRef(draw)
+  useEffect(() => {
+    const b = brought.current
+    if (!b) return
+    brought.current = null
+    const made = addBoard(report.saved, b, {
+      name: t('トラッキングの図'), day: new Date().toLocaleDateString('sv'), most: MAX_SAVED, revision: id => (dvws[id] ? reportSourceRevision(dvws[id], season) : ''),
+      rest: () => ({ codeTableId: effectiveTableId, calls: topCalls(teamCalls(b.matches.flatMap(id => dvws[id] ?? []), b.team)), roles: givenRoles, view: { look: { ...look }, attackView: 'coords', photos: true } }),
+    })
+    if (!made) { setError(t('保存したレポートがいっぱいです。使わないものを消してから、もう一度試してください')); return }
+    keepReport({ ...report, saved: made.saved }); openReport(made.id, made.saved); setDrawing(made.block)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<EditMode>('build')
   const [focus, setFocus] = useState<string | null>(null) // the part whose settings show
   const [over, setOver] = useState<Picked | null>(null)
@@ -823,7 +837,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               return askYes({ title, body, yes: t('削除'), danger: true })
             }}
             look={look} attackLook={attackView === 'fan' ? fanLook : look} teamColor={teamTint} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
-            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: openReport, onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
+            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: id => openReport(id), onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {
               if (!pick) { const current = next.find(f => f.id === template.id); if (current) editPaper({ template: current, content: written ?? {} }); return }

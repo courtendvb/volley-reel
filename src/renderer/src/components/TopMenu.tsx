@@ -21,7 +21,7 @@ export function TopMenu({ label, icon, title, items }: { label?: string; icon: T
   }, [open])
   return (
     <div className="top-menu" ref={ref}>
-      <button onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" title={title} aria-label={label ? undefined : title}
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" title={title ?? label} aria-label={label ? undefined : title}
         className={`top-btn${open ? ' on' : ''}`}><TopIcon name={icon} />{label}<Chevron /></button>
       {open && (
         <div className="top-menu-pop" role="menu">

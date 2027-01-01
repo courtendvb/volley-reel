@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, lookTheme, overlaySettings, type BoardRotation, type TelopLook } from './overlay'
-import { drawParts, figuresPart, drawTitleCard, maxTitleScale, type ScreenParts } from './overlayDraw'
+import { drawParts, figuresPart, drawTitleCard, maxTitleScale, type Box, type ScreenParts } from './overlayDraw'
 
 // A 2D context that does nothing but measure text (0.5 × font px per character) and note where
 // pictures go.
@@ -313,6 +313,14 @@ describe('the score progress', () => {
     for (const anchor of ['bc', 'mr'] as const) {
       expect(numbers(false, anchor)).toEqual(['11', '11', '12', '12', '13', '13', '14', '14', '15', '15'])
       expect(numbers(true, anchor)).toHaveLength(30)
+    }
+  })
+  it('is known by its own box in every shape, so that a click on it opens its settings', () => {
+    for (const anchor of ['bc', 'tl', 'mr'] as const) for (const whole of [false, true]) for (const monitor of [false, true]) {
+      const { ctx } = paintCtx(), boxes: Box[] = []
+      const o = overlaySettings({ progress: { anchor, whole }, ...(monitor ? { winProb: { enabled: true, monitor: true } } : {}) })
+      drawParts(ctx, 1280, 720, { scoreboard: board, marker: { n: 1, total: 2, marker: 1, name: 'KILLS' }, progress: long(30) }, o, lookTheme(o), undefined, boxes)
+      expect(boxes.map(b => b.part).sort()).toEqual(['markerName', 'progress', 'scoreboard'])
     }
   })
   it('gives the whole set the same room from the first point, and stays in the picture in a long one', () => {

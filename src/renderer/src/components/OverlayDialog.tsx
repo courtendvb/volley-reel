@@ -19,9 +19,9 @@ interface Props {
   sample: { scoreboard: ScoreboardData; caption: CaptionData; card: { marker: number; name: string; match: string | null } }
 }
 
-const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上中央')], ['tr', t('右上')], ['bl', t('左下')], ['bc', t('下中央')], ['br', t('右下')]]
+export const ANCHORS: [Anchor, string][] = [['tl', t('左上')], ['tc', t('上中央')], ['tr', t('右上')], ['bl', t('左下')], ['bc', t('下中央')], ['br', t('右下')]]
 // The standalone figures can also sit halfway up a side.
-const SIDE_ANCHORS: [Anchor, string][] = [['ml', t('中央左')], ['mr', t('中央右')], ...ANCHORS]
+export const SIDE_ANCHORS: [Anchor, string][] = [['ml', t('中央左')], ['mr', t('中央右')], ...ANCHORS]
 // Made-up points for the sample of the score progress, for a clip at the start of a set.
 const POINTS_SAMPLE = [...'LLRLRLLRLRRLLRRLLRRRLLR'].map((side, i, all) => ({ side, n: all.slice(0, i + 1).filter(x => x === side).length }) as BoardPoint)
 const PREVIEW_W = 560, PREVIEW_H = 315

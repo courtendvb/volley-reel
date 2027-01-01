@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CORNERS, type CourtFit } from '../shared/courtGeometry.ts'
 import type { ParsedDVW, Play, Player, PlayerRole } from '../shared/types'
-import { blockTargets, defenderX, follow, matchShift, readRow, standsAt, stepAt, type BlockTrack, type Person } from './blockSpots.ts'
+import { blockTargets, defenderX, follow, matchShift, readRow, standsAt, stepAt, unblocked, type BlockTrack, type Person } from './blockSpots.ts'
 
 const court: CourtFit = { corners: DEFAULT_CORNERS, nearSet1: '*' }
 const player = (side: '*' | 'a', jersey: number, role: PlayerRole): Player => ({ key: `${side}${jersey}k`, side, jersey, lastName: `P${jersey}`, firstName: '', role })
@@ -14,6 +14,9 @@ const attack = (blockers: string, extra: Partial<Play> = {}): Play => ({
 const dvw = (plays: Play[]) => ({ players: Object.fromEntries(players.map(p => [`${p.side}${p.jersey}`, p])), plays }) as unknown as ParsedDVW
 
 describe('ブロック位置の対象', () => {
+  it('knows an attack scouted with no blockers, and one with no number given', () => {
+    expect(['0', '~', '1', '4'].map(n => unblocked(attack(n)))).toEqual([true, false, false, false])
+  })
   it('takes every attack: a hole block is two, and no number is one not to go by', () => {
     const found = blockTargets(dvw([attack('0'), attack('1'), attack('2'), attack('3'), attack('4'), attack('~')]), court, 5)
     expect(found.map(k => k.blockers)).toEqual([0, 1, 2, 3, 2, 0])

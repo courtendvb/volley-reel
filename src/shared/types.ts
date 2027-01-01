@@ -15,6 +15,7 @@ import type { DefenceAverage } from './defenceReport'
 import type { WinFactorsAverage } from './winFactors'
 import type { BlockEvent, BlockRead, BlockState } from '../internal/blockSpots'
 import type { TempoEvent, TempoState } from '../internal/setTempo'
+import type { EyeLook, EyeMade, EyeVideo } from '../internal/eyeJob'
 import type { ReceptionEvent, ReceptionState, ReceptionTrack } from '../internal/receptionSpots'
 import type { RallyCutEstimate, RallyCutEvent, RallyCutJob, RallyCutMark, Segment } from './rallyCut'
 import type { SavedFilter } from './filter'
@@ -337,6 +338,12 @@ export interface Api {
   blockSpotsExclude(matchId: string, fp: string, on: boolean): Promise<void>
   blockSpotsFrame(matchId: string, time: number): Promise<string> // a data: URL of a JPEG
   onBlockSpotsEvent(cb: (e: BlockEvent) => void): () => void
+  // 打つ瞬間の目線 (internal/eyeJob.ts)
+  eyeLook(matchId: string, time: number): Promise<EyeLook> // who and what is in the frame of the hit
+  eyeStart(to: EyeVideo): Promise<void> // one video at a time: its frames as JPEGs, in order, then eyeFinish
+  eyeFrame(jpeg: ArrayBuffer): Promise<void>
+  eyeFinish(): Promise<EyeMade>
+  eyeCancel(): Promise<void>
   setTempoAvailable(): Promise<boolean> // false: the model and runtime are not on this computer
   setTempoState(matchId: string): Promise<TempoState>
   setTempoStart(matchId: string): Promise<void> // in the background: onSetTempoEvent

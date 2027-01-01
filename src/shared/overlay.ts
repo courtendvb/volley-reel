@@ -125,6 +125,18 @@ export interface ClipOverlayOverride {
   court?: ClipCourtStyle // this clip looks its own way (courtStyle.ts): its own detail, landing effect and marks, whatever the 表示 tab says
 }
 
+// A clip's exceptions with only what says something left; none left is none.
+export function cleanOverride(next: ClipOverlayOverride): ClipOverlayOverride | undefined {
+  const pc = next.playerCaption
+  const out: ClipOverlayOverride = {
+    ...(next.scoreboard?.hidden ? { scoreboard: { hidden: true } } : {}),
+    ...(pc && (pc.hidden || pc.name || pc.line) ? { playerCaption: { ...(pc.hidden ? { hidden: true } : {}), ...(pc.name ? { name: pc.name } : {}), ...(pc.line ? { line: pc.line } : {}) } } : {}),
+    ...(next.courtMarks?.hidden ? { courtMarks: { hidden: true } } : {}),
+    ...(next.court ? { court: next.court } : {}),
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export const THEME_PRESETS: { name: string; theme: OverlayTheme }[] = [
   { name: t('ブラック × レッド'), theme: { base: '#111111', accent: '#C8102E' } },
   { name: t('ネイビー × ゴールド'), theme: { base: '#0B1F3A', accent: '#C9A227' } },

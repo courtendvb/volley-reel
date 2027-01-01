@@ -10,7 +10,7 @@ import { runTool } from '../main/rallyCut.ts'
 import { writeJSON } from '../main/store' // whole or not at all: the screen reads these while they are written
 import { t } from '../shared/i18n'
 import type { Match, ParsedDVW, PlayerRole, Side } from '../shared/types'
-import { modelPath, openDetector, runtimePath } from './blockDetect.ts'
+import { modelPath, openDetector, runtimePath, type Whole } from './blockDetect.ts'
 import { BLOCK_ROW_VERSION, blockStamp, blockTargets, matchShift, readRow, trackFrom, type BlockData, type BlockEvent, type BlockRow, type BlockRead, type BlockState, type BlockTarget, type BlockTrack } from './blockSpots.ts'
 
 interface Stored extends BlockData { stamp: string }
@@ -127,6 +127,12 @@ export class BlockJob {
 
   exclude(m: Match, fp: string, on: boolean): Promise<void> {
     return this.change(m, s => { s.excluded = [...s.excluded.filter(x => x !== fp), ...(on ? [fp] : [])] })
+  }
+
+  // Everybody on the court, in frames counted from `time` (打つ瞬間の目線, eyeJob.ts).
+  async people(m: Match, time: number, whole: Whole): Promise<BlockTrack['frames']> {
+    const court = this.check(m)
+    return (await (await this.open())(ffmpegBin(), m.videoPath, court, { fp: '', near: true, time }, new AbortController().signal, true, whole)).frames
   }
 
   // The match's attacks whose frames are not kept yet; defend: only one side's blockers.

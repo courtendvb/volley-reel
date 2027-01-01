@@ -9,7 +9,8 @@ const INTERNAL_EMAIL_HASHES = (process.env.VR_INTERNAL_EMAILS ?? '').split(/[\s,
   .map(s => createHash('sha256').update(s).digest('hex'))
 
 export default defineConfig({
-  main: { plugins: [externalizeDepsPlugin()], define: { __INTERNAL_EMAIL_HASHES__: JSON.stringify(INTERNAL_EMAIL_HASHES) } },
+  // modelHost: what runs in the processes that read the video (src/main/modelProcess.ts)
+  main: { plugins: [externalizeDepsPlugin()], build: { rollupOptions: { input: { index: 'src/main/index.ts', modelHost: 'src/main/modelHost.ts' } } }, define: { __INTERNAL_EMAIL_HASHES__: JSON.stringify(INTERNAL_EMAIL_HASHES) } },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { plugins: [react()] },
+  renderer: { plugins: [react()], assetsInclude: ['**/*.bin'] },
 })

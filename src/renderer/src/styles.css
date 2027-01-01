@@ -118,6 +118,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* The top bar's buttons, each with its icon, and its grouped menus ("作る", the help "?"). */
 .top-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .top-icon { flex: none; }
+/* Too narrow for all of it (useSnugBar.ts): the app's name goes first, then the buttons' words, which screen readers still have. */
+.topbar.snug .brand, .topbar.snug .app-version { display: none; }
+.topbar.icons .top-btn { font-size: 0; gap: 0; min-height: 29px; }
 /* Line icons (UiIcon.tsx), centred on the words beside them; an icon alone centres in its button. */
 .ui-icon { flex: none; vertical-align: -3px; }
 .ui-icon.chevron { color: var(--sub); transition: transform var(--dur-fast) var(--ease-standard); }
@@ -228,18 +231,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* A heading inside a panel under the video: where the rows below it go (this play, the whole video...). */
 .stage-sec-head { margin: var(--space-2) 0 calc(-1 * var(--space-3)); font-size: var(--fs-label); font-weight: 700; color: var(--text); }
 .stage-sec-head:first-child { margin-top: 0; }
-.view-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
-.view-switch .segmented button { white-space: nowrap; }
-.view-section:not([hidden]), .view-preview-only:not(:empty) { display: flex; flex-direction: column; gap: var(--space-5); }
-.view-preview-only:empty { display: none; }
-.view-preview-only:not(:empty) { border-top: 1px solid var(--border); padding-top: 8px; }
-.view-section .clip-overlay { flex-wrap: wrap; row-gap: 8px; }
-.view-section .court-group { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 7px 10px; }
-.view-section .court-group-head { cursor: pointer; line-height: 20px; }
-.view-section .court-group[open] > summary { margin-bottom: 5px; }
-.view-section .court-layers { gap: 4px 10px; }
-.view-section .court-layer-row:not(.wide) .layer-opts:empty { display: none; }
-.view-section .court-layer-row.wide { grid-template-columns: minmax(100px, 24%) minmax(0, 1fr); }
 .trim-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); margin-top: var(--space-2); }
 .stage-panel { display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; flex: 1 0 auto; padding: var(--space-2) var(--space-1); } /* fills the work area; the work area scrolls when it is taller */
 /* The panels under the tabs: only the room the video leaves (at least 160px), scrolling when their content is taller,
@@ -692,7 +683,7 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 
 .ann-tools { flex: none; display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); font-size: var(--fs-label); }
 .ann-tools.disabled { opacity: 0.55; }
-.ann-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); min-height: 30px; }
+.ann-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); min-height: 29px; }
 .ann-swatches { display: inline-flex; gap: var(--space-2); }
 .ann-swatch { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid var(--border-strong); }
 .ann-swatch.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
@@ -708,7 +699,6 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .reception-spots-options { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .reception-progress { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-label); white-space: nowrap; }
 .reception-progress progress { width: 120px; accent-color: var(--accent); }
-.reception-mark-settings select { margin-left: var(--space-2); }
 .reception-spots-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .reception-spots-grid figure { margin: 0; }
 .reception-spots-grid svg { display: block; width: 100%; }
@@ -717,27 +707,59 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .shot-pick button:not(.link) { border: 0; background: transparent; text-align: left; padding: var(--space-1) var(--space-2); }
 .shot-pick button:not(.link):hover { background: var(--soft); }
 .slide-marks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); padding-top: var(--space-3); }
-.court-bar { display: flex; flex-direction: column; gap: var(--space-4); }
-.court-bar select { margin-left: var(--space-2); }
-.court-bar .near-team { max-width: 150px; }
+/* 表示タブ: a picture of each thing that can be on the video (DisplayPanel), the chosen one's settings beside them. */
+.display-panel { font-size: var(--fs-label); }
+.display-panel p { margin: 0; color: var(--sub); }
+.display-groups { display: flex; gap: 20px; border-bottom: 1px solid var(--border); }
+.display-groups button { padding: var(--space-2) 2px var(--space-3); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font-size: var(--fs-body); color: var(--sub); }
+.display-groups button[aria-selected="true"] { color: var(--primary-ink); border-bottom-color: var(--primary); font-weight: 600; }
+.display-groups b { margin-left: 5px; color: var(--primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.display-work { display: grid; grid-template-columns: minmax(0, 1fr) 228px; gap: 16px; padding-top: var(--space-5); }
+.display-shelf { display: flex; flex-direction: column; gap: var(--space-4); }
+.display-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px 8px; }
+.display-tile { position: relative; }
+.display-tile .display-pic { display: block; width: 100%; height: auto; padding: 0; border: 0; background: none; text-align: left; font-size: var(--fs-label); line-height: 1.35; color: var(--sub); }
+.display-pic > span { display: block; padding-top: 4px; word-break: keep-all; overflow-wrap: anywhere; }
+.display-art { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); outline: 1px solid var(--border); filter: saturate(0.45); opacity: 0.72; }
+.display-pic:hover:not(:disabled) .display-art, .display-tile.on .display-art { filter: none; opacity: 1; }
+.display-tile.on .display-art { outline: 2px solid var(--primary); }
+.display-tile.sel { border-radius: var(--radius-sm); background: color-mix(in srgb, var(--primary) 24%, var(--surface)); box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 24%, var(--surface)); }
+.display-tile.sel .display-pic { color: var(--primary-ink); }
+.display-tile.on .display-pic { color: var(--text); font-weight: 600; }
+.display-tile .display-off { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--primary-fill); color: #FFF; font-size: 12px; line-height: 22px; }
+.display-off i { font-style: normal; }
+.display-off i + i, .display-off:is(:hover, :focus-visible) i:first-child { display: none; }
+.display-off:is(:hover, :focus-visible) i + i { display: inline; }
+.display-tile .display-off:is(:hover, :focus-visible) { background: #A32D2D; }
+.display-own { position: absolute; left: 4px; top: 0; margin-top: calc(56.25% - 21px); padding: 0 4px; border-radius: 3px; background: #0F172A; color: #FFF; font-size: var(--fs-caption); line-height: 16px; pointer-events: none; }
+.display-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.display-foot .link { margin-left: auto; }
+.display-pane { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding-left: 16px; border-left: 1px solid var(--border); }
+.display-pane h3 { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--fs-title); }
+.display-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.display-main label, .display-main .check { flex-wrap: wrap; }
+.display-pane details { width: 100%; }
+.display-pane summary, .court-prepare > summary { cursor: pointer; }
+.display-pane summary { color: var(--sub); }
+.display-pane details[open] > summary, .court-prepare[open] > summary { margin-bottom: var(--space-3); }
+.display-scope { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.display-scope legend { padding: 0 0 var(--space-2); color: var(--sub); }
+.court-prepare .ann-row, .caption-names { flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+:is(.display-panel, .court-prepare) .check select { margin-left: var(--space-2); max-width: 100%; }
+.display-panel input.num-short { width: 56px; }
+/* On the video while the tab is open: the part under the pointer, and the chosen one. */
+.part-picker { position: absolute; inset: 0; pointer-events: none; }
+.part-box { position: absolute; margin: -4px; padding: 4px; box-sizing: content-box; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 3px; }
+.part-box.sel { border-style: dashed; }
+.part-name { position: absolute; margin: 14px 0 0 12px; padding: 2px 7px; border-radius: 4px; background: #0F172A; color: #FFF; font-size: var(--fs-label); white-space: nowrap; }
+.on-part, .on-part * { cursor: pointer !important; }
+.court-prepare { border-top: 1px solid var(--border); padding-top: var(--space-4); margin-top: var(--space-4); font-size: var(--fs-label); }
+.court-prepare > summary { font-weight: 700; }
+.court-prepare .near-team { max-width: 150px; }
+.caption-names .field-label { width: auto; }
+.caption-names .ov-text { flex: 1 1 80px; min-width: 60px; width: auto; padding: var(--space-1) var(--space-3); font-size: var(--fs-label); }
+.caption-names .ov-text.wide { flex-basis: 120px; }
 .court-row-label { flex: none; width: 84px; font-size: var(--fs-label); font-weight: 600; color: var(--sub); }
-/* The court bar's three groups (set up, the selected play, the player's marks), each under a heading. */
-.court-group { display: flex; flex-direction: column; gap: var(--space-2); }
-.court-group + .court-group { border-top: 1px solid var(--border); padding-top: var(--space-4); }
-.court-group-head { margin: 0; font-size: var(--fs-label); font-weight: 700; color: var(--text); }
-.court-prepare > summary { cursor: pointer; }
-.court-prepare:not([open]) { gap: 0; }
-/* One thing that can be shown: its checkbox in a fixed column, its own settings beside it. */
-.court-layer-row { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: var(--space-4); min-height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
-.court-layer-row.on { background: color-mix(in srgb, var(--primary-light) 45%, transparent); }
-/* Layers sit side by side as chips; one with its settings open takes the whole row. */
-.court-layers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-.court-layers > .court-layer-row { display: flex; align-items: center; gap: var(--space-3); }
-.court-layers > .court-layer-row.wide { flex: 1 1 100%; display: grid; }
-.court-fold > summary { cursor: pointer; }
-.court-fold:not([open]) { gap: 0; }
-.court-layer-row .layer-main { font-weight: 600; }
-.layer-opts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 /* "?": the long explanation of a setting, opened on demand. */
 .help-wrap { position: relative; display: inline-flex; }
 .help-btn { width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--sub); font-size: var(--fs-caption); line-height: 1; }
@@ -763,10 +785,6 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .ov-scale input { width: 90px; accent-color: var(--primary); }
 .ov-settings input[type=number] { width: 54px; padding: 1px var(--space-2); font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .ov-settings input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.clip-overlay .ov-text { width: auto !important; padding: var(--space-1) var(--space-3) !important; font-size: var(--fs-label); }
-.clip-overlay .ov-text.wide { flex-basis: 120px; }
-.clip-overlay { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-5); font-size: var(--fs-label); flex: none; }
-.clip-overlay .field-label { width: auto; }
 
 .banner.export { background: #0F172A; color: #F8FAFC; }
 .banner.export .muted { color: #CBD5E1; }
@@ -1091,18 +1109,7 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
    panel's content) changes: at least 156px, and the height the video doesn't need when there is more. */
 .ann-tools { flex: 1 0 156px; min-height: 156px; height: 0; overflow-y: auto; }
 .match-order { margin: 0 var(--space-4) var(--space-3); align-self: flex-start; }
-.clip-overlay .ov-pos { padding: 1px var(--space-2); font-size: var(--fs-label); }
-.ov-gear-wrap { position: relative; }
 .reception-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.ov-gear { padding: 0 var(--space-3); border: 0; background: transparent; color: var(--sub); font-size: 15px; line-height: 1; }
-.ov-gear:hover, .ov-gear[aria-expanded="true"] { color: var(--text); }
-.ov-gear-pop {
-  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; gap: var(--space-4);
-  width: 280px; padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-pop);
-}
-.ov-gear-pop .ov-presets { display: flex; gap: var(--space-3); flex-wrap: wrap; }
-.ov-gear-pop input[type="number"] { width: 56px; }
 /* Card switches: one word; on is accent and bold in a rounded box, off is plain grey (the box's
    border is there but clear, so switching doesn't shift the row). */
 .card-toggle { flex: none; padding: 0 var(--space-2); font-size: var(--fs-caption); line-height: 17px; color: var(--faint); background: transparent;
@@ -1110,9 +1117,6 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .card-toggle:hover { color: var(--sub); border-color: var(--border); }
 .card-toggle.on { color: var(--primary-ink); font-weight: 700; border-color: var(--primary); background: var(--primary-light); }
 .card-toggle.on:hover { color: var(--primary); border-color: var(--primary); }
-.clip-overlay { gap: var(--space-4); flex-wrap: nowrap; }
-.clip-overlay .check { white-space: nowrap; }
-.clip-overlay .ov-text { flex: 1 1 80px; min-width: 60px; }
 /* A group's count is its fold switch: plain grey text with a small chevron that turns when folded. */
 .group-head .fold { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1); border: 0; background: transparent;
   color: var(--faint); font-size: var(--fs-label); cursor: pointer; }
@@ -1152,9 +1156,6 @@ button.danger-hover:hover:not(:disabled) { color: var(--danger-text); border-col
 .headline-bar input { flex: 1; min-width: 0; }
 .headline-bar.disabled { opacity: 0.55; }
 .stage-tabs .headline-bar { flex: 1; min-width: 0; margin: 0 0 var(--space-1) var(--space-5); padding: var(--space-1) var(--space-4); }
-.grid-quick { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
-.grid-quick input[type=range] { width: 96px; }
-.grid-quick-pct { min-width: 3.5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
 /* A serve picked in the list: its hit and touch at the playhead, and the speed (ServeMarkBar), under the tabs. */
 .serve-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--line); }
 .serve-timing-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); width: 100%; }
@@ -1351,7 +1352,6 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 .zone-court-wrap { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 
 /* The player marks' tabs on the 表示 tab: the selected play's kind is marked, and how many marks each has on. */
-.mark-tabs-row .segmented button.current { box-shadow: inset 0 -2px 0 var(--primary); }
 .mark-count { display: inline-block; margin-left: var(--space-2); min-width: 15px; padding: 0 var(--space-2); border-radius: var(--radius-lg); background: var(--primary-light); color: var(--primary-ink); font-size: var(--fs-caption); font-weight: 700; line-height: 15px; }
 
 /* The edit mode: only the stage, as wide as the window. */
@@ -1556,13 +1556,12 @@ textarea.ann-text-input { resize: none; line-height: 1.2; overflow: hidden; min-
 /* A clip of a match taken off the project's list (still plays), and the match picker's note of scene use. */
 .off-target { font-size: var(--fs-caption); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
 .match-row .scene-use { font-size: var(--fs-caption); color: var(--primary); white-space: nowrap; }
-.court-bar input.num-short { width: 56px; }
 
 /* Control heights. In the dense rows (the 表示 and 編集 panels, filters, format groups, the card bar) a
    button, select and text or number field is one height (sm, 24px), so they line up with each other
    and with the segmented switches. Small round or square pickers and chips are left as they are. */
-:is(.ann-row, .fmt-body, .filter-row, .card-row, .reel-controls, .reel-defaults, .extract-sec, .clip-overlay)
-  :is(button, select, input[type=text], input[type=number], input:not([type])):not(.gear, .ov-gear, .help-btn, .link, .swatch, .ann-swatch, .palette-swatch, .card-toggle, .tag-sort, .tag-chip, .fold, .chip, .photo-edit, .photo-pick, .pack-tile, .pack-logo > button, .ov-look, .mark) {
+:is(.ann-row, .fmt-body, .filter-row, .card-row, .reel-controls, .reel-defaults, .extract-sec)
+  :is(button, select, input[type=text], input[type=number], input:not([type])):not(.gear, .help-btn, .link, .swatch, .ann-swatch, .palette-swatch, .card-toggle, .tag-sort, .tag-chip, .fold, .chip, .photo-edit, .photo-pick, .pack-tile, .pack-logo > button, .ov-look, .mark) {
   box-sizing: border-box;
   height: var(--control-sm);
   padding-block: 0;
@@ -1921,7 +1920,6 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .rotation-team h3 { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .rotation-dialog .analysis-table th, .rotation-dialog .analysis-table td { padding: var(--space-2) var(--space-5); }
 .rotation-dialog * { transition: none !important; animation: none !important; }
-.court-hidden-on { margin: var(--space-1) 0 0; }
 
 /* ブロック位置 (チーム専用; src/internal) */
 .block-spots { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -2004,6 +2002,33 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-video > svg:last-child { cursor: crosshair; touch-action: none; }
 .track-video path { fill: none; stroke: #FFF; stroke-width: 1.5; opacity: .55; vector-effect: non-scaling-stroke; }
 .track-ball { fill: none; stroke: #EF4444; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eye-video { overflow: hidden; }
+.eye-hand { fill: rgba(16, 185, 129, .22); stroke: #34F5C5; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eye-dot { fill: #FFF; }
+.eye-head { fill: rgba(255, 255, 255, .1); stroke: #FFF; stroke-width: 2; stroke-dasharray: 6 3; filter: drop-shadow(0 0 2px #000); vector-effect: non-scaling-stroke; }
+.eye-head.set { stroke-dasharray: none; }
+.eye-play { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.eye-play[hidden] { display: none; }
+.eye-ball { fill: none; stroke: #FACC15; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.eye-edit { align-items: flex-start; justify-content: space-between; }
+.eye-preview { flex: none; width: min(46%, 440px); height: auto; background: #1C1F25; }
+.eye-foot { fill: rgba(52, 245, 197, .14); stroke: #34F5C5; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eye-foot.held { fill: rgba(250, 204, 21, .3); stroke: #FACC15; stroke-width: 3; }
+.player-place { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.player-place .field-label { width: auto; min-width: 0; white-space: nowrap; }
+.player-court { width: 128px; height: 220px; cursor: crosshair; touch-action: none; border-radius: var(--radius-sm); }
+.player-court.idle { opacity: .5; cursor: default; }
+.player-court.off { background: var(--soft); opacity: .7; }
+.player-court rect { fill: var(--soft); stroke: var(--border-strong); stroke-width: .08; }
+.player-court path { stroke: var(--border-strong); stroke-width: .06; }
+.player-court path.net { stroke: var(--text); stroke-width: .18; }
+.player-court circle { stroke: var(--sub); stroke-width: .1; cursor: grab; }
+.player-court circle.set { opacity: .45; cursor: default; }
+.player-court circle.moved { stroke: var(--primary); stroke-width: .24; }
+.player-court circle.me { stroke: var(--text); stroke-width: .24; opacity: 1; }
+.eye-edit .track-change { flex-wrap: wrap; }
+.eye-edit .track-change select { max-width: 150px; min-height: var(--control-lg); }
+.track-rows td.eye-score, .track-rows th.eye-score { width: 72px; }
 .track-foot { fill: var(--primary); fill-opacity: .75; stroke: #FFF; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .track-transport { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); }
 .track-transport button { display: inline-flex; align-items: center; justify-content: center; min-width: var(--control-md); min-height: var(--control-md); padding: 0 var(--space-4); border: 0; background: transparent; color: #CBD5E1; font-size: var(--fs-label); }
@@ -2011,6 +2036,12 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .track-transport button.main { min-width: 40px; margin-right: var(--space-2); background: #334155; color: #FFF; }
 .track-transport button.main:hover:not(:disabled) { background: #475569; }
 .track-transport button:focus-visible { outline: 2px solid #FFF; outline-offset: -2px; }
+.to-board { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+/* over the small courts' own width */
+.reception-spots-grid .to-board svg { width: 16px; }
+.track-transport .to-board { margin-left: auto; background: #334155; color: #FFF; }
+.track-transport .to-board + .error { color: #FCA5A5; font-size: var(--fs-label); }
+.track-transport .to-board ~ .time { margin-left: var(--space-4); }
 .track-transport .time { margin-left: auto; color: #CBD5E1; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .track-edit { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
 .track-fields { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
@@ -2188,9 +2219,6 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 .video-head, .reel-head, .video-add { align-items: center; }
 :is(.video-head, .reel-head, .video-add) :is(select, input, button:not(.gear, .card-toggle, .link)) { height: var(--control-md); padding-top: 0; padding-bottom: 0; font-size: var(--fs-body); }
 
-/* The view tab's 変更の範囲: its label on one line, apart from the layers it governs. */
-.court-scope { margin-bottom: var(--space-3); }
-.court-scope .field-label { width: auto; white-space: nowrap; }
 
 /* データ修正 › 入力の確認: the suspicious plays of the match, a row each. */
 .scout-check { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--fs-label); }

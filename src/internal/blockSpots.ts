@@ -3,7 +3,7 @@
 // read from the video (blockDetect.ts); this file has what both sides of the app share: the attacks to
 // look at, the types of what is found, and x as the defending side sees it.
 import { floorAt, homography, nearSide, project, type CourtFit } from '../shared/courtGeometry.ts'
-import type { ParsedDVW, PlayerRole, Side } from '../shared/types'
+import type { ParsedDVW, Play, PlayerRole, Side } from '../shared/types'
 
 export const NET = 9 // metres
 export type BlockRole = Exclude<PlayerRole, 'L'>
@@ -60,6 +60,9 @@ export type BlockEvent =
 // Where each position blocks, from the defending side's left.
 const SLOT: Record<BlockRole, number> = { OH: 0, MB: 1, OP: 2, S: 2 }
 
+// Scouted with nobody at the net against it (0 in the 13th column; '~' says nothing).
+export const unblocked = (attack: Play): boolean => attack.code[13] === '0'
+
 export function blockTargets(dvw: ParsedDVW, court: CourtFit, offsetSec: number, roles: Record<string, PlayerRole> = {}): BlockTarget[] {
   const byKey = new Map(Object.values(dvw.players).map(p => [`${p.side}|${p.key}`, p]))
   return dvw.plays.flatMap((p): BlockTarget[] => {
@@ -98,7 +101,7 @@ export const trackFrom = (time: number) => Math.max(0, Math.round((time - TRACK_
 
 // Someone in a frame. across: metres along the net from the camera's left sideline; depth: metres from the
 // net into the defending side (from where the box ends, so less than the truth for someone in the air).
-export interface Person { across: number; depth: number; box: BlockPlayer['box']; color: number[] } // color: the shirt's
+export interface Person { across: number; depth: number; box: BlockPlayer['box']; color: number[]; worn?: number[]; trousers?: number } // color: the shirt's; trousers: 0..1, how much of the legs is dark
 export interface BlockTrack { fp: string; from: number; step: number; frames: Person[][] }
 export interface BlockRead { row: BlockRow; track: BlockTrack }
 

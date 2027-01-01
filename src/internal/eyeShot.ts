@@ -11,6 +11,7 @@ export interface Figure {
   head: V3; neck: V3; hip: V3; feet: [V3, V3]; hands: [V3, V3] // hands: the wrists; the left of the picture first
   arm?: [number, number] // how long each is, shoulder to wrist
   wide?: V3; elbow?: [V3, V3]; reach?: [V3, V3]; palm?: [V3, V3]
+  air?: number // metres off the floor, where it is drawn lower than its feet say
 }
 export interface EyeScene {
   cam: Cam; aspect: number; near: boolean; net: number

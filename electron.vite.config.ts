@@ -11,5 +11,5 @@ const INTERNAL_EMAIL_HASHES = (process.env.VR_INTERNAL_EMAILS ?? '').split(/[\s,
 export default defineConfig({
   main: { plugins: [externalizeDepsPlugin()], define: { __INTERNAL_EMAIL_HASHES__: JSON.stringify(INTERNAL_EMAIL_HASHES) } },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { plugins: [react()] },
+  renderer: { plugins: [react()], assetsInclude: ['**/*.bin'] },
 })

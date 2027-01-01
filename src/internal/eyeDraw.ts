@@ -53,11 +53,40 @@ void main(){vec3 n=normalize(N),v=normalize(C-P);if(dot(n,v)<0.&&dot(n,v)>-.2)n=
 float near=smoothstep(3.5,1.2,length(C-P));if(kind<.5)c*=1.+grain(P)*.12*near;
 o=vec4(pow(lit(c,n,v,open,kind,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
 // The ball: on each of its six sides three panels, the middle one yellow, with a seam between them.
-const BALL_LOOK = `uniform float spin;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
-void main(){vec3 n=normalize(N),v=normalize(C-P);float sc=cos(spin),ss=sin(spin);vec3 sv=vec3(.94,.34,0.),n0=n;n=n*sc+cross(sv,n)*ss+sv*dot(sv,n)*(1.-sc);vec3 q=vec3(dot(n,vec3(.80,.36,-.48)),dot(n,vec3(-.60,.48,-.64)),dot(n,vec3(0.,.80,.60))),a=abs(q);vec2 g=a.x>a.y&&a.x>a.z?q.yz/a.x:a.y>a.z?q.zx/a.y:q.xy/a.z;
-float s=g.x+.16*sin(g.y*1.6),e=fwidth(s)+.004,mid=1.-smoothstep(.36-e,.36+e,abs(s)),seam=min(abs(abs(s)-.36),min(1.-abs(g.x),1.-abs(g.y)));
-vec3 c=mix(vec3(.025,.10,.36),vec3(.86,.55,.035),mid);c*=mix(.45,1.,smoothstep(.0,.035+e,seam));n=n0;
-o=vec4(pow(lit(c,n,v,1.,2.,hid(P+n*.02,.018,.10)),vec3(1./2.2)),1.);}`
+const BALL_LOOK = `// The ball, 18 panels: six blue bands shaped like an S, which meet three at a time at four places, like a pinwheel's arms; between them four
+// rounded yellow triangles, each of three panels. All angles in degrees on the ball.
+uniform float spin;${SHADE}${LIT.replace('vec3 film', 'uniform vec3 low;vec3 film')}uniform vec3 C;in vec3 P,N;in vec4 K;out vec4 o;
+// A band's own measure, its middle at 0: along it (it ends at 54.7 either way), and across.
+vec2 along(vec3 q,float s){return degrees(vec2(atan((q.x+s*q.y)*.70711,s*q.z),asin(clamp((s*q.y-q.x)*.70711,-1.,1.))));}
+float edge(float a){float t=clamp(a/60.,-1.,1.);return 15.19+t*(20.85+t*(-14.92+t*(-57.23+t*(9.86+t*30.70))));}
+float within(vec3 q){vec2 f=along(q,q.z<0.?-1.:1.);return min(min(edge(f.x)-f.y,f.y+edge(-f.x)),59.-abs(f.x));}
+// A yellow seam: from the triangle's middle to the band opposite, bent. y: the triangle's side of this band.
+float bent(vec3 q,vec3 y,float off){vec2 f=along(q,y.z)*-y.x;float t=(54.74-f.y)/40.;return t>0.?abs(f.x-t*(25.47+t*(-18.62-t*2.65)))*cos(radians(f.y)):off;}
+struct Spot{float in_;float rim;float seam;vec2 at;}; // in_: over 0 on a band; rim: to where the colour changes; seam: to the nearest seam of one colour; at: for the dimples
+Spot spot(vec3 p){Spot r;vec3 a=abs(p),s=vec3(p.x<0.?-1.:1.,p.y<0.?-1.:1.,p.z<0.?-1.:1.);float bx=within(p.yzx),by=within(p.zxy),bz=within(p);r.in_=max(bx,max(by,bz));r.rim=abs(r.in_);
+if(r.in_>0.){vec3 q=bz>=bx&&bz>=by?p:bx>=by?p.yzx:p.zxy;r.seam=60.;
+vec3 near=a.z>=a.x&&a.z>=a.y?p:a.x>=a.y?p.yzx:p.zxy;vec2 f=along(near,near.z<0.?-1.:1.);bool other=f.x<0.;if(other)f=-f;f.x-=54.74;float d=length(f);
+if(d<22.){float g=mod(degrees(atan(f.y,f.x))-19.,360.);r.seam=d*abs(sin(radians(mod(g+60.,120.)-60.)));r.seam+=60.*smoothstep(3.5,8.,r.seam);r.seam+=14.*smoothstep(14.,22.,d);r.rim=max(r.rim,12.6-d);if(d<14.)q=g>120.&&g<240.?near:(g<120.)!=other?near.zxy:near.yzx;}
+r.at=along(q,q.z<0.?-1.:1.);r.at.x*=cos(radians(r.at.y));}
+else{if(s.x*s.y*s.z>0.){if(a.x<=a.y&&a.x<=a.z)s.x=-s.x;else if(a.y<=a.z)s.y=-s.y;else s.z=-s.z;}
+vec3 c=s*.57735,t=normalize(cross(c,vec3(0.,0.,1.))),u=cross(c,t);float off=degrees(acos(clamp(dot(p,c),-1.,1.)));vec2 g=vec2(dot(p,t),dot(p,u));r.at=g/max(length(g),1e-5)*off;
+r.seam=min(bent(p,s,off),min(bent(p.yzx,s.yzx,off),bent(p.zxy,s.zxy,off)));}return r;}
+const float PIT=2.5;
+float high(vec3 p,float fine){Spot s=spot(p);float h=-.0105*exp(-s.seam*s.seam/5.)-.010*exp(-s.seam/6.)-.0045*exp(-s.rim*s.rim/1.6)-.008*exp(-s.rim/6.);
+if(fine>0.){vec2 c=s.at/PIT;c.y*=1.1547;c.x+=.5*mod(floor(c.y),2.);vec2 k=fract(c)-.5;k.y/=1.1547;h-=.0016*fine*(1.-smoothstep(.10,.27,length(k)))*smoothstep(.5,1.3,min(s.seam,s.rim));}return h;}
+float navy(vec3 p){return step(0.,max(within(p),max(within(p.yzx),within(p.zxy))));}
+void main(){vec3 n0=normalize(N),v=normalize(C-P);float sc=cos(spin),ss=sin(spin);vec3 sv=normalize(vec3(.94,.34,0.)),n=n0*sc+cross(sv,n0)*ss+sv*dot(sv,n0)*(1.-sc);
+mat3 M=mat3(vec3(-0.4294,-0.1406,-0.8921),vec3(-0.8734,-0.1866,0.4498),vec3(0.2297,-0.9723,0.0427));vec3 q=normalize(n*M);
+float px=length(fwidth(q)),fine=smoothstep(.022,.008,px),e=max(.0035,px*.7),w=px*.5+.0005;
+vec3 t=normalize(abs(q.z)<.9?cross(q,vec3(0.,0.,1.)):cross(q,vec3(1.,0.,0.))),u=cross(q,t);float h=high(q,fine);
+vec3 m=normalize(M*(q-t*(high(normalize(q+t*e),fine)-h)/e-u*(high(normalize(q+u*e),fine)-h)/e));m=m*sc-cross(sv,m)*ss+sv*dot(sv,m)*(1.-sc);if(dot(m,v)<.02)m=normalize(m+v*(.02-dot(m,v)));
+float k=(navy(normalize(q+(t+u)*w))+navy(normalize(q+(t-u)*w))+navy(normalize(q-(t+u)*w))+navy(normalize(q-(t-u)*w)))*.25; // softened over a dot
+Spot s=spot(q);float hide=hid(P+n0*.02,.018,.10),sun=smoothstep(-.1,.8,dot(m,L))*(1.-.8*hide);
+vec3 c=mix(mix(vec3(1.30,.72,.006),vec3(1.,.63,.003),sun),vec3(.020,.004,.185),k); // yellow goes warmer where it is dark
+c*=mix(mix(.80,.55,k),1.,smoothstep(0.,.9+px*57.,s.seam))*mix(.82,1.,smoothstep(0.,.7+px*57.,s.rim));
+vec3 g=lit(c,m,v,1.,.2,hide);float b=max(dot(m,normalize(L+v)),0.);vec3 f=reflect(-v,m);float glance=.35+.65*pow(1.-max(dot(m,v),0.),3.);g+=(1.-hide)*(pow(b,18.)*.04+pow(b,90.)*.20)+glance*(smoothstep(.1,.95,f.z)*.050+smoothstep(.2,-.6,f.z)*low*.05);
+o=vec4(pow(min(g,1.),vec3(1./2.2)),1.);}
+`
 const NET = `uniform float base,least;in vec3 P,N;in vec4 K;out vec4 o;void main(){vec2 q=vec2(P.x,P.z-base)*10.,h=(fract(q)-.5)*.1,g=.05-abs(h),w=fwidth(P.xz)*.75+.0001,a=(1.-smoothstep(vec2(.0022),vec2(.0022)+w,g))*min(vec2(1.),vec2(.0055)/w+.25);
 float top=a.y*smoothstep(.0,.0022,h.y<0.?.05+h.y:0.);float k=max(a.x,a.y)*.92;if(k<=least)discard;o=vec4(vec3(.055,.055,.062)+top*.13,k);}`
 const FLAT = `in vec3 P,N;in vec4 K;out vec4 o;void main(){o=K;}`
@@ -301,7 +330,7 @@ export class EyeDrawer {
     const swing = o.swing ?? 0, me = cast?.me ?? hitter(s, s.shirt, s.shorts, swing), gap = s.gap, side = (d: number | null) => (d === null ? [4.2, 6.5] : [d + 0.05, d + 0.5]), blocks = cast?.blocks ?? s.blockers.map(b => b.figure)
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     const ballAs = (m: Mesh) => { // flattened a little where it is hit
-      ballMesh(m, o.ball!, this.fine ? 12 : 8)
+      ballMesh(m, o.ball!, this.fine ? 24 : 12)
       const q = o.dig?.squash(t0) ?? 0, d = o.dig ? V.norm([0.12, 0.62, 0.78]) : null
       if (d && q > 0.02) for (let i = 0; i < m.length; i += 10) { const v: V3 = [m[i] - o.ball![0], m[i + 1] - o.ball![1], m[i + 2] - o.ball![2]], along = V.dot(v, d), side = V.sub(v, V.mul(d, along)), w = V.add(V.mul(d, along * (1 - 0.15 * q)), V.mul(side, 1 + 0.065 * q)); for (let j = 0; j < 3; j++) m[i + j] = o.ball![j] + w[j] }
     }
@@ -325,7 +354,7 @@ export class EyeDrawer {
       this.unused.clear()
     }
     const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) { if (cast) this.stoop(body, cast, f); this.draw(this.body(f, close)) } }
-    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), !o.dig ? 0 : t0 <= 0 ? t0 * 7 : t0 < o.dig.touch ? t0 * 40 : o.dig.touch * 40 + Math.min(t0, o.dig.sec) * 19); this.once(ballAs) }
+    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), !o.dig ? 0 : (t0 <= 0 ? t0 * 7 : t0 < o.dig.touch ? t0 * 40 : o.dig.touch * 40 + Math.min(t0, o.dig.sec) * 19) - o.dig.touch * 40 - o.dig.sec * 19); this.once(ballAs) }
     if (o.figures) { // the floor's shine
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glass.buf); gl.viewport(0, 0, this.glass.w, this.glass.h)
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)

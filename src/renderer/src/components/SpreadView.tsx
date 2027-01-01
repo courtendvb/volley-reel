@@ -2,7 +2,7 @@ import { useContext, useMemo, useState } from 'react'
 import { pinPick, type Pick, type Pin } from '../../../shared/analysisPick'
 import { t } from '../../../shared/i18n'
 import type { ReportMatch } from '../../../shared/report'
-import { binOf, byPlayer, density, PLAYER_MIN_MATCHES, PLAYER_MIN_PLAYS, playerSpreads, spreadGroups, spreadScale, summarize, type Scale, type SpreadGroup, type SpreadId, type SpreadPoint, type SpreadSummary } from '../../../shared/spread'
+import { binOf, byPlayer, density, dotLanes, PLAYER_MIN_MATCHES, PLAYER_MIN_PLAYS, playerSpreads, spreadGroups, spreadScale, summarize, type Scale, type SpreadGroup, type SpreadId, type SpreadPoint, type SpreadSummary } from '../../../shared/spread'
 import type { PlayerRole } from '../../../shared/types'
 import { FACTORS, LOW, SPLITS } from '../../../shared/winFactors'
 import { JTd, JumpContext } from './AnalysisJump'
@@ -37,6 +37,7 @@ function Violin({ id, row, y, x, least, onHover, onPick }: { id: SpreadId; row: 
   const shape = useMemo(() => (boxed ? density(points.map(p => p.v), sum, least) : []), [points, sum, least, boxed])
   const line = (sign: 1 | -1) => shape.map(d => `${x(d.v).toFixed(1)},${(mid + sign * d.w * thick).toFixed(1)}`)
   const dots = id === 'rally' ? [] : points // thousands of rallies on a few whole numbers: the bars tell them
+  const lanes = dotLanes(dots.map(p => x(p.v)), 8, 4)
   return (
     <g>
       {shape.length > 0 && <path className="spread-violin" d={`M${[...line(-1), ...line(1).reverse()].join('L')}Z`} fill={color} stroke={color} />}
@@ -50,12 +51,12 @@ function Violin({ id, row, y, x, least, onHover, onPick }: { id: SpreadId; row: 
       <rect className="spread-hit" x={PAD.l} y={y} width={IW} height={56}
         onMouseEnter={() => onHover(t('{0}: 中央値 {1}、真ん中の半分は {2}〜{3}、最小 {4}、最大 {5}', row.name, show(id, sum.median), show(id, sum.q1), show(id, sum.q3), show(id, sum.min), show(id, sum.max)))} onMouseLeave={() => onHover(null)} />
       {dots.map((p, i) => {
-        const cx = x(p.v), cy = y + 62 + ((i * 5) % 3) * 4 // three lines, so that equal values don't hide each other
+        const cx = x(p.v), cy = y + 59 + lanes[i] * 4.5
         const text = `${row.name}　${where(p)}　${show(id, p.v)}${p.share ? `（${p.share[0]} / ${p.share[1]}）` : ''}`
         return (
           <g key={i} className={p.plays.length ? 'pick' : undefined} onMouseEnter={() => onHover(text)} onMouseLeave={() => onHover(null)} onClick={() => onPick([p], `${row.name} ${where(p)}`)}>
             <circle className="spread-hit" cx={cx} cy={cy} r={6} />
-            <circle className="spread-dot" cx={cx} cy={cy} r={3.6} fill={color} />
+            <circle className="spread-dot" cx={cx} cy={cy} r={3.4} fill={color} />
           </g>
         )
       })}

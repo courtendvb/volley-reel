@@ -67,6 +67,18 @@ export function spreadScale(counted: number[], all: number[] = counted, whole = 
 }
 export const binOf = (s: Scale, v: number) => Math.max(0, Math.min(s.bins - 1, Math.floor((v - s.from) / s.step + 1e-9)))
 
+// Which of `lanes` lines each dot goes on, so that dots nearer than `gap` don't hide each other: the first line with room,
+// or when all are full there, the one whose last dot is the furthest back.
+export function dotLanes(xs: number[], gap: number, lanes: number): number[] {
+  const last = Array<number>(lanes).fill(-Infinity), out = Array<number>(xs.length).fill(0)
+  for (const i of xs.map((_, k) => k).sort((a, b) => xs[a] - xs[b])) {
+    const free = last.findIndex(x => xs[i] - x >= gap), k = free >= 0 ? free : last.indexOf(Math.min(...last))
+    out[i] = k
+    last[k] = xs[i]
+  }
+  return out
+}
+
 // ---- the values -----------------------------------------------------------------------------------
 // The plays a set's number was counted from: what its share is out of, or for the errors and block points, those themselves.
 function playsOf(id: FactorId | SplitId, facts: readonly RallyFact[], s: Side): Play[] {

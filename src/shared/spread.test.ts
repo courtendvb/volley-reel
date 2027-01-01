@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportMatch } from './report'
-import { binOf, density, playerSpreads, quantile, spreadGroups, spreadScale, summarize } from './spread'
+import { binOf, density, dotLanes, playerSpreads, quantile, spreadGroups, spreadScale, summarize } from './spread'
 import type { ParsedDVW, Play, Rally, Side } from './types'
 
 // A match of 25–n sets: the winner kills in every rally it takes, after the loser's dug attack; the loser's points are
@@ -64,6 +64,14 @@ describe('the bars', () => {
     expect(s).toMatchObject({ step: 1, from: -.5, bins: 21 })
     expect([0, 2, 20].map(v => binOf(s, v))).toEqual([0, 2, 20])
   })
+})
+
+describe('the dots', () => {
+  it('puts equal and near values on lines of their own', () => {
+    expect(dotLanes([50, 50, 10, 53], 8, 4)).toEqual([0, 1, 0, 2])
+    expect(dotLanes([10, 30, 50], 8, 4)).toEqual([0, 0, 0])
+  })
+  it('spreads more equal values than lines over all the lines', () => expect(new Set(dotLanes(Array<number>(9).fill(5), 8, 4)).size).toBe(4))
 })
 
 describe('the values by set and rally', () => {

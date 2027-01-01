@@ -4,9 +4,9 @@ import { SERVE_WEIGHTS, type ReportMatch } from './report'
 import type { ParsedDVW, Play, PlayerRole, Side } from './types'
 
 // pointError (得点率・ミス率) and block (ブロック): the team's own reports (internal/pointError.ts, blockReport.ts), for the accounts allowed them.
-export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'defence' | 'block' | 'chrono' | 'setShift' | 'setDist' | 'winProb' | 'winFactors'
+export type AnalysisReportId = 'pointError' | 'sideOut' | 'serve' | 'recAttack' | 'attackDetail' | 'rotation' | 'runs' | 'defence' | 'block' | 'chrono' | 'setShift' | 'setDist' | 'winProb' | 'winFactors' | 'spread'
 // The tabs' order: winning and losing as a whole first, then as a rally runs: serve, reception, attack and sets, defence.
-export const ANALYSIS_REPORTS: AnalysisReportId[] = ['winFactors', 'winProb', 'pointError', 'sideOut', 'rotation', 'runs', 'serve', 'recAttack', 'attackDetail', 'setDist', 'chrono', 'setShift', 'defence', 'block']
+export const ANALYSIS_REPORTS: AnalysisReportId[] = ['winFactors', 'winProb', 'spread', 'pointError', 'sideOut', 'rotation', 'runs', 'serve', 'recAttack', 'attackDetail', 'setDist', 'chrono', 'setShift', 'defence', 'block']
 export const INTERNAL_REPORTS: AnalysisReportId[] = ['pointError', 'block', 'chrono']
 
 // n of `of` as a percent: whole (12%) or to one place (8.9); '' when there is nothing to share.

@@ -80,7 +80,7 @@ export function camOnWay(from: Cam, eye: V3, look: V3, f: number, k: number): Ca
   const at = a.a + by * ease(k), r = b.r + (a.r - b.r) * left
   const C: V3 = [look[0] + Math.cos(at) * r, look[1] + Math.sin(at) * r, eye[2] + (from.C[2] - eye[2]) * left + Math.sin(Math.PI * k) * 0.9]
   const ahead = V.add(from.C, V.mul(from.F, V.len(V.sub(from.C, [4.5, 9, 1]))))
-  const c = lookAt(C, V.mix(ahead, look, Math.min(1, ease(k) * 1.25)), Math.exp(Math.log(from.f) + (Math.log(f) - Math.log(from.f)) * k ** 0.8))
-  const w = Math.min(1, k * 6)
+  const c = lookAt(C, V.mix(ahead, look, ease(k / 0.8)), Math.exp(Math.log(from.f) + (Math.log(f) - Math.log(from.f)) * k ** 0.8))
+  const w = ease(k * 6)
   return w < 1 ? { ...c, R: V.norm(V.mix(from.R, c.R, w)), D: V.norm(V.mix(from.D, c.D, w)), F: V.norm(V.mix(from.F, c.F, w)) } : c
 }

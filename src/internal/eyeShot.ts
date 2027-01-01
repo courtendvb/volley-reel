@@ -300,7 +300,15 @@ export type EyeFrame =
 export const LEAD = 48, ROUND = 90, HOLD = 54, BALL = 48, BACK = 10
 export const SLOW = 34, TAIL = 50 // frames of the match again: at half its pace, and at its own
 const FADE = 12, OUT = 8
-const flying = (near: boolean) => (near ? 42 : 60) // half round the court for an attack hit towards the camera
+// Integrate estimated angular speeds in radians per second, anchoring the dig at reception.
+export function ballSpin(t: number, dig?: { touch: number; sec: number }): number {
+  if (!dig) return Math.max(0, t) * 40
+  const { touch, sec } = dig
+  const after = (Math.min(sec, Math.max(t, touch)) - sec) * 19
+  return after + (Math.max(0, Math.min(t, touch)) - touch) * 40 + Math.min(t, 0) * 7
+}
+
+export const flying = (near: boolean) => (near ? 42 : 60) // half round the court for an attack hit towards the camera
 export const eyeFrames = (near: boolean): number => LEAD + 1 + FADE + flying(near) + ROUND + HOLD + BALL + OUT + SLOW + TAIL
 
 export function eyeFrame(i: number, near: boolean, fps: number): EyeFrame {

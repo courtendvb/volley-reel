@@ -7,7 +7,7 @@ import type { Walls } from './eyeHall.ts'
 import { chestNumber, solid, type Solid } from './eyeBody.ts'
 import { ball as ballMesh, colour, quad, tapes, type Colour, type Mesh } from './eyeMesh.ts'
 import { rolled, type Cast, type Dig, type DigFrame } from './digShot.ts'
-import { BALL, BLOCK_Y, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
+import { BALL, ballSpin, BLOCK_Y, flying, hitter, HOLD, ROUND, type EyeFrame, type EyeScene, type Figure } from './eyeShot.ts'
 
 export interface Hall { px: Uint8ClampedArray; w: number; h: number; walls: Walls }
 
@@ -354,7 +354,7 @@ export class EyeDrawer {
       this.unused.clear()
     }
     const people = (list: Figure[], close: boolean, flip = 1) => { this.use(body, cam); gl.uniform1f(this.loc(body, 'flip'), flip); for (const f of list) { if (cast) this.stoop(body, cast, f); this.draw(this.body(f, close)) } }
-    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), !o.dig ? 0 : (t0 <= 0 ? t0 * 7 : t0 < o.dig.touch ? t0 * 40 : o.dig.touch * 40 + Math.min(t0, o.dig.sec) * 19) - o.dig.touch * 40 - o.dig.sec * 19); this.once(ballAs) }
+    const drawBall = (flip = 1) => { this.use(ball, cam); gl.uniform1f(this.loc(ball, 'flip'), flip); gl.uniform1f(this.loc(ball, 'spin'), ballSpin(t0, o.dig)); this.once(ballAs) }
     if (o.figures) { // the floor's shine
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glass.buf); gl.viewport(0, 0, this.glass.w, this.glass.h)
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -493,9 +493,9 @@ export class EyeDrawer {
     if (f.kind === 'real') { match(1); return }
     if (f.kind === 'in') { this.put(out, s.cam, { me: true, ball: s.ball }); match(1 - f.k); return }
     if (f.kind === 'fly') {
-      const way = (j: number) => camOnWay(s.cam, this.eye, this.look, EYE_F, ease(f.k + j * 0.5 / 42)), M = this.moments(way(-0.5), way(0.5))
+      const way = (j: number) => camOnWay(s.cam, this.eye, this.look, EYE_F, ease(f.k + j * 0.5 / flying(s.near))), M = this.moments(way(-0.5), way(0.5))
       for (let j = 0; j < M; j++) { // several moments in one
-        const at = (j + 0.5) / M - 0.5, e = ease(f.k + at * 0.5 / 42), cam = way(at), own = V.len(V.sub(cam.C, s.eye)) < 0.95 // their own head would be in the way
+        const at = (j + 0.5) / M - 0.5, e = ease(f.k + at * 0.5 / flying(s.near)), cam = way(at), own = V.len(V.sub(cam.C, s.eye)) < 0.95 // their own head would be in the way
         this.put(out, cam, { me: !own, arm: own, ball: s.ball, off: ease(e * 2.2), lens: ease(e * 1.4 - 0.4), move: [way(at - 0.5 / M), way(at + 0.5 / M)] }, 1 / (j + 1), M > 1)
       }
       this.edges(out, ease(f.k))
@@ -517,7 +517,7 @@ export class EyeDrawer {
     }
     // The ball goes, and what is sharp goes with it: from the hands to the court behind them.
     const cam = this.view(f.n + HOLD, 1), secs = (k: number) => 0.56 * (k * 0.55 + 0.45 * k * k), sec = secs(f.k), hands = this.atHands(cam, 1), arm = ease(f.k / 0.05) * (1 - ease((sec - 0.13) / 0.12))
-    const look = (at: number): Look => ({ ...hands, ball: s.flight(at), off: 1, gap: 1 - 0.75 * ease((f.n - 20) / 22), swing: ease(at / 0.1), sharp: hands.sharp! + (7 - hands.sharp!) * ease((sec - 0.05) / 0.2), soft: SOFT * (1 - 0.3 * ease((sec - 0.05) / 0.2)) })
+    const look = (at: number): Look => ({ ...hands, sec: at, ball: s.flight(at), off: 1, gap: 1 - 0.75 * ease((f.n - 20) / 22), swing: ease(at / 0.1), sharp: hands.sharp! + (7 - hands.sharp!) * ease((sec - 0.05) / 0.2), soft: SOFT * (1 - 0.3 * ease((sec - 0.05) / 0.2)) })
     const M = this.fine && f.n < 20 ? 3 : 1, part = (j: number) => Math.max(0, secs(f.k + ((j + 0.5) / M - 0.5) * 0.6 / BALL))
     if (arm < 1) for (let j = 0; j < M; j++) this.put(out, cam, look(part(j)), 1 / (j + 1), M > 1)
     if (arm >= 1) for (let j = 0; j < M; j++) this.put(out, cam, { ...look(part(j)), arm: true }, 1 / (j + 1), M > 1)

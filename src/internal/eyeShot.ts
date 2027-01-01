@@ -5,12 +5,14 @@
 import type { CourtFit, Pt } from '../shared/courtGeometry.ts'
 import { apart, courtAt, type Placed, type Spotted } from './eyeCourt.ts'
 import { ease, matchCam, onPlane, shown, turned, V, type Cam, type V3 } from './eyeCam.ts'
+import { placeBy, type Move, type Moved } from './eyePlace.ts'
 
 export interface Figure {
   shirt: string; shorts: string; face: 1 | -1; front?: V3 // face 1: towards the hitter's end; front: just which way, along the floor
   head: V3; neck: V3; hip: V3; feet: [V3, V3]; hands: [V3, V3] // hands: the wrists; the left of the picture first
   arm?: [number, number] // how long each is, shoulder to wrist
   wide?: V3; elbow?: [V3, V3]; reach?: [V3, V3]; palm?: [V3, V3]
+  moved?: Moved // put there by hand
   air?: number // metres off the floor, where it is drawn lower than its feet say
 }
 export interface EyeScene {
@@ -66,6 +68,7 @@ export interface ShotInput {
   path?: { sec: number; at: Pt[] }[] // where the ball may be in the frames after the hit
   end: { x: number; y: number; z: number } | null // where the scout has it end, court units as in the picture (playPoints)
   touched: boolean // the scout has a block touch
+  moves?: Move[] // the others put right by hand
 }
 
 // A blocker's arms are straight: the shoulders tip until both hands are as far from them, and the body hangs that far below the hands.
@@ -264,10 +267,12 @@ export function eyeScene(o: ShotInput): EyeScene | null {
     const T = (end[1] - ball[1]) / v[1]
     flight = s => { const p = fly(ball, v, Math.max(0, s)); return s <= T && p[2] > 0.1 ? p : null }
   }
+  const others = (read: Placed[] | undefined, side: 1 | -1, most: number, colours: [string, string]) =>
+    placeBy(read ?? [], side, o.moves ?? [], most, cam, o.aspect).map(({ p, moved }): Figure => ({ ...stand(p, side, colours), ...(moved ? { moved } : {}) }))
   return {
     cam, aspect: o.aspect, near: o.near, net: o.net, ball, eye, hand, gap, flight, shirt: own[0], shorts: own[1],
     blockers: row.map(({ hands: h, pair }) => { const p = o.heads?.[pair]; return { hands: h, pair, figure: blocker(h, p ? at(p, 1, HEAD_Y) : null, their[0], their[1]) } }),
-    far: (court?.far ?? []).map(p => stand(p, -1, their)), mates: (court?.own ?? []).map(p => stand(p, 1, own)),
+    far: others(court?.far, -1, 6 - hands.length, their), mates: others(court?.own, 1, 5, own),
   }
 }
 

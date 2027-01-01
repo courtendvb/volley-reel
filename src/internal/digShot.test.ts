@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { digFrame, digFrames, digOf, followDigger, riseOf, type DigIn } from './digShot.ts'
 import { matchCam, shown, V, type V3 } from './eyeCam.ts'
 import type { Spotted } from './eyeCourt.ts'
+import type { Move } from './eyePlace.ts'
 import { eyeScene, type EyeScene } from './eyeShot.ts'
 
 // A match camera behind the near end, and an attack from that end into a block of two.
 const corners = [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 }, { x: 0.9, y: 0.85 }, { x: 0.1, y: 0.85 }]
 const aspect = 16 / 9, cam = matchCam(corners as never, aspect, true)!
 const pix = (p: V3) => { const { x, y } = shown(cam, p, aspect)!; return { x, y } }
-const scene = (touched = false): EyeScene => eyeScene({
+const scene = (touched = false, moves: Move[] = []): EyeScene => eyeScene({
+  moves,
   corners: corners as never, aspect, near: true, net: 2.43, depth: 1.1, end: { x: 0.5, y: 0.15, z: 0.7 }, touched, people: [], ball: pix([3, 10.1, 3.1]),
   hands: ([[2.3, 8.75, 2.75], [2.65, 8.75, 2.75], [3.3, 8.75, 2.75], [3.65, 8.75, 2.75]] as V3[]).map(pix),
 })!
@@ -51,6 +53,20 @@ describe('riseOf', () => {
 })
 
 describe('digOf', () => {
+  it.each([[-0.5, 2], [0.6, -2.5], [-1.1, 3.5]] as [number, number][])('takes the eyes and the ball along when the digger is put elsewhere by hand: %f, %f', (dx, dy) => {
+    const s = scene(false, [{ side: -1, from: null, to: [4.5, 3] }]), heads = [0, 0.2, 0.4].map(sec => ({ sec, at: pix([4.5, 3.34, 1.4]), foot: [4.5, 3, 0] as V3 }))
+    const read = digOf(s, input({ heads })), f = s.far[0], by = (v: V3): V3 => [v[0] + dx, v[1] + dy, v[2]]
+    expect(read.mine).toBe(0)
+    const there = { ...f, head: by(f.head), neck: by(f.neck), hip: by(f.hip), feet: [by(f.feet[0]), by(f.feet[1])] as [V3, V3], moved: { by: 0, off: [dx, dy] as [number, number] } }
+    const put = digOf({ ...s, far: [there] }, input({ heads }))
+    expect(put.mine).toBe(read.mine)
+    const d = V.sub(put.eye(0), read.eye(0))
+    expect(Math.hypot(d[0] - dx, d[1] - dy)).toBeLessThan(0.15) // the face turns to the hitter
+    expect(d[2]).toBeCloseTo(0, 5)
+    // And the ball comes to their arms there: as far before them as it was, as high, and as near the hands.
+    const off = (g: typeof read) => { const p = V.sub(g.ball(g.sec), g.eye(g.sec)); return [Math.hypot(p[0], p[1]), p[2], ...g.arms(g.sec).hands.map(h => V.len(V.sub(h, g.ball(g.sec))))] }
+    off(put).forEach((v, i) => expect(v).toBeCloseTo(off(read)[i], 1))
+  })
   it('brings the ball from the hit to the arms, over the net', () => {
     const s = scene(), d = digOf(s, input())
     expect(V.len(V.sub(d.ball(0), s.ball))).toBeLessThan(0.01)

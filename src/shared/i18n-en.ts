@@ -3728,4 +3728,7 @@ export const EN: Record<string, string> = {
   "選手の目線": "Player's view",
   "アタックやディグの瞬間を、選手の目から見た短い動画にする": "Make a short video of an attack or a dig as the player saw it",
   "スカウトではブロック0枚のアタックです。動画にはブロッカーの手の印が必要なので、ブロックのあるアタックを選んでください（ブロッカーが跳んでいれば、手のひらの真ん中を1つずつ押すと作れます）": "Scouted with no blockers. The video needs the blockers' hands marked, so pick an attack with a block (if someone did jump, click the middle of each palm to make it)",
+  "選手の位置": "Players' places",
+  "自動に戻す": "Back to automatic",
+  "丸をドラッグすると、ほかの選手の位置を直せます。いない所を押すと選手を足し、コート図の外へ出すと消えます": "Drag a dot to put another player right. Press an empty spot to add a missing one, or drag one off the court drawing to remove them",
 }

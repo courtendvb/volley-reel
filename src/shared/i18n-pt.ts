@@ -3729,4 +3729,7 @@ export const PT: Record<string, string> = {
   "選手の目線": "Visão do jogador",
   "アタックやディグの瞬間を、選手の目から見た短い動画にする": "Faça um vídeo curto de um ataque ou de uma defesa como o jogador viu",
   "スカウトではブロック0枚のアタックです。動画にはブロッカーの手の印が必要なので、ブロックのあるアタックを選んでください（ブロッカーが跳んでいれば、手のひらの真ん中を1つずつ押すと作れます）": "Registrado sem bloqueio. O vídeo precisa das mãos dos bloqueadores marcadas, então escolha um ataque com bloqueio (se alguém saltou, clique no meio de cada palma para criá-lo)",
+  "選手の位置": "Posição dos jogadores",
+  "自動に戻す": "Voltar ao automático",
+  "丸をドラッグすると、ほかの選手の位置を直せます。いない所を押すと選手を足し、コート図の外へ出すと消えます": "Arraste um ponto para corrigir a posição de outro jogador. Clique num lugar vazio para adicionar quem falta, ou arraste para fora do desenho da quadra para remover",
 }

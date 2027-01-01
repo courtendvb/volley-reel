@@ -34,6 +34,7 @@ import { RallyCutter, estimateRallyCut, scoutPathFor } from './rallyCutJob'
 import { BlockJob } from '../internal/blockJob'
 import { ReceptionJob } from '../internal/receptionJob'
 import { SetTempoJob } from '../internal/setTempoJob'
+import { EyeJob, type EyeVideo } from '../internal/eyeJob'
 import { gridModel } from '../internal/ballDetect'
 import { halfOf } from '../internal/modelThread'
 import type { TempoEvent } from '../internal/setTempo'
@@ -99,9 +100,11 @@ const detectorDir = () => (app.isPackaged ? join(process.resourcesPath, 'detecto
 // The ball model beside them; a development build takes the copy npm run detector downloads.
 const serveBallModel = () => (app.isPackaged ? ballModel(detectorDir()) : join(app.getAppPath(), 'vendor', 'dl', 'ball.onnx'))
 // ブロック位置・レセプション位置 (チーム専用). Reading in the background steps aside while the user's own heavy work runs.
-holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running)
+holdBackground(() => userWorkRunning() || exporter.running || rallyCutter.running || eyeJob.running)
 const blockJob = new BlockJob(detectorDir, () => lib().dir)
-const setTempoJob = new SetTempoJob(detectorDir, () => (app.isPackaged ? gridModel(detectorDir()) : halfOf(join(app.getAppPath(), 'vendor', 'dl', 'ball-grid.onnx'))), () => lib().dir)
+const gridFile = () => (app.isPackaged ? gridModel(detectorDir()) : halfOf(join(app.getAppPath(), 'vendor', 'dl', 'ball-grid.onnx')))
+const setTempoJob = new SetTempoJob(detectorDir, gridFile, () => lib().dir)
+const eyeJob = new EyeJob(detectorDir, gridFile, blockJob)
 const receptionJob = new ReceptionJob(detectorDir, () => lib().dir, m => lib().cutSource(m))
 let preparingExport = false // the page is drawing an export's overlays, or is between the videos of a run
 let preparingCompare = false // a comparison's videos are being made playable before its export
@@ -243,11 +246,11 @@ app.whenReady().then(async () => {
   // Out without asking the page anything: it has saved, or it is gone.
   const leave = () => {
     flushed = true
-    void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }])
+    void stopWork([{ running: () => exporter.running, cancel: () => exporter.cancel() }, { running: () => rallyCutter.running, cancel: () => rallyCutter.cancel() }, { running: () => eyeJob.running, cancel: () => void eyeJob.cancel() }])
       .then(() => { if (!current.isDestroyed()) current.close() })
   }
   const question = new CloseQuestion(
-    () => exporter.running || preparingExport || preparingCompare || rallyCutter.running,
+    () => exporter.running || preparingExport || preparingCompare || rallyCutter.running || eyeJob.running,
     async () => (await dialog.showMessageBox(current, {
       type: 'warning', message: t('書き出し中です。書き出しを中止して終了しますか？'), detail: t('書き出しは最初からやり直しになります。'),
       buttons: [t('書き出しを続ける'), t('中止して終了')], defaultId: 0, cancelId: 0, noLink: true,
@@ -994,6 +997,12 @@ function registerIpc(): void {
   ipcMain.handle('blockspots:cancel', () => blockJob.cancel())
   ipcMain.handle('blockspots:exclude', (_e, id: string, fp: string, on: boolean) => blockJob.exclude(blockMatch(id), fp, on))
   ipcMain.handle('blockspots:frame', (_e, id: string, time: number) => blockJob.frame(blockMatch(id), time))
+
+  ipcMain.handle('eye:look', (_e, id: string, time: number) => eyeJob.look(blockMatch(id), time))
+  ipcMain.handle('eye:start', (_e, to: EyeVideo) => { mayExport(); return eyeJob.start(to, matchSourcePaths(library?.list() ?? [])) })
+  ipcMain.handle('eye:frame', (_e, jpeg: ArrayBuffer) => eyeJob.frame(new Uint8Array(jpeg)))
+  ipcMain.handle('eye:finish', () => eyeJob.finish())
+  ipcMain.handle('eye:cancel', () => eyeJob.cancel())
 
   ipcMain.handle('settempo:available', () => setTempoJob.available())
   ipcMain.handle('settempo:state', (_e, id: string) => setTempoJob.state(blockMatch(id)))

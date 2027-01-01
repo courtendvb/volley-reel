@@ -1,0 +1,321 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { UiIcon } from '../renderer/src/components/UiIcon'
+import { LookFilter, lookStyle } from '../renderer/src/components/VideoLook'
+import { errorText, formatTime } from '../renderer/src/format'
+import { getStrikeHeights, playPoints, type Pt } from '../shared/court'
+import { t } from '../shared/i18n'
+import type { ReportMatch } from '../shared/report'
+import type { Match, PlayerRole, Play } from '../shared/types'
+import { blockTargets } from './blockSpots.ts'
+import { matchCam, shown, V } from './eyeCam.ts'
+import { EyeDrawer } from './eyeDraw.ts'
+import type { EyeLook, EyeMade } from './eyeJob.ts'
+import { aspectOf, attackShot, ballPath, hallOf, makeEyeVideo, rateOf, seenIn } from './eyeMake.ts'
+import { BACK, ballAtHit, blockersOf, eyeFrame, eyeFrames, eyeScene, handPairs, LEAD, SLOW, TAIL, type Seen } from './eyeShot.ts'
+import { useKeys } from './TrackStage'
+
+// 「トラッキング」 › アタックの目線. An attack is picked, the frame of the hit found, the blockers' hands pressed in
+// it one by one; what the hitter saw is shown beside, played on the spot, and made into a video. The ball and the
+// others are placed by the app, and the blockers' heads until they are put where they were.
+
+interface Marks { time: number | null; hands: Pt[]; heads: Record<number, Pt>; ball: Pt | null; look: EyeLook | null; people: Seen[]; numbers: Record<number, string> } // time: null until the first hand; heads: by pair of hands, where moved
+const NONE: Marks = { time: null, hands: [], heads: {}, ball: null, look: null, people: [], numbers: {} }
+const drafts = new Map<string, Marks>() // by play: going to another attack and back loses nothing
+const FRAME = 1 / 30, WIDE_M = 7, MOST = 6 // metres of the net on screen; hands
+const PREVIEW_W = 960
+
+// Who hits with the left hand: said once, kept on this computer.
+const LEFT = 'vr.eyeLeft'
+const lefties = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(LEFT) ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [] } catch { return [] } }
+
+export function Eye({ m, match, roles }: { m: ReportMatch; match: Match; roles?: Record<string, PlayerRole> }) {
+  const [who, setWho] = useState(m.side as string) // a side, or a side and a number
+  const attacks = useMemo(() => m.d.plays.filter(p => p.skill === 'A'), [m.d])
+  const shownOnes = attacks.filter(p => who.length === 1 ? p.side === who : `${p.side}${p.jersey}` === who)
+  const [picked, setPicked] = useState<string | null>(null)
+  const at = Math.max(0, shownOnes.findIndex(p => p.fingerprint === picked)), play = shownOnes[at] as Play | undefined
+  const [busy, setBusy] = useState(false)
+  const [hits, setHits] = useState<Map<string, number> | null>(null) // when each was hit, where the ball or the block's jump has been read already
+  useEffect(() => {
+    void Promise.all([window.api.setTempoState(match.id).then(s => s.rows, () => []), window.api.blockSpotsState(match.id).then(s => s.rows, () => [])])
+      .then(([ball, block]) => setHits(new Map([...block.map(r => [r.fp, r.blockTime] as const), ...ball.flatMap(r => (r.attack ? [[r.fp, r.attack] as const] : []))])))
+  }, [match.id])
+
+  const list = useRef<HTMLDivElement>(null)
+  const go = (by: number) => { const next = shownOnes[at + by]; if (next && !busy) setPicked(next.fingerprint) }
+  useKeys({ ArrowDown: () => go(1), ArrowUp: () => go(-1) })
+  useEffect(() => { list.current?.querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }) }, [play?.fingerprint])
+
+  const name = (side: string, n: number) => `${n} ${m.d.players[`${side}${n}`]?.lastName ?? ''}`.trim()
+  const sides = [m.side, m.side === '*' ? 'a' : '*'], code = (s: string) => m.d.teams[s === '*' ? 0 : 1].code
+  if (!match.court) return <p className="muted">{t('先にコートの四隅を合わせてください')}</p>
+  return (
+    <div className="block-spots set-tracking">
+      <div className="track-bar">
+        <select value={who} disabled={busy} aria-label={t('打った人')} onChange={e => { setWho(e.target.value); e.target.blur() }}>
+          {sides.map(s => (
+            <optgroup key={s} label={code(s)}>
+              <option value={s}>{code(s)} {t('全員')}</option>
+              {[...new Set(attacks.filter(p => p.side === s).map(p => p.jersey))].sort((a, b) => a - b).map(n => <option key={n} value={`${s}${n}`}>{name(s, n)}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <span className="muted">{t('打つ瞬間に選手の目から見えたブロックを、短い動画にします')}</span>
+      </div>
+      <div className="track-codes">
+        <div className="track-list">
+          <div className="track-rows" ref={list}>
+            {!shownOnes.length && <p className="muted">{t('アタックがありません')}</p>}
+            {shownOnes.length > 0 && <table>
+              <thead><tr><th>{t('スコア')}</th><th>{t('打った人')}</th><th>{t('コンビ')}</th><th>{t('結果')}</th></tr></thead>
+              <tbody>
+                {shownOnes.map((p, n) => [
+                  (n === 0 || shownOnes[n - 1].setNum !== p.setNum) && <tr key={`set${p.setNum}`} className="track-set"><th colSpan={4}>{t('第{0}セット', p.setNum)}</th></tr>,
+                  <tr key={p.fingerprint} className={`track-row${p === play ? ' on' : ''}`} aria-selected={p === play} onClick={() => { if (!busy) setPicked(p.fingerprint) }}>
+                    <td className="num eye-score">{p.score.home}-{p.score.away}</td><td className="who">{name(p.side, p.jersey)}</td><td>{/^[^~]{2}/.exec(p.code.slice(6, 8))?.[0] ?? ''}</td><td>{p.effect}</td>
+                  </tr>
+                ])}
+              </tbody>
+            </table>}
+          </div>
+        </div>
+        {play && hits && <EyeStage key={`${match.id}/${play.fingerprint}`} m={m} match={match} play={play} roles={roles} hit={hits.get(play.fingerprint)} onBusy={setBusy} />}
+      </div>
+    </div>
+  )
+}
+
+function EyeStage({ m, match, play, roles, hit, onBusy }: { m: ReportMatch; match: Match; play: Play; roles?: Record<string, PlayerRole>; hit?: number; onBusy: (on: boolean) => void }) {
+  const key = `${match.id}/${play.fingerprint}`, aspect = aspectOf(match), court = match.court!
+  const [marks, setMarks] = useState<Marks>(() => drafts.get(key) ?? NONE)
+  const live = useRef(true)
+  useEffect(() => { live.current = true; return () => { live.current = false } }, [])
+  const change = (to: (d: Marks) => Marks) => { const next = to(drafts.get(key) ?? NONE); drafts.set(key, next); if (live.current) setMarks(next) }
+  const shot = useMemo(() => attackShot(match, play), [match, play])
+  const cam = useMemo(() => matchCam(court.corners, aspect, true), [court.corners, aspect])
+
+  // The part of the picture on screen: the net round where the scout has the attack.
+  const view = useMemo(() => {
+    const u = playPoints(play, court).start?.x ?? 0.5, x = Math.max(0.5, Math.min(8.5, u * 9)), net = getStrikeHeights().net
+    const p = cam && shown(cam, [x, 9, net], aspect), q = cam && shown(cam, [x + 1, 9, net], aspect), w = p && q ? Math.min(1, Math.max(0.12, (q.x - p.x) * WIDE_M)) : 1
+    const keep = (v: number) => Math.max(0, Math.min(1 - w, v))
+    return { x: keep((p?.x ?? 0.5) - w / 2), y: keep((p?.y ?? 0.5) - w / 2), w, hit: cam ? shown(cam, [x, shot.near ? 10 : 8, net + 0.8], aspect) : null }
+  }, [play, court, cam, aspect, shot.near])
+
+  const video = useRef<HTMLVideoElement>(null), frameAt = useRef<number | null>(null) // the start of the frame on screen
+  const [paused, setPaused] = useState(true), [now, setNow] = useState(0)
+  const guess = hit ?? play.time + match.offsetSec
+  const seek = (s: number) => { const v = video.current; if (v) { v.pause(); v.currentTime = Math.max(0, s) } }
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    let on = true, id = 0
+    const told = (_: number, f: VideoFrameCallbackMetadata) => { if (on) { frameAt.current = f.mediaTime; id = v.requestVideoFrameCallback(told) } }
+    id = v.requestVideoFrameCallback(told)
+    return () => { on = false; v.cancelVideoFrameCallback(id) }
+  }, [])
+  const set = marks.time !== null
+  const step = (by: number) => { if (!set && video.current) seek(video.current.currentTime + by * FRAME) }
+  const toggle = () => { const v = video.current; if (!v || set) return; if (v.paused) void v.play().catch(() => {}); else v.pause() }
+  const back = () => { if (busy) return; if (marks.hands.length < 2) change(() => NONE); else change(d => ({ ...d, hands: d.hands.slice(0, -1), heads: {}, numbers: {} })) }
+  useKeys({ ' ': () => (set ? void (playing ? halt() : playIt()) : toggle()), ArrowLeft: () => step(-1), ArrowRight: () => step(1), Backspace: back })
+
+  // The first hand settles the frame: from then on the app looks at who else and what else is in it.
+  const reading = useRef<number | null>(null)
+  const look = async (time: number) => {
+    reading.current = time
+    const found = await window.api.eyeLook(match.id, time).catch((): EyeLook => ({ around: null, ball: [] })), people = await seenIn(match, time, found)
+    const ball = ballAtHit(found.ball, view.hit ?? { x: 0.5, y: 0.5 })
+    change(d => (d.time === time ? { ...d, look: found, people, ball: d.ball ?? ball ?? view.hit } : d))
+  }
+  useEffect(() => { if (marks.time !== null && !marks.look && reading.current !== marks.time) void look(marks.time) }, [marks.time])
+
+  const spot = (e: PointerEvent<SVGSVGElement>): Pt => { const r = e.currentTarget.getBoundingClientRect(); return { x: view.x + (e.clientX - r.left) / r.width * view.w, y: view.y + (e.clientY - r.top) / r.height * view.w } }
+  const drag = useRef<number | 'ball' | { head: number } | null>(null)
+  const down = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.button || busy || playing) return
+    video.current?.pause()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const p = spot(e), r = e.currentTarget.getBoundingClientRect(), off = (q: Pt) => Math.hypot((q.x - p.x) / view.w * r.width, (q.y - p.y) / view.w * r.height)
+    const held = marks.hands.findIndex(h => off(h) < 8) // close: the next hand may be right beside it
+    if (held >= 0) { drag.current = held; return }
+    const head = heads.reduce<typeof heads[number] | null>((a, h) => (off(h.at) < 14 && (!a || off(h.at) < off(a.at)) ? h : a), null)
+    if (head) { drag.current = { head: head.pair }; return }
+    if (marks.ball && off(marks.ball) < 20) { drag.current = 'ball'; return }
+    if (marks.hands.length >= MOST) return
+    drag.current = marks.hands.length
+    const time = marks.time ?? frameAt.current ?? video.current?.currentTime ?? guess
+    change(d => ({ ...d, time, hands: [...d.hands, p], heads: {}, numbers: {} }))
+  }
+  const move = (e: PointerEvent<SVGSVGElement>) => {
+    const i = drag.current
+    if (i === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const p = spot(e)
+    change(d => (i === 'ball' ? { ...d, ball: p } : typeof i === 'object' ? { ...d, heads: { ...d.heads, [i.head]: p } } : { ...d, hands: d.hands.map((h, n) => (n === i ? p : h)) }))
+  }
+
+  const ready = marks.hands.length >= 2 && marks.hands.length % 2 === 0
+  const me = `${m.d.teams[play.side === '*' ? 0 : 1].code}|${play.jersey}|${m.d.players[`${play.side}${play.jersey}`]?.lastName ?? ''}`
+  const [left, setLeft] = useState(() => lefties().includes(me))
+  const hitsWith = (on: boolean) => { setLeft(on); try { localStorage.setItem(LEFT, JSON.stringify([...lefties().filter(k => k !== me), ...(on ? [me] : [])])) } catch { /* not kept */ } }
+  const scene = useMemo(() => (ready && marks.ball ? eyeScene({ ...shot, hand: left ? -1 : 1, heads: handPairs(marks.hands).map((_, i) => marks.heads[i] ?? null), hands: marks.hands, ball: marks.ball, people: marks.people, ...(marks.look ? { path: ballPath(marks.look), ...(marks.look.around ? { around: marks.look.around } : {}) } : {}) }) : null), [ready, marks.hands, marks.heads, marks.ball, marks.people, marks.look, shot, left])
+  const heads = scene ? scene.blockers.flatMap(b => { const at = marks.heads[b.pair] ?? shown(scene.cam, b.figure.head, aspect); return at ? [{ pair: b.pair, at, set: !!marks.heads[b.pair] }] : [] }) : []
+
+  // Who they are: from the front row and where along the net they jumped; can be put right.
+  const them = play.side === '*' ? 'a' : '*'
+  const front = useMemo(() => blockTargets(m.d, court, match.offsetSec, roles).find(k => k.fp === play.fingerprint)?.front?.map(b => b.jersey) ?? null, [m.d, court, match.offsetSec, roles, play])
+  const guessed = scene ? blockersOf(front, scene.blockers.map(b => (b.hands[0][0] + b.hands[1][0]) / 2), scene.far.map(f => V.mul(V.add(f.feet[0], f.feet[1]), 0.5))) : []
+  const numbers = scene ? scene.blockers.map((_, i) => marks.numbers[i] ?? (guessed[i] === undefined ? '' : String(guessed[i]))) : []
+  const team = Object.values(m.d.players).filter(p => p.side === them).map(p => p.jersey).sort((a, b) => a - b)
+
+  // The picture from their eyes: with a plain floor until the hall is made.
+  const canvas = useRef<HTMLCanvasElement>(null), drawer = useRef<EyeDrawer | null>(null)
+  const [hall, setHall] = useState<Awaited<ReturnType<typeof hallOf>> | null>(null), [error, setError] = useState<string | null>(null)
+  useEffect(() => () => { drawer.current?.dispose(); drawer.current = null }, [])
+  useEffect(() => {
+    if (!set || hall) return
+    let gone = false
+    hallOf(match, m.d, play.setNum).then(h => { if (!gone) setHall(h) }, e => { if (!gone) setError(errorText(e)) })
+    return () => { gone = true }
+  }, [set])
+  const said = numbers.join()
+  useEffect(() => { drawer.current?.setHall(hall) }, [hall])
+  useEffect(() => {
+    const c = canvas.current
+    if (!scene || !c) return
+    const draw = (quick: boolean) => {
+      try {
+        if (!drawer.current) { drawer.current = new EyeDrawer(PREVIEW_W, Math.round(PREVIEW_W / aspect), false); drawer.current.setHall(hall) }
+        drawer.current.setScene(scene, said.split(','), quick)
+        drawer.current.still(c.getContext('2d')!)
+      } catch (e) { setError(errorText(e)) }
+    }
+    // Roughly at once, at most one a frame while a mark is dragged; finely when it rests.
+    const id = requestAnimationFrame(() => draw(true)), rest = setTimeout(() => draw(false), 220)
+    return () => { cancelAnimationFrame(id); clearTimeout(rest) }
+  }, [scene, said, hall])
+
+  // The video as it will be, played here at once: the match's own part straight from the player, the rest drawn as it goes.
+  const screen = useRef<HTMLCanvasElement>(null), turn = useRef(0), [playing, setPlaying] = useState(false)
+  const halt = () => { turn.current++ }
+  useEffect(() => halt, [marks, left, said])
+  const playIt = async () => {
+    const v = video.current, c = screen.current, d = drawer.current, hit = marks.time
+    if (!v || !c || !d || !scene || !hall || !marks.look || hit === null || busy) return
+    const mine = ++turn.current, on = () => mine === turn.current && live.current, ctx = c.getContext('2d')!, { fps } = rateOf(match), { near } = scene
+    const next = () => new Promise<void>(done => requestAnimationFrame(() => done())), real = () => ctx.drawImage(v, 0, 0, c.width, c.height)
+    const to = (s: number) => new Promise<void>(done => { v.addEventListener('seeked', () => done(), { once: true }); setTimeout(done, 1500); v.currentTime = Math.max(0, s) })
+    const run = async (until: number) => { await v.play(); while (on() && !v.ended && v.currentTime < until) { real(); await next() } v.pause() }
+    const kept = async (s: number) => { await to(s); return createImageBitmap(v) }
+    setError(null); setPlaying(true)
+    try {
+      d.setScene(scene, numbers) // finely, whatever was dragged last
+      v.pause(); v.playbackRate = 1
+      await to(hit - LEAD / fps)
+      real(); await next()
+      const spare = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!
+      for (const i of [LEAD + 1, LEAD + 60]) d.frame(spare, eyeFrame(i, near, fps), null, play.jersey) // the bodies are built before the clock runs
+      await run(hit - 0.5 / fps)
+      if (!on()) return
+      const still = await kept(hit + 0.004), back = await kept(hit - BACK / fps + 0.004), total = eyeFrames(near), from = performance.now()
+      for (;;) {
+        const i = LEAD + 1 + Math.floor((performance.now() - from) / 1000 * fps), f = i < total ? eyeFrame(i, near, fps) : null
+        if (!on() || !f || f.kind === 'real') break
+        d.frame(ctx, f, f.kind === 'in' ? still : f.kind === 'ball' ? back : null, play.jersey)
+        await next()
+      }
+      still.close(); back.close()
+      if (!on()) return
+      v.playbackRate = 0.5
+      await run(hit + (SLOW / 2 - BACK) / fps)
+      v.playbackRate = 1
+      if (on()) await run(hit + (SLOW / 2 - BACK + TAIL) / fps)
+    } catch (e) { if (on()) setError(errorText(e)) } finally {
+      v.pause(); v.playbackRate = 1
+      if (live.current) { v.currentTime = hit + 0.004; setPlaying(false) }
+    }
+  }
+
+  const [progress, setProgress] = useState<number | null>(null), [made, setMade] = useState<EyeMade | null>(null)
+  const stop = useRef(false), busy = progress !== null
+  useEffect(() => () => { stop.current = true }, [])
+  useEffect(() => setMade(null), [marks, left])
+  const make = async () => {
+    if (!scene || !hall || marks.time === null) return
+    halt(); setError(null); setMade(null)
+    try {
+      const outPath = await window.api.chooseExportPath(`${m.d.players[`${play.side}${play.jersey}`]?.lastName ?? ''}${play.jersey} ${t('自分の目線')} S${play.setNum} ${play.score.home}-${play.score.away}`.trim())
+      if (!outPath) return
+      stop.current = false
+      setProgress(0); onBusy(true)
+      const done = await makeEyeVideo({ match, scene, numbers, hall, jersey: play.jersey, time: marks.time, outPath, stopped: () => stop.current, onProgress: r => { if (live.current) setProgress(r) } })
+      if (live.current) setMade(done)
+    } catch (e) { if (live.current) setError(errorText(e)) } finally { if (live.current) setProgress(null); onBusy(false) }
+  }
+
+  const lookId = `eye-look-${match.id.replace(/[^\w-]/g, '_')}`, R = (p: Pt) => ({ cx: (p.x - view.x) / view.w * 1000, cy: (p.y - view.y) / view.w * 1000 / aspect })
+  const says = !cam ? t('四隅からカメラの位置が分かりません。コートの四隅を合わせ直してください')
+    : !set ? t('ボールを打った瞬間のコマに合わせて、ブロッカーの手のひらの真ん中を1つずつ押してください（2枚なら4か所）。隠れた手はおおよその位置で')
+    : !ready ? t('同じブロッカーのもう片方の手も押してください')
+    : !marks.ball ? t('ボールとほかの選手を探しています…')
+    : t('印はドラッグで直せます。斜めに跳んだブロッカーは、大きい丸を頭に合わせてください。黄色い丸はボールです')
+  return (
+    <div className="track-stage">
+      <div className="track-player">
+        <div className="track-screen">
+          <div className="track-video eye-video" style={{ aspectRatio: aspect, width: `min(100cqw, ${aspect * 100}cqh)` }}>
+            <LookFilter id={lookId} look={match.look} />
+            <video ref={video} src={`media://${match.id}/video.mp4`} muted playsInline preload="auto"
+              style={{ ...lookStyle(lookId, match.look), inset: 'auto', width: `${100 / view.w}%`, height: `${100 / view.w}%`, left: `${-view.x / view.w * 100}%`, top: `${-view.y / view.w * 100}%` }}
+              onLoadedMetadata={() => seek(marks.time === null ? guess : marks.time + 0.004)} onTimeUpdate={e => setNow(e.currentTarget.currentTime)} onSeeked={e => setNow(e.currentTarget.currentTime)}
+              onPlay={() => setPaused(false)} onPause={() => setPaused(true)} />
+            <canvas ref={screen} className="eye-play" hidden={!playing} width={PREVIEW_W} height={Math.round(PREVIEW_W / aspect)} onClick={halt} />
+            {!playing && cam && <svg viewBox={`0 0 1000 ${1000 / aspect}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }}>
+              {marks.ball && <circle className="eye-ball" {...R(marks.ball)} r={17} />}
+              {heads.map(h => <circle key={`head${h.pair}`} className={`eye-head${h.set ? ' set' : ''}`} {...R(h.at)} r={15} />)}
+              {marks.hands.map((h, i) => <g key={i}><circle className="eye-hand" {...R(h)} r={9} /><circle className="eye-dot" {...R(h)} r={1.6} /></g>)}
+            </svg>}
+          </div>
+        </div>
+        <div className="track-transport">
+          <button className="main" disabled={set} onClick={toggle} aria-label={t('再生 / 止める (Space)')} title={t('再生 / 止める (Space)')}><UiIcon name={paused ? 'play' : 'pause'} /></button>
+          <button disabled={set} onClick={() => step(-1)} title={t('1フレーム戻る (←)')} aria-label={t('1フレーム戻る (←)')}><UiIcon name="stepBack" /></button>
+          <button disabled={set} onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}><UiIcon name="stepForward" /></button>
+          {set ? <button disabled={busy || playing} onClick={() => change(() => NONE)}>{t('コマを選び直す')}</button> : <button onClick={() => seek(guess)}>{hit ? t('読み取った打点へ') : t('スカウトの時刻へ')}</button>}
+          {set && <button disabled={busy || playing} onClick={back} title={t('最後に押した手を消す (Backspace)')}>{t('1つ消す')}</button>}
+          <span className="time">{formatTime(now, true)}</span>
+        </div>
+      </div>
+      <div className="track-edit eye-edit">
+        <div className="track-fields">
+          <p>{says}</p>
+          {scene && <div className="track-change">
+            <span className="field-label">{t('ブロッカー')}</span>
+            {numbers.map((n, i) => (
+              <select key={i} value={n} disabled={busy} aria-label={t('左から{0}人目の背番号', i + 1)} title={t('左から{0}人目の背番号', i + 1)} onChange={e => { change(d => ({ ...d, numbers: { ...d.numbers, [i]: e.target.value } })); e.target.blur() }}>
+                <option value="">{t('なし')}</option>
+                {team.map(j => <option key={j} value={j}>{j} {m.d.players[`${them}${j}`]?.lastName ?? ''}</option>)}
+              </select>
+            ))}
+            <span className="field-label">{t('打つ手')}</span>
+            <select value={left ? 'L' : 'R'} disabled={busy} aria-label={t('打つ手')} onChange={e => { hitsWith(e.target.value === 'L'); e.target.blur() }}>
+              <option value="R">{t('右')}</option>
+              <option value="L">{t('左')}</option>
+            </select>
+          </div>}
+          {busy ? <div className="track-change"><progress value={progress} /><button onClick={() => { stop.current = true }}>{t('中止')}</button></div>
+            : <div className="track-change">
+              <button disabled={!scene || !hall || !marks.look} onClick={() => (playing ? halt() : void playIt())}>{playing ? t('止める') : t('プレビュー')}</button>
+              <button className="primary" disabled={!scene || !hall || !marks.look} onClick={() => void make()}>{t('動画を作る')}</button>
+              {scene && !hall && !error && <span className="muted">{t('選手のいない会場の画を作っています…')}</span>}
+              {made && <button onClick={() => void window.api.showInFolder(made.outPath)}>{t('フォルダを開く')}</button>}
+            </div>}
+          {made && <p className="muted">{made.inUse ? t('元のファイルが開かれていたため、別の名前で保存しました') : t('動画を保存しました')}</p>}
+          {error && <p className="error">{error}</p>}
+          {scene && <p className="muted">{t('手の位置は押した場所から計算したものです。体の形・打つ選手の奥行き・ボールの通り道は推定です')}</p>}
+        </div>
+        <canvas ref={canvas} className="eye-preview" width={PREVIEW_W} height={Math.round(PREVIEW_W / aspect)} style={{ aspectRatio: aspect, visibility: scene ? undefined : 'hidden' }} aria-label={t('打つ瞬間の、自分の目')} />
+      </div>
+    </div>
+  )
+}

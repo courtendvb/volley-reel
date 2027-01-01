@@ -59,6 +59,7 @@ export interface SmokeOpts {
   win?: boolean // the win probability on the video (the plate and the monitor): a late attack's clip before, during and after its touch, the dialog's rows, exported (with exportTo)
   serveTouch?: boolean // a serve's hit and its reception's touch marked on the trim bar: the measured speed in the bar and the caption
   marks?: boolean // the circles that follow the passers and the blockers: a serve's and an attack's clip on screen, then exported with a hold
+  eye?: { fit: import('../../shared/courtGeometry').CourtFit; offsetSec: number; shots: { fp: string; time: number; hands: [number, number][]; heads?: [number, number][]; left?: boolean; play?: boolean; out?: string; stop?: boolean }[] } // 打つ瞬間の目線 in the トラッキング page
   marksTimes?: number // with marks: the two clips this many times over, for how a long video holds up
   slowHold?: boolean // a slow stretch and a hold put from the trim bar's buttons, played in the loop, and exported
   cardOwn?: boolean // 「このカードだけ」: one marker card's title moved and scaled apart from the others, then back
@@ -202,6 +203,7 @@ export function installSmoke(h: SmokeHost): void {
     if (opts.serveTouch) return smokeServeTouch(res, opts.exportTo)
     if (opts.win) return smokeWin(res, opts.exportTo)
     if (opts.marks) return smokeMarks(res, opts)
+    if (opts.eye) return smokeEye(opts.eye)
     if (opts.slowHold) return smokeSlowHold(res, opts.exportTo)
     if (opts.direction) return smokeDirection()
     if (opts.maximize) return smokeMaximize(res)
@@ -1805,6 +1807,79 @@ export function installSmoke(h: SmokeHost): void {
       rally: { state: latest.current.exportState?.status, message: latest.current.exportState?.message, size: [job.width, job.height], playedSec: dur,
         holds: it.kind === 'clip' ? it.timing?.holds ?? [] : [], layers: it.kind === 'clip' ? it.layers.map(l => [+(l.from ?? 0).toFixed(2), +(l.to ?? dur).toFixed(2), !!l.screen]) : [] },
       stopSet: { playId: stopSet.play.id, rallyId: stopSet.play.rallyId } }
+  }
+
+  const smokeEye = async ({ fit, offsetSec, shots }: NonNullable<SmokeOpts['eye']>) => {
+    const m = (await api.getProject())!.matches[0]
+    await api.setMatchCourt(m.id, fit); await api.setMatchOffset(m.id, offsetSec)
+    await loadProject(await api.getProject())
+    const button = (says: string, within = '') => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(b => b.textContent?.trim() === says && !b.disabled) ?? null
+    ;(await waitFor(() => button(t('トラッキング')), 20000, 'tracking button')).click()
+    ;(await waitFor(() => button(t('アタックの目線'), '.tracking-page'), 20000, 'attack tab')).click()
+    const seen: Record<string, unknown>[] = []
+    for (const [i, shot] of shots.entries()) {
+      const side = /\|([*a])\d\d[A-Z]/.exec(shot.fp)![1], at = latest.current.results.filter(r => r.play.skill === 'A' && r.play.side === side).findIndex(r => r.play.fingerprint === shot.fp)
+      const who = await waitFor(() => document.querySelector<HTMLSelectElement>('.set-tracking .track-bar select'), 5000, 'who')
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(who, side); who.dispatchEvent(new Event('change', { bubbles: true }))
+      await sleep(200)
+      const row = document.querySelectorAll<HTMLElement>('.track-row')[at]
+      if (!row) throw new Error(`no row for ${shot.fp}`)
+      row.click(); await sleep(300) // the one before is gone
+      const video = await waitFor(() => { const v = document.querySelector<HTMLVideoElement>('.eye-video video'); return v && v.readyState >= 2 && !v.seeking ? v : null }, 20000, 'video')
+      const first = video.currentTime
+      await sleep(300)
+      video.currentTime = shot.time
+      await waitFor(() => (!video.seeking && Math.abs(video.currentTime - shot.time) < 0.02) || null, 20000, 'the frame')
+      await sleep(500)
+      await api.smokeShot!(`eye-${i}-frame.png`)
+      const svg = document.querySelector<SVGSVGElement>('.eye-video svg[viewBox]')!, r = svg.getBoundingClientRect(), whole = video.getBoundingClientRect()
+      for (const [x, y] of shot.hands) {
+        const where = { clientX: whole.left + x * whole.width, clientY: whole.top + y * whole.height, bubbles: true, pointerId: 1, button: 0, isPrimary: true }
+        if (where.clientX < r.left || where.clientX > r.right || where.clientY < r.top || where.clientY > r.bottom) throw new Error(`a hand of ${shot.fp} is off the part shown`)
+        svg.setPointerCapture = () => {} // a made-up pointer can't be captured
+        svg.dispatchEvent(new PointerEvent('pointerdown', where)); svg.dispatchEvent(new PointerEvent('pointerup', where))
+        await sleep(120)
+      }
+      const t0 = performance.now(), make = await waitFor(() => button(t('動画を作る')), 90000, () => `make: ${document.querySelector('.eye-edit')?.textContent}`)
+      const wait = Math.round(performance.now() - t0)
+      for (const [x, y] of shot.heads ?? []) { // the nearest head there
+        const to = { clientX: whole.left + x * whole.width, clientY: whole.top + y * whole.height }
+        const from = [...document.querySelectorAll('.eye-head')].map(e => { const b = e.getBoundingClientRect(); return { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 } }).sort((a, b) => Math.abs(a.clientX - to.clientX) - Math.abs(b.clientX - to.clientX))[0]
+        const as = { bubbles: true, pointerId: 1, button: 0, isPrimary: true }
+        svg.hasPointerCapture = () => true
+        svg.dispatchEvent(new PointerEvent('pointerdown', { ...from, ...as })); await sleep(50)
+        svg.dispatchEvent(new PointerEvent('pointermove', { ...to, ...as })); await sleep(50)
+        svg.dispatchEvent(new PointerEvent('pointerup', { ...to, ...as })); await sleep(150)
+      }
+      if (shot.left) { const hand = [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].at(-1)!; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(hand, 'L'); hand.dispatchEvent(new Event('change', { bubbles: true })) }
+      await sleep(1200)
+      await api.smokeShot!(`eye-${i}-marks.png`)
+      const got: Record<string, unknown> = { fp: shot.fp, first, time: shot.time, wait, numbers: [...document.querySelectorAll<HTMLSelectElement>('.eye-edit select')].map(s => s.value) }
+      if (shot.play) {
+        const t1 = performance.now(), gaps: number[] = [], shots = [3500, 7000, 9500], stop = () => button(t('止める'), '.eye-edit')
+        button(t('プレビュー'), '.eye-edit')!.click()
+        await waitFor(stop, 5000, 'the preview')
+        for (let last = performance.now(); stop();) { // how smoothly it goes
+          await new Promise(done => requestAnimationFrame(done))
+          const now = performance.now(); gaps.push(now - last)
+          if (shots.length && now - t1 > shots[0]) { await api.smokeShot!(`eye-${i}-play-${shots.shift()}.png`) }
+          last = performance.now()
+          if (now - t1 > 60000) throw new Error('the preview does not end')
+        }
+        got.played = { ms: Math.round(performance.now() - t1), frames: gaps.length, slow: gaps.filter(g => g > 60).map(Math.round) }
+      }
+      if (shot.out) {
+        await api.smokeNextSave!(shot.out)
+        const t1 = performance.now()
+        make.click()
+        if (shot.stop) { (await waitFor(() => button(t('中止'), '.eye-edit'), 10000, 'stop')).click(); await waitFor(() => button(t('動画を作る')), 20000, 'stopped') }
+        else await waitFor(() => button(t('フォルダを開く')) ?? document.querySelector('.eye-edit .error'), 600000, 'the video')
+        got.made = Math.round(performance.now() - t1); got.error = document.querySelector('.eye-edit .error')?.textContent
+        await api.smokeShot!(`eye-${i}-done.png`)
+      }
+      seen.push(got)
+    }
+    return { eye: seen }
   }
 
   const smokeZoom = async (fitJson: string, exportTo?: string, ball?: boolean) => {

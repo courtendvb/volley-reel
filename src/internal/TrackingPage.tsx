@@ -5,17 +5,18 @@ import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, ParsedDVW, PlayerRole } from '../shared/types'
 import { BlockSpots } from './BlockSpotsView'
+import { Eye } from './EyeView'
 import { askReading } from './readAsked'
 import { ReceptionSpots } from './ReceptionSpotsView'
 import { ServeCodes, type OnFix } from './ServeCodes'
 import { SetTempo } from './SetTempoView'
 
 // 「トラッキング」, opened from the top bar in place of the workspace: what is read from the video, skill by skill,
-// checked against it and written back over the scout's codes. アタック is still to come.
+// checked against it and written back over the scout's codes. アタックの目線 makes a video of what the hitter saw instead.
 
 const TABS = ['serve', 'reception', 'set', 'attack', 'block'] as const
 type Tab = (typeof TABS)[number]
-const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタック', block: 'ブロック' }
+const NAMES: Record<Tab, string> = { serve: 'サーブ', reception: 'レセプション', set: 'セット', attack: 'アタックの目線', block: 'ブロック' }
 
 export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, onPick, onFix }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>
@@ -32,7 +33,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
   useEffect(() => {
     const no = () => false
     void Promise.all([window.api.receptionAvailable().catch(no), window.api.setTempoAvailable().catch(no), window.api.blockSpotsAvailable().catch(no)])
-      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block }))
+      .then(([reception, set, block]) => setHas({ serve: reception, reception, set, block, attack: true }))
   }, [])
   const [asked, setTab] = useState<Tab>('set')
   const tab = has?.[asked] ? asked : TABS.find(x => has?.[x])
@@ -59,7 +60,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
         <div className="stage-tabs analysis-tabs" role="tablist">
           {TABS.map(x => (
             <button key={x} role="tab" aria-selected={x === tab} className={x === tab ? 'on' : ''} disabled={!has?.[x]} onClick={() => setTab(x)}
-              title={x === 'attack' ? t('準備中です') : has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
+              title={has && !has[x] ? t('このパソコンでは使えません') : undefined}>{t(NAMES[x])}</button>
           ))}
         </div>
         <span className="spacer" />
@@ -73,6 +74,7 @@ export function TrackingPage({ matches, dvws, ourCodes, roles, first, onClose, o
           : has && !tab ? <p className="muted">{t('このパソコンでは使えません')}</p>
           : tab === 'set' ? <SetTempo key={m.id} m={m} match={match} onPick={onPick} onFix={onFix} />
           : tab === 'serve' ? <ServeCodes key={m.id} m={m} match={match} onFix={onFix} />
+          : tab === 'attack' ? <Eye key={m.id} m={m} match={match} roles={roles} />
           : tab === 'block' ? <BlockSpots key={m.id} m={m} match={match} roles={roles} onPick={onPick} />
           : tab === 'reception' ? (ours.length ? <ReceptionSpots list={ours} matches={matches} roles={roles} /> : <p className="muted">{t('設定で対象チームを決めると、その試合のレセプションを読み取れます')}</p>)
           : null}

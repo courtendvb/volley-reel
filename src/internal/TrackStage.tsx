@@ -5,6 +5,7 @@ import { formatTime } from '../renderer/src/format'
 import { floorAt, homography, project, type Pt } from '../shared/courtGeometry'
 import { t } from '../shared/i18n'
 import type { Match } from '../shared/types'
+import { DrawBoard, type Drawn } from './DrawBoard'
 import { floorOfSpot, spotOnHalf, zoneOfSpot, type Spot } from './setPlace.ts'
 
 // 「トラッキング」: what its tabs share: the picked play's moment in the video with the court over it, the small court,
@@ -34,9 +35,9 @@ export function useKeys(keys: Record<string, () => void>) {
 // play: which one is shown. from, to: the seconds played round it. ball: where it is at the moment, 0..1 of the picture.
 // marks: its other moments, to go to; onNow: told the time on screen.
 export interface Moment { label: string; time: number; now: boolean; go: () => void }
-export function TrackVideo({ match, play, moment, from, to, near, spot, ball, says, moments, onSpot, onNow }: {
+export function TrackVideo({ match, play, moment, from, to, near, spot, ball, says, moments, onSpot, onNow, drawn }: {
   match: Match; play: string; moment: number; from: number; to: number; near: boolean; spot: Spot | null; ball?: Pt
-  says: { play: string }; moments: Moment[]; onSpot: (s: Spot) => void; onNow?: (time: number) => void
+  says: { play: string }; moments: Moment[]; onSpot: (s: Spot) => void; onNow?: (time: number) => void; drawn: Drawn // drawn: for 図を描く
 }) {
   const video = useRef<HTMLVideoElement>(null)
   const until = useRef<number | null>(null) // playing round the moment: where it stops
@@ -92,6 +93,7 @@ export function TrackVideo({ match, play, moment, from, to, near, spot, ball, sa
         <button onClick={() => step(-1)} title={t('1フレーム戻る (←)')} aria-label={t('1フレーム戻る (←)')}><UiIcon name="stepBack" /></button>
         <button onClick={() => step(1)} title={t('1フレーム進む (→)')} aria-label={t('1フレーム進む (→)')}><UiIcon name="stepForward" /></button>
         {moments.map(o => <button key={o.label} disabled={o.now && paused && Math.abs(now - o.time) < FRAME} onClick={() => { o.go(); seek(o.time) }}>{o.label}</button>)}
+        <DrawBoard match={match} drawn={drawn} time={() => { video.current?.pause(); return video.current?.currentTime ?? moment }} />
         <span className="time">{formatTime(now, true)}</span>
       </div>
     </div>

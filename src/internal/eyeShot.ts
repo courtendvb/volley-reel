@@ -191,6 +191,9 @@ export function vivid(hex: string): string {
   return `#${c.map(v => Math.round(keep + (v - low) / (top - low) * (to - keep)).toString(16).padStart(2, '0')).join('')}`
 }
 
+// A shirt as found (Spotted), as it is drawn: a little lighter, as the scene has its own light.
+export const shirtHex = (c: number[]): string => vivid(`#${[2, 1, 0].map(i => Math.min(245, Math.round(c[i] * 1.15 + 4)).toString(16).padStart(2, '0')).join('')}`)
+
 // Null when the court's corners or the marks don't give a scene.
 export function eyeScene(o: ShotInput): EyeScene | null {
   const cam = matchCam(o.corners, o.aspect, o.near)
@@ -224,17 +227,16 @@ export function eyeScene(o: ShotInput): EyeScene | null {
   const found = handPairs(o.hands).map(([a, b]) => take((o.hands[a].x + o.hands[b].x) / 2, (o.hands[a].y + o.hands[b].y) / 2, FOOT_Y, true))
   // Everybody else, followed through the frames round the hit.
   const taken = [me, ...found].flatMap(p => (p ? [p.box] : [])), court = o.around ? courtAt({ ...o.around, cam, aspect: o.aspect, taken, far: 6 - hands.length, own: 5 }) : null
-  const bright = (c: number[]) => `#${[2, 1, 0].map(i => Math.min(245, Math.round(c[i] * 1.15 + 4)).toString(16).padStart(2, '0')).join('')}` // the scene has its own light
   // The teams' colours from those standing clear: at the net one is taken for another in front. Neither a hitter nor a blocker is the libero.
   const kit = (list: Placed[], shirt: number[] | null, net: (Seen | null)[], or: [string, string]): [string, string] => {
     const worn = list.filter(p => !p.libero).flatMap(p => o.people.filter(q => p.box && String(q.box) === String(p.box))), all = worn.length > 1 ? worn : [...worn, ...net.filter(p => !!p)]
-    return [shirt ? vivid(bright(shirt)) : teamColour(all.map(p => p.shirt), or[0]), teamColour(all.map(p => p.shorts), or[1])]
+    return [shirt ? shirtHex(shirt) : teamColour(all.map(p => p.shirt), or[0]), teamColour(all.map(p => p.shorts), or[1])]
   }
   const their = kit(court?.far ?? [], court?.colors.far ?? null, found, ['#D98A35', '#C87C2E']), own = kit(court?.own ?? [], court?.colors.own ?? null, [me], ['#E9EEF2', '#C6CDD3'])
   const stand = (p: Placed, side: 1 | -1, [shirt, shorts]: [string, string]) => {
     const worn = p.box && o.people.find(q => String(q.box) === String(p.box))
     const ready = side > 0 ? 0 : p.foot[1] > 7.6 ? READY * 0.6 : READY // those who defend wait for the ball, by the net less low
-    return p.libero ? standing(p, ball, side, vivid(bright(p.color)), worn ? vivid(worn.shorts) : shorts, ready) : standing(p, ball, side, shirt, shorts, ready)
+    return p.libero ? standing(p, ball, side, shirtHex(p.color), worn ? vivid(worn.shorts) : shorts, ready) : standing(p, ball, side, shirt, shorts, ready)
   }
 
   // The head is beside the hitting arm.

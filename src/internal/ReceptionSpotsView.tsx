@@ -1,8 +1,11 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
+import { UiIcon } from '../renderer/src/components/UiIcon'
 import { t } from '../shared/i18n'
 import type { ReportMatch } from '../shared/report'
 import type { Match, PlayerRole } from '../shared/types'
+import { BoardWay, teamOf } from './DrawBoard'
 import { formation, pendingReceptions, receptionTargets, settle, SLOTS, type ServeTarget, type Three } from './receptionSpots.ts'
+import { PASSERS_VIEW, passerDolls } from './toBoard.ts'
 import { SLOT_COLORS } from './trackMarks.ts'
 import { useReceptionFixes } from './useReceptionFixes.ts'
 import { useReceptionRows, useReceptionView } from './useReceptionSpots.ts'
@@ -63,7 +66,7 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
       {all.length > 0 && (
         <>
           <div className="reception-spots-grid">
-            {ROTATIONS.map(z => <Rotation key={z} title={`S${z}`} list={all.filter(o => o.k.rotation === z)} />)}
+            {ROTATIONS.map(z => <Rotation key={z} title={`S${z}`} list={all.filter(o => o.k.rotation === z)} team={teamOf(list[0])} matches={ids} />)}
           </div>
           <p className="hint">{t('大きい丸は中央値、小さい点は1本ごと。どの選手がアウトサイドかは、映像の背番号ではなくスカウトと立ち位置から当てはめています。')} {t('映像の点線と「?」の円は、検出できず同じローテーションの他のサーブから推定した位置です。')}</p>
         </>
@@ -72,8 +75,8 @@ export function ReceptionSpots({ list, matches, roles }: { list: ReportMatch[]; 
   )
 }
 
-function Rotation({ title, list }: { title: string; list: { k: ServeTarget; three: Three }[] }) {
-  const f = formation(list)
+function Rotation({ title, list, team, matches }: { title: string; list: { k: ServeTarget; three: Three }[]; team: string; matches: string[] }) {
+  const f = formation(list), go = useContext(BoardWay)
   return (
     <figure>
       <figcaption><strong>{title}</strong> {t('{0}本', list.length)}{f && <> ・ {t('間隔')} {f.gaps.map(g => `${g.toFixed(1)}m`).join(' / ')}</>}</figcaption>
@@ -92,6 +95,8 @@ function Rotation({ title, list }: { title: string; list: { k: ServeTarget; thre
           </g>
         ))}
       </svg>
+      {f && go && <button className="to-board" title={t('この3人をマネキンで置いて、図を描く画面を開きます')}
+        onClick={() => go({ title: `${t('レセプション')} ${title}（${f.order.map(s => f.numbers[s]).join('・')}）`, team, matches, list: passerDolls(f), view: PASSERS_VIEW })}><UiIcon name="doll" />{t('図を描く')}</button>}
     </figure>
   )
 }

@@ -25,6 +25,10 @@ export interface SetCounts {
   rots: Record<number, Record<string, SetDist>> // by the rotation (the setter's place, 1–6), then the pass
 }
 
+// The setter a part shows: the one chosen, by player key (null: no sets of theirs here), or whoever set most.
+export const setterOf = (sets: SetCounts[], chosen?: string): SetCounts | null =>
+  (chosen ? sets.find(s => s.key === chosen) : [...sets].sort((a, b) => b.total.n - a.total.n)[0]) ?? null
+
 // Everyone of the team (by its code) who set in the reception phase over these matches, by player key.
 export function setCounts(dvws: ParsedDVW[], code: string, roles: Record<string, PlayerRole> = {}): SetCounts[] {
   const by = new Map<string, SetCounts>()

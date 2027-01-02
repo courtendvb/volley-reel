@@ -15,6 +15,7 @@ import { serveEfficiency, type Server } from './serveTable'
 import { splitLabel, splitServer } from './serveSplit'
 import { RECENT, type TeamSummary } from './teamSummary'
 import { GRADES, percent, recAttackReport, rotationReport, sideOutReport, type AttackCount, type Grade } from './analysis'
+import { isTactic, tacticTable, tacticTitles } from './reportTactics'
 import type { ReportMatch } from './report'
 import type { PartData } from './reportScopedData'
 import { t } from './i18n'
@@ -69,7 +70,7 @@ const family = (name: string) => name.split(' ').slice(-1)[0]
 const cell = (b: Block, inner: string, kind = '', column = `span ${b.width}`, key = b.id) => `<div data-ink="${esc(key)}" class="cell ${kind}${b.fontSize ? ' sized' : ''}${b.ruled ? ' ruled' : ''}${b.align ? ` align-${b.align}` : ''}" style="grid-column: ${column}${b.fontSize ? `; font-size: ${b.fontSize}px` : ''}${b.font ? `; font-family: ${esc(FONTS[b.font])}` : ''}">${inner}</div>`
 const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}</b></div>` : '')
 // What a part is headed with when it is given no title. sets has its own heading; the charts and tables that stand empty need one.
-const TITLES: Partial<Record<BlockType, string>> = { lineup: 'Starting lineup', playerSummary: 'Player summary', reception: 'Reception', serveTable: 'Serve', attackTable: 'Attack', rotationTable: 'By rotation', recAttack: 'Attack after reception', sideOut: 'Side-out and break point', rotationSets: 'Set distribution by rotation', trend: 'Match by match', attackPie: 'Attack distribution', attackCombos: 'Attack by combination', insights: 'Insights', setPlaces: 'Set places by rotation', versus: 'Team vs opponents', pointShare: 'Points won and lost', scoreFlow: 'Score by set', lateGame: 'From 20 points', sets: 'Set distribution', attack: 'Attack', serve: 'Serve' }
+const TITLES: Partial<Record<BlockType, string>> = { ...tacticTitles, lineup: 'Starting lineup', playerSummary: 'Player summary', reception: 'Reception', serveTable: 'Serve', attackTable: 'Attack', rotationTable: 'By rotation', recAttack: 'Attack after reception', sideOut: 'Side-out and break point', rotationSets: 'Set distribution by rotation', trend: 'Match by match', attackPie: 'Attack distribution', attackCombos: 'Attack by combination', insights: 'Insights', setPlaces: 'Set places by rotation', versus: 'Team vs opponents', pointShare: 'Points won and lost', scoreFlow: 'Score by set', lateGame: 'From 20 points', sets: 'Set distribution', attack: 'Attack', serve: 'Serve' }
 const NO_PLAYS = 'No plays match these conditions'
 const nameOf = (b: Block) => b.title ?? TITLES[b.type] ?? ''
 // A comment as written, in its row's look.
@@ -232,6 +233,15 @@ const SERVES: TableColumn<Server, ServeColumn>[] = (() => {
   ]
 })()
 
+// Compare the rounded value shown in the cell, in percentage points for rates.
+export function colorCell(html: string, rule: NonNullable<Block['colors']>[number] | undefined): string {
+  if (!rule) return html
+  const match = /^<td[^>]*>(-?\d+(?:\.\d+)?)%?<\/td>$/.exec(html)
+  if (!match || (rule.below ? Number(match[1]) > rule.threshold : Number(match[1]) < rule.threshold)) return html
+  const style = rule.red ? 'background:#ffe4e6;color:#9f1239' : 'background:#d1fae5;color:#065f46'
+  return html.replace('<td', '<td style="' + style + ';font-weight:700"')
+}
+
 // One row per player, under the columns that are turned on.
 function playerTable<T extends { jersey: number; name: string }, C extends Column>(columns: TableColumn<T, C>[], everyone: T[], all: number, b: Block): string {
   const { hide = [], points } = b, list = everyone.slice(0, b.top ?? defaultTop(b.type)) // the lists come with most first
@@ -242,7 +252,7 @@ function playerTable<T extends { jersey: number; name: string }, C extends Colum
     return cols[i - 1]?.group === c.group ? '' : `<th colspan="${cols.filter(x => x.group === c.group).length}">${c.group}</th>`
   }).join('')
   return `<table class="rec"><tr><th${tall}>Player</th>${top}</tr>` + (tall ? `<tr>${cols.filter(c => c.group).map(c => `<th>${c.head}</th>`).join('')}</tr>` : '')
-    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => c.cell(r, all, points)).join('')}</tr>`).join('')
+    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => colorCell(c.cell(r, all, points), b.colors?.find(rule => rule.column === c.id))).join('')}</tr>`).join('')
     + '</table>'
 }
 
@@ -333,6 +343,7 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + (b.plain ? basics(summary) : `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`))
   if (b.type === 'lineup') return cell(b, title(nameOf(b)) + lineupOnCourt(lineup, b.width >= 2))
+  if (isTactic(b.type)) return cell(b, title(nameOf(b)) + tacticTable(b.type, x.matches ?? [], b.top ?? defaultTop(b.type)))
   if (b.type === 'playerSummary') return cell(b, title(nameOf(b)) + playerTable(SUMMARY, playerSummaries(attackers, servers, receivers), 0, b))
   if (b.type === 'reception') return cell(b, title(nameOf(b)) + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
   if (b.type === 'serveTable') return cell(b, title(nameOf(b)) + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))
@@ -442,29 +453,44 @@ export function customReportHtml(x: CustomReportInput): string {
   const when = dates.length ? (dates.length === 1 ? dateOf(dates[0]) : `${dateOf(dates[0])} – ${dateOf(dates[dates.length - 1])}`) : ''
   const header = `<header><div class="logo">${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="team"><h1>${esc(team.name)}</h1><div class="sub">Scouting report · ${matches} ${matches === 1 ? 'match' : 'matches'}${when ? ` · ${when}` : ''}</div></div></header>`
   const pages = template.pages.map((blocks, k) => {
-    const has = (type: Block['type']) => blocks.some(b => b.type === type)
-    const shows = (c: ReceptionColumn) => blocks.some(b => b.type === 'reception' && !b.hide?.includes(c))
-    const foot = [
-      has('basic') ? 'Court: the usual starting six, turned so the setter is in Zone1 · %: the share of the rallies on court (liberos: sets played) · Side-out / Break: rallies won when the other team / the team served' : '',
-      shows('own') || shows('other') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception' : '',
-      has('attackTable') ? 'Attack Eff. = (# − = − /) ÷ attacks · After reception: the team’s first attack after receiving; Transition: every other attack' : '',
-      has('serveTable') ? 'Serve Eff. = (# − =) ÷ serves · Spin%: spin serves ÷ serves · Opp. #+%: the other team’s # and + passes of those they received · BP%: rallies the serving team won · BP/turn: points won each time the player went back to serve, on average' : '',
-      shows('share') ? 'Share: of the team’s receptions' : '',
-      ...blocks.filter(b => b.type === 'reception' && !b.hide?.includes('score')).slice(0, 1)
-        .map(b => `Score: average of ${PASS_GRADES.map(g => `${g} ${b.points?.[g] ?? GRADE_POINTS[g]}`).join(', ')}`),
-      shows('so') ? 'Team SO%: receptions whose rally the team won' : '',
-      shows('fbso') ? 'Team FBSO: receptions where the team’s first attack was a kill' : '',
-      has('attackCombos') ? 'Combination: the attack code’s combination (7th and 8th characters) · Eff. = (# − = − /) ÷ attacks' : '',
-      has('pointShare') ? 'Points: a rally won by the team’s attack, block or ace, else by the other team’s error or fault' : '',
-      has('lateGame') ? 'From 20 points: rallies with either team on 20 or more before them (fifth set: 10)' : '',
-      has('versus') ? 'Team vs opponents: both teams over the same matches' : '',
-    ].filter(Boolean).join(' · ')
-    return `<div class="page">${k ? '' : header}<div class="grid">${blocks.map(b => inked(scopedCells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer></div>`
+    const notes = new Map<string, string[]>()
+    const notesFor = (blocks: Block[]) => {
+      const has = (type: Block['type']) => blocks.some(b => b.type === type)
+      const shows = (c: ReceptionColumn) => blocks.some(b => b.type === 'reception' && !b.hide?.includes(c))
+      return [
+        has('basic') ? 'Court: the usual starting six, turned so the setter is in Zone1 · %: the share of the rallies on court (liberos: sets played) · Side-out / Break: rallies won when the other team / the team served' : '',
+        shows('own') || shows('other') ? 'Eff. = (# − = − /) ÷ attacks, of each player’s first attacks after reception' : '',
+        has('attackTable') ? 'Attack Eff. = (# − = − /) ÷ attacks · After reception: the team’s first attack after receiving; Transition: every other attack' : '',
+        has('serveTable') ? 'Serve Eff. = (# − =) ÷ serves · Spin%: spin serves ÷ serves · Opp. #+%: the other team’s # and + passes of those they received · BP%: rallies the serving team won · BP/turn: points won each time the player went back to serve, on average' : '',
+        shows('share') ? 'Share: of the team’s receptions' : '',
+        ...blocks.filter(b => b.type === 'reception' && !b.hide?.includes('score')).slice(0, 1)
+          .map(b => `Score: average of ${PASS_GRADES.map(g => `${g} ${b.points?.[g] ?? GRADE_POINTS[g]}`).join(', ')}`),
+        shows('so') ? 'Team SO%: receptions whose rally the team won' : '',
+        shows('fbso') ? 'Team FBSO: receptions where the team’s first attack was a kill' : '',
+        has('attackCombos') ? 'Combination: the attack code’s combination (7th and 8th characters) · Eff. = (# − = − /) ÷ attacks' : '',
+        has('pointShare') ? 'Points: a rally won by the team’s attack, block or ace, else by the other team’s error or fault' : '',
+        has('lateGame') ? 'From 20 points: rallies with either team on 20 or more before them (fifth set: 10)' : '',
+        has('versus') ? 'Team vs opponents: both teams over the same matches' : '',
+      ].filter(Boolean)
+    }
+    for (const block of blocks) for (const note of notesFor([block])) {
+      notes.set(note, [...(notes.get(note) ?? []), block.id])
+    }
+    const foot = [...notes].map(([note, ids]) => '<span data-note-for="' + esc(ids.join(' ')) + '">' + esc(note) + '</span>').join('')
+    const topLine = template.headerText ? '<div class="paper-heading">' + esc(template.headerText) + '</div>' : ''
+    const bottomLine = template.footerText || template.numbered ? '<div class="paper-footer"><span>' + esc(template.footerText ?? '') + '</span>' + (template.numbered ? '<b data-page-number>1 / 1</b>' : '') + '</div>' : ''
+    return `<div class="page">${topLine}${k ? '' : header}<div class="grid">${blocks.map(b => inked(scopedCells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer>${bottomLine}</div>`
   })
   return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${PARTS_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}${template.head ? headColor(template.head) : ''}</style></head><body>${pages.join('')}</body></html>`
 }
 
 export const REPORT_CSS = `
+footer [data-note-for] + [data-note-for]::before { content: ' · '; }
+footer { flex: none; }
+.paper-heading, .paper-footer { flex: none; font-size: 10px; overflow-wrap: anywhere; white-space: pre-wrap; color: #334155; }
+.paper-heading { font-weight: 700; padding-bottom: 1mm; border-bottom: 1px solid #94a3b8; }
+.paper-footer { display: flex; justify-content: space-between; gap: 3mm; padding-top: 1mm; border-top: 1px solid #94a3b8; }
+.paper-footer b { white-space: nowrap; }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
 .cell { min-width: 0; position: relative; }
 .part-scope { font-size: 9px; color: #475569; margin-bottom: 1mm; overflow-wrap: anywhere; }

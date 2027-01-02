@@ -12,7 +12,8 @@ import { GRADES, type Grade } from './receptionTable'
 import { DEFAULT_LAYOUTS, isAttackSlot, type ChartSlot } from './sheetSlots'
 import { COURT_ANGLES, COURT_PAINTS, COURT_RANGES, COURT_TURNS, courtViewOf, type CourtAngle, type CourtPaint, type CourtRange, type CourtTurn } from './reportBoard'
 
-export const BLOCK_TYPES = ['heading', 'basic', 'lineup', 'photo', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
+import { TACTICS, isTactic } from './reportTactics'
+export const BLOCK_TYPES = [...TACTICS, 'heading', 'basic', 'lineup', 'photo', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'text', 'memo', 'image', 'board', 'divider', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'scoreFlow', 'lateGame', 'playerCard', 'qr', 'video'] as const
 export type BlockType = typeof BLOCK_TYPES[number]
 // The parts as the 「＋ 部品」 list shows them, under headings: every type once.
 export const PART_GROUPS = [
@@ -21,7 +22,7 @@ export const PART_GROUPS = [
   { id: 'tables', types: ['playerSummary', 'reception', 'attackTable', 'serveTable'] },
   { id: 'charts', types: ['attack', 'serve', 'board'] },
   { id: 'sets', types: ['sets', 'rotationSets', 'setPlaces', 'attackPie'] },
-  { id: 'analysis', types: ['rotationTable', 'recAttack', 'sideOut', 'attackCombos', 'lateGame', 'versus', 'insights'] },
+  { id: 'analysis', types: [...TACTICS, 'rotationTable', 'recAttack', 'sideOut', 'attackCombos', 'lateGame', 'versus', 'insights'] },
   { id: 'graphs', types: ['trend', 'pointShare', 'scoreFlow'] },
   { id: 'links', types: ['video', 'qr'] },
 ] as const satisfies readonly { id: string; types: readonly BlockType[] }[]
@@ -121,17 +122,28 @@ export type SetPass = typeof SET_PASSES[number]
 export const pickSetter = (type: BlockType) => type === 'sets' || type === 'rotationSets' || type === 'setPlaces'
 // The analysis parts (the 分析 window's numbers) are tables too, each of its own width: by rotation a
 // quarter, the attack after each reception and side-out and break match by match the whole page.
-export const isTable = (type: BlockType) => type === 'playerSummary' || type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut' || type === 'attackCombos' || type === 'setPlaces' || type === 'scoreFlow'
+export const isTable = (type: BlockType) => isTactic(type) || type === 'playerSummary' || type === 'reception' || type === 'attackTable' || type === 'serveTable' || type === 'sets' || type === 'rotationSets' || type === 'rotationTable' || type === 'recAttack' || type === 'sideOut' || type === 'attackCombos' || type === 'setPlaces' || type === 'scoreFlow'
 // The widths a part can be given; none for those always the page's width. A rotation table reads at half too.
 // The graphs: the trend reads at half the page and across it, the ring at a quarter and a half.
 // The newer parts: the habits, the team against its opponents, the points, the late game and a player's card at half the page
 // or across it; a QR code at a quarter or a half.
 export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotationSets' || type === 'trend' || type === 'insights' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' ? [2, 4] : type === 'attackPie' || type === 'lineup' || type === 'qr' ? [1, 2] : type === 'photo' ? [1] : type === 'attack' || type === 'divider' || isTable(type) ? [] : WIDTHS)
 // The parts with a number of rows to show (the most first): the players' tables, the combinations, the habits.
-export const hasTop = (type: BlockType) => columnsOf(type).length > 0 || type === 'attackCombos' || type === 'insights'
+export const hasTop = (type: BlockType) => isTactic(type) || columnsOf(type).length > 0 || type === 'attackCombos' || type === 'insights'
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : type === 'playerSummary' ? SUMMARY_COLUMNS : [])
 
+export interface ColorRule { column: Column; threshold: number; below: boolean; red: boolean }
+
+export function readFavorites(value: unknown): Block[] {
+  return Array.isArray(value) ? value.map(readBlock).filter(b => b !== null) : []
+}
+
+export function reusePart(block: Block): Block {
+  return { ...structuredClone(block), id: newId() }
+}
+
 export interface Block {
+  colors?: ColorRule[]
   id: string; type: BlockType; width: Width
   scope?: PartScope
   title?: string // a heading's words, a text's or memo's or picture's caption
@@ -164,7 +176,7 @@ export interface Block {
 // lineup: the lineup circles' colours (#rrggbb): the players (none: the team's colour, else dark), the setter and the liberos.
 export const LINEUP_ROLES = ['player', 'setter', 'libero'] as const
 export type LineupColors = Partial<Record<typeof LINEUP_ROLES[number], string>>
-export interface ReportTemplate { id: string; name: string; font?: FontId; head?: string; lineup?: LineupColors; pages: Block[][] }
+export interface ReportTemplate { headerText?: string; footerText?: string; numbered?: boolean; id: string; name: string; font?: FontId; head?: string; lineup?: LineupColors; pages: Block[][] }
 export const HEAD_COLOR = '#E2E8F0'
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`). A photo or
@@ -172,9 +184,9 @@ export const isHexColor = (v: unknown): v is string => typeof v === 'string' && 
 export type ReportContent = Record<string, string>
 export type ReportContents = Record<string, ReportContent> // by contentKey
 export const contentKey = (templateId: string, team: string) => `${templateId}|${team.toUpperCase()}`
-export const MAX_PAGES = 4
+export const MAX_PAGES = 20
 export const MAX_TOP = 99
-export const defaultTop = (type: BlockType) => (type === 'playerSummary' ? 12 : type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
+export const defaultTop = (type: BlockType) => (isTactic(type) ? 15 : type === 'playerSummary' ? 12 : type === 'reception' ? 4 : type === 'attackCombos' ? 8 : type === 'insights' ? 5 : 6)
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const defaultBlockWidth = (type: BlockType): Width => type === 'serve' || type === 'rotationTable' || type === 'attackPie' || type === 'photo' || type === 'qr' ? 1 : type === 'lineup' ? 2 : type === 'text' || type === 'memo' || type === 'image' || type === 'board' || type === 'versus' || type === 'pointShare' || type === 'lateGame' || type === 'playerCard' || type === 'video' ? 2 : 4
@@ -207,7 +219,7 @@ export const DEFAULT_TEMPLATE: ReportTemplate = {
   ],
 }
 
-const text = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
+const text = (v: unknown, max?: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
 const fontOf = (v: unknown) => (typeof v === 'string' && v && Object.keys(FONTS).includes(v) ? v as FontId : undefined)
 const within = (v: unknown, r: { min: number; max: number }) => (typeof v === 'number' && Number.isFinite(v) && v >= r.min && v <= r.max ? v : undefined)
 function readBlock(v: unknown): Block | null {
@@ -219,15 +231,19 @@ function readBlock(v: unknown): Block | null {
   const attack = b.type === 'attack', old = (v as { slot?: unknown }).slot
   const known = (s: unknown): s is ChartSlot => typeof s === 'string' && (s === EVERY_ATTACK || isAttackSlot(s))
   const slots = attack ? [...new Set((Array.isArray(b.slots) ? b.slots : [old]).filter(known))].slice(0, 40) : []
-  let keys = (attack || b.type === 'serve') && Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && !!k).slice(0, 40) : []
+  let keys = (attack || b.type === 'serve') && Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && !!k) : []
   if ((attack || b.type === 'serve') && who?.startsWith(WHO_PLAYER)) { keys = [who.slice(WHO_PLAYER.length)]; who = PICKED }
   if (attack && who !== PICKED) who = BY_POSITION
-  const title = text(b.title, 120)
+  const title = text(b.title)
   const points: Partial<Record<Grade, number>> = {}
   if (b.type === 'reception') for (const g of GRADES) {
     const v: unknown = b.points?.[g]
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) points[g] = v
   }
+  const colors = columnsOf(b.type!).flatMap(column => {
+    const rule = Array.isArray(b.colors) && b.colors.find(r => r?.column === column)
+    return rule && Number.isFinite(rule.threshold) ? [{ column, threshold: rule.threshold, below: rule.below === true, red: rule.red === true }] : []
+  })
   const hide = Array.isArray(b.hide) ? columnsOf(b.type!).filter(c => b.hide!.includes(c)) : []
   const top = hasTop(b.type!) && Number.isInteger(b.top) && b.top! > 0 && b.top! <= MAX_TOP ? b.top : undefined
   const lines = b.type === 'trend' && Array.isArray(b.lines) ? TREND_LINES.filter(l => b.lines!.includes(l)) : []
@@ -250,7 +266,7 @@ function readBlock(v: unknown): Block | null {
   const scope = readPartScope(b.scope, b.type!)
   const serveSplit = b.type === 'serve' ? readSplit(b.serveSplit) : undefined
   return {
-    ...(scope ? { scope } : {}),
+    ...(colors.length ? { colors } : {}), ...(scope ? { scope } : {}),
     ...(serveSplit ? { serveSplit } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
     ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && COURT_PAINTS.includes(b.paint!) ? { paint: b.paint } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
@@ -272,7 +288,7 @@ export function readTemplates(v: unknown): ReportTemplate[] {
     const r = (x ?? {}) as Partial<ReportTemplate>
     if (!text(r.id, 40) || !Array.isArray(r.pages)) return []
     const pages = r.pages.slice(0, MAX_PAGES).map(p => (Array.isArray(p) ? p.map(readBlock).filter(b => b !== null) : []))
-    return [{ id: r.id!, name: text(r.name, 80) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), ...(lineupColors(r.lineup) ? { lineup: lineupColors(r.lineup) } : {}), pages: pages.length ? pages : [[]] }]
+    return [{ ...(text(r.headerText) ? { headerText: r.headerText } : {}), ...(text(r.footerText) ? { footerText: r.footerText } : {}), ...(r.numbered === true ? { numbered: true } : {}), id: r.id!, name: text(r.name) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), ...(lineupColors(r.lineup) ? { lineup: lineupColors(r.lineup) } : {}), pages: pages.length ? pages : [[]] }]
   })
 }
 
@@ -289,7 +305,29 @@ export function readContents(v: unknown): ReportContents | undefined {
 
 // A report kept as it was made, in the project: its own copy of the form and of what was written, and
 // what its numbers are worked out from. Later changes to the forms leave it alone.
+export const VERSION_LIMIT = 20
+export interface ReportVersion {
+  at: number
+  template?: ReportTemplate
+  previous: ReportContent
+  added: string[]
+}
+
+function readVersions(value: unknown, id: string): ReportVersion[] {
+  if (!Array.isArray(value)) return []
+  const versions: ReportVersion[] = []
+  for (const v of value.slice(0, VERSION_LIMIT)) {
+    if (!Number.isFinite(v?.at) || !Array.isArray(v.added) || !v.previous || typeof v.previous !== 'object') break
+    const template = v.template ? readTemplates([{ ...v.template, id }])[0] : undefined
+    if (v.template && !template) break
+    versions.push({ at: v.at, ...(template ? { template } : {}), previous: readContents({ c: v.previous })?.c ?? {}, added: v.added.filter((k: unknown) => typeof k === 'string') })
+  }
+  return versions
+}
+
 export interface SavedReport {
+  folder?: string
+  versions?: ReportVersion[]
   id: string; name: string; savedAt: string // YYYY-MM-DD
   template: ReportTemplate // its id is the report's
   content: ReportContent
@@ -299,6 +337,19 @@ export interface SavedReport {
   roles: Record<string, PlayerRole> // the team's positions as they were
   view: { look: Record<string, unknown>; attackView: 'coords' | 'fan'; photos: boolean } // how the courts are drawn
 }
+export function withoutTemplateContent(content: ReportContents, id: string): ReportContents {
+  return Object.fromEntries(Object.entries(content).filter(([key]) => !key.startsWith(id + '|')))
+}
+
+export function searchReports(list: SavedReport[], query: string): SavedReport[] {
+  const normalize = (s: string) => s.normalize('NFKC').toLowerCase()
+  const terms = normalize(query).trim().split(/\s+/)
+  return list.filter(report => {
+    const fields = normalize([report.name, report.team, report.savedAt, report.folder ?? ''].join(' '))
+    return terms.every(term => fields.includes(term))
+  })
+}
+
 export const MAX_SAVED = 200
 
 export function readSavedReports(v: unknown): SavedReport[] | undefined {
@@ -306,9 +357,11 @@ export function readSavedReports(v: unknown): SavedReport[] | undefined {
   const out = v.slice(0, MAX_SAVED).flatMap(x => {
     const r = (x ?? {}) as Partial<SavedReport>
     const template = readTemplates([{ ...r.template, id: r.id }])[0]
-    const team = text(r.team, 40), name = text(r.name, 80)
+    const team = text(r.team, 40), name = text(r.name)
     if (!template || !team || !name) return []
+    const versions = readVersions(r.versions, template.id)
     return [{
+      ...(versions.length ? { versions } : {}), ...(text(r.folder)?.trim() ? { folder: r.folder!.trim() } : {}),
       id: template.id, name, savedAt: text(r.savedAt, 10) ?? '', template, team,
       content: readContents({ c: r.content })?.c ?? {},
       matches: Array.isArray(r.matches) ? r.matches.filter(m => typeof m === 'string') : [],

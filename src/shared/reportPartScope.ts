@@ -1,5 +1,6 @@
 // A part may narrow the report's selected matches, never widen them. Relative filters belong to
 // the reusable template; exact match IDs belong to the current opponent's written content.
+import { TACTICS } from './reportTactics'
 import type { Block, BlockType, ReportContent } from './customReport'
 import { isGrade, rallyFacts, type Grade } from './analysis'
 import type { ReportMatch } from './report'
@@ -7,7 +8,7 @@ import { dateOf } from './serveScoutHtml'
 import { t } from './i18n'
 
 export interface PartScope { recent?: number; rotation?: number; reception?: Grade }
-const MATCH_PARTS: BlockType[] = ['basic', 'lineup', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'lateGame', 'playerCard']
+const MATCH_PARTS: BlockType[] = [...TACTICS, 'basic', 'lineup', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'lateGame', 'playerCard']
 // Full-score or consecutive-rally metrics must never consume a filtered rally sequence.
 const RALLY_PARTS: BlockType[] = ['attackTable', 'attack', 'attackPie', 'attackCombos', 'recAttack', 'sets', 'rotationSets', 'setPlaces']
 export const supportsPartScope = (type: BlockType) => MATCH_PARTS.includes(type)

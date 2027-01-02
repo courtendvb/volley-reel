@@ -8,7 +8,8 @@ import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
-import { FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, pickSetter, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { isTactic } from '../../../shared/reportTactics'
+import { readFavorites, reusePart, searchReports, FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, pickSetter, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
 import { ZoomField } from './ZoomField'
 import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
 import { DOT_SIZE, FAN_CLEAR, type CourtLook } from '../../../shared/serveScoutHtml'
@@ -31,7 +32,7 @@ const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト
 const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
 const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
 const groupNames = (): Record<PartGroup, string> => ({ words: t('文字・画像・区切り'), team: t('チーム'), tables: t('選手の表'), charts: t('図'), sets: t('セット配分'), analysis: t('分析の表'), graphs: t('グラフ'), links: t('動画・リンク') })
-const typeNames = (): Record<BlockType, string> => ({ heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), playerSummary: t('選手のサマリー表'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り'), attackCombos: t('コンビ別のアタック'), insights: t('インサイト（傾向）'), setPlaces: t('ローテ別のセット位置'), versus: t('相手チームとの比較'), pointShare: t('得点・失点の内訳'), scoreFlow: t('セットごとの得点推移'), lateGame: t('20点以降の成績'), playerCard: t('選手カード'), qr: t('QRコード'), video: t('動画の再生ボタン') })
+const typeNames = (): Record<BlockType, string> => ({ serveTargets: t('サーブターゲット分析'), afterFailure: t('セッターの選択傾向'), setRuns: t('同一選手への連続トス'), passDirection: t('レセプション位置別トス配分'), clutchChoices: t('終盤の勝負球'), courseChanges: t('攻撃コースの変化'), heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), playerSummary: t('選手のサマリー表'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り'), attackCombos: t('コンビ別のアタック'), insights: t('インサイト（傾向）'), setPlaces: t('ローテ別のセット位置'), versus: t('相手チームとの比較'), pointShare: t('得点・失点の内訳'), scoreFlow: t('セットごとの得点推移'), lateGame: t('20点以降の成績'), playerCard: t('選手カード'), qr: t('QRコード'), video: t('動画の再生ボタン') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
@@ -57,6 +58,7 @@ async function smallPicture(file: File): Promise<string> {
 }
 
 export interface SavedReports {
+  onFolder: (folder: string) => void; onRestore: (index: number) => void
   list: SavedReport[]; open: string | null; canSave: boolean
   onSave: () => void; onOpen: (id: string) => void; onClose: () => void; onDelete: (id: string) => void
 }
@@ -89,16 +91,33 @@ export function CustomReportEditor({ templates, template, content, players: allP
   onConfirmDelete: (title: string, body: string) => Promise<boolean>
 }) {
   const [error, setError] = useState<string | null>(null)
+  const favoriteKey = 'report.favoriteParts.v1'
+  const [favorites, setFavorites] = useState<Block[]>(() => {
+    try { return readFavorites(JSON.parse(localStorage.getItem(favoriteKey) ?? '[]')) } catch { return [] }
+  })
+  const saveFavorites = (next: Block[]) => {
+    try {
+      localStorage.setItem(favoriteKey, JSON.stringify(next))
+      setFavorites(next)
+    } catch { setError(t('お気に入りを保存できませんでした')) }
+  }
   const [showPresets, setShowPresets] = useState(false)
   const [partPage, setPartPage] = useState<number | null>(null)
   useEffect(() => { setPartPage(null) }, [template.pages, mode])
   // The part being dragged on the page map, and the slot it would go to (none where it would stay put).
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ page: number; slot: number; mark: string | null; after: boolean } | null>(null) // mark: the part the line shows beside
+  const sticky = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const head = sticky.current!
+    const resize = new ResizeObserver(() => { head.parentElement!.style.scrollPaddingTop = (head.offsetHeight + 8) + 'px' })
+    resize.observe(head)
+    return () => resize.disconnect()
+  }, [])
   const inspectorRef = useRef<HTMLElement>(null)
   const menu = useReportMenu()
   // The settings of the part just picked come into view.
-  useEffect(() => { if (focus) inspectorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [focus])
+  useEffect(() => { if (focus && mode === 'build') inspectorRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [focus, mode])
   const put = (next: ReportTemplate) => onEdit({ template: next, content })
   const putPage = (i: number, blocks: Block[]) => put({ ...template, pages: template.pages.map((p, k) => (k === i ? blocks : p)) })
   const write = (key: string, value: string) => {
@@ -124,7 +143,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
     onTemplates([...templates, { ...next, id, name }], id, carry)
   }
   const remove = async () => {
-    if (templates.length < 2 || !await onConfirmDelete(t('ひな形「{0}」を削除しますか？', template.name), t('このひな形は倉庫全体で使われています。保存済みレポートは削除されません。'))) return
+    if (templates.length < 2 || !await onConfirmDelete(t('ひな形「{0}」を削除しますか？', template.name), t('このひな形は倉庫全体で使われています。現在のプロジェクトでこのひな形に書き込んだ内容も全チーム分削除されます。保存済みレポートは削除されません。'))) return
     const rest = templates.filter(x => x.id !== template.id); onTemplates(rest, rest[0].id); onFocus(null)
   }
   const duplicateTemplate = () => {
@@ -142,6 +161,14 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const ids = template.pages[page].map(b => b.id)
     onEdit({ template: { ...template, pages: template.pages.filter((_, i) => i !== page) }, content: withoutReportParts(content, ids) })
     if (focus && ids.includes(focus)) onFocus(null)
+  }
+  const [clipboard, setClipboard] = useState<ReturnType<typeof copyReportParts> | null>(null)
+  const paste = (page: number) => {
+    if (!clipboard) return
+    const copy = copyReportParts(clipboard.pages, clipboard.content, template.pages.flat())
+    const pages = template.pages.map((blocks, i) => i === page ? [...blocks, ...copy.pages[0]] : blocks)
+    onEdit({ template: { ...template, pages }, content: { ...content, ...copy.content } })
+    onFocus(copy.pages[0][0].id)
   }
   const duplicatePart = (page: number, i: number) => {
     const copy = copyReportParts([[template.pages[page][i]]], content, template.pages.flat())
@@ -190,7 +217,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
   </div>
   // The box starts again when what is kept changes (another form, another team).
   const box = (key: string, label: string) => (
-    <textarea key={`${template.id}|${key}|${content[key] ?? ''}`} rows={3} defaultValue={content[key] ?? ''} aria-label={label} placeholder={label} onBlur={e => write(key, e.target.value)} />
+    <textarea data-draft key={`${template.id}|${key}|${content[key] ?? ''}`} rows={3} defaultValue={content[key] ?? ''} aria-label={label} placeholder={label} onBlur={e => write(key, e.target.value)} />
   )
   // How one row's comments are written.
   const rowLook = (key: string) => {
@@ -243,6 +270,9 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const named = chart ? blockPlayers(b, players) : []
     const shown = chart ? drawnPlayers(b, players, content) : []
     const off = (content[offKey(b.id)] ?? '').split(',').filter(Boolean)
+    const signature = (part: Block) => JSON.stringify({ ...part, id: '' })
+    const cleaned = readFavorites([b])[0]
+    const favorite = cleaned && favorites.find(part => signature(part) === signature(cleaned))
     const last = page === template.pages.length - 1 && i === blocks.length - 1
     return (
       <section key={`${b.id}:${history.epoch}`} ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
@@ -250,9 +280,15 @@ export function CustomReportEditor({ templates, template, content, players: allP
           <b className="grow">{typeNames()[b.type]}</b>
           <button className="icon" aria-label={t('上へ')} title={t('上へ')} disabled={page === 0 && i === 0} onClick={() => move(page, i, -1)}>↑</button>
           <button className="icon" aria-label={t('下へ')} title={t('下へ')} disabled={last} onClick={() => move(page, i, 1)}>↓</button>
+          <button onClick={() => setClipboard(copyReportParts([[b]], content, template.pages.flat()))}>{t('部品をコピー')}</button>
           <button onClick={() => duplicatePart(page, i)} title={t('部品を複製')} aria-label={t('部品を複製')}>{t('複製')}</button>
           <button onClick={() => deletePart(page, i)} title={t('削除した部品は元に戻せます')}>{t('削除')}</button>
         </div>
+        <button aria-pressed={!!favorite} onClick={() => saveFavorites(favorite
+          ? favorites.filter(part => part.id !== favorite.id)
+          : [reusePart(cleaned), ...favorites])}>
+          {favorite ? '★ ' + t('お気に入りから外す') : '☆ ' + t('部品の設定をお気に入りに追加')}
+        </button>
         {supportsPartScope(b.type) && <div className="report-part-scope">
           <label className="row"><span>{t('部品の集計対象')}</span>
             <select className="grow" value={exact !== undefined ? 'exact' : String(b.scope?.recent ?? 'all')} onChange={e => setMatchMode(e.target.value)}>
@@ -276,7 +312,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             {widthsOf(b.type).map(w => <button key={w} role="radio" aria-checked={b.width === w} className={b.width === w ? 'on' : ''} onClick={() => putBlock({ width: w as Width })}>{w}/4</button>)}
           </div>
         </div>}
-        {titled(b.type) && <input key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} placeholder={t('題名')} onBlur={e => { if (e.target.value !== (b.title ?? '')) putBlock({ title: e.target.value || undefined }) }} />}
+        {titled(b.type) && <input data-draft key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} placeholder={t('題名')} onBlur={e => { if (e.target.value !== (b.title ?? '')) putBlock({ title: e.target.value || undefined }) }} />}
         {chart && <div className="segmented" role="radiogroup" aria-label={t('載せる選手')}>
           {(['auto', PICKED] as const).map(v => {
             const on = (b.who === PICKED) === (v === PICKED)
@@ -349,7 +385,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
           {matches.map(m => <option key={m.key} value={m.key}>{m.label}{m.name ? ` (${m.name})` : ''}</option>)}
         </select>}
         {(b.type === 'qr' || b.type === 'video') && <>
-          <input key={`${template.id}|${b.id}|${content[b.id] ?? ''}`} type="url" defaultValue={content[b.id] ?? ''} aria-label={t('リンク（URL）')} placeholder="https://youtu.be/..." onBlur={e => write(b.id, e.target.value.trim())} />
+          <input data-draft key={`${template.id}|${b.id}|${content[b.id] ?? ''}`} type="url" defaultValue={content[b.id] ?? ''} aria-label={t('リンク（URL）')} placeholder="https://youtu.be/..." onBlur={e => write(b.id, e.target.value.trim())} />
           {content[b.id] && !webLink(content[b.id]) && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('https:// で始まるリンクを入れてください')}</p>}
           <p className="small muted">{b.type === 'video' ? t('YouTube などのリンクを入れます。PDF ではボタンを押すと開き、紙では QR コードを読み取って開きます') : t('リンクを QR コードにします。紙に印刷してもスマートフォンで開けます')}</p>
         </>}
@@ -424,6 +460,31 @@ export function CustomReportEditor({ templates, template, content, players: allP
                 }} /> {columnName(b.type, c)}</label>)}
               </div>
             </details>
+            <details className="report-colors">
+              <summary>{t('条件付き色分け')} ({b.colors?.length ?? 0})</summary>
+              <p className="hint">{t('表示値で判定します。50% は 50 と入力してください')}</p>
+              {columnsOf(b.type).filter(c => !b.hide?.includes(c)).map(column => {
+                const rule = b.colors?.find(r => r.column === column)
+                const update = (next: typeof rule) => {
+                  const rest = (b.colors ?? []).filter(r => r.column !== column)
+                  putBlock({ colors: next ? [...rest, next] : rest })
+                }
+                const name = columnName(b.type, column)
+                return <div key={column}>
+                  <label className="check"><input type="checkbox" checked={!!rule} onChange={e => update(e.target.checked ? { column, threshold: 50, below: false, red: false } : undefined)} /> {name}</label>
+                  {rule && <div className="row">
+                    <select aria-label={name + ' ≥ / ≤'} value={rule.below ? '≤' : '≥'} onChange={e => update({ ...rule, below: e.target.value === '≤' })}><option>≥</option><option>≤</option></select>
+                    <input data-draft type="number" className="grow" step="any" aria-label={name} defaultValue={rule.threshold} onBlur={e => {
+                      if (Number.isFinite(e.target.valueAsNumber)) update({ ...rule, threshold: e.target.valueAsNumber })
+                      else e.target.value = String(rule.threshold)
+                    }} />
+                    <select aria-label={name + ' ' + t('条件付き色分け')} value={rule.red ? 'red' : 'green'} onChange={e => update({ ...rule, red: e.target.value === 'red' })}>
+                      <option value="green">{t('緑色')}</option><option value="red">{t('赤色')}</option>
+                    </select>
+                  </div>}
+                </div>
+              })}
+            </details>
             {b.type === 'reception' && !b.hide?.includes('score') && <div className="points">
               <span>{t('効果率の点数')}</span>
               {GRADES.map(g => <label key={g}>{g} <input type="number" min={0} max={100} step={0.5} value={b.points?.[g] ?? GRADE_POINTS[g]} onChange={e => {
@@ -434,7 +495,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
               }} /></label>)}
             </div>}
           </>}
-          {(b.type === 'attackCombos' || b.type === 'insights') && <label className="top">
+          {(isTactic(b.type) || b.type === 'attackCombos' || b.type === 'insights') && <label className="top">
             {t('多い順に')}
             <input key={`${template.id}:${b.id}`} type="number" min={1} max={MAX_TOP} defaultValue={b.top ?? defaultTop(b.type)} onChange={e => {
               const n = e.target.valueAsNumber
@@ -572,20 +633,39 @@ export function CustomReportEditor({ templates, template, content, players: allP
   }
 
   const at = template.pages.flatMap((blocks, page) => blocks.map((b, i) => ({ b, page, i }))).find(x => x.b.id === focus)
+  const [query, setQuery] = useState('')
+  const [folder, setFolder] = useState('*')
+  const current = saved.list.find(x => x.id === saved.open)
+  const folders = [...new Set(saved.list.flatMap(x => x.folder ? [x.folder] : []))].sort()
+  const results = searchReports(saved.list, query).filter(x => folder === '*' || (x.folder ?? '') === folder.slice(1))
   const isSaved = !!saved.open
   return (
     <div className="report-editor" onKeyDown={e => {
+      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement && e.target.matches('input[data-draft]')) {
+        e.preventDefault(); e.target.blur(); return
+      }
       if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || (e.target as Element).closest('input, textarea, select, [contenteditable]')) return
       const key = e.key.toLowerCase()
       if (key !== 'z' && key !== 'y') return
       e.preventDefault(); e.stopPropagation()
       if (key === 'y' || e.shiftKey) { if (history.canRedo) history.redo() } else if (history.canUndo) history.undo()
     }}>
-      <div className="report-editor-head">
-        <div className="row">
+      <div className="report-editor-head" ref={sticky}>
+        {saved.list.length > 0 && <div className="row">
+          <select className="folder-filter" aria-label={t('フォルダ')} value={folder} onChange={e => setFolder(e.target.value)}>
+            <option value="*">{t('全フォルダ')}</option>
+            <option value="/">{t('未分類')}</option>
+            {folders.map(f => <option key={f} value={'/' + f}>{f}</option>)}
+          </select>
+          <input type="search" className="grow" value={query} onChange={e => setQuery(e.target.value)}
+            aria-label={t('保存したレポートを検索')} placeholder={t('保存したレポートを検索')} />
+          <span role="status">{results.length} / {saved.list.length}</span>
+        </div>}
+        <div className="row report-picker">
           <select className="grow" value={isSaved ? SAVED + saved.open : template.id} aria-label={t('ひな形・保存したレポート')} onChange={e => {
             const v = e.target.value
             onFocus(null)
+            setQuery('')
             if (v.startsWith(SAVED)) saved.onOpen(v.slice(SAVED.length))
             else { if (isSaved) saved.onClose(); onPick(v) }
           }}>
@@ -593,7 +673,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
               {choices.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </optgroup>
             {saved.list.length > 0 && <optgroup label={t('保存したレポート')}>
-              {saved.list.map(x => <option key={x.id} value={SAVED + x.id}>{x.name}</option>)}
+              {saved.list.filter(x => x.id === saved.open || results.includes(x)).map(x => <option key={x.id} value={SAVED + x.id}>{x.folder ? x.folder + ' / ' : ''}{x.name}</option>)}
             </optgroup>}
           </select>
           {!isSaved && !showPresets && <button className="new-template" title={t('新しいひな形')} aria-label={t('新しいひな形')} onClick={() => { setShowPresets(true); setPartPage(null) }}>＋</button>}
@@ -601,8 +681,15 @@ export function CustomReportEditor({ templates, template, content, players: allP
             <summary title={isSaved ? undefined : t('名前・複製・保存・削除')}>{isSaved ? t('レポートの操作') : t('ひな形の操作')}</summary>
             <div className="doc-menu-body" onClick={e => { if ((e.target as Element).closest('button') && menu.current) menu.current.open = false }}>
               <label className="field">{isSaved ? t('レポートの名前') : t('ひな形の名前')}
-                <input key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== template.name) put({ ...template, name }) }} />
+                <input data-draft key={`${template.id}:${template.name}`} type="text" defaultValue={template.name} onBlur={e => { const name = e.target.value.trim(); e.target.value = name || template.name; if (name && name !== template.name) put({ ...template, name }) }} />
               </label>
+              {current && <label className="field">{t('フォルダ')}
+                <input data-draft key={current.id} list="report-folders" defaultValue={current.folder ?? ''} placeholder={t('未分類')} onBlur={e => {
+                  const next = e.target.value.trim(); e.target.value = next
+                  if (next !== (current.folder ?? '')) { saved.onFolder(next); setFolder('*') }
+                }} />
+                <datalist id="report-folders">{folders.map(f => <option key={f} value={f} />)}</datalist>
+              </label>}
               <label className="field">{t('レポート全体の書体')}
                 <select value={template.font ?? ''} onChange={e => put({ ...template, font: (e.target.value || undefined) as FontId | undefined })}>
                   {(Object.keys(FONTS) as FontId[]).map(f => <option key={f} value={f}>{fontNames()[f]}</option>)}
@@ -646,6 +733,25 @@ export function CustomReportEditor({ templates, template, content, players: allP
       {showPresets && !isSaved ? <ReportPresetPicker names={typeNames()} onCreate={next => {
         add(next); setShowPresets(false); onMode('build'); onFocus(null)
       }} onClose={() => setShowPresets(false)} /> : <>
+      <details className="report-tools">
+        <summary>{t('PDFのヘッダー・フッター')}</summary>
+        {(['headerText', 'footerText'] as const).map(field => <label className="field" key={field}>
+          {field === 'headerText' ? t('ヘッダー') : t('フッター')}
+          <input data-draft key={history.epoch} defaultValue={template[field] ?? ''} onBlur={e => {
+            const value = e.target.value.trim() || undefined; e.target.value = value ?? ''
+            if (value !== template[field]) put({ ...template, [field]: value })
+          }} />
+        </label>)}
+        <label className="check"><input type="checkbox" checked={!!template.numbered} onChange={e => put({ ...template, numbered: e.target.checked || undefined })} /> {t('ページ番号と総ページ数')}</label>
+      </details>
+      {current && <details className="report-tools">
+        <summary>{t('変更履歴')} ({current.versions?.length ?? 0})</summary>
+        <p className="hint">{t('各変更の直前のレイアウトと書き込みを復元できます。')}</p>
+        {current.versions?.map((step, index) => <div className="row" key={index}>
+          <span className="grow">{new Date(step.at).toLocaleString()} · {step.template ? t('レイアウト') : t('書き込み')}</span>
+          <button onClick={() => saved.onRestore(index)}>{t('復元')}</button>
+        </div>)}
+      </details>}
       {mode === 'write'
         ? <p className="hint">{t('紙面の図や表をクリックすると、拡大して書き込めます')}</p>
         : <>
@@ -654,6 +760,8 @@ export function CustomReportEditor({ templates, template, content, players: allP
               <div className="page-map-head">
                 <span>{t('{0} ページ目', String(page + 1))}</span>
                 <div className="page-actions">
+                  {clipboard && <button onClick={() => paste(page)}>{t('貼り付け')} ({clipboard.pages[0].length})</button>}
+                  <button disabled={!blocks.length} onClick={() => setClipboard(copyReportParts([blocks], content, template.pages.flat()))}>{t('ページをコピー')}</button>
                   <button className="icon" disabled={page === 0} onClick={() => put(moveReportPage(template, page, page - 1))} title={t('ページを前へ')} aria-label={t('ページを前へ')}>↑</button>
                   <button className="icon" disabled={page === template.pages.length - 1} onClick={() => put(moveReportPage(template, page, page + 1))} title={t('ページを後へ')} aria-label={t('ページを後へ')}>↓</button>
                   <button disabled={template.pages.length >= MAX_PAGES} onClick={() => duplicatePage(page)} title={t('ページを複製')} aria-label={t('ページを複製')}>{t('複製')}</button>
@@ -684,6 +792,16 @@ export function CustomReportEditor({ templates, template, content, players: allP
                     {b.type === 'divider' ? '' : (titled(b.type) && b.title) || typeNames()[b.type]}
                   </button>
                 ))}
+                {favorites.length > 0 && <details className="report-favorites">
+                  <summary>★ {t('お気に入りから追加')} ({favorites.length})</summary>
+                  {favorites.map((part, index) => <div className="row" key={part.id}>
+                    <button className="grow tile" onClick={() => {
+                      const copy = reusePart(part)
+                      putPage(page, [...blocks, copy]); onFocus(copy.id); setPartPage(null)
+                    }}>{index + 1}. {typeNames()[part.type]} {part.title}</button>
+                    <button title={t('お気に入りから外す')} aria-label={t('お気に入りから外す')} onClick={() => saveFavorites(favorites.filter(x => x.id !== part.id))}>×</button>
+                  </div>)}
+                </details>}
                 {partPage === page ? <ReportPartPicker names={typeNames()} groups={groupNames()} onPick={type => {
                   const b = newBlock(type)
                   putPage(page, [...blocks, b]); onFocus(b.id); setPartPage(null)
@@ -691,7 +809,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
               </div>
             </div>
           ))}
-          {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')}</button>}
+          {template.pages.length < MAX_PAGES && <button className="link add-page" onClick={() => put({ ...template, pages: [...template.pages, []] })}>{t('＋ ページを追加')} ({template.pages.length}/{MAX_PAGES})</button>}
           {at ? inspector(at.page, at.i) : <p className="hint">{t('部品をクリックすると、その設定が出ます。紙面の部品をクリックしても選べます。上の部品はドラッグで移動できます')}</p>}
         </>}
       </>}

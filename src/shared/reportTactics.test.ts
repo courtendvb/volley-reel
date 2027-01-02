@@ -33,8 +33,8 @@ describe('tactical report parts', () => {
   it('counts retries and next choices after errors and blocks without crossing sets', () => {
     const d = match([1, 0, 0, hit(5, '=')], [1, 0, 1, hit(5, '/')], [1, 0, 2, hit(6, '=')], [2, 0, 0, hit(6)])
     const html = tacticTable('afterFailure', [d], 10)
-    expect(html).toContain(cells('#3', '#5', 1, '50%', 1, '0%'))
-    expect(html).toContain(cells('#3', '#6', 1, '50%', 0, '0%'))
+    expect(html).toContain(cells('#3', '#5', 1, '50%', '50%', 1, '0%'))
+    expect(html).toContain(cells('#3', '#6', 1, '50%', '50%', 0, '0%'))
   })
   it('counts a three-set run once and resets at setter, set and match changes', () => {
     const d = match([1, 0, 0, hit(5)], [1, 1, 0, hit(5)], [1, 2, 0, hit(5)], [1, 3, 0, hit(5, '#', 1, 8)], [2, 0, 0, hit(5)])
@@ -46,7 +46,28 @@ describe('tactical report parts', () => {
   })
   it('uses pre-rally scores, with separate fifth-set and deuce thresholds', () => {
     const d = match([1, 19, 19, hit(5)], [1, 19, 20, hit(5)], [1, 24, 24, hit(5, '/')], [5, 10, 8, hit(5)], [5, 14, 14, hit(5)])
-    expect(tacticTable('clutchChoices', [d], 10)).toContain(cells('#5', 4, '100%', '75%', 2, '100%', '50%'))
+    expect(tacticTable('clutchChoices', [d], 10)).toContain(cells('#5', 4, '100%', '100%', '75%', '80%', 2, '100%', '50%'))
+  })
+  it('sets what follows a failure beside the usual, marks what is far from it and lists who is left out', () => {
+    // #5 is given half of the setter's sets, and fails ten times; the next ball always goes to #6.
+    const d = match(...Array.from({ length: 20 }, (_, i): [number, number, number, Partial<Play>[]] => [1, 0, 0, hit(i % 2 ? 6 : 5, i % 2 ? '#' : '=')]))
+    const html = tacticTable('afterFailure', [d], 10)
+    expect(html).toContain(cells('#3', '#6', 10, '100% ▲', '50%', 0, '100%'))
+    expect(html).toContain(cells('#3', '#5', 0, '0% ▼', '50%', 0, '–'))
+  })
+  it('gives no mark to a difference over a few plays, and lists no one while nothing has happened', () => {
+    const few = match([1, 0, 0, hit(5, '=')], [1, 0, 1, hit(6)], [1, 0, 2, hit(5)])
+    expect(tacticTable('afterFailure', [few], 10).split('</div>')[1]).not.toMatch(/[▲▼]/)
+    expect(tacticTable('afterFailure', [match([1, 0, 0, hit(5)], [1, 1, 0, hit(5)])], 10)).toContain('No plays')
+    expect(tacticTable('clutchChoices', [match([1, 3, 0, hit(5)])], 10)).toContain('No plays')
+  })
+  it('adds up every player in the last row, shown or not', () => {
+    const late = match([1, 20, 19, hit(5)], [1, 21, 19, hit(5)], [1, 22, 19, hit(6, '=')], [1, 3, 3, hit(7, '=')])
+    const html = tacticTable('clutchChoices', [late], 1)
+    expect(html).toContain('<tr class="total">' + cells('Team', 3, '100%', '100%', '67%', '50%', 0, '–', '–'))
+    expect(html).not.toContain('<td>#6</td>')
+    const serve: Partial<Play> = { skill: 'S', jersey: 1 }, rec = (jersey: number): Partial<Play> => ({ skill: 'R', jersey, side: 'a' })
+    expect(tacticTable('serveTargets', [match([1, 0, 0, [serve, rec(5)]], [1, 1, 0, [serve, rec(6)]])], 1)).toContain(cells('All', '', 2, 1, '50%'))
   })
   it('keeps sets on the same line, escapes labels and separates matches', () => {
     const d = match([1, 0, 0, hit(5)], [2, 0, 0, hit(5, '#', 6)])

@@ -9,9 +9,9 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { attackCodes, kindLabel } from '../../../shared/attackScout'
 import { webLink } from '../../../shared/reportParts'
 import { isTactic } from '../../../shared/reportTactics'
-import { readFavorites, reusePart, searchReports, FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, pickSetter, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook } from '../../../shared/customReport'
+import { readFavorites, reusePart, searchReports, FAN_SWITCHES, TALL, MEMO_MM, HEAD_COLOR, type PartGroup, BY_POSITION, columnsOf, commentKey, rowStyle, styleKey, styleValue, type RowStyle, GROUP_ROLES, groupOf, groupSlots, ownSlotsKey, playerSlots, defaultTop, hasTop, EVERY_ATTACK, FONT_PX, FONTS, IMAGE_SCALE, isWritten, offKey, widthsOf, SET_PASSES, MAX_PAGES, MAX_TOP, newBlock, newId, PICKED, pickSetter, type Block, type AttackColumn, type BlockType, type Column, type Group, type FontId, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn, type Width, type SavedReport, LOOK_SWITCHES, PART_CONES, type PartCone, type PartLook, usualRule } from '../../../shared/customReport'
 import { ZoomField } from './ZoomField'
-import { blockPlayers, drawnPlayers, hasRoles, partLook } from '../../../shared/customReportHtml'
+import { blockPlayers, drawnPlayers, hasRoles, partLook, teamAverage, usualTitle } from '../../../shared/customReportHtml'
 import { DOT_SIZE, FAN_CLEAR, type CourtLook } from '../../../shared/serveScoutHtml'
 import { MAX_CHARTS, resizeSplit, SPLIT_BY, splitValues, startSplit, unsplit } from '../../../shared/serveSplit'
 import { COURT_ANGLES, COURT_RANGES, COURT_TURNS, COURT_VIEW, type CourtAngle, type CourtRange, type CourtTurn } from '../../../shared/reportBoard'
@@ -23,7 +23,7 @@ import { copyReportParts, copyReportTemplate, moveReportPage, moveReportPart, pa
 import { ReportPartPicker } from './ReportPartPicker'
 import { ReportPresetPicker } from './ReportPresetPicker'
 import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, type PartScope } from '../../../shared/reportPartScope'
-import type { PartData } from '../../../shared/reportScopedData'
+import type { PartData, ScopedStats } from '../../../shared/reportScopedData'
 import { GRADES as RALLY_GRADES, type Grade as RallyGrade } from '../../../shared/analysis'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
@@ -32,7 +32,7 @@ const trendNames = (): Record<TrendLine, string> => ({ so: t('サイドアウト
 const splitNames = (): Record<PieSplit, string> => ({ player: t('選手ごと'), position: t('ポジションごと'), place: t('セットの行き先ごと') })
 const phaseNames = (): Record<PiePhase, string> => ({ all: t('すべてのアタック'), rec: t('レセプションから'), trans: t('切り返し') })
 const groupNames = (): Record<PartGroup, string> => ({ words: t('文字・画像・区切り'), team: t('チーム'), tables: t('選手の表'), charts: t('図'), sets: t('セット配分'), analysis: t('分析の表'), graphs: t('グラフ'), links: t('動画・リンク') })
-const typeNames = (): Record<BlockType, string> => ({ serveTargets: t('サーブターゲット分析'), afterFailure: t('セッターの選択傾向'), setRuns: t('同一選手への連続トス'), passDirection: t('レセプション位置別トス配分'), clutchChoices: t('終盤の勝負球'), courseChanges: t('攻撃コースの変化'), heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), playerSummary: t('選手のサマリー表'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り'), attackCombos: t('コンビ別のアタック'), insights: t('インサイト（傾向）'), setPlaces: t('ローテ別のセット位置'), versus: t('相手チームとの比較'), pointShare: t('得点・失点の内訳'), scoreFlow: t('セットごとの得点推移'), lateGame: t('20点以降の成績'), playerCard: t('選手カード'), qr: t('QRコード'), video: t('動画の再生ボタン') })
+const typeNames = (): Record<BlockType, string> => ({ serveTargets: t('サーブターゲット分析'), afterFailure: t('セッターの選択傾向'), setRuns: t('同一選手への連続トス'), passDirection: t('レセプション位置別のセット配分'), clutchChoices: t('終盤の勝負球'), courseChanges: t('攻撃コースの変化'), heading: t('見出し'), basic: t('基本情報'), lineup: t('ラインナップ'), photo: t('選手写真'), playerSummary: t('選手のサマリー表'), reception: t('レセプション表'), attackTable: t('アタック表'), serveTable: t('サーブ表'), sets: t('セット配分'), rotationSets: t('ローテ別の配分'), rotationTable: t('ローテーション別'), recAttack: t('レセプション評価別のアタック'), sideOut: t('試合ごとのサイドアウト・ブレイク'), trend: t('試合ごとの推移'), attackPie: t('アタック配分'), attack: t('アタックの図'), serve: t('サーブの図'), text: t('文章の欄'), memo: t('メモ欄'), image: t('画像'), board: t('コート図'), divider: t('間仕切り'), attackCombos: t('コンビ別のアタック'), insights: t('インサイト（傾向）'), setPlaces: t('ローテ別のセット位置'), versus: t('相手チームとの比較'), pointShare: t('得点・失点の内訳'), scoreFlow: t('セットごとの得点推移'), lateGame: t('20点以降の成績'), playerCard: t('選手カード'), qr: t('QRコード'), video: t('動画の再生ボタン') })
 const receptionNames = (): Record<ReceptionColumn, string> => ({ n: t('本数'), share: t('受け持ち率'), floatN: t('フロート受数'), floatGood: t('フロート #+'), floatBad: t('フロート /='), jumpN: t('スピン受数'), jumpGood: t('スピン #+'), jumpBad: t('スピン /='), good: t('全体 #+'), error: t('全体 /='), score: t('効果率（点数）'), own: t('受けた時の効果率'), other: t('受けていない時の効果率'), so: t('Team SO%'), fbso: t('Team FBSO') })
 const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share: t('打数の割合'), kill: t('決定率'), error: t('ミス率 ='), blocked: t('被ブロック率 /'), eff: t('効果率'), recN: t('レセプションから: 打数'), recKill: t('レセプションから: 決定率'), recEff: t('レセプションから: 効果率'), transN: t('切り返し: 打数'), transKill: t('切り返し: 決定率'), transEff: t('切り返し: 効果率'), goodKill: t('#+パスからの決定率'), poorKill: t('!-/パスからの決定率') })
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
@@ -71,7 +71,8 @@ const titled = (type: BlockType) => type === 'heading' || type === 'text' || typ
 const tileKind = (type: BlockType) => (type === 'divider' ? 'rule' : type === 'heading' ? 'head' : type === 'text' || type === 'memo' ? 'words'
   : type === 'attack' || type === 'serve' || type === 'board' || type === 'image' || type === 'qr' || type === 'video' ? 'figure' : 'data')
 
-export function CustomReportEditor({ templates, template, content, players: allPlayers, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor, partData }: {
+export function CustomReportEditor({ templates, template, content, players: allPlayers, matches, codes, saved, onDraw, mode, onMode, focus, onFocus, choices, onPick, onTemplates, onContent, onEdit, history, onConfirmDelete, look, attackLook, teamColor, partData, tables }: {
+  tables: Pick<ScopedStats, 'attackers' | 'servers' | 'receivers'> // the players' tables over the whole report's matches
   partData: PartData
   teamColor?: string // the team's colour (from the library), the lineup's players' where none is chosen
   look: CourtLook; attackLook: CourtLook // how the report draws its charts: serves, and attacks (a fan or not)
@@ -274,6 +275,9 @@ export function CustomReportEditor({ templates, template, content, players: allP
     const cleaned = readFavorites([b])[0]
     const favorite = cleaned && favorites.find(part => signature(part) === signature(cleaned))
     const last = page === template.pages.length - 1 && i === blocks.length - 1
+    // A table or a graph has a heading of its own until it is given another.
+    const headed = !titled(b.type) && usualTitle(b.type) !== undefined
+    const titleBox = (usual: string) => <input data-draft key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} title={t('題名')} placeholder={usual} onBlur={e => { const title = e.target.value.trim(); e.target.value = title; if (title !== (b.title ?? '')) putBlock({ title: title || undefined }) }} />
     return (
       <section key={`${b.id}:${history.epoch}`} ref={inspectorRef} className="inspector" aria-label={t('部品の設定')}>
         <div className="row">
@@ -312,7 +316,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             {widthsOf(b.type).map(w => <button key={w} role="radio" aria-checked={b.width === w} className={b.width === w ? 'on' : ''} onClick={() => putBlock({ width: w as Width })}>{w}/4</button>)}
           </div>
         </div>}
-        {titled(b.type) && <input data-draft key={`${b.id}|${b.title ?? ''}`} type="text" defaultValue={b.title ?? ''} aria-label={t('題名')} placeholder={t('題名')} onBlur={e => { if (e.target.value !== (b.title ?? '')) putBlock({ title: e.target.value || undefined }) }} />}
+        {titled(b.type) && titleBox(t('題名'))}
         {chart && <div className="segmented" role="radiogroup" aria-label={t('載せる選手')}>
           {(['auto', PICKED] as const).map(v => {
             const on = (b.who === PICKED) === (v === PICKED)
@@ -414,8 +418,9 @@ export function CustomReportEditor({ templates, template, content, players: allP
             })}
           </div>)}
         </details>}
-        {(chart || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
+        {(chart || headed || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
+          {headed && titleBox(usualTitle(b.type) || t('題名'))}
           {pickSetter(b.type) && <label className="row" title={t('セッターはこの相手ごとに選べます')}><span>{t('セッター')}</span>
             <select className="grow" value={content[b.id] ?? ''} onChange={e => write(b.id, e.target.value)}>
               <option value="">{b.type === 'rotationSets' ? t('全員') : t('いちばん多く上げたセッター')}</option>
@@ -451,6 +456,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
               }} onBlur={e => { e.target.value = String(b.top ?? defaultTop(b.type)) }} />
               {t('人表示')}
             </label>
+            <label className="check"><input type="checkbox" checked={!!b.total} onChange={e => putBlock({ total: e.target.checked || undefined })} /> {t('チーム全体の行を付ける')}</label>
             <details>
               <summary>{t('列を選ぶ（{0}/{1}）', String(columnsOf(b.type).length - (b.hide?.length ?? 0)), String(columnsOf(b.type).length))}</summary>
               <div className="columns">
@@ -462,7 +468,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             </details>
             <details className="report-colors">
               <summary>{t('条件付き色分け')} ({b.colors?.length ?? 0})</summary>
-              <p className="hint">{t('表示値で判定します。50% は 50 と入力してください')}</p>
+              <p className="hint">{t('チェックした列を、チーム平均と比べて色を付けます（平均は相手や試合に合わせて変わります）。数字を入れると、その値で固定します。50% は 50 と入力してください')}</p>
               {columnsOf(b.type).filter(c => !b.hide?.includes(c)).map(column => {
                 const rule = b.colors?.find(r => r.column === column)
                 const update = (next: typeof rule) => {
@@ -471,12 +477,13 @@ export function CustomReportEditor({ templates, template, content, players: allP
                 }
                 const name = columnName(b.type, column)
                 return <div key={column}>
-                  <label className="check"><input type="checkbox" checked={!!rule} onChange={e => update(e.target.checked ? { column, threshold: 50, below: false, red: false } : undefined)} /> {name}</label>
+                  <label className="check"><input type="checkbox" checked={!!rule} onChange={e => update(e.target.checked ? usualRule(column) : undefined)} /> {name}</label>
                   {rule && <div className="row">
                     <select aria-label={name + ' ≥ / ≤'} value={rule.below ? '≤' : '≥'} onChange={e => update({ ...rule, below: e.target.value === '≤' })}><option>≥</option><option>≤</option></select>
-                    <input data-draft type="number" className="grow" step="any" aria-label={name} defaultValue={rule.threshold} onBlur={e => {
-                      if (Number.isFinite(e.target.valueAsNumber)) update({ ...rule, threshold: e.target.valueAsNumber })
-                      else e.target.value = String(rule.threshold)
+                    <input data-draft type="number" className="grow" step="any" aria-label={name} defaultValue={rule.threshold === 'team' ? '' : rule.threshold} placeholder={t('チーム平均 {0}', String(teamAverage(b, column, scoped?.stats ?? tables) ?? '–'))} onBlur={e => {
+                      const threshold = Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : 'team'
+                      if (threshold === 'team') e.target.value = ''
+                      if (threshold !== rule.threshold) update({ ...rule, threshold })
                     }} />
                     <select aria-label={name + ' ' + t('条件付き色分け')} value={rule.red ? 'red' : 'green'} onChange={e => update({ ...rule, red: e.target.value === 'red' })}>
                       <option value="green">{t('緑色')}</option><option value="red">{t('赤色')}</option>

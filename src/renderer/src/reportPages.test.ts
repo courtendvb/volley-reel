@@ -3,7 +3,7 @@ import { paginate } from './reportPages'
 
 it('reports overflow at print scale, allows pixel rounding and restores preview zoom', () => {
   const style = { zoom: '0.65' }
-  const cell = { dataset: { ink: 'part:1' }, clientWidth: 200, scrollWidth: 202, offsetHeight: 100, offsetTop: 0 }
+  const cell = { style: { zoom: '' }, dataset: { ink: 'part:1' }, clientWidth: 200, scrollWidth: 202, offsetHeight: 100, offsetTop: 0 }
   const grid = {
     children: [cell], classList: { contains: () => false },
     getBoundingClientRect: () => ({ height: cell.offsetHeight }),
@@ -31,6 +31,11 @@ it('reports overflow at print scale, allows pixel rounding and restores preview 
   cell.offsetHeight = 310
   expect(paginate(doc)).toEqual([{ page: 1, key: 'part:1', wide: false }])
   expect(style.zoom).toBe('0.65')
+  expect(cell.style.zoom).toBe('') // one that cannot be made to fit is left at its size
+  // One that fits a little smaller is drawn so, and holds nothing up.
+  Object.defineProperty(cell, 'offsetHeight', { get: () => 310 * (Number(cell.style.zoom) || 1) })
+  expect(paginate(doc)).toEqual([])
+  expect(cell.style.zoom).toBe('0.9')
 })
 
 it('keeps each legend on the physical page with its table after a split', () => {
@@ -38,7 +43,7 @@ it('keeps each legend on the physical page with its table after a split', () => 
   function makePage(keys: string[]) {
     const notes = ['a', 'b', 'a b']
     const grid = {
-      children: keys.map((ink, offsetTop) => ({ offsetTop, dataset: { ink }, classList: { contains: () => false } })),
+      children: keys.map((ink, offsetTop) => ({ style: { zoom: '' }, offsetTop, dataset: { ink }, classList: { contains: () => false } })),
       replaceChildren() { this.children.length = 0 },
       prepend(cell: typeof this.children[number]) { this.children.unshift(cell); pages[0].grid.children.pop() },
       getBoundingClientRect() { return { height: 180 * this.children.length } },

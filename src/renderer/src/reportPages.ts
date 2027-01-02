@@ -27,6 +27,20 @@ function tooFull(page: HTMLElement): boolean {
   return used > page.getBoundingClientRect().height - px(page, 'padding-top', 'padding-bottom') - SPARE_PX
 }
 
+// A part too large for its room is drawn smaller, as far as it can still be read on paper, rather than
+// holding up the PDF: the parts of a row together, so they stay level.
+const SMALLEST = 70 // %
+function shrink(cells: HTMLElement[], fits: () => boolean): boolean {
+  const before = cells.map(c => c.style.zoom)
+  for (let size = 95; size >= SMALLEST; size -= 5) {
+    cells.forEach((c, i) => { c.style.zoom = String(Math.min(Number(before[i]) || 1, size / 100)) })
+    if (fits()) return true
+  }
+  cells.forEach((c, i) => { c.style.zoom = before[i] })
+  return false
+}
+const tooWide = (cell: HTMLElement) => cell.scrollWidth > cell.clientWidth + 2
+
 // Check final cell widths after flowing rows onto the printed pages.
 // Laid out at 100% while it is done, as the PDF is: zoomed on screen, text can wrap and round otherwise,
 // and the same report would split at one zoom and not at another.
@@ -35,6 +49,7 @@ export function paginate(doc: Document): PrintIssue[] {
   const root = doc.documentElement, zoom = root.style.zoom
   root.style.zoom = '1'
   try {
+    for (const cell of doc.querySelectorAll<HTMLElement>('.grid > .cell')) if (tooWide(cell)) shrink([cell], () => !tooWide(cell))
     const tall = flow(doc)
     const pages = doc.querySelectorAll<HTMLElement>('.page')
     pages.forEach((page, index) => {
@@ -49,7 +64,7 @@ export function paginate(doc: Document): PrintIssue[] {
         issues.push({ page: index + 1, key: largest?.dataset.ink, wide: false })
       }
       for (const cell of cells) {
-        if (cell.scrollWidth > cell.clientWidth + 2) issues.push({ page: index + 1, key: cell.dataset.ink, wide: true })
+        if (tooWide(cell)) issues.push({ page: index + 1, key: cell.dataset.ink, wide: true })
       }
     })
     return issues
@@ -77,7 +92,7 @@ function flow(doc: Document): number[] {
       const rowFrom = (end: number) => cells.findIndex(c => c.offsetTop === cells[end - 1].offsetTop)
       let from = cells.length ? rowFrom(cells.length) : 0
       while (from > 0 && cells[from - 1].classList.contains('heading')) from = rowFrom(from)
-      if (from <= 0) { over.push(i + 1); break }
+      if (from <= 0) { if (!shrink(cells, () => !tooFull(page))) over.push(i + 1); break }
       if (!next) {
         next = page.cloneNode(true) as HTMLElement
         next.querySelector('header')?.remove()

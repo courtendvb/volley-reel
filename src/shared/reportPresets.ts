@@ -22,6 +22,7 @@ export const REPORT_PRESETS: readonly ReportPreset[] = [
   { id: 'attack-defense', name: 'アタック対策', description: '相手の攻撃配分・コースを確認し、ブロックと守備の方針をまとめます。', pages: [
     [{ type: 'lineup', width: 2 }, { type: 'attackPie', width: 2, split: 'place' }, { type: 'rotationSets', width: 4 }, { type: 'recAttack' }, { type: 'attackCombos', top: 5 }],
     [attacks, board('ブロック・守備の配置'), text('ブロック・守備の約束')],
+    [{ type: 'heading', title: 'セッターの傾向' }, { type: 'afterFailure', top: 8 }, { type: 'clutchChoices', top: 8 }, { type: 'passDirection', top: 8 }, text('対策のポイント', 4)],
   ] },
   { id: 'serve-strategy', name: 'サーブ戦略', description: '対象チームのレセプションとサーブ傾向を確認し、狙いを記入します。', pages: [
     [{ type: 'reception' }, { type: 'serveTable' }, text('サーブの狙い', 4), board('狙うコース'), text('対策のポイント')],
@@ -55,6 +56,8 @@ const ALIASES: Partial<Record<BlockType, string>> = {
   attackTable: 'スパイク spike kill attack', attack: 'コース スパイク spike chart attack', serve: 'コース サービス service serve chart',
   rotationTable: 'SO BP FBSO sideout break rotation ローテ', sideOut: 'SO BP FBSO sideout break サイドアウト',
   recAttack: 'FBSO reception attack パス', rotationSets: 'setter distribution ローテ トス', setPlaces: 'setter distribution ローテ トス', sets: 'setter distribution トス',
+  serveTargets: 'レセプ キャッチ 狙い receiver target break BP', afterFailure: 'トス ミス 被ブロック 次のトス setter error block',
+  setRuns: 'セット 連続 setter run', passDirection: 'トス セッター レセプ setter pass zone', clutchChoices: '20点 接戦 デュース クラッチ clutch deuce', courseChanges: 'コース スパイク direction zone',
   lineup: 'starting six ローテ スタメン', board: '作戦盤 戦術 図 tactics court', lateGame: '終盤 接戦 clutch',
   scoreFlow: 'スコア 得点 score', pointShare: '得点 失点 score points', qr: 'URL リンク', video: 'URL リンク video',
 }

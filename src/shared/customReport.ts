@@ -132,7 +132,12 @@ export const widthsOf = (type: BlockType): readonly Width[] => (type === 'rotati
 export const hasTop = (type: BlockType) => isTactic(type) || columnsOf(type).length > 0 || type === 'attackCombos' || type === 'insights'
 export const columnsOf = (type: BlockType): readonly Column[] => (type === 'reception' ? RECEPTION_COLUMNS : type === 'attackTable' ? ATTACK_COLUMNS : type === 'serveTable' ? SERVE_COLUMNS : type === 'playerSummary' ? SUMMARY_COLUMNS : [])
 
-export interface ColorRule { column: Column; threshold: number; below: boolean; red: boolean }
+// threshold: the value as shown, or 'team' for the team's own over the same plays (whichever opponent the form is used for).
+export interface ColorRule { column: Column; threshold: number | 'team'; below: boolean; red: boolean }
+// The columns where more is worse: coloured red from the threshold up.
+const WORSE: readonly Column[] = ['floatBad', 'jumpBad', 'error', 'blocked', 'srvErr', 'recErr']
+// A column's colours before anything is set: what is at or over the team's own, green, or red where more is worse.
+export const usualRule = (column: Column): ColorRule => ({ column, threshold: 'team', below: false, red: WORSE.includes(column) })
 
 export function readFavorites(value: unknown): Block[] {
   return Array.isArray(value) ? value.map(readBlock).filter(b => b !== null) : []
@@ -167,6 +172,7 @@ export interface Block {
   tall?: number // board: TALL
   passes?: SetPass[] // rotationSets, setPlaces: the passes counted; none: every one
   hide?: Column[] // the tables: the columns turned off
+  total?: boolean // the players' tables: the team's row under them. Kept only where on: a table made before it had one is left as it was, with what was written over it
   top?: number // the tables: this many players, those with most; none: defaultTop
   points?: Partial<Record<Grade, number>> // reception: what each evaluation is worth, where it is not the usual
   lines?: TrendLine[] // trend: the numbers drawn; none: DEFAULT_LINES
@@ -193,7 +199,7 @@ export const defaultBlockWidth = (type: BlockType): Width => type === 'serve' ||
 export const newBlock = (type: BlockType): Block => ({
   id: newId(), type,
   width: defaultBlockWidth(type),
-  ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : {}),
+  ...(type === 'attack' ? { who: BY_POSITION, slots: [EVERY_ATTACK] } : type === 'serve' ? { who: 'most:8' } : type === 'sets' ? { table: 'setPass' as const } : columnsOf(type).length ? { total: true } : {}),
 })
 
 // The form a team starts from: the team on a page, its players' attacks and serves on another.
@@ -242,7 +248,7 @@ function readBlock(v: unknown): Block | null {
   }
   const colors = columnsOf(b.type!).flatMap(column => {
     const rule = Array.isArray(b.colors) && b.colors.find(r => r?.column === column)
-    return rule && Number.isFinite(rule.threshold) ? [{ column, threshold: rule.threshold, below: rule.below === true, red: rule.red === true }] : []
+    return rule && (rule.threshold === 'team' || Number.isFinite(rule.threshold)) ? [{ column, threshold: rule.threshold, below: rule.below === true, red: rule.red === true }] : []
   })
   const hide = Array.isArray(b.hide) ? columnsOf(b.type!).filter(c => b.hide!.includes(c)) : []
   const top = hasTop(b.type!) && Number.isInteger(b.top) && b.top! > 0 && b.top! <= MAX_TOP ? b.top : undefined
@@ -269,7 +275,7 @@ function readBlock(v: unknown): Block | null {
     ...(colors.length ? { colors } : {}), ...(scope ? { scope } : {}),
     ...(serveSplit ? { serveSplit } : {}), ...(look ? { look } : {}), ...(zoom ? { zoom } : {}),
     id: b.id!, type: b.type!, width: widthsOf(b.type!).includes(b.width!) ? b.width! : fresh.width,
-    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && COURT_PAINTS.includes(b.paint!) ? { paint: b.paint } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
+    ...(title ? { title } : {}), ...(hide.length ? { hide } : {}), ...(columnsOf(b.type!).length && b.total === true ? { total: true } : {}), ...(top ? { top } : {}), ...(Object.keys(points).length ? { points } : {}), ...(passes.length ? { passes } : {}), ...(font ? { font } : {}), ...(fontSize ? { fontSize } : {}), ...(scale ? { scale } : {}), ...(height ? { height } : {}), ...(tall ? { tall } : {}), ...((b.type === 'board' || b.type === 'basic' || b.type === 'video') && b.plain === true ? { plain: true } : {}), ...(b.type === 'board' && COURT_ANGLES.includes(b.angle!) ? { angle: b.angle } : {}), ...(b.type === 'board' && COURT_RANGES.includes(b.range!) ? { range: b.range } : {}), ...(b.type === 'board' && b.turn !== 'front' && COURT_TURNS.includes(b.turn!) ? { turn: b.turn } : {}), ...(b.type === 'board' && COURT_PAINTS.includes(b.paint!) ? { paint: b.paint } : {}), ...(b.type === 'board' && courtViewOf(b).pan ? { pan: courtViewOf(b).pan } : {}), ...(who ? { who } : {}), ...(attack ? { slots: slots.length ? slots : fresh.slots, ...(Object.keys(groups).length ? { groups } : {}) } : {}), ...(keys.length ? { keys } : {}),
     ...(lines.length && lines.join() !== DEFAULT_LINES.join() ? { lines } : {}), ...pie,
     ...((b.type === 'text' || b.type === 'memo') && b.ruled === true ? { ruled: true } : {}), ...((b.type === 'text' || b.type === 'memo') && (b.align === 'center' || b.align === 'right') ? { align: b.align } : {}),
     ...(fresh.table ? { table: b.table === 'setCall' ? 'setCall' as const : 'setPass' as const } : {}),

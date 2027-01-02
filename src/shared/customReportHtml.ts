@@ -2,7 +2,7 @@
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
-import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, pickSetter, type AttackColumn, type Block, type BlockType, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
+import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, pickSetter, type AttackColumn, type Block, type BlockType, type ColorRule, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
 import { efficiency, killRate, type Attacker, type Attacks } from './attackTable'
 import type { CourtPlayer } from './lineupCourt'
 import type { SheetPlayer } from './playerSheet'
@@ -73,6 +73,9 @@ const title = (s: string | undefined) => (s ? `<div class="ctitle"><b>${esc(s)}<
 const TITLES: Partial<Record<BlockType, string>> = { ...tacticTitles, lineup: 'Starting lineup', playerSummary: 'Player summary', reception: 'Reception', serveTable: 'Serve', attackTable: 'Attack', rotationTable: 'By rotation', recAttack: 'Attack after reception', sideOut: 'Side-out and break point', rotationSets: 'Set distribution by rotation', trend: 'Match by match', attackPie: 'Attack distribution', attackCombos: 'Attack by combination', insights: 'Insights', setPlaces: 'Set places by rotation', versus: 'Team vs opponents', pointShare: 'Points won and lost', scoreFlow: 'Score by set', lateGame: 'From 20 points', sets: 'Set distribution', attack: 'Attack', serve: 'Serve' }
 const NO_PLAYS = 'No plays match these conditions'
 const nameOf = (b: Block) => b.title ?? TITLES[b.type] ?? ''
+// The heading a part has when it is given none, for its title box; undefined where the part has no heading to change
+// (the charts are headed by their players).
+export const usualTitle = (type: BlockType): string | undefined => (type === 'attack' || type === 'serve' ? undefined : type === 'basic' || type === 'playerCard' ? '' : TITLES[type])
 // A comment as written, in its row's look.
 const COLORS = { red: '#DC2626', blue: '#1D4ED8' }
 const written = (s: string | undefined, look?: string): string => {
@@ -234,33 +237,67 @@ const SERVES: TableColumn<Server, ServeColumn>[] = (() => {
 })()
 
 // Compare the rounded value shown in the cell, in percentage points for rates.
-export function colorCell(html: string, rule: NonNullable<Block['colors']>[number] | undefined): string {
-  if (!rule) return html
+const shownValue = (html: string): number | null => {
   const match = /^<td[^>]*>(-?\d+(?:\.\d+)?)%?<\/td>$/.exec(html)
-  if (!match || (rule.below ? Number(match[1]) > rule.threshold : Number(match[1]) < rule.threshold)) return html
+  return match ? Number(match[1]) : null
+}
+export function colorCell(html: string, rule: ColorRule | undefined, team: number | null = null): string {
+  const value = rule && shownValue(html), threshold = rule?.threshold === 'team' ? team : rule?.threshold
+  if (!rule || value == null || threshold == null || (rule.below ? value > threshold : value < threshold)) return html
   const style = rule.red ? 'background:#ffe4e6;color:#9f1239' : 'background:#d1fae5;color:#065f46'
   return html.replace('<td', '<td style="' + style + ';font-weight:700"')
 }
 
-// One row per player, under the columns that are turned on.
+// The players' rows added up into one, every count in them.
+function addUp<T>(rows: T[]): T {
+  return Object.fromEntries(Object.entries(rows[0] as object).map(([k, first]) => {
+    const values = rows.map(r => (r as Record<string, unknown>)[k]), some = first ?? values.find(v => v)
+    return [k, typeof some === 'number' ? values.reduce((s: number, v) => s + ((v as number | null) ?? 0), 0) : some && typeof some === 'object' ? addUp(values.filter(v => v)) : some]
+  })) as T
+}
+// Counts and shares of the team's are the sum of the players', so a player is set against the average of them instead.
+const SUMMED: readonly Column[] = ['n', 'share', 'floatN', 'jumpN', 'recN', 'transN', 'atkN', 'srvN']
+function teamValue<T, C extends Column>(c: TableColumn<T, C>, rows: T[], all: number, points: Block['points']): number | null {
+  if (!rows.length) return null
+  const value = shownValue(c.cell(addUp(rows), all, points))
+  if (value === null || !SUMMED.includes(c.id)) return value
+  return Math.round(value / (rows.filter(r => (shownValue(c.cell(r, all, points)) ?? 0) > 0).length || 1)) // those with none are no part of it
+}
+// What a player table's column is for the whole team, as its colours are set against.
+export function teamAverage(b: Block, column: Column, x: Pick<CustomReportInput, 'attackers' | 'servers' | 'receivers'>): number | null {
+  const of = <T, C extends Column>(columns: TableColumn<T, C>[], rows: T[], all: number) => {
+    const c = columns.find(c => c.id === column)
+    return c ? teamValue(c, rows, all, b.points) : null
+  }
+  return b.type === 'playerSummary' ? of(SUMMARY, playerSummaries(x.attackers, x.servers, x.receivers), 0)
+    : b.type === 'reception' ? of(RECEPTION, x.receivers, x.receivers.reduce((s, r) => s + r.n, 0))
+    : b.type === 'serveTable' ? of(SERVES, x.servers, x.servers.reduce((s, r) => s + r.all.n, 0))
+    : b.type === 'attackTable' ? of(ATTACKS, x.attackers, x.attackers.reduce((s, r) => s + r.all.n, 0)) : null
+}
+
+// One row per player, under the columns that are turned on, and the whole team's (shown or not) under them.
 function playerTable<T extends { jersey: number; name: string }, C extends Column>(columns: TableColumn<T, C>[], everyone: T[], all: number, b: Block): string {
   const { hide = [], points } = b, list = everyone.slice(0, b.top ?? defaultTop(b.type)) // the lists come with most first
   const cols = columns.filter(c => !hide.includes(c.id))
+  const team = b.total && everyone.length ? addUp(everyone) : null
+  const rules = new Map(b.colors?.map(rule => [rule.column, rule]))
+  const averages = new Map(cols.filter(c => rules.get(c.id)?.threshold === 'team').map(c => [c.id, teamValue(c, everyone, all, points)]))
   const tall = cols.some(c => c.group) ? ' rowspan="2"' : '' // a second heading row only under grouped columns
   const top = cols.map((c, i) => {
     if (!c.group) return `<th${tall}>${c.head}</th>`
     return cols[i - 1]?.group === c.group ? '' : `<th colspan="${cols.filter(x => x.group === c.group).length}">${c.group}</th>`
   }).join('')
   return `<table class="rec"><tr><th${tall}>Player</th>${top}</tr>` + (tall ? `<tr>${cols.filter(c => c.group).map(c => `<th>${c.head}</th>`).join('')}</tr>` : '')
-    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => colorCell(c.cell(r, all, points), b.colors?.find(rule => rule.column === c.id))).join('')}</tr>`).join('')
+    + list.map(r => `<tr><td class="name">${r.jersey} ${esc(family(r.name))}</td>${cols.map(c => colorCell(c.cell(r, all, points), rules.get(c.id), averages.get(c.id))).join('')}</tr>`).join('')
+    + (team ? `<tr class="total"><td class="name">Team</td>${cols.map(c => c.cell(team, all, points)).join('')}</tr>` : '')
     + '</table>'
 }
 
-function setsOf(table: Block['table'], s: SetCounts, calls: Calls): string {
+function setsOf({ table, title }: Block, s: SetCounts, calls: Calls): string {
   const tables = table === 'setCall'
     ? calls.map((call, i) => (call ? setTable(`CALL ${call}`, { fill: CALL_FILLS[i], color: '#FFFFFF' }, s.calls[call] ?? zeroDist()) : '<div></div>'))
     : PASS_TABLES.map(p => setTable(p.label, { fill: p.fill, color: '#0F172A' }, s.passes[p.id] ?? zeroDist()))
-  return `<div class="ctitle"><b>Set distribution ${table === 'setCall' ? 'by setter call' : 'by reception'}</b> · #${s.jersey} ${esc(family(s.name))} · ${s.total.n} sets after reception</div><div class="tables">${tables.join('')}</div>`
+  return `<div class="ctitle"><b>${title ? esc(title) : `Set distribution ${table === 'setCall' ? 'by setter call' : 'by reception'}`}</b> · #${s.jersey} ${esc(family(s.name))} · ${s.total.n} sets after reception</div><div class="tables">${tables.join('')}</div>`
 }
 
 // The team's sets by rotation, as the players stand: P1 P6 P5 over P4 P3 P2.
@@ -363,7 +400,7 @@ function cells(b: Block, x: CustomReportInput): string {
   }
   if (b.type === 'sets') {
     const setter = setterOf(sets, chosen)
-    return setter ? cell(b, setsOf(b.table, setter, calls)) : ''
+    return setter ? cell(b, setsOf(b, setter, calls)) : ''
   }
   if (b.type === 'attackCombos') return cell(b, title(nameOf(b)) + comboTable(x.matches ?? [], b.top ?? defaultTop(b.type), tableNames(attackers)))
   if (b.type === 'insights') return cell(b, title(nameOf(b)) + insightList(x.matches ?? [], b.top ?? defaultTop(b.type)))

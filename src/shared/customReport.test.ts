@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
-import { readFavorites, reusePart, searchReports, withoutTemplateContent, BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { usualRule, readFavorites, reusePart, searchReports, withoutTemplateContent, BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
 import { recordVersion, versionPaper, copyReportParts } from './reportEdits'
 import { TACTICS, tacticTitles } from './reportTactics'
-import { colorCell, blockPlayers, customReportHtml, partLook } from './customReportHtml'
+import { colorCell, blockPlayers, customReportHtml, partLook, teamAverage } from './customReportHtml'
 import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
@@ -451,6 +451,29 @@ describe('reusable report parts', () => {
     expect(copy.colors).not.toBe(favorites[0].colors)
     const template = { id: 't', name: 'test', pages: [[copy]] }
     expect(readTemplates([template])[0].pages[0][0].colors).toEqual([rule])
+  })
+  it('colours a column against the team’s own value, which no number has to be typed for', () => {
+    const team = usualRule('ace')
+    expect(team).toEqual({ column: 'ace', threshold: 'team', below: false, red: false })
+    expect(usualRule('error').red).toBe(true)
+    expect(colorCell('<td>10%</td>', team, 10)).toContain('#d1fae5')
+    expect(colorCell('<td>9%</td>', team, 10)).toBe('<td>9%</td>')
+    expect(colorCell('<td>10%</td>', team, null)).toBe('<td>10%</td>')
+    const part = { ...newBlock('serveTable'), colors: [team] }
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[part]] }])[0].pages[0][0].colors).toEqual([team])
+  })
+  it('adds the team’s row to new tables alone, over every player whether shown or not', () => {
+    const one = (jersey: number, n: number, kill: number) => ({ key: `p${jersey}`, jersey, name: `${jersey}`, all: { n, kill, error: 0, blocked: 0 }, rec: { n: 0, kill: 0, error: 0, blocked: 0 }, trans: { n, kill, error: 0, blocked: 0 }, good: { n: 0, kill: 0, error: 0, blocked: 0 }, poor: { n: 0, kill: 0, error: 0, blocked: 0 } })
+    const list = [one(1, 30, 15), one(2, 10, 1)], b = { ...newBlock('attackTable'), id: 'a', top: 1, title: 'アタック' }
+    const draw = (b: Block) => customReportHtml({ team: book, template: { id: 't', name: 'x', pages: [[b]] }, players, book, receivers: [], attackers: list, servers: [], sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(b.total).toBe(true)
+    expect(draw(b)).toContain('<tr class="total"><td class="name">Team</td><td>40</td><td>100%</td><td>40%</td>')
+    expect(draw(b)).toContain('<b>アタック</b>')
+    expect(draw({ ...b, total: undefined })).not.toContain('class="total"')
+    const old = { id: 'a', type: 'attackTable', width: 4 } // a form from before the row
+    expect(readTemplates([{ id: 't', name: 'x', pages: [[old]] }])[0].pages[0][0]).toEqual(old)
+    const over = { attackers: list, servers: [], receivers: [] }
+    expect([teamAverage(b, 'kill', over), teamAverage(b, 'n', over), teamAverage(b, 'ace', over)]).toEqual([40, 20, null])
   })
   it('compares displayed values inclusively and leaves missing results alone', () => {
     expect(colorCell('<td>10%</td>', rule)).toContain('#d1fae5')

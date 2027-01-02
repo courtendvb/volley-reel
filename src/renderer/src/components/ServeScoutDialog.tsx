@@ -196,6 +196,7 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, conten
     if (picking.current.mode === 'build') { picking.current.onFocus(el.dataset.ink!.split(':')[0]); return }
     const copy = el.cloneNode(true) as HTMLElement
     copy.querySelector(':scope > .ink')?.remove()
+    copy.style.zoom = '' // one drawn smaller to fit its page (reportPages.ts) is written over at its own size, which w and h are
     const head = el.ownerDocument.head.innerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
     const w = el.offsetWidth, h = el.offsetHeight
     // The cell alone, at its size on the page.
@@ -476,6 +477,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const receivers = useMemo(() => (kind === 'custom' ? receptionTable(chosen, team, roles) : []), [kind, chosen, team, roles])
   const attackers = useMemo(() => (kind === 'custom' ? attackTable(chosen, team) : []), [kind, chosen, team])
   const servers = useMemo(() => (kind === 'custom' ? serveTable(chosen, team) : []), [kind, chosen, team])
+  const playerTables = useMemo(() => ({ attackers, servers, receivers }), [attackers, servers, receivers])
   const lineup = useMemo(() => (kind === 'custom' ? lineupCourt(chosen, team, roles) : []), [kind, chosen, team, roles])
   const summary = useMemo(() => teamSummary(kind === 'custom' ? chosen : [], team), [kind, chosen, team])
   const forms = useMemo(() => (report.templates.length ? report.templates : [DEFAULT_TEMPLATE]), [report.templates])
@@ -884,7 +886,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         {kind === 'custom' ? <div className="report-custom" onInputCapture={e => {
           if ((e.target as Element).matches('[data-draft]')) setDraft(true)
         }} onBlurCapture={() => setDraft(false)}>
-          <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes} partData={partData}
+          <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes} partData={partData} tables={playerTables}
             history={{ canUndo: !!editHistory.current.value.past.length, canRedo: !!editHistory.current.value.future.length, undo: () => historyStep(false), redo: () => historyStep(true), epoch: editEpoch }}
             onEdit={editPaper} onConfirmDelete={async (title, body) => {
               if (full) await document.exitFullscreen().catch(() => {})

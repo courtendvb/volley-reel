@@ -22,9 +22,9 @@ import { errorText } from '../format'
 import { copyReportParts, copyReportTemplate, moveReportPage, moveReportPart, partDropAt, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 import { ReportPartPicker } from './ReportPartPicker'
 import { ReportPresetPicker } from './ReportPresetPicker'
-import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, type PartScope } from '../../../shared/reportPartScope'
+import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, supportsReceptionScope, type PartScope } from '../../../shared/reportPartScope'
 import type { PartData, ScopedStats } from '../../../shared/reportScopedData'
-import { GRADES as RALLY_GRADES, type Grade as RallyGrade } from '../../../shared/analysis'
+import { GRADES as RALLY_GRADES } from '../../../shared/analysis'
 
 const PICTURE_PX = 1200 // a picture is kept this wide or tall at most
 
@@ -418,7 +418,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
             })}
           </div>)}
         </details>}
-        {(chart || headed || supportsRallyScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
+        {(chart || headed || supportsReceptionScope(b.type) || hasTop(b.type) || isWritten(b.type) || b.type === 'rotationSets' || b.type === 'setPlaces' || b.type === 'board' || b.type === 'basic' || b.type === 'trend' || b.type === 'attackPie' || b.type === 'video') && <details className="more">
           <summary>{t('詳しい設定')}</summary>
           {headed && titleBox(usualTitle(b.type) || t('題名'))}
           {pickSetter(b.type) && <label className="row" title={t('セッターはこの相手ごとに選べます')}><span>{t('セッター')}</span>
@@ -428,10 +428,17 @@ export function CustomReportEditor({ templates, template, content, players: allP
               {content[b.id] && !setters.some(p => p.key === content[b.id]) && <option value={content[b.id]}>{t('選んだ試合にいないセッター')}</option>}
             </select>
           </label>}
-          {supportsRallyScope(b.type) && <div className="report-part-scope">
-            <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putScope({ rotation: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>
-            <label className="row"><span>{t('レセプション評価')}</span><select className="grow" value={b.scope?.reception ?? ''} onChange={e => putScope({ reception: (e.target.value || undefined) as RallyGrade | undefined })}><option value="">{t('すべて')}</option>{RALLY_GRADES.map(g => <option key={g} value={g}>{g}</option>)}</select></label>
-            {(b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
+          {supportsReceptionScope(b.type) && <div className="report-part-scope">
+            {supportsRallyScope(b.type) && <label className="row"><span>{t('ローテーション')}</span><select className="grow" value={b.scope?.rotation ?? ''} onChange={e => putScope({ rotation: e.target.value ? Number(e.target.value) : undefined })}><option value="">{t('すべて')}</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>P{n}</option>)}</select></label>}
+            <div className="row" role="group" aria-label={t('レセプション評価')}><span>{t('レセプション評価')}</span><div className="chips">
+              {RALLY_GRADES.map(g => {
+                const picked = b.scope?.reception ?? [], on = picked.includes(g)
+                return <button key={g} className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => putScope({ reception: on ? picked.filter(x => x !== g) : [...picked, g] })}>{g}</button>
+              })}
+            </div></div>
+            {b.type === 'clutchChoices'
+              ? <span className="small muted">{b.scope?.reception ? t('選んだ評価のレセプションから直接打った攻撃だけを集計します') : t('選ばなければ、すべての攻撃を集計します')}</span>
+              : (b.scope?.rotation || b.scope?.reception) && <span className="small muted">{t('条件に合う完了ラリー全体を集計します（切り返しを含む）')}</span>}
           </div>}
           {b.type === 'board' && <ZoomField key={`${template.id}:${b.id}:zoom`} value={b.zoom ?? 100} onChange={n => putBlock({ zoom: n === 100 ? undefined : n })} />}
           {b.type === 'board' && b.pan && <button className="link" onClick={() => putBlock({ pan: undefined })} title={t('コートを図の真ん中に戻す')}>{t('真ん中に戻す')}</button>}

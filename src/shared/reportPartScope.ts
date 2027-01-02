@@ -2,17 +2,20 @@
 // the reusable template; exact match IDs belong to the current opponent's written content.
 import { TACTICS } from './reportTactics'
 import type { Block, BlockType, ReportContent } from './customReport'
-import { isGrade, rallyFacts, type Grade } from './analysis'
+import { GRADES, rallyFacts, type Grade } from './analysis'
 import type { ReportMatch } from './report'
 import { dateOf } from './serveScoutHtml'
 import { t } from './i18n'
 
-export interface PartScope { recent?: number; rotation?: number; reception?: Grade }
+// reception: the team's receptions so evaluated, any of them; none: every rally, received or not.
+export interface PartScope { recent?: number; rotation?: number; reception?: Grade[] }
 const MATCH_PARTS: BlockType[] = [...TACTICS, 'basic', 'lineup', 'playerSummary', 'reception', 'attackTable', 'serveTable', 'sets', 'rotationSets', 'rotationTable', 'recAttack', 'sideOut', 'trend', 'attackPie', 'attack', 'serve', 'attackCombos', 'insights', 'setPlaces', 'versus', 'pointShare', 'lateGame', 'playerCard']
 // Full-score or consecutive-rally metrics must never consume a filtered rally sequence.
 const RALLY_PARTS: BlockType[] = ['attackTable', 'attack', 'attackPie', 'attackCombos', 'recAttack', 'sets', 'rotationSets', 'setPlaces']
 export const supportsPartScope = (type: BlockType) => MATCH_PARTS.includes(type)
 export const supportsRallyScope = (type: BlockType) => RALLY_PARTS.includes(type)
+// The late-game attacks can be narrowed to those made from a reception, whose score each play carries.
+export const supportsReceptionScope = (type: BlockType) => supportsRallyScope(type) || type === 'clutchChoices'
 export const partMatchKey = (id: string) => `${id}:matches`
 export const RECENT_COUNTS = [1, 3, 5, 10] as const
 
@@ -22,7 +25,11 @@ export function readPartScope(value: unknown, type: BlockType): PartScope | unde
   if (RECENT_COUNTS.some(n => n === s.recent)) out.recent = s.recent
   if (supportsRallyScope(type)) {
     if (Number.isInteger(s.rotation) && s.rotation! >= 1 && s.rotation! <= 6) out.rotation = s.rotation
-    if (typeof s.reception === 'string' && isGrade(s.reception)) out.reception = s.reception
+  }
+  if (supportsReceptionScope(type)) {
+    const asked: unknown[] = Array.isArray(s.reception) ? s.reception : [s.reception] // saved as a single one before several could be picked
+    const reception = GRADES.filter(g => asked.includes(g))
+    if (reception.length) out.reception = reception
   }
   return Object.keys(out).length ? out : undefined
 }
@@ -65,10 +72,10 @@ export function resolvePartScope(b: Block, content: ReportContent, all: ReportMa
   let emptyRallies = false
   if (s?.rotation || s?.reception) {
     if (s.rotation) { labels.push(`P${s.rotation}`); caption.push(`P${s.rotation}`) }
-    if (s.reception) { labels.push(t('レセプション {0}', s.reception)); caption.push(`${s.reception} pass`) }
+    if (s.reception) { const passes = s.reception.join(' '); labels.push(t('レセプション {0}', passes)); caption.push(`${passes} pass`) }
     let count = 0
     selected = selected.map(m => {
-      const kept = new Set(rallyFacts(m.d).filter(f => (!s.rotation || f.rot[m.side] === s.rotation) && (!s.reception || f.rec[m.side]?.effect === s.reception)).flatMap(f => f.plays.flatMap(p => p.rallyId === null ? [] : [p.rallyId])))
+      const kept = new Set(rallyFacts(m.d).filter(f => (!s.rotation || f.rot[m.side] === s.rotation) && (!s.reception || s.reception.some(g => g === f.rec[m.side]?.effect))).flatMap(f => f.plays.flatMap(p => p.rallyId === null ? [] : [p.rallyId])))
       const rallies = m.d.rallies.filter(r => kept.has(r.id))
       count += rallies.length
       return { ...m, d: { ...m.d, rallies, plays: m.d.plays.filter(p => p.rallyId !== null && kept.has(p.rallyId)) } }

@@ -145,6 +145,8 @@ export const EN: Record<string, string> = {
   "試合を指定": "Choose matches",
   "対象外の試合指定を解除": "Remove unavailable match selections",
   "条件に合う完了ラリー全体を集計します（切り返しを含む）": "Includes entire completed rallies matching the filters, including transition attacks.",
+  "選んだ評価のレセプションから直接打った攻撃だけを集計します": "Counts only attacks made directly from a reception with a selected evaluation.",
+  "選ばなければ、すべての攻撃を集計します": "With none selected, every attack is counted.",
   "日付未設定の試合は直近集計の対象外": "Undated matches are excluded from recent-match filters.",
   "試合の指定は、このチームの書き込みとして保存します": "The match selection is saved with what you write for this team",
   "指定: {0}試合": "Selected: {0} matches",

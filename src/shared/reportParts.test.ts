@@ -77,7 +77,7 @@ describe('more report parts', () => {
     expect(resolvePartScope({ ...b, scope: { recent: 1 } }, {}, many)!.caption).toBe('Last match')
     expect(resolvePartScope(b, on(['m1']), many)!.caption).toBe('2026-10-09 vs X')
     expect(resolvePartScope(b, on(['m0', 'm2']), many)!.caption).toBe('2 matches (01/10/2026 – 20/10/2026)') // not every name, over every chart
-    expect(resolvePartScope({ ...b, scope: { reception: '#' } }, {}, away)!.caption).toMatch(/^# pass · \d+ rall/)
+    expect(resolvePartScope({ ...b, scope: { reception: ['#'] } }, {}, away)!.caption).toMatch(/^# pass · \d+ rall/)
   })
   it('counts the matches again only when what a part counts changes', () => {
     const b = { ...newBlock('attackTable'), id: 'b', scope: { recent: 1 } }, words = { ...newBlock('text'), id: 'w' }
@@ -88,13 +88,13 @@ describe('more report parts', () => {
     expect(key({ ...template, pages: [[{ ...b, scope: { recent: 3 } }, words]] }, {})).not.toBe(was)
   })
   it('says so when a table has rallies but none of what it counts', () => {
-    const b = { ...newBlock('attackTable'), id: 'b' }, data = reportScopedData([{ ...b, scope: { reception: '#' } }], {}, away, 'OPP', {}, {})
+    const b = { ...newBlock('attackTable'), id: 'b' }, data = reportScopedData([{ ...b, scope: { reception: ['#'] } }], {}, away, 'OPP', {}, {})
     const bare = { b: { ...data.b, stats: { ...data.b.stats!, attackers: [] } } }
     const html = customReportHtml({ ...data.b.stats!, team: data.b.stats!.book, template: { id: 't', name: 't', pages: [[b]] }, calls: ['', '', ''], partData: bare })
     expect(html).toMatch(/<b>Attack<\/b><\/div><div class="nothing">No plays match these conditions/) // still says which part it is
   })
   it('uses whole completed rallies for the selected team, and shares scoped data across parts', () => {
-    const b = { ...newBlock('attackTable'), scope: { reception: '#' as const } }
+    const b = { ...newBlock('attackTable'), scope: { reception: ['#' as const] } }
     const c = { ...newBlock('attackPie'), scope: b.scope }
     const template = { id: 'test', name: 'scope', pages: [[b, c]] }
     const original = d.plays.length
@@ -105,9 +105,9 @@ describe('more report parts', () => {
     expect(scoped[b.id].stats).toBe(scoped[c.id].stats)
     expect(d.plays).toHaveLength(original)
     const rotation = rallyFacts(d).find(f => f.rec.a?.effect === '#')!.rot.a!
-    const combined = resolvePartScope({ ...b, scope: { reception: '#', rotation } }, {}, away)!
+    const combined = resolvePartScope({ ...b, scope: { reception: ['#'], rotation } }, {}, away)!
     expect(combined.matches[0].d.rallies).toHaveLength(rallyFacts(d).filter(f => f.rec.a?.effect === '#' && f.rot.a === rotation).length)
-    const none = resolvePartScope({ ...b, scope: { reception: '!' } }, {}, away)
+    const none = resolvePartScope({ ...b, scope: { reception: ['!'] } }, {}, away)
     expect(none?.emptyRallies).toBe(true)
     expect(none?.invalid).toBe(false)
     const data = scoped[b.id].stats!
@@ -118,6 +118,18 @@ describe('more report parts', () => {
     const invalid = reportScopedData(template.pages.flat(), content, away, 'OPP', {}, {})
     expect(invalid[b.id].stats).toBeUndefined()
     expect(customReportHtml({ ...data, team: data.book, template, calls: ['', '', ''], partData: invalid })).toContain('部品の対象試合を確認してください')
+  })
+  it('takes several reception evaluations together, and reads a single one saved before', () => {
+    const b = newBlock('attackPie'), rallies = (reception: unknown) => resolvePartScope({ ...b, scope: readPartScope({ reception }, 'attackPie') }, {}, away)!.matches[0].d.rallies.length
+    const both = rallyFacts(d).filter(f => f.rec.a && f.rec.a.effect !== '!')
+    const grades = [...new Set(both.map(f => f.rec.a!.effect))]
+    expect(grades.length).toBeGreaterThan(1)
+    expect(rallies(grades)).toBe(both.length)
+    expect(readPartScope({ reception: '#' }, 'attackPie')).toEqual({ reception: ['#'] })
+    expect(readPartScope({ reception: ['+', 'x', '#', '+'] }, 'clutchChoices')).toEqual({ reception: ['#', '+'] })
+    expect(readPartScope({ reception: [] }, 'attackPie')).toBeUndefined()
+    expect(readPartScope({ reception: ['#'], rotation: 2 }, 'clutchChoices')).toEqual({ reception: ['#'] })
+    expect(readPartScope({ reception: ['#'] }, 'afterFailure')).toBeUndefined()
   })
   it('resolves legacy score labels uniquely and never replaces a missing explicit match with the latest', () => {
     expect(pickedReportMatch(away, 'm1')).toBe(away[0])

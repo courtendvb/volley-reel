@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { attackBook, slotChart } from './attackScout'
-import { BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
-import { blockPlayers, customReportHtml, partLook } from './customReportHtml'
+import { readFavorites, reusePart, searchReports, withoutTemplateContent, BLOCK_TYPES, PART_GROUPS, DEFAULT_TEMPLATE, newBlock, readContents, readSavedReports, readTemplates, type Block, rowStyle, styleValue } from './customReport'
+import { recordVersion, versionPaper, copyReportParts } from './reportEdits'
+import { TACTICS, tacticTitles } from './reportTactics'
+import { colorCell, blockPlayers, customReportHtml, partLook } from './customReportHtml'
 import { COURT_LOOK } from './serveScoutHtml'
 import { lineupCourt } from './lineupCourt'
 import { sheetPlayers } from './playerSheet'
@@ -372,6 +374,21 @@ describe('custom report', () => {
     expect(/<table class="rec">.*?<\/table>/.exec(html)![0]).not.toContain('rowspan')
   })
 
+  it('repeats escaped page furniture on all twenty pages', () => {
+    const template = readTemplates([{ id: 't', name: 'x', pages: Array.from({ length: 21 }, () => []), headerText: '<Team>', footerText: 'A&B', numbered: true }])[0]
+    expect(template.pages).toHaveLength(20)
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''] })
+    expect(html.match(/&lt;Team&gt;/g)).toHaveLength(20)
+    expect(html.match(/A&amp;B/g)).toHaveLength(20)
+    expect(html.match(/data-page-number/g)).toHaveLength(20)
+  })
+
+  it('renders each tactical table in the report output', () => {
+    const template = { id: 't', name: 'x', pages: [TACTICS.map(type => newBlock(type))] }
+    const html = customReportHtml({ team: book, template, players, book, receivers, attackers, servers, sets: [], lineup: [], summary: teamSummary([d], 'IRI'), calls: ['', '', ''], matches: [{ d, side: 'a', label: 'Test' }] })
+    for (const type of TACTICS) expect(html).toContain(tacticTitles[type])
+  })
+
   it('reads back only known parts, and only text as content', () => {
     const read = readTemplates([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 3, who: 'nobody', slot: 'x' }, { type: 'text' }]] }, { pages: [] }])
     expect(read).toEqual([{ id: 't', name: 'x', pages: [[{ id: 'b', type: 'attack', width: 4, who: 'positions', slots: ['every'] }]] }])
@@ -419,5 +436,80 @@ describe('a serve part with several charts a player', () => {
     expect(read({ by: 'odd', charts: [[], []] })).toBeUndefined()
     expect(read({ by: 'zone', charts: [['1']] })).toBeUndefined()
     expect(read(startSplit('zone', 2), 'attack')).toBeUndefined()
+  })
+})
+
+describe('reusable report parts', () => {
+  const rule = { column: 'ace' as const, threshold: 10, below: false, red: false }
+  it('restores rules on independent copies and ignores invalid columns and thresholds', () => {
+    const part = { ...newBlock('serveTable'), colors: [rule, { ...rule, column: 'kill' }, { ...rule, column: 'error', threshold: null }] }
+    const favorites = readFavorites(JSON.parse(JSON.stringify([part, null])))
+    expect(favorites).toHaveLength(1)
+    const copy = reusePart(favorites[0])
+    expect(copy.id).not.toBe(part.id)
+    expect(copy.colors).toEqual([rule])
+    expect(copy.colors).not.toBe(favorites[0].colors)
+    const template = { id: 't', name: 'test', pages: [[copy]] }
+    expect(readTemplates([template])[0].pages[0][0].colors).toEqual([rule])
+  })
+  it('compares displayed values inclusively and leaves missing results alone', () => {
+    expect(colorCell('<td>10%</td>', rule)).toContain('#d1fae5')
+    expect(colorCell('<td>9%</td>', rule)).toBe('<td>9%</td>')
+    expect(colorCell('<td>–</td>', rule)).toBe('<td>–</td>')
+    expect(colorCell('<td class="bad">-0.5</td>', { ...rule, below: true, red: true })).toContain('#ffe4e6')
+  })
+})
+
+describe('report retention and search', () => {
+  const keys = Array.from({ length: 45 }, (_, i) => 'player' + i)
+  const title = '題'.repeat(121)
+  const name = '名'.repeat(81) + ' Final'
+  const template = { id: 'a', name, pages: [[{ ...newBlock('serve'), keys, title }, { ...newBlock('attack'), keys, title }]] }
+  const saved = readSavedReports([{ id: 's', name, template, team: 'JPN', savedAt: '2026-12-31', content: { x: 'note' } }])!
+  it('keeps long titles, names and all selected players after reload', () => {
+    expect(saved[0].name).toBe(name)
+    for (const form of [readTemplates([template])[0], saved[0].template]) {
+      expect(form.name).toBe(name)
+      for (const part of form.pages[0]) expect(part).toMatchObject({ keys, title })
+    }
+  })
+  it('removes only entries for the deleted form across teams', () => {
+    const content = { 'a|JPN': saved[0].content, 'a|ITA': { x: 'image' }, 'ab|JPN': { x: 'keep' } }
+    expect(withoutTemplateContent(content, 'a')).toEqual({ 'ab|JPN': { x: 'keep' } })
+    expect(saved[0].content.x).toBe('note')
+  })
+  it('restores older versions across reloads and keeps the pre-restore paper', () => {
+    const before = { ...saved[0], folder: 'League', content: { x: 'one', image: 'large', gone: 'old' } }
+    const next = { template: { ...before.template, footerText: 'new' }, content: { x: 'two', image: 'large', added: 'new' } }
+    const versions = recordVersion(before, next, 100)
+    expect(versions[0].previous).toEqual({ x: 'one', gone: 'old' })
+    const second = { ...before, ...next, versions }
+    const last = { ...next, content: { ...next.content, x: 'three' } }
+    const current = readSavedReports(JSON.parse(JSON.stringify([{ ...second, ...last, versions: recordVersion(second, last, 200) }])))![0]
+    expect(searchReports([current], 'league JPN')).toHaveLength(1)
+    expect(versionPaper(current, 0)).toEqual(next)
+    const restored = versionPaper(current, 1)
+    expect(restored).toEqual({ template: before.template, content: before.content })
+    expect(versionPaper({ ...current, ...restored, versions: recordVersion(current, restored) }, 0)).toEqual(last)
+  })
+  it('keeps twenty undo patches and creates independent pastes', () => {
+    let current = saved[0]
+    for (let i = 0; i < 25; i++) {
+      const next = { template: current.template, content: { x: String(i) } }
+      current = { ...current, ...next, versions: recordVersion(current, next) }
+    }
+    expect(current.versions).toHaveLength(20)
+    expect(versionPaper(current, 19).content.x).toBe('4')
+    const part = newBlock('text')
+    const clip = copyReportParts([[part]], { [part.id]: 'note', [part.id + ':ink']: 'drawing' }, [part])
+    const paste = copyReportParts(clip.pages, clip.content, [part])
+    const id = paste.pages[0][0].id
+    expect(id).not.toBe(part.id)
+    expect(paste.content).toEqual({ [id]: 'note', [id + ':ink']: 'drawing' })
+  })
+  it('matches all terms across names, teams and dates', () => {
+    expect(searchReports(saved, 'ＦＩＮＡＬ　jpn 12-31')).toEqual(saved)
+    expect(searchReports(saved, 'final ITA')).toEqual([])
+    expect(searchReports(saved, ' ')).toEqual(saved)
   })
 })

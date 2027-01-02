@@ -27,16 +27,42 @@ function tooFull(page: HTMLElement): boolean {
   return used > page.getBoundingClientRect().height - px(page, 'padding-top', 'padding-bottom') - SPARE_PX
 }
 
-// Returns the numbers of the pages still too full: one part on them is taller than a page.
+// Check final cell widths after flowing rows onto the printed pages.
 // Laid out at 100% while it is done, as the PDF is: zoomed on screen, text can wrap and round otherwise,
 // and the same report would split at one zoom and not at another.
-export function paginate(doc: Document): number[] {
+export type PrintIssue = { page: number; key?: string; wide: boolean }
+export function paginate(doc: Document): PrintIssue[] {
   const root = doc.documentElement, zoom = root.style.zoom
   root.style.zoom = '1'
   try {
-    return flow(doc)
+    const tall = flow(doc)
+    const pages = doc.querySelectorAll<HTMLElement>('.page')
+    pages.forEach((page, index) => {
+      const number = page.querySelector('[data-page-number]')
+      if (number) number.textContent = (index + 1) + ' / ' + pages.length
+    })
+    const issues: PrintIssue[] = []
+    doc.querySelectorAll<HTMLElement>('.page').forEach((page, index) => {
+      const cells = [...page.querySelectorAll<HTMLElement>('.grid > .cell')]
+      if (tall.includes(index + 1)) {
+        const largest = cells.sort((a, b) => b.offsetHeight - a.offsetHeight)[0]
+        issues.push({ page: index + 1, key: largest?.dataset.ink, wide: false })
+      }
+      for (const cell of cells) {
+        if (cell.scrollWidth > cell.clientWidth + 2) issues.push({ page: index + 1, key: cell.dataset.ink, wide: true })
+      }
+    })
+    return issues
   } finally {
     root.style.zoom = zoom
+  }
+}
+
+// Only keep legends for the tables that actually ended up on each printed page.
+function trimNotes(page: HTMLElement) {
+  const ids = new Set([...page.querySelectorAll<HTMLElement>('.grid > [data-ink]')].map(cell => cell.dataset.ink!.split(':')[0]))
+  for (const note of page.querySelectorAll<HTMLElement>('footer [data-note-for]')) {
+    if (!note.dataset.noteFor!.split(' ').some(id => ids.has(id))) note.remove()
   }
 }
 
@@ -59,7 +85,9 @@ function flow(doc: Document): number[] {
         page.after(next)
       }
       next.querySelector('.grid')!.prepend(...cells.slice(from))
+      trimNotes(page)
     }
+    if (next) trimNotes(next)
   }
   return over
 }

@@ -26,7 +26,7 @@ import type { TeamRuns } from '../../../shared/rotationRuns'
 import { setCounts } from '../../../shared/setScout'
 import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playerSheet'
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
-import { DEFAULT_TEMPLATE, contentKey, type ReportContent, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
+import { DEFAULT_TEMPLATE, withoutTemplateContent, contentKey, type ReportContent, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
 import { reportScopedData, scopeInput } from '../../../shared/reportScopedData'
 import { serveTable } from '../../../shared/serveTable'
@@ -44,7 +44,7 @@ import { CustomReportEditor, type EditMode } from './CustomReportEditor'
 import { findPhoto } from '../../../shared/pack'
 import { ROLES, roleName } from '../../../shared/roles'
 import type { Match, ParsedDVW, Player, PlayerRole } from '../../../shared/types'
-import { cellMark, inkedMarks, paginate } from '../reportPages'
+import { cellMark, inkedMarks, paginate, type PrintIssue } from '../reportPages'
 import { matchKey, pickedReportMatch } from '../../../shared/reportParts'
 import { changedReportSources, readyReportPdf, reportScope, reportSourceRevision, type DrawnReport } from '../../../shared/reportSource'
 import { t } from '../../../shared/i18n'
@@ -52,7 +52,7 @@ import { usePacks } from '../packs'
 import { errorText } from '../format'
 import { SHEET_VIEW, SHEET_ZOOMS as ZOOMS, cleanSheetView, type SheetKind, type SheetView } from '../../../shared/sheetView'
 import { reportPersistence, type ReportSaveStatus } from '../app/reportPersistence'
-import { emptyReportHistory, recordReportEdit, redoReportEdit, undoReportEdit, type ReportPaper } from '../../../shared/reportEdits'
+import { recordVersion, versionPaper, emptyReportHistory, recordReportEdit, redoReportEdit, undoReportEdit, type ReportPaper } from '../../../shared/reportEdits'
 
 const api = window.api
 type Kind = SheetKind
@@ -169,9 +169,12 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, conten
   const [figures, setFigures] = useState<Record<string, string>>({})
   const changed = useMemo(() => changedInks(content, figures), [content, figures])
   const cellOf = (key: string) => `[data-ink="${key.replace(/["\\]/g, '\\$&')}"]`
-  const [over, setOver] = useState<number[]>([])
+  const [issues, setIssues] = useState<PrintIssue[]>([])
   const drawingSeq = useRef(0)
   const frame = useRef<HTMLIFrameElement>(null)
+  const [showStrip, setShowStrip] = useState(false)
+  const [stripSource, setStripSource] = useState('')
+  const [pageCount, setPageCount] = useState(0)
   const page = html.replace('</head>', `<style>html { zoom: ${zoom}; }</style></head>`)
   const sel = focus ? `[data-ink="${focus}"], [data-ink^="${focus}:"]` : ''
   const marks = (changed.length ? `${changed.map(cellOf).join(', ')} { outline: 2px solid #DC2626; outline-offset: 2px; } ` : '') + (mode === 'write'
@@ -221,12 +224,16 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, conten
     const isCurrent = () => seq === drawingSeq.current && frame.current?.contentDocument === doc && latest.current === currentPage
     void Promise.all([doc.fonts.ready, ...Array.from(doc.images, i => i.decode())]).then(() => {
       if (!isCurrent()) return
-      const overflow = paginate(doc)
-      setOver(overflow)
+      const problems = paginate(doc)
+      setIssues(problems)
+      const overflow = [...new Set(problems.map(p => p.page))]
       setFigures(inkedMarks(doc))
-      onDrawn({ source, over: overflow, failed: false, html: '<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '') })
+      const output = '<!doctype html>' + doc.documentElement.outerHTML.replace(/<style>html \{ zoom: [\d.]+; \}<\/style>|<style id="vr-ui">[^<]*<\/style>/g, '')
+      setStripSource(output)
+      setPageCount(doc.querySelectorAll('.page').length)
+      onDrawn({ source, over: overflow, failed: false, html: output })
     }).catch(() => {
-      if (isCurrent()) onDrawn({ source, over: [], failed: true, html: '' })
+      if (isCurrent()) { setStripSource(''); setPageCount(0); onDrawn({ source, over: [], failed: true, html: '' }) }
     })
   }
   useEffect(draw, [page])
@@ -239,7 +246,27 @@ function ReportFrame({ html, zoom, onDrawn, mode, focus, onFocus, onPick, conten
   }, [marks]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="report-frame">
-      {over.length > 0 && <p className="small" style={{ color: 'var(--danger-text)' }}>{t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、表の人数を減らしてください', over.join(', '))}</p>}
+      {pageCount > 0 && <details className="report-strip" open={showStrip} onToggle={e => setShowStrip(e.currentTarget.open)}>
+        <summary>{t('ページ一覧')} ({pageCount})</summary>
+        {showStrip && <iframe sandbox="allow-same-origin" title={t('ページ一覧')} srcDoc={stripSource.replace('</head>', '<style>html{zoom:1!important}body{display:flex;gap:10px;padding:4px;counter-reset:sheet}.page{flex:none;zoom:.11;margin:0;cursor:pointer;position:relative;counter-increment:sheet}.page>*{pointer-events:none}.page::after{content:counter(sheet);position:absolute;bottom:0;right:0;font: bold 96px sans-serif;color:white;background:#164e63;padding:8px 18px}.page:hover,.page:focus{outline:18px solid #0284c7;outline-offset:-18px}</style></head>')}
+          onLoad={e => {
+            const doc = e.currentTarget.contentDocument
+            doc?.querySelectorAll<HTMLElement>('.page').forEach((mini, index) => {
+              mini.tabIndex = 0; mini.setAttribute('role', 'button'); mini.setAttribute('aria-label', t('{0} ページ目', String(index + 1)))
+              const go = () => frame.current?.contentDocument?.querySelectorAll('.page')[index]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+              mini.onclick = event => { event.preventDefault(); go() }
+              mini.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go() } }
+            })
+          }} />}
+      </details>}
+      {issues.length > 0 && <div className="report-preflight" role="alert">
+        {issues.map(({ page, key, wide }, i) => <button key={i} onClick={() => {
+          const doc = frame.current?.contentDocument
+          const target = key ? doc?.querySelector(cellOf(key)) : doc?.querySelectorAll('.page')[page - 1]
+          target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          if (key && mode === 'build') onFocus(key.split(':')[0])
+        }}>{wide ? t('{0} ページ目の幅を超えています。列や文字サイズを調整してください', String(page)) : t('{0} ページ目が 1 枚に入りきりません。部品を減らすか、表の人数を減らしてください', String(page))} ↗</button>)}
+      </div>}
       {changed.length > 0 && <div className="report-source-warning" role="status">
         <span>{t('書き込みの後に、下の図表の内容が変わりました（{0} か所）。位置が合っているか確認してください', String(changed.length))}</span>
         <button onClick={() => frame.current?.contentDocument?.querySelector(cellOf(changed[0]))?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{t('図表を見る')}</button>
@@ -275,11 +302,13 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const matches = useSame(givenMatches), ourCodes = useSame(givenCodes)
   const [report, setReport] = useState(savedReport)
   const [persistStatus, setPersistStatus] = useState<ReportSaveStatus>('saved')
+  const [draft, setDraft] = useState(false)
+  const [savedTime, setSavedTime] = useState('')
   const persistRef = useRef<ReportSaveStatus>('saved')
   const onReportRef = useRef(onReport)
   onReportRef.current = onReport
   const persistence = useRef<ReturnType<typeof reportPersistence<ReportState>> | null>(null)
-  if (!persistence.current) persistence.current = reportPersistence(next => onReportRef.current(next), status => { persistRef.current = status; setPersistStatus(status) })
+  if (!persistence.current) persistence.current = reportPersistence(next => onReportRef.current(next), status => { persistRef.current = status; setPersistStatus(status); if (status === 'saved') setSavedTime(new Date().toLocaleTimeString()) })
   const persist = (next: ReportState) => { void persistence.current!(next) }
   const closeDialog = async () => {
     if (persistRef.current === 'saved') { onClose(); return }
@@ -464,7 +493,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   const [editEpoch, setEditEpoch] = useState(0)
   const paper = (): ReportPaper => ({ template, content: written ?? {} })
   const applyPaper = (next: ReportPaper) => {
-    if (open) putOpen({ template: next.template, name: next.template.name, content: next.content })
+    if (open) putOpen({ versions: recordVersion(open, next), template: next.template, name: next.template.name, content: next.content })
     else keepReport({ ...report, templates: forms.map(f => f.id === template.id ? next.template : f), content: { ...report.content, [contentKey(template.id, team)]: next.content } })
   }
   const editPaper = (next: ReportPaper) => {
@@ -494,7 +523,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     for (let n = 2; report.saved.some(x => x.name === name); n++) name = `${base} (${n})`
     const theirs = Object.fromEntries(roster.flatMap(p => { const role = roles[p.key] ?? p.role; return role ? [[p.key, role]] : [] }))
     if (!selection.matches.length || selection.missing.length) return
-    const made: SavedReport = { id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: selection.matches.map(m => m.id), sourceRevisions, codeTableId: effectiveTableId, calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
+    const made: SavedReport = { ...(open?.folder ? { folder: open.folder } : {}), id, name, savedAt: day, template: { ...template, id, name }, content: written ?? {}, team, matches: selection.matches.map(m => m.id), sourceRevisions, codeTableId: effectiveTableId, calls, roles: theirs, view: { look: { ...look }, attackView, photos: withPhotos } }
     keepReport({ ...report, saved: [made, ...report.saved] }); setOpenId(id)
   }
   const openReport = (id: string, list = report.saved) => {
@@ -603,7 +632,26 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
   }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint, partData])
-  const step = (d: number) => { const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + d))]; setZoom(next); keepView({ zoom: next }) }
+  const [fitWidth, setFitWidth] = useState(true)
+  const [manualZoom, setManualZoom] = useState(1)
+  const [fitted, setFitted] = useState(1)
+  useEffect(() => {
+    const frame = kind === 'custom' && box.current?.querySelector<HTMLElement>('.report-frame')
+    if (!frame) return
+    const resize = new ResizeObserver(() => {
+      const width = frame.clientWidth
+      if (width > 32) setFitted(Math.min(2, Math.max(0.25, Math.floor((width - 28) / (206 * 96 / 25.4) * 100) / 100)))
+    })
+    resize.observe(frame)
+    return () => resize.disconnect()
+  }, [kind, loading, !!html])
+  const customZoom = kind === 'custom' ? (fitWidth ? fitted : manualZoom) : zoom
+  const levels = kind === 'custom' ? Array.from(new Set([0.5, 0.65, 0.8, 0.9, ...ZOOMS, fitted])).sort((a, b) => a - b) : ZOOMS
+  const step = (d: number) => {
+    const next = levels[Math.max(0, Math.min(levels.length - 1, levels.indexOf(customZoom) + d))]
+    if (kind === 'custom') { setFitWidth(false); setManualZoom(next) }
+    else { setZoom(next); keepView({ zoom: next }) }
+  }
   const name = open?.name ?? `${r?.name ?? team} - ${kind === 'attack' ? 'Attack' : kind === 'setter' ? 'Setter' : kind === 'rotation' ? 'Rotation' : kind === 'player' ? 'Player' : kind === 'custom' ? 'Report' : 'Serve'} scouting`
   const [drawn, setDrawn] = useState<DrawnReport | null>(null)
   const currentDrawn = drawn?.source === html ? drawn : null
@@ -815,6 +863,10 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         </div>
         {error && <div className="report-source-warning" role="alert">{error}</div>}
         {partBlocked && <span className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('部品の対象試合を確認してください')}</span>}
+        {kind === 'custom' && <div className="report-save-state" role="status" data-state={draft ? 'draft' : persistStatus}>
+          {draft || persistStatus === 'failed' ? t('未保存の変更があります') : persistStatus === 'saving' ? t('レポートを保存しています…') :
+            savedTime ? t('最終保存 {0}', savedTime) : t('未保存の変更はありません')}
+        </div>}
         {persistStatus === 'failed' && <div className="report-source-warning" role="alert">
           <span>{t('レポートを保存できませんでした。再試行してください。')}</span>
           <button onClick={() => persist(report)}>{t('再試行')}</button>
@@ -829,7 +881,9 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
         </div>}
         {tableMissing && <div className="report-source-warning" role="alert">{t('保存時のシーズン表が見つかりません。シーズン表を選び直してください。')}</div>}
         {kind === 'custom' && currentDrawn?.failed && <p className="small" role="alert" style={{ color: 'var(--danger-text)' }}>{t('紙面の作成に失敗しました。画像や設定を確認してください。')}</p>}
-        {kind === 'custom' ? <div className="report-custom">
+        {kind === 'custom' ? <div className="report-custom" onInputCapture={e => {
+          if ((e.target as Element).matches('[data-draft]')) setDraft(true)
+        }} onBlurCapture={() => setDraft(false)}>
           <CustomReportEditor key={editKey} templates={open ? [template] : forms} template={template} content={written ?? {}} players={everyone} matches={matchChoices} codes={codes} partData={partData}
             history={{ canUndo: !!editHistory.current.value.past.length, canRedo: !!editHistory.current.value.future.length, undo: () => historyStep(false), redo: () => historyStep(true), epoch: editEpoch }}
             onEdit={editPaper} onConfirmDelete={async (title, body) => {
@@ -837,16 +891,22 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               return askYes({ title, body, yes: t('削除'), danger: true })
             }}
             look={look} attackLook={attackView === 'fan' ? fanLook : look} teamColor={teamTint} onDraw={setDrawing} mode={mode} onMode={setMode} focus={focus} onFocus={setFocus} choices={forms}
-            saved={{ list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: id => openReport(id), onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
+            saved={{ onFolder: folder => putOpen({ folder: folder.trim() || undefined }), onRestore: async index => {
+              if (!open) return
+              if (full) await document.exitFullscreen().catch(() => {})
+              if (!await askYes({ title: t('この版に戻しますか？'), body: t('現在のレイアウトと書き込みも履歴に残ります。'), yes: t('復元') })) return
+              editPaper(versionPaper(open, index)); setFocus(null); setEditEpoch(n => n + 1)
+            }, list: report.saved, open: open?.id ?? null, canSave: !!r && !selection.missing.length && report.saved.length < MAX_SAVED, onSave: saveReport, onOpen: id => openReport(id), onClose: () => setOpenId(null), onDelete: id => void deleteReport(id) }}
             onPick={setTemplateId}
             onTemplates={(next, pick, carry) => {
               if (!pick) { const current = next.find(f => f.id === template.id); if (current) editPaper({ template: current, content: written ?? {} }); return }
               if (open) return
-              keepReport({ ...report, templates: next, content: pick && carry ? { ...report.content, [contentKey(pick, team)]: carry } : report.content })
+              const content = next.some(f => f.id === template.id) ? report.content : withoutTemplateContent(report.content, template.id)
+              keepReport({ ...report, templates: next, content: pick && carry ? { ...content, [contentKey(pick, team)]: carry } : content })
               if (pick) setTemplateId(pick)
             }}
             onContent={next => editPaper({ template, content: next })} />
-          {html && !loading ? <ReportFrame html={html} zoom={zoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} content={written ?? {}} onContent={next => editPaper({ template, content: next })} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
+          {html && !loading ? <ReportFrame html={html} zoom={customZoom} onDrawn={setDrawn} mode={mode} focus={focus} onFocus={setFocus} onPick={setOver} content={written ?? {}} onContent={next => editPaper({ template, content: next })} /> : <p className="report-page report-loading muted">{html ? t('資料を作成しています…') : t('DVW を読み込んだ試合がありません')}</p>}
         </div>
           : editingRotation ? <RotationRunEditor scout={rr} runs={runs} bottom={rotation.look.bottom} onRuns={setRuns} />
           : html && loading ? <p className="report-page report-loading muted">{t('資料を作成しています…')}</p>
@@ -864,7 +924,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
               saved && t('書き出しました: {0}', saved.split(/[\/]/).pop() ?? '')}
           </span>
           {editingRotation && <button onClick={() => setEditRuns(false)}>{t('紙面に戻る')}</button>}
-          <ReportView zoom={zoom} levels={ZOOMS} step={step} full={full} toggleFull={toggleFull} />
+          {kind === 'custom' && <button aria-pressed={fitWidth} onClick={() => setFitWidth(true)}>{t('幅に合わせる')}</button>}
+          <ReportView zoom={customZoom} levels={levels} step={step} full={full} toggleFull={toggleFull} />
         </div>
         {drawing && kind === 'custom' && <BoardEditor initial={boardObjects(written?.[drawing.id])} court={drawing.plain ? null : courtViewOf(drawing)} tall={drawing.tall ? drawing.tall / 100 : undefined} roles={roles} codeNames={codeNames} dvws={matches.flatMap(m => (dvws[m.id] ? [dvws[m.id]] : []))} onClose={(list, view) => closeBoard(drawing, list, view)} />}
         {over && kind === 'custom' && <BoardEditor initial={readInk(written?.[inkKey(over.key)])?.list ?? []} court={null} under={over} onClose={list => { setOver(null); writeContent(inkKey(over.key), inkValue(over.w, over.h, list, over.on)) }} />}

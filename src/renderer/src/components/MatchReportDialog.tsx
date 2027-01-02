@@ -1,4 +1,6 @@
-import { ReportHelp, ReportView } from './ReportControls'
+import { ReportHelp, ReportView, useReportMenu } from './ReportControls'
+import { ReportBandsFields, useReportBands } from './ReportBandsFields'
+import { withBands, type ReportBands } from '../../../shared/reportBands'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { matchReport, playerReport, reportPlayers, seasonReport, type ReportMatch } from '../../../shared/report'
 import { matchLinks, playerHtml, reportHtml, seasonLinks, type ReportPick } from '../../../shared/reportHtml'
@@ -19,9 +21,10 @@ const ALL = '__all'
 const ZOOMS = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5]
 const loadZoom = () => { try { const z = Number(localStorage.getItem('vr.reportZoom')); return ZOOMS.includes(z) ? z : 1.3 } catch { return 1.3 } }
 
-export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCodes, onClose, onPick }: {
+export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCodes, bands: savedBands, onBands, onClose, onPick }: {
   totals: Match[]; matches: Match[]; dvws: Record<string, ParsedDVW>; initial: string | null; onClose: () => void
   ourCodes: string[] // the target team's codes
+  bands: ReportBands; onBands: (bands: ReportBands) => void // the header and footer the project's reports share
   onPick: (p: ReportPick) => void // a number clicked: show its plays in the play list
 }) {
   // Newest first, as the home screen lists them: in the match menu and in the rows of the season and player reports.
@@ -61,7 +64,9 @@ export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCo
   // The serve's Poss and Idx (serve index) columns: the team's own, for an account allowed it (src/internal/README.md).
   const poss = useInternal()
   // The page twice: on screen with its numbers clickable, and plain for the PDF.
-  const [html, screen] = useMemo(() => {
+  const bandsBox = useReportMenu()
+  const [bands, putBands] = useReportBands(savedBands, onBands)
+  const [plain, linked] = useMemo(() => {
     if (player) { const r = playerReport(ours, player); return r ? [playerHtml(r, poss), playerHtml(r, poss, r.rows.map(x => ours[x.at].id))] : ['', ''] }
     if (id === ALL) { const r = seasonReport(ours); return r ? [reportHtml(r, undefined, poss), reportHtml(r, seasonLinks(ours.map(o => o.id)), poss)] : ['', ''] }
     const d = match ? dvws[match.id] : null
@@ -69,6 +74,7 @@ export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCo
     const r = matchReport(d)
     return [reportHtml(r, undefined, poss), reportHtml(r, matchLinks(match.id, d, ourCodes), poss)]
   }, [id, player, ours, match, dvws, ourCodes, poss])
+  const [html, screen] = useMemo(() => [withBands(plain, bands, 'flow'), withBands(linked, bands, 'flow')], [plain, linked, bands])
   // A click on a number (its data-f, reportHtml.ts) searches its plays. The page has no scripts of
   // its own; the dialog listens on it, so the frame shares the app's origin but runs nothing.
   const frame = useRef<HTMLIFrameElement>(null)
@@ -100,6 +106,13 @@ export function MatchReportDialog({ matches: given, totals, dvws, initial, ourCo
             {matches.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             <option value={ALL} disabled={!ours.length}>{ourCodes[0] ? t('全試合（{0} の合計）', ourCodes[0]) : t('全試合（設定で対象チームを決めると選べます）')}</option>
           </select>
+          <details ref={bandsBox} className="report-settings">
+            <summary>{t('ヘッダー・フッター')}</summary>
+            <div className="report-settings-panel">
+              <p className="hint">{t('マッチレポートと「資料を作る」の資料に共通です（カスタムはひな形ごと）。プロジェクトに保存します')}</p>
+              <ReportBandsFields bands={bands} onChange={patch => { putBands(patch); setSaved(null) }} />
+            </div>
+          </details>
           <div className="report-actions">
             <button className="primary" disabled={!html || busy} onClick={() => void save()}>{busy ? t('書き出しています…') : t('PDF に書き出す…')}</button>
             <button onClick={onClose}>{t('閉じる')}</button>

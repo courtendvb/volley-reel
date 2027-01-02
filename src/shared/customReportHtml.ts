@@ -1,5 +1,6 @@
 // The custom report (customReport.ts) as A4 portrait pages of HTML, for the screen and the PDF alike:
 // each page a grid of four columns that the template's parts fill in order. Pure: no files, no DOM.
+import { BAND_CSS, bandHtml } from './reportBands'
 import { slotChart, type AttackBook } from './attackScout'
 import { ATTACK_CSS, chart } from './attackScoutHtml'
 import { BY_POSITION, commentKey, rowStyle, styleKey, GROUP_ROLES, groupOf, playerSlots, FONTS, offKey, defaultTop, EVERY_ATTACK, isTable, PICKED, pickSetter, type AttackColumn, type Block, type BlockType, type ColorRule, type Column, type ReceptionColumn, type ReportContent, type ReportTemplate, type ServeColumn, type SummaryColumn } from './customReport'
@@ -517,9 +518,7 @@ export function customReportHtml(x: CustomReportInput): string {
       notes.set(note, [...(notes.get(note) ?? []), block.id])
     }
     const foot = [...notes].map(([note, ids]) => '<span data-note-for="' + esc(ids.join(' ')) + '">' + esc(note) + '</span>').join('')
-    const topLine = template.headerText ? '<div class="paper-heading">' + esc(template.headerText) + '</div>' : ''
-    const bottomLine = template.footerText || template.numbered ? '<div class="paper-footer"><span>' + esc(template.footerText ?? '') + '</span>' + (template.numbered ? '<b data-page-number>1 / 1</b>' : '') + '</div>' : ''
-    return `<div class="page">${topLine}${k ? '' : header}<div class="grid">${blocks.map(b => inked(scopedCells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer>${bottomLine}</div>`
+    return `<div class="page">${bandHtml(template, 'header')}${k ? '' : header}<div class="grid">${blocks.map(b => inked(scopedCells(b, x), x.inks)).join('')}</div><div class="spring"></div><footer>${foot}</footer>${bandHtml(template, 'footer')}</div>`
   })
   return `<!doctype html><html><head><meta charset="utf-8"><title>Scouting report</title><style>${CSS}${ATTACK_CSS}${SET_TABLE_CSS}${REPORT_CSS}${PARTS_CSS}${template.font ? `.page, .page svg text { font-family: ${FONTS[template.font]}; }` : ''}${template.head ? headColor(template.head) : ''}</style></head><body>${pages.join('')}</body></html>`
 }
@@ -527,11 +526,7 @@ export function customReportHtml(x: CustomReportInput): string {
 export const REPORT_CSS = `
 footer [data-note-for] + [data-note-for]::before { content: ' · '; }
 footer { flex: none; }
-.paper-heading, .paper-footer { flex: none; font-size: 10px; overflow-wrap: anywhere; white-space: pre-wrap; color: #334155; }
-.paper-heading { font-weight: 700; padding-bottom: 1mm; border-bottom: 1px solid #94a3b8; }
-.paper-footer { display: flex; justify-content: space-between; gap: 3mm; padding-top: 1mm; border-top: 1px solid #94a3b8; }
-.paper-footer b { white-space: nowrap; }
-.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
+${BAND_CSS}.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm 4mm; align-content: start; flex: none; padding-top: 2mm; }
 .cell { min-width: 0; position: relative; }
 .part-scope { font-size: 9px; color: #475569; margin-bottom: 1mm; overflow-wrap: anywhere; }
 .cell > .ink { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }

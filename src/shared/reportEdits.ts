@@ -1,10 +1,11 @@
+import { withoutSameLogos, withSameLogos } from './reportBands'
 import { newId, VERSION_LIMIT, type Block, type ReportContent, type ReportTemplate, type SavedReport, type ReportVersion } from './customReport'
 
 // Store inverse patches so an unchanged image is not repeated for every text edit.
 export function recordVersion(report: SavedReport, next: ReportPaper, at = Date.now()): ReportVersion[] {
   const previous = Object.fromEntries(Object.entries(report.content).filter(([key, value]) => next.content[key] !== value))
   const added = Object.keys(next.content).filter(key => !Object.hasOwn(report.content, key))
-  const template = report.template === next.template || JSON.stringify(report.template) === JSON.stringify(next.template) ? undefined : report.template
+  const template = report.template === next.template || JSON.stringify(report.template) === JSON.stringify(next.template) ? undefined : withoutSameLogos(report.template, next.template)
   if (!template && !added.length && !Object.keys(previous).length) return report.versions ?? []
   return [{ at, template, previous, added }, ...(report.versions ?? [])].slice(0, VERSION_LIMIT)
 }
@@ -13,7 +14,7 @@ export function versionPaper(report: SavedReport, index: number): ReportPaper {
   let template = report.template
   const content = { ...report.content }
   for (const step of (report.versions ?? []).slice(0, index + 1)) {
-    template = step.template ?? template
+    template = step.template ? withSameLogos(step.template, template) : template
     for (const key of step.added) delete content[key]
     for (const [key, value] of Object.entries(step.previous)) Object.defineProperty(content, key, { value, enumerable: true, configurable: true, writable: true })
   }

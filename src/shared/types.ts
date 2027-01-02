@@ -2,6 +2,7 @@ import type { CodeRows, CodeTable } from './codeTable'
 import type { TeamRuns } from './rotationRuns'
 import type { SheetLayouts } from './sheetSlots'
 import type { TeamCodeCharts } from './attackCodeCharts'
+import type { ReportBands } from './reportBands'
 import type { ReportContents, ReportTemplate, SavedReport } from './customReport'
 import type { ChartLineColors } from './chart'
 import type { Lang } from './i18n'
@@ -180,6 +181,7 @@ export interface ProjectSettings {
   reportTemplates?: ReportTemplate[] // the custom report's forms (shared/customReport.ts): the library's, the same in every project
   reportContent?: ReportContents // what is written into them, by form and opponent
   reportSaved?: SavedReport[] // reports kept as they were made
+  reportBands?: ReportBands // the header and footer of every report but the custom ones, which have their own (shared/reportBands.ts)
   strikeHeights?: StrikeHeights // how high serves, attacks and sets are struck on the court's flights, in metres (court.ts); missing: the usual
   roles?: Record<string, PlayerRole> // positions set by hand, by player key (shared/roles.ts): the library's, the same in every project; missing: the DVW roster's
   range?: Partial<RangeDefaults> // the clip seconds (キープレー − / +) while no scene is open; a new scene starts from them

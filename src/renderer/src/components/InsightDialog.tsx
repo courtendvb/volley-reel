@@ -1,3 +1,4 @@
+import { chosenInsights, sampleMatches } from './insightSelection'
 import { useEffect, useMemo, useState } from 'react'
 import type { PlayRef } from '../../../shared/filter'
 import type { ClipMode } from '../../../shared/reel'
@@ -23,8 +24,6 @@ interface Props {
 
 const STORE_KEY = 'vr.insightDialog'
 const LIMITS: [number | null, string][] = [[5, '5'], [10, '10'], [null, '']]
-// The ones picked when the list is new: the surest few.
-const FIRST_PICKED = 8
 
 // The habits are always the project's team's (its target team): the opponents change from match to match.
 const team = 'our'
@@ -69,10 +68,10 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
   const [persons, setPersons] = useState<string[]>([])
   useEffect(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify({ limit, withOthers, mode, skills, order, useLeague })) } catch { /* not kept */ } }, [limit, withOthers, mode, skills, order, useLeague])
 
-  // The team's players who made a set, serve, reception or attack, by jersey.
+  // The team's players who made a recorded play in an insight skill, by jersey.
   const people = useMemo(() => {
     const seen = new Map<string, PlayRef>()
-    for (const r of scope) if (r.teamRole === team && 'ESRA'.includes(r.play.skill) && !seen.has(personOf(r))) seen.set(personOf(r), r)
+    for (const r of scope) if (r.teamRole === team && 'ESRABD'.includes(r.play.skill) && !seen.has(personOf(r))) seen.set(personOf(r), r)
     return [...seen].sort((a, b) => a[1].play.jersey - b[1].play.jersey).map(([key, r]) => ({ key, label: playerLabel(r) }))
   }, [scope])
   const focus = useMemo<InsightFocus>(() => ({ skills, persons }), [skills, persons])
@@ -80,9 +79,10 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
 
   const setBeside = useLeague && !!league
   const insights = useMemo(() => findInsights(scope, team, { ...look, league: setBeside ? league : null }, 30, focus), [scope, look, focus, setBeside, league])
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  useEffect(() => { setPicked(new Set(insights.slice(0, FIRST_PICKED).map(i => i.key))) }, [insights])
-  const chosen = insights.filter(i => picked.has(i.key))
+  // Keep manual choices through asynchronous league updates.
+  const [manual, setManual] = useState<Set<string> | null>(null)
+  const chosen = chosenInsights(insights, manual)
+  const picked = new Set(chosen.map(i => i.key))
 
   // The team as the video's name calls it.
   const who = targetCode || inLang('en', () => t('対象チーム'))
@@ -90,7 +90,12 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
   const focusName = [persons.length === 1 ? people.find(p => p.key === persons[0])?.label : null, skills.length && skills.length < INSIGHT_SKILLS.length ? skills.map(skillName).join('・') : null].filter(Boolean).join(' ')
   const name = inLang('en', () => t('{0} インサイト', [who, focusName].filter(Boolean).join(' ')))
   const clips = chosen.reduce((s, i) => s + (limit ? Math.min(limit, i.refs.length) + (withOthers ? Math.min(limit, i.others.length) : 0) : i.refs.length + (withOthers ? i.others.length : 0)), 0)
-  const toggle = (key: string) => setPicked(p => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n })
+  const toggle = (key: string) => {
+    const next = new Set(picked)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setManual(next)
+  }
 
   const seg = <T,>(label: string, value: T, set: (v: T) => void, options: [T, string][]) => (
     <div className="filter-row">
@@ -117,7 +122,9 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
                     onChange={e => {
                       const now = skills.length ? skills : INSIGHT_SKILLS
                       const next = e.target.checked ? INSIGHT_SKILLS.filter(x => x === k || now.includes(x)) : now.filter(x => x !== k)
-                      setSkills(next.length === INSIGHT_SKILLS.length ? [] : next.length ? next : skills)
+                      if (!next.length) return
+                      setManual(null)
+                      setSkills(next.length === INSIGHT_SKILLS.length ? [] : next)
                     }} />
                   {skillName(k)}
                 </label>
@@ -126,7 +133,7 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
           </div>
           <div className="filter-row">
             <span className="field-label">{t('選手')}</span>
-            <CheckPicker label={t('選手')} all={t('すべての選手')} options={people} selected={persons} onChange={setPersons} />
+            <CheckPicker label={t('選手')} all={t('すべての選手')} options={people} selected={persons} onChange={next => { setPersons(next); setManual(null) }} />
           </div>
           {seg(t('1 シーンの本数'), limit, setLimit, LIMITS.map(([n, l]) => [n, n ? t('{0} 本まで', l) : t('すべて')]))}
           <div className="filter-row">
@@ -145,6 +152,14 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
             </label>
           </div>
         </section>
+        {!!insights.length && (
+          <label className="insight-others">
+            <input type="checkbox" checked={chosen.length === insights.length}
+              ref={el => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < insights.length }}
+              onChange={e => setManual(new Set(e.target.checked ? insights.map(i => i.key) : []))} />
+            {t('すべて')} ({chosen.length}/{insights.length})
+          </label>
+        )}
         <div className="preset-preview insight-list" role="list">
           {insights.length ? insights.map(i => {
             const s = sureness(i)
@@ -154,7 +169,7 @@ export function InsightDialog({ scope, targetCode, look, league, leagueStatus, o
                 <span className="insight-kind">{insightKindName(i.kind)}</span>
                 <span className="insight-text">
                   <b><span className={`insight-dir ${i.low ? 'down' : 'up'}`} title={i.low ? t('低い傾向') : t('高い傾向')}>{i.low ? '↓' : '↑'}</span>{i.headline}</b>
-                  <span className="muted">{i.detail}</span>
+                  <span className="muted">{i.detail} · {t('{0} 試合', sampleMatches(i))}</span>
                 </span>
                 <span className={`insight-sure l${s.level}`} title={t('偏りの確かさ（z = {0}）', Math.abs(i.z).toFixed(1))}><i /><i /><i />{s.word}</span>
               </label>

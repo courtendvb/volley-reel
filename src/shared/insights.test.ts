@@ -1,3 +1,4 @@
+import { pressureOf } from './insightTactics'
 import { describe, expect, it } from 'vitest'
 import { MAX_P, binomTail, cleanVideoInsight, findInsights, leagueOf, inFocus, insightReels, isClutch, rankOf, sureOf, refindInsights, videoInsight, zScore, type Insight, type InsightOrder } from './insights'
 import type { PlayRef } from './filter'
@@ -591,5 +592,121 @@ describe('insights', () => {
     // Made again, the video keeps its focus.
     const vi = videoInsight('opp', ten, { mode: 'keyplay', limit: null, withOthers: false, prefix: '', order: 'new' }, { skills: [], persons: ['opp|opp10'] })
     expect(refindInsights(scope, vi, won).insights.map(i => i.key)).toEqual(['share|rot2|opp|opp10'])
+  })
+})
+
+describe('insight contact sequences', () => {
+  const sequences = (make: (first: boolean) => O[]) => Array.from({ length: 120 }, (_, i) => {
+    const key = rally++
+    return make(i % 2 === 0).map(o => ({ ...ref({ ...o, rally: key }), matchId: 'm' + Math.floor(i / 40) }))
+  }).flat()
+  const all = (rows: PlayRef[]) => findInsights(rows, 'opp', noWon, Infinity)
+  it('links the previous attack result to the next distribution and resets at set boundaries', () => {
+    const rows = sequences(first => [
+      { skill: 'E', jersey: 1 }, { skill: 'A', jersey: 4, start: first ? 4 : 3, effect: first ? '/' : '#' },
+    ])
+    const found = all(rows).find(x => x.kind === 'nextSet' && x.key.endsWith('source=/|middle'))
+    expect(found?.n).toBe(60)
+    expect(found?.detail).toContain('3/3')
+    for (const r of rows) r.play.setNum = r.play.rallyId!
+    expect(all(rows).some(x => x.kind === 'nextSet')).toBe(false)
+  })
+  it('keeps the serve as the clip and excludes transition attacks and missing receptions', () => {
+    const rows = sequences(first => [
+      { skill: 'S', jersey: 7, end: first ? 1 : 5 }, { skill: 'R', jersey: 8, team: 'our' },
+      { skill: 'E', jersey: 1, team: 'our' }, { skill: 'A', jersey: 3, team: 'our', start: first ? 4 : 2, phase: 'r' },
+    ])
+    const found = all(rows).find(x => x.kind === 'serveAttack' && x.key.endsWith('source=1|left'))
+    expect(found?.refs).toHaveLength(60)
+    expect(found?.refs.every(r => r.play.skill === 'S')).toBe(true)
+    expect(all(rows.filter(r => r.play.skill !== 'R')).some(x => x.kind === 'serveAttack')).toBe(false)
+    for (const r of rows) if (r.play.skill === 'A') r.play.phase = 't'
+    expect(all(rows).some(x => x.kind === 'serveAttack')).toBe(false)
+  })
+  it('compares dig and free-ball sets without crossing rallies', () => {
+    const rows = sequences(first => [
+      { skill: first ? 'D' : 'F', jersey: 5 }, { skill: 'E', jersey: 1 }, { skill: 'A', jersey: 4, start: first ? 4 : 3 },
+    ])
+    expect(all(rows).some(x => x.kind === 'transition' && x.key.endsWith('source=D|left'))).toBe(true)
+    for (const r of rows) if (r.play.skill === 'A') r.play.rallyId = null
+    expect(all(rows).some(x => x.kind === 'transition')).toBe(false)
+  })
+  it('separates block conversions and dig grades by opposing attack zone', () => {
+    const rows = sequences(first => [
+      { skill: 'A', jersey: 4, team: 'our', start: first ? 4 : 2 }, { skill: 'B', jersey: 6 },
+      { skill: 'D', jersey: 7, effect: first ? '#' : '-' }, { skill: first ? 'A' : 'F', jersey: 2 },
+    ])
+    const found = all(rows)
+    expect(found.some(x => x.kind === 'blockTouch' && x.key.endsWith('source=4|yes'))).toBe(true)
+    expect(found.some(x => x.kind === 'digQuality' && x.key.endsWith('source=2|!yes'))).toBe(true)
+    expect(findInsights(rows, 'opp', noWon, Infinity, { skills: ['D'], persons: ['opp|opp7'] }).map(x => x.kind)).toEqual(['digQuality', 'digQuality'])
+  })
+})
+
+describe('matchups, combinations and pressure points', () => {
+  const find = (rows: PlayRef[]) => findInsights(rows, 'opp', noWon, Infinity)
+  it('distinguishes receivers with the same key from different clubs and skips unrelated contacts', () => {
+    const rows = Array.from({ length: 80 }, (_, i) => {
+      const key = rally++
+      const serve = ref({ skill: 'S', jersey: 8, rally: key })
+      const rec = ref({ skill: 'R', jersey: 3, team: 'our', rally: key, effect: i < 40 ? '-' : '#' })
+      rec.teamCode = i < 40 ? 'AAA' : 'BBB'
+      return [serve, rec]
+    }).flat()
+    const pairs = find(rows).filter(x => x.kind === 'servePair')
+    expect(pairs).toHaveLength(2)
+    expect(pairs.find(x => x.headline.includes('AAA'))?.share).toBe(1)
+    expect(pairs.find(x => x.headline.includes('BBB'))?.low).toBe(true)
+    for (const r of rows) if (r.play.skill === 'R') r.play.rallyId = null
+    expect(find(rows).some(x => x.kind === 'servePair')).toBe(false)
+  })
+
+  it('compares setters for the same attacker and excludes unknown combinations', () => {
+    const rows = Array.from({ length: 120 }, (_, i) => {
+      const key = rally++
+      const setter = ref({ skill: 'E', jersey: i < 80 ? 1 : 2, rally: key })
+      const attack = ref({ skill: 'A', jersey: 4, rally: key, effect: i < 80 ? '#' : '-' })
+      setter.combo = i < 40 ? 'K1' : 'K2'
+      attack.combo = i < 40 ? 'X5' : i < 80 ? 'X6' : 'X7'
+      return [setter, attack]
+    }).flat()
+    const found = find(rows)
+    expect(found.some(x => x.kind === 'attackPair' && x.n === 80 && x.person === 'opp|opp4')).toBe(true)
+    expect(found.some(x => x.kind === 'comboCall' && x.key.endsWith('situation=K1|X5') && x.person === 'opp|opp1')).toBe(true)
+    expect(found.some(x => x.kind === 'comboKill' && x.key.includes('situation=X7') && x.low)).toBe(true)
+    for (const r of rows) r.combo = null
+    expect(find(rows).some(x => x.kind === 'comboCall' || x.kind === 'comboKill')).toBe(false)
+  })
+
+  it('reads the pre-rally score from the acting side in regulation and fifth sets', () => {
+    const at = (home: number, away: number, set = 1, side: '*' | 'a' = '*') =>
+      pressureOf(ref({ skill: 'S', jersey: 1, side, score: [home, away], set }))
+    expect(at(23, 20)).toBeNull()
+    expect(at(23, 21)).toBe('close')
+    expect(at(24, 20)).toBe('for')
+    expect(at(24, 20, 1, 'a')).toBe('against')
+    expect(at(24, 24)).toBe('deuce')
+    expect(at(26, 27)).toBe('against')
+    expect(at(14, 14)).toBeNull()
+    expect(at(13, 12, 5)).toBe('close')
+    expect(at(14, 14, 5)).toBe('deuce')
+    expect(at(15, 14, 5)).toBe('for')
+    expect(at(15, 13, 5)).toBeNull()
+  })
+
+  it('finds distribution, kill and serve error shifts versus ordinary rallies', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => {
+      const key = rally++, point = i < 30
+      const score: [number, number] = point ? [23, 24] : [10, 9]
+      return [
+        ref({ skill: 'S', jersey: 7, score, effect: point ? '=' : '+' }),
+        ref({ skill: 'E', jersey: 1, score, rally: key }),
+        ref({ skill: 'A', jersey: 2, score, rally: key, start: point ? 4 : 3, effect: point ? '#' : '-' }),
+      ]
+    }).flat()
+    const found = find(rows).filter(x => x.key.includes('situation=for'))
+    for (const kind of ['pressureSet', 'pressureKill', 'pressureServe']) {
+      expect(found.some(x => x.kind === kind && x.n === 30 && x.share === 1)).toBe(true)
+    }
   })
 })

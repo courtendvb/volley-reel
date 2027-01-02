@@ -30,8 +30,8 @@ export type { InsightLookups, League } from './insightSituations'
 export { leagueOf, LEAGUE_TEAMS } from './insightSituations'
 export { MIN_N, MIN_HITS, MIN_LIFT, ALPHA, MAX_P, pct, isClutch, zScore, binomTail, normalTail } from './insightStats'
 
-export type InsightKind = 'share' | 'setDist' | 'setFollow' | 'zone' | 'zoneBy' | 'killRate' | 'blocked' | 'blockFront' | 'serveZone' | 'serveCourse' | 'serveTarget' | 'serveErr' | 'serveType' | 'serveEffect' | 'serverBreak' | 'receiverSO' | 'recZone' | 'soGrade' | 'clutch' | 'recWeak' | 'rotWeak' | 'rallyServe' | 'rallyRec' | 'rallyLong'
-export const INSIGHT_KINDS: InsightKind[] = ['share', 'setDist', 'setFollow', 'zone', 'zoneBy', 'killRate', 'blocked', 'blockFront', 'serveZone', 'serveCourse', 'serveTarget', 'serveErr', 'serveType', 'serveEffect', 'serverBreak', 'receiverSO', 'recZone', 'soGrade', 'clutch', 'recWeak', 'rotWeak', 'rallyServe', 'rallyRec', 'rallyLong']
+export type InsightKind = 'servePair' | 'attackPair' | 'comboCall' | 'comboKill' | 'pressureSet' | 'pressureKill' | 'pressureServe' | 'nextSet' | 'serveAttack' | 'transition' | 'digQuality' | 'blockTouch' | 'share' | 'setDist' | 'setFollow' | 'zone' | 'zoneBy' | 'killRate' | 'blocked' | 'blockFront' | 'serveZone' | 'serveCourse' | 'serveTarget' | 'serveErr' | 'serveType' | 'serveEffect' | 'serverBreak' | 'receiverSO' | 'recZone' | 'soGrade' | 'clutch' | 'recWeak' | 'rotWeak' | 'rallyServe' | 'rallyRec' | 'rallyLong'
+export const INSIGHT_KINDS: InsightKind[] = ['servePair', 'attackPair', 'comboCall', 'comboKill', 'pressureSet', 'pressureKill', 'pressureServe', 'nextSet', 'serveAttack', 'transition', 'digQuality', 'blockTouch', 'share', 'setDist', 'setFollow', 'zone', 'zoneBy', 'killRate', 'blocked', 'blockFront', 'serveZone', 'serveCourse', 'serveTarget', 'serveErr', 'serveType', 'serveEffect', 'serverBreak', 'receiverSO', 'recZone', 'soGrade', 'clutch', 'recWeak', 'rotWeak', 'rallyServe', 'rallyRec', 'rallyLong']
 
 export interface Insight {
   key: string // the same habit gets the same key when found again
@@ -375,9 +375,11 @@ function clutchInsights(s: Tally, attacks: PlayRef[]): Insight[] {
 }
 
 // The skill a kind of habit is about: sets, attacks, serves or receptions.
-export type InsightSkill = 'E' | 'A' | 'B' | 'S' | 'R'
-export const INSIGHT_SKILLS: InsightSkill[] = ['E', 'A', 'B', 'S', 'R']
+export type InsightSkill = 'D' | 'E' | 'A' | 'B' | 'S' | 'R'
+export const INSIGHT_SKILLS: InsightSkill[] = ['E', 'A', 'B', 'D', 'S', 'R']
 export const KIND_SKILL: Record<InsightKind, InsightSkill> = {
+  servePair: 'S', attackPair: 'A', comboCall: 'E', comboKill: 'A', pressureSet: 'E', pressureKill: 'A', pressureServe: 'S',
+  nextSet: 'E', serveAttack: 'S', transition: 'E', digQuality: 'D', blockTouch: 'B',
   share: 'A', setDist: 'E', setFollow: 'E', zone: 'A', zoneBy: 'A', killRate: 'A', blocked: 'A', clutch: 'A', rallyLong: 'A', blockFront: 'B',
   serveZone: 'S', serveCourse: 'S', serveTarget: 'S', serveErr: 'S', serveType: 'S', serveEffect: 'S', serverBreak: 'S', rallyServe: 'S',
   receiverSO: 'R', recZone: 'R', soGrade: 'R', recWeak: 'R', rotWeak: 'R', rallyRec: 'R',
@@ -395,7 +397,7 @@ export const inFocus = (i: Insight, f: InsightFocus): boolean =>
 // picks) is what a scouting video is for, so it comes first. The rest (how well someone does, how
 // rallies go) comes after. Where a serve lands, or whom it finds, is more the server's reach and the
 // other team's lineup than a choice: LAST_KINDS come after every other habit, however sure.
-export const KIND_WEIGHT: Partial<Record<InsightKind, number>> = { setDist: 1.5, setFollow: 1.5, share: 1.5, zone: 1.5, zoneBy: 1.5, serveType: 1.5 }
+export const KIND_WEIGHT: Partial<Record<InsightKind, number>> = { comboCall: 1.5, pressureSet: 1.5, nextSet: 1.5, transition: 1.5, serveAttack: 1.5, setDist: 1.5, setFollow: 1.5, share: 1.5, zone: 1.5, zoneBy: 1.5, serveType: 1.5 }
 export const LAST_KINDS: InsightKind[] = ['serveZone', 'serveCourse', 'serveTarget']
 // How sure a habit is all told: how unlikely it is, as a power of ten (2: one in a hundred).
 export const sureOf = (i: Pick<Insight, 'adjP'>): number => -Math.log10(Math.max(i.adjP, 1e-12))
@@ -566,6 +568,9 @@ export function refindInsights(scope: PlayRef[], vi: VideoInsight, look: WonBy |
 }
 
 export const insightKindName = (k: InsightKind): string => ({
+  servePair: t('マッチアップ'), attackPair: t('マッチアップ'), comboCall: t('コンビ配分'), comboKill: t('コンビ決定率'),
+  pressureSet: t('勝負どころの配球'), pressureKill: t('勝負どころの決定率'), pressureServe: t('勝負どころのサーブ'),
+  nextSet: t('次の配球'), serveAttack: t('サーブ後の相手攻撃'), transition: t('切り返し配球'), digQuality: t('ディグの質'), blockTouch: t('ブロック後の攻撃'),
   share: t('アタッカー'), setDist: t('セット配分'), setFollow: t('セットの反応'), zone: t('コース'), zoneBy: t('コース'), killRate: t('決定率'), blocked: t('被ブロック'),
   blockFront: t('ブロック'), serveZone: t('サーブコース'), serveCourse: t('サーブコース'), serveTarget: t('サーブの狙い'), serveErr: t('サーブミス'), serveType: t('サーブの種類'),
   serveEffect: t('サーブの効果'), serverBreak: t('ブレイク'), receiverSO: t('サイドアウト'), recZone: t('レセプション'), soGrade: t('サイドアウト'), clutch: t('勝負所'),

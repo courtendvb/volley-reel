@@ -7,6 +7,8 @@
 // other side; the others against all the plays of the one it is about, and a pair only when it
 // says more than each of its parts alone. Pure, so it is unit-tested (insights.test.ts).
 import type { PlayRef } from './filter'
+import { tacticalSpecs } from './insightTactics'
+import { chainSpecs, repeatCount } from './insightChains'
 import type { Insight, InsightKind, InsightPaint } from './insights'
 import { personOf, playerLabel, rotationOf, type WonBy } from './rotationSplit'
 import { serveZoneMarker } from './presets'
@@ -23,7 +25,8 @@ export interface InsightLookups { wonBy: WonBy; matchIndex?: (matchId: string) =
 export interface Case { ref: PlayRef; out: string; dims: Record<string, string | null> }
 
 // One search: someone's cases, the situations to look at (each one or two dims), how they read.
-interface Spec {
+export interface Spec {
+  checkRepeat?: boolean
   kind: InsightKind
   subject: string // its subject is this and the situation
   person: string | null
@@ -111,7 +114,7 @@ function search(s: Tally, x: Spec, league?: League | null): Insight[] {
         out.push({
           key: `${x.subject}|${key}|${o}`, subject: other && x.yes ? `${x.subject}|${combo[0]}` : `${x.subject}|${key}`, person: x.person, kind: x.kind,
           // A name in letters takes a space before は; Japanese runs on (#8 NAKASHIMA は / 長いラリーは).
-          headline: t('{0}は{1}のとき {2}', /[!-~）)]$/.test(x.who) ? `${x.who} ` : x.who, cond, phrase), detail, mark: x.mark(o),
+          headline: t('{0}は{1}のとき {2}', /[!-~）)]$/.test(x.who) ? `${x.who} ` : x.who, cond, phrase), detail: detail + (x.checkRepeat ? repeatCount(all, ctx, c => is(c, o)) : ''), mark: x.mark(o),
           n, hits: refs.length, share, base, z, p, adjP: p, refs: refs.map(c => c.ref), others: ctx.filter(c => !is(c, o)).map(c => c.ref),
           ...(lg ? { league: lg.d } : {}), ...(x.maxP ? { maxP: x.maxP } : {}), ...(flip ? { low: true } : {}), ...paintOf(x, o, dims), ...poorOf(x, dims),
         })
@@ -146,7 +149,7 @@ function lowOf(s: Tally, x: Spec, key: string, ctx: Case[], dims: [string, strin
     out.push({
       key: `${x.subject}|${key}|${o}|low`, subject: `${x.subject}|${key}|low`, person: x.person, kind: x.kind,
       headline: t('{0}は{1}のとき {2}', /[!-~）)]$/.test(x.who) ? `${x.who} ` : x.who, dims.map(([d, v]) => x.label(d, v)).join('・'), phrase),
-      detail: lg ? t('{0} 本中 {1} 本（ふだんは {2}。リーグでは同じ場面で {3}）', n, refs.length, pct(base), pts) : t('{0} 本中 {1} 本（ふだんは {2}）', n, refs.length, pct(base)),
+      detail: (lg ? t('{0} 本中 {1} 本（ふだんは {2}。リーグでは同じ場面で {3}）', n, refs.length, pct(base), pts) : t('{0} 本中 {1} 本（ふだんは {2}）', n, refs.length, pct(base))) + (x.checkRepeat ? repeatCount(all, ctx, c => c.out !== o) : ''),
       mark: t('{0} 以外', x.mark(o)),
       n, hits: refs.length, share, base, z: zScore(refs.length, n, expect), p, adjP: p,
       refs: ctx.filter(c => c.out !== o).map(c => c.ref), others: refs.map(c => c.ref),
@@ -165,7 +168,7 @@ const paintOf = (x: Spec, o: string, dims: [string, string][]): { paint?: Insigh
 
 // What the searches share: the team's plays by match, the rallies in order, who is who, the recent
 // matches.
-interface Ctx {
+export interface Ctx {
   team: 'our' | 'opp'
   look: InsightLookups
   byMatch: Map<string, PlayRef[]> // each match's plays in the order played
@@ -527,7 +530,7 @@ function rallySpecs(c: Ctx, rows: RallyRow[][]): Spec[] {
 // Every search of the team.
 function specsOf(c: Ctx): Spec[] {
   const rows = rallies(c)
-  return [...setterSpecs(c), ...attackSpecs(c), ...serveSpecs(c, rows), ...rallySpecs(c, rows)]
+  return [...setterSpecs(c), ...chainSpecs(c), ...tacticalSpecs(c), ...attackSpecs(c), ...serveSpecs(c, rows), ...rallySpecs(c, rows)]
 }
 
 // The same search on another team, for the league: a setter's places are any setter's, a zone's
@@ -535,6 +538,8 @@ function specsOf(c: Ctx): Spec[] {
 // setter goes back to, a player of the team in the front row) has none.
 function familyOf(x: Spec): string | null {
   switch (x.kind) {
+    case 'pressureSet': case 'pressureKill': case 'pressureServe':
+    case 'nextSet': case 'serveAttack': case 'transition': case 'digQuality': case 'blockTouch':
     case 'setDist': case 'killRate': case 'blocked': case 'serveErr': case 'serveType': case 'serveCourse': case 'serveEffect': case 'recZone': case 'serverBreak': return x.kind
     case 'zoneBy': return `zoneBy|${x.subject.split('|').pop()}`
     case 'soGrade': case 'rallyRec': case 'rallyServe': case 'rallyLong': return x.subject

@@ -16,13 +16,14 @@ import { PointError } from '../../../internal/PointErrorReport'
 import { mergedCombo } from '../../../internal/comboMerge'
 import { useInternal } from '../account'
 import { SetShift } from './SetShift'
+import { Spread } from './SpreadView'
 import { WinFactors } from './WinFactorsView'
 import { WinProb } from './WinProb'
 import { JTd, JumpContext } from './AnalysisJump'
 
 // 分析: reports on what the target team (設定の対象チーム) is really like over the project's
 // matches. A tab per report (ANALYSIS_REPORTS); the numbers come from shared/analysis.ts.
-const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', chrono: '時系列の配分', setShift: 'セット配分の変化', setDist: 'セット配分', winProb: '勝率の推移', winFactors: '勝利の要因' } satisfies Record<AnalysisReportId, string>
+const TITLES = { pointError: '得点率・ミス率', serve: 'サーブの効果', sideOut: 'サイドアウト・ブレイク', recAttack: 'レセプションと攻撃', attackDetail: 'アタック詳細', rotation: 'ローテーション', runs: '連続得点・連続失点', defence: 'ディフェンス', block: 'ブロック', chrono: '時系列の配分', setShift: 'セット配分の変化', setDist: 'セット配分', winProb: '勝率の推移', winFactors: '勝利の要因', spread: 'データの分布' } satisfies Record<AnalysisReportId, string>
 
 export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose, onPick }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; onClose: () => void
@@ -77,6 +78,7 @@ export function AnalysisDialog({ season, matches, dvws, ourCodes, roles, onClose
             : report === 'attackDetail' ? <AttackDetail list={ours} team={team} roles={roles} />
             : report === 'rotation' ? <Rotations list={ours} team={team} />
             : report === 'winFactors' ? <WinFactors list={ours} matches={matches} all={all} season={season} team={team} codes={ourCodes} />
+            : report === 'spread' ? <Spread list={ours} team={team} roles={roles} />
             : report === 'winProb' ? <WinProb list={ours} team={team} roles={roles} />
             : <Runs list={ours} team={team} />}
           </JumpContext.Provider>

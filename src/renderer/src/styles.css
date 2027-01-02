@@ -2158,6 +2158,32 @@ tr:hover > td.jump { text-decoration: underline dotted; }
 
 /* 分析 › セット配分の変化 */
 .set-shift { display: flex; flex-direction: column; gap: var(--space-4); }
+/* 分析 › データの分布: bars over violins with boxes, on one scale (SpreadView.tsx) */
+.spread { --won: #2a78d6; --lost: #eb6834; display: flex; flex-direction: column; gap: var(--space-5); }
+:root[data-theme="dark"] .spread { --won: #3987e5; --lost: #d95926; }
+.spread-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.spread-lead { margin: 0; font-size: var(--fs-title); font-weight: 600; }
+.spread-part { display: flex; flex-direction: column; gap: var(--space-2); }
+.spread-part h3 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
+.spread-read { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); min-height: 1.5em; padding: var(--space-1) 0; position: sticky; top: 0; z-index: 1; background: var(--surface); font-size: var(--fs-label); font-variant-numeric: tabular-nums; } /* stays in sight over a long chart */
+.spread-read span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.spread-read i { width: 10px; height: 10px; border-radius: 2px; }
+.spread-chart { display: block; width: 100%; height: auto; max-width: 1100px; }
+.spread-chart text { fill: var(--sub); font-size: 11px; font-variant-numeric: tabular-nums; }
+.spread-chart text.name { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.spread-chart text.count { fill: var(--text); font-weight: 600; }
+.spread-grid { stroke: var(--line); stroke-width: 1; }
+.spread-base { stroke: var(--border-strong); stroke-width: 1; }
+.spread-violin { fill-opacity: 0.24; stroke-width: 1.5; stroke-linejoin: round; }
+.spread-box { fill: var(--surface); stroke: var(--text); stroke-width: 1.3; }
+.spread-whisker { stroke: var(--text); stroke-width: 1.3; }
+.spread-median { stroke: var(--text); stroke-width: 3; }
+.spread-dot { stroke: var(--surface); stroke-width: 1; }
+.spread-hit { fill: transparent; }
+.spread-chart .pick { cursor: pointer; }
+.spread-chart .pick:hover .spread-bar, .spread-chart .pick:focus-visible .spread-bar { filter: brightness(0.88); }
+.spread-chart .pick:hover .spread-dot { stroke: var(--text); stroke-width: 1.5; }
+
 /* 分析 › 勝率の推移: a set's chance, after every contact (WinProb.tsx) */
 .winprob { display: flex; flex-direction: column; gap: var(--space-4); }
 .winprob-match { align-self: flex-start; }

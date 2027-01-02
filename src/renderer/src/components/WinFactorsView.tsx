@@ -7,12 +7,12 @@ import { FACTOR_MIN_SETS, factorRank, RANK_MIN_MATCHES, winFactors, winFactorsAv
 
 // 勝利の要因: which numbers go with winning a set, the closest first (shared/winFactors.ts), beside the same over every
 // team's matches of the project's season in the library.
-const NAMES: Record<FactorId | SplitId, string> = {
+export const NAMES: Record<FactorId | SplitId, string> = {
   attackEff: 'アタックの効果率', kill: 'アタックの決定率', firstKill: 'レセプション後、最初の攻撃で決めた割合', transEff: '切り返しの効果率',
   errors: 'ミスの割合', block: 'ブロック得点の割合', serveErr: 'サーブミスの割合', ace: 'サービスエースの割合', reception: 'レセプションの #+%',
   sideOut: 'サイドアウト（SO%）', break: 'ブレイク（BP%）',
 }
-const TITLES: Partial<Record<FactorId | SplitId, string>> = {
+export const TITLES: Partial<Record<FactorId | SplitId, string>> = {
   attackEff: '（決定 − ミス − 被ブロック）÷ 打数', errors: 'サーブ・レセプション・アタックのミスと被ブロック ÷ ラリー数', block: 'ブロック得点 ÷ ラリー数',
 }
 const link = (r: number | null) => (r === null ? '–' : r.toFixed(2).replace(/^-0\.00$/, '0.00'))

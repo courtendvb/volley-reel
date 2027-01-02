@@ -15,14 +15,14 @@ export type FactorId = 'attackEff' | 'kill' | 'firstKill' | 'transEff' | 'errors
 export type SplitId = 'sideOut' | 'break'
 export const FACTORS: FactorId[] = ['attackEff', 'kill', 'firstKill', 'transEff', 'errors', 'block', 'serveErr', 'ace', 'reception']
 export const SPLITS: SplitId[] = ['sideOut', 'break']
-const LOW: ReadonlySet<string> = new Set(['errors', 'serveErr']) // the lower the better
+export const LOW: ReadonlySet<string> = new Set(['errors', 'serveErr']) // the lower the better
 
 export const FACTOR_MIN_SETS = 10 // with fewer, one set moves everything: no r
 const MISSING_RALLIES = 3 // a set whose file lacks more rallies than this was not scouted through
 
-type Share = [n: number, of: number]
+export type Share = [n: number, of: number]
 type Shares = Record<FactorId | SplitId, Share>
-const value = ([n, of]: Share) => (of ? n / of : null)
+export const value = ([n, of]: Share) => (of ? n / of : null)
 
 function setShares(facts: readonly RallyFact[], s: Side): Shares {
   const plays = facts.flatMap(f => f.plays).filter(p => p.side === s)
@@ -43,15 +43,17 @@ function setShares(facts: readonly RallyFact[], s: Side): Shares {
   }
 }
 
-interface SetCase { won: boolean; own: Shares; opp: Shares }
-function setCases(list: ReportMatch[]): SetCase[] {
-  return list.flatMap(({ d, side }) => {
+// One finished set of the team: m and set say which, facts are its rallies, score is the team's points first.
+export interface SetCase { m: ReportMatch; set: number; score: [number, number]; facts: RallyFact[]; won: boolean; own: Shares; opp: Shares }
+export function setCases(list: ReportMatch[]): SetCase[] {
+  return list.flatMap(m => {
+    const { d, side } = m
     if (d.allHome) return []
     const facts = rallyFacts(d)
     return (matchResult(d)?.sets ?? []).flatMap((score, i): SetCase[] => {
       const mine = facts.filter(f => f.set === i + 1)
       if (!setOver(score, i) || Math.abs(score[0] + score[1] - mine.length) > MISSING_RALLIES) return []
-      return [{ won: (score[0] > score[1]) === (side === '*'), own: setShares(mine, side), opp: setShares(mine, other(side)) }]
+      return [{ m, set: i + 1, score: side === '*' ? score : [score[1], score[0]], facts: mine, won: (score[0] > score[1]) === (side === '*'), own: setShares(mine, side), opp: setShares(mine, other(side)) }]
     })
   })
 }

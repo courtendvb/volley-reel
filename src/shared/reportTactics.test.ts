@@ -24,11 +24,34 @@ describe('tactical report parts', () => {
     expect(saved.pages[0]).toMatchObject(parts)
     for (const type of TACTICS) expect(tacticTable(type, [], 10)).toContain('No plays')
   })
-  it('counts won rallies only against known opposing receivers', () => {
-    const serve: Partial<Play> = { skill: 'S', jersey: 1 }
-    const rec: Partial<Play> = { skill: 'R', jersey: 5, side: 'a' }
-    const d = match([1, 0, 0, [serve, rec]], [1, 1, 0, [serve, rec]], [1, 1, 1, [serve]])
-    expect(tacticTable('serveTargets', [d], 10)).toContain(cells('Y', '#5', 2, 1, '50%'))
+  it('counts the opponents’ serves by the team’s own receiver, and the points they won', () => {
+    const serve: Partial<Play> = { skill: 'S', jersey: 1, side: 'a' }, rec: Partial<Play> = { skill: 'R', jersey: 5 }
+    const own: Partial<Play>[] = [{ skill: 'S', jersey: 2 }, { skill: 'R', jersey: 9, side: 'a' }] // the team's own serve is not one it receives
+    const html = tacticTable('serveTargets', [match([1, 0, 0, [serve, rec]], [1, 1, 0, [serve, rec]], [1, 1, 1, [serve]], [1, 1, 2, own])], 10)
+    expect(html).toContain('<tr>' + cells('#5', 2, 1, '50%') + '</tr>')
+    expect(html).not.toContain('#9')
+  })
+  it('narrows the late game to the attacks made from the receptions asked for, its usual too', () => {
+    const from = (jersey: number, recEffect: string, phase: 'r' | 't' = 'r', effect = '#') => hit(jersey, effect).map(p => ({ ...p, phase, recEffect: phase === 'r' ? recEffect : undefined }))
+    const d = match([1, 20, 19, from(5, '#')], [1, 21, 19, from(6, '+')], [1, 22, 19, from(6, '-')], [1, 23, 19, from(7, '#', 't')], [1, 3, 3, from(5, '#', 'r', '=')])
+    const html = tacticTable('clutchChoices', [d], 10, { passes: ['#', '+'] })
+    expect(html).toContain('First attacks after a # + reception')
+    expect(html).toContain(cells('#5', 1, '50%', '67%', '100%', '50%', 0))
+    expect(html).toContain(cells('#6', 1, '50%', '33%', '100%', '100%', 0))
+    expect(html).not.toContain('#7')
+    expect(tacticTable('clutchChoices', [d], 10)).toContain(cells('Team', 4))
+  })
+  it('lists setters alone among who sets after a failure, by the position set by hand or the roster', () => {
+    const d = match([1, 0, 0, hit(5, '=')], [1, 0, 1, hit(6, '=', 1, 8)], [1, 0, 2, hit(5)])
+    const roleOf = (key: string) => (key === 'p3' ? 'S' as const : key === 'p8' ? 'L' as const : null)
+    const html = tacticTable('afterFailure', [d], 10, { roleOf })
+    expect(html).toContain(cells('#3', '#5', 1, '100%', '100%', 0, '100%'))
+    expect(html).not.toContain('<td>#8</td>')
+    const listed = { ...d, d: { ...d.d, players: { '*3': { key: 'p3', side: '*', jersey: 3, role: 'S' } } } } as unknown as ReportMatch
+    expect(tacticTable('afterFailure', [listed], 10)).not.toContain('<td>#8</td>')
+    expect(html).toContain('Setters only')
+    expect(tacticTable('afterFailure', [d], 10)).toContain('<td>#8</td>') // no position known: nobody is left out
+    expect(tacticTable('afterFailure', [d], 10)).not.toContain('Setters only')
   })
   it('counts retries and next choices after errors and blocks without crossing sets', () => {
     const d = match([1, 0, 0, hit(5, '=')], [1, 0, 1, hit(5, '/')], [1, 0, 2, hit(6, '=')], [2, 0, 0, hit(6)])
@@ -66,8 +89,8 @@ describe('tactical report parts', () => {
     const html = tacticTable('clutchChoices', [late], 1)
     expect(html).toContain('<tr class="total">' + cells('Team', 3, '100%', '100%', '67%', '50%', 0, '–', '–'))
     expect(html).not.toContain('<td>#6</td>')
-    const serve: Partial<Play> = { skill: 'S', jersey: 1 }, rec = (jersey: number): Partial<Play> => ({ skill: 'R', jersey, side: 'a' })
-    expect(tacticTable('serveTargets', [match([1, 0, 0, [serve, rec(5)]], [1, 1, 0, [serve, rec(6)]])], 1)).toContain(cells('All', '', 2, 1, '50%'))
+    const serve: Partial<Play> = { skill: 'S', jersey: 1, side: 'a' }, rec = (jersey: number): Partial<Play> => ({ skill: 'R', jersey })
+    expect(tacticTable('serveTargets', [match([1, 0, 0, [serve, rec(5)]], [1, 1, 0, [serve, rec(6)]])], 1)).toContain(cells('All', 2, 1, '50%'))
   })
   it('keeps sets on the same line, escapes labels and separates matches', () => {
     const d = match([1, 0, 0, hit(5)], [2, 0, 0, hit(5, '#', 6)])

@@ -2,7 +2,7 @@
 // and after each reception. A share is set beside the usual one in the same matches, so what the team does
 // differently then can be told from what it always does. Pure: no files, no DOM.
 import type { ReportMatch } from './report'
-import type { Play } from './types'
+import type { Play, PlayerRole } from './types'
 import { rallyFacts } from './analysis'
 import { setBefore, setTarget, SET_TARGETS } from './setChart'
 import { esc, rate } from './serveScoutHtml'
@@ -51,7 +51,9 @@ function setZone(p: Play) {
 }
 
 const MARKS = '▲▼ ' + APART.points + '+ points from usual (' + APART.plays + '+ plays)'
-export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): string {
+// roleOf: a player's position by their key (the positions set by hand first), else the roster's.
+// passes: clutchChoices: only the attacks made straight from a reception so evaluated; none: every attack.
+export function tacticTable(type: Tactic, matches: ReportMatch[], top: number, { roleOf = () => null, passes }: { roleOf?: (key: string) => PlayerRole | null; passes?: readonly string[] } = {}): string {
   const rows = new Map<string, Row>()
   const get = (key: string[], label: string[]) => {
     const id = JSON.stringify(key)
@@ -71,18 +73,18 @@ export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): 
   let deuce = 0
   matches.forEach(({ d, side, label }, index) => {
     const other = side === '*' ? 'a' : '*'
-    const opponent = d.teams[side === '*' ? 1 : 0].code
     const name = (p: Play) => ('#' + p.jersey + ' ' + (d.players[p.side + p.jersey]?.lastName ?? '')).trim()
     let previous: Play | undefined, lastSetter = '', run = 0, setNum = 0
     const reset = () => { previous = undefined; lastSetter = ''; run = 0 }
     for (const f of rallyFacts(d)) {
       if (setNum !== f.set) { reset(); setNum = f.set }
       if (type === 'serveTargets') {
-        const receiver = f.rec[other]
-        if (f.server === side && receiver && valid(receiver)) {
-          const row = get([opponent, receiver.playerKey], [opponent, name(receiver)])
+        // The team as the one served at: which of its players the opponents aim for, and what it costs.
+        const receiver = f.rec[side]
+        if (f.server === other && receiver && valid(receiver)) {
+          const row = get([receiver.playerKey], [name(receiver)])
           row.n++
-          if (f.wonBy === side) bump(row, 0)
+          if (f.wonBy === other) bump(row, 0)
         }
         continue
       }
@@ -101,6 +103,7 @@ export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): 
           paths.set(path, (paths.get(path) ?? 0) + 1)
           row.routes.set(f.set, paths)
         }
+        if (type === 'clutchChoices' && passes?.length && !(p.phase === 'r' && passes.includes(p.recEffect ?? ''))) continue
         if (type === 'clutchChoices') addUsual('', key, [who], p)
         if (type === 'clutchChoices' && p.score) {
           const { home, away } = p.score
@@ -152,6 +155,18 @@ export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): 
       }
     }
   })
+  // The setters alone: a libero or a hitter who sets a broken play is not choosing. Where the scout gives no
+  // one who set the setter's position, everyone who set is kept rather than nothing shown.
+  let settersOnly = false
+  if (type === 'afterFailure') {
+    const roster = new Map(matches.flatMap(({ d, side }) => Object.values(d.players).flatMap(p => (p.side === side && p.role ? [[p.key, p.role] as const] : []))))
+    const setters = new Set([...usual.keys()].filter(key => (roleOf(key) ?? roster.get(key)) === 'S'))
+    settersOnly = setters.size > 0
+    if (settersOnly) {
+      for (const key of [...usual.keys()]) if (!setters.has(key)) usual.delete(key)
+      for (const [id, row] of [...rows]) if (!setters.has(row.setter!)) rows.delete(id)
+    }
+  }
   // Those usually used, and not once in the situation.
   for (const [whose, u] of usual) {
     if (type === 'afterFailure' ? !bySetter.get(whose) : !rows.size) continue
@@ -163,11 +178,11 @@ export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): 
   }
   const all = [...rows.values()], total = all.reduce((s, r) => s + r.n, 0)
   const config: Record<Tactic, [string[], string]> = {
-    serveTargets: [['Opponent', 'Receiver', 'N', 'BP', 'BP%'], 'Recorded receivers only · BP = serving team won the rally'],
-    afterFailure: [['Setter', 'Next hitter', 'N', 'Share', 'Usual', 'Retry', 'Kill%'], 'Next team attack within the set · Retry = same hitter · Share within each setter · Usual = share of all the setter’s sets · ' + MARKS],
+    serveTargets: [['Receiver', 'N', 'BP', 'BP%'], 'Opponents’ serves to this team · Recorded receivers only · BP = the serving opponents won the rally'],
+    afterFailure: [['Setter', 'Next hitter', 'N', 'Share', 'Usual', 'Retry', 'Kill%'], (settersOnly ? 'Setters only · ' : '') + 'Next team attack within the set · Retry = same hitter · Share within each setter · Usual = share of all the setter’s sets · ' + MARKS],
     setRuns: [['Setter', 'Hitter', 'Sets', 'Runs', '2+', '3+', 'Longest'], 'Runs restart each set or when setter or hitter changes · 2+ and 3+ count runs'],
     passDirection: [['Pass', 'Set location', 'N', 'Left', 'Middle', 'Right', 'Pipe', 'Dump'], 'Estimated displacement from Z2/3, not a tracked path · R → E → A only'],
-    clutchChoices: [['Hitter', 'Att.', 'Share', 'Usual', 'Kill%', 'Usual', 'Deuce', 'Share', 'Kill%'], 'Either team at 20+ (set 5: 10+) · Usual = over all attacks · Deuce subset: both at 24+ (set 5: 14+) · ' + MARKS],
+    clutchChoices: [['Hitter', 'Att.', 'Share', 'Usual', 'Kill%', 'Usual', 'Deuce', 'Share', 'Kill%'], (passes?.length ? 'First attacks after a ' + passes.join(' ') + ' reception · ' : '') + 'Either team at 20+ (set 5: 10+) · Usual = over all ' + (passes?.length ? 'such ' : '') + 'attacks · Deuce subset: both at 24+ (set 5: 14+) · ' + MARKS],
     courseChanges: [['Match', 'Hitter', 'Att.', 'Set 1', 'Set 2', 'Set 3', 'Set 4', 'Set 5'], 'Most frequent start → end zone (count/known routes) · * tied for first'],
   }
   const [head, note] = config[type]
@@ -185,7 +200,7 @@ export function tacticTable(type: Tactic, matches: ReportMatch[], top: number): 
   }).join('')
   // The whole of it in the last row, what each line above is read against.
   const sum = (i: number) => all.reduce((s, r) => s + (r.counts[i] ?? 0), 0), everyone = usual.get('')
-  const last = type === 'serveTargets' ? ['All', '', total, sum(0), rate(sum(0), total)]
+  const last = type === 'serveTargets' ? ['All', total, sum(0), rate(sum(0), total)]
     : type === 'clutchChoices' && everyone ? ['Team', total, rate(total, total), '100%', rate(sum(0), total), rate(everyone.kills, everyone.n), deuce, rate(deuce, deuce), rate(sum(2), deuce)]
     : null
   const foot = last ? '<tr class="total">' + last.map(v => '<td>' + esc(String(v)) + '</td>').join('') + '</tr>' : ''

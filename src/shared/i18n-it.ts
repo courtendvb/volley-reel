@@ -146,6 +146,8 @@ export const IT: Record<string, string> = {
   "試合を指定": "Scegli partite",
   "対象外の試合指定を解除": "Rimuovi le selezioni di partite non disponibili",
   "条件に合う完了ラリー全体を集計します（切り返しを含む）": "Include gli scambi completi che rispettano i filtri, compresi gli attacchi in transizione.",
+  "選んだ評価のレセプションから直接打った攻撃だけを集計します": "Conta solo gli attacchi diretti dopo una ricezione con una valutazione scelta.",
+  "選ばなければ、すべての攻撃を集計します": "Se non ne scegli nessuna, si contano tutti gli attacchi.",
   "日付未設定の試合は直近集計の対象外": "Le partite senza data sono escluse dal filtro delle partite recenti.",
   "試合の指定は、このチームの書き込みとして保存します": "La selezione delle partite viene salvata con ciò che scrivi per questa squadra",
   "指定: {0}試合": "Selezionate: {0} partite",

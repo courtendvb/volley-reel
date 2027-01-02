@@ -380,7 +380,10 @@ function cells(b: Block, x: CustomReportInput): string {
   if (b.type === 'heading') return cell(b, esc(b.title ?? ''), 'heading')
   if (b.type === 'basic') return cell(b, title(b.title) + (b.plain ? basics(summary) : `<div class="basic">${basics(summary)}${lineupOnCourt(lineup)}</div>`))
   if (b.type === 'lineup') return cell(b, title(nameOf(b)) + lineupOnCourt(lineup, b.width >= 2))
-  if (isTactic(b.type)) return cell(b, title(nameOf(b)) + tacticTable(b.type, x.matches ?? [], b.top ?? defaultTop(b.type)))
+  if (isTactic(b.type)) {
+    const roles = new Map(players.map(p => [p.key, p.role]))
+    return cell(b, title(nameOf(b)) + tacticTable(b.type, x.matches ?? [], b.top ?? defaultTop(b.type), { roleOf: k => roles.get(k) ?? null, passes: b.scope?.reception }))
+  }
   if (b.type === 'playerSummary') return cell(b, title(nameOf(b)) + playerTable(SUMMARY, playerSummaries(attackers, servers, receivers), 0, b))
   if (b.type === 'reception') return cell(b, title(nameOf(b)) + playerTable(RECEPTION, receivers, receivers.reduce((s, r) => s + r.n, 0), b))
   if (b.type === 'serveTable') return cell(b, title(nameOf(b)) + playerTable(SERVES, servers, servers.reduce((s, r) => s + r.all.n, 0), b))

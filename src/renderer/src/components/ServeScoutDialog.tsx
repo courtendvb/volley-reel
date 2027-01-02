@@ -28,6 +28,8 @@ import { playerSheetHtml, positionOf, sheetPlayers } from '../../../shared/playe
 import { ATTACK_SLOTS, CODE_SLOT, DEFAULT_LAYOUTS, POSITIONS, TABLE_SLOTS, TOP_SLOTS, type ChartSlot, type Position, type SheetLayout, type SheetLayouts, type TableSlot } from '../../../shared/sheetSlots'
 import { DEFAULT_TEMPLATE, withoutTemplateContent, contentKey, type ReportContent, type ReportContents, type ReportTemplate, MAX_SAVED, newId, type SavedReport, type Block } from '../../../shared/customReport'
 import { customReportHtml } from '../../../shared/customReportHtml'
+import { withBands, type ReportBands } from '../../../shared/reportBands'
+import { ReportBandsFields, useReportBands } from './ReportBandsFields'
 import { reportScopedData, scopeInput } from '../../../shared/reportScopedData'
 import { serveTable } from '../../../shared/serveTable'
 import { attackTable } from '../../../shared/attackTable'
@@ -288,7 +290,7 @@ function useSame<T>(value: T): T {
 // 「資料を作る」: one team's serves, attacks or rotations over the project's matches, as A4 portrait pages, saved
 // as a PDF or an Excel file. The setter sheet and the serve sheet's Idx are the team's own
 // (src/internal/README.md): only with `internal`.
-export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, codeCharts: projectCodeCharts, onCodeCharts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, draw, onClose }: {
+export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenCodes, roles: givenRoles, internal, onRoles, runs: projectRuns, onRuns, layouts: projectLayouts, onLayouts, codeCharts: projectCodeCharts, onCodeCharts, report: savedReport, onReport, codeTable: projectTable, onCodeTable, bands: savedBands, onBands, draw, onClose }: {
   matches: Match[]; dvws: Record<string, ParsedDVW>; ourCodes: string[]; roles: Record<string, PlayerRole>
   internal: boolean // the account is allowed the team's own features
   onRoles: (roles: Record<string, PlayerRole>) => void // positions set by hand (kept in the library, the same as the preset dialog's)
@@ -296,6 +298,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
   layouts: SheetLayouts; onLayouts: (layouts: SheetLayouts) => void // the player sheet's, kept in the project
   codeCharts: TeamCodeCharts; onCodeCharts: (charts: TeamCodeCharts) => void // the attack sheet's by attack code, kept in the project
   report: ReportState; onReport: (report: ReportState) => Promise<void> // the custom report's forms and what is written in them
+  bands: ReportBands; onBands: (bands: ReportBands) => void // the header and footer of every sheet but the custom one
   codeTable: string; onCodeTable: (id: string) => void // the attack code table the project reads with ('': none)
   draw?: TrackedBoard | null // a drawing brought from 「トラッキング」: kept in its report, and opened
   onClose: () => void
@@ -626,7 +629,7 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     editPaper({ content, template: next })
   }
   const boards = useMemo(() => Object.fromEntries(kind === 'custom' ? template.pages.flat().filter(b => b.type === 'board').map(b => [b.id, boardPicture(written?.[b.id], b.plain ? null : courtViewOf(b), b.tall ? b.tall / 100 : undefined)]) : []), [kind, template, written])
-  const html = useMemo(() => {
+  const page = useMemo(() => {
     if (kind === 'rotation') return rr ? rotationScoutHtml(rr, rotation.look, logoPic?.url, runs) : ''
     const urls = Object.fromEntries(Object.entries(shown).map(([k, p]) => [k, p.url]))
     if (kind === 'player') return r && book && sheet.length ? playerSheetHtml({ team: r, players: sheet, book, layouts, calls, photos: urls, logo: logoPic?.url, look, attackLook: attackView === 'fan' ? fanLook : look, withIdx: internal }) : ''
@@ -634,6 +637,8 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
     if (kind === 'setter') return rs ? setterScoutHtml(rs, urls, logoPic?.url) : ''
     return kind === 'attack' ? (ra ? attackScoutHtml(ra, urls, logoPic?.url, courtLook) : '') : r ? serveScoutHtml(r, urls, logoPic?.url, look, internal) : ''
   }, [kind, r, ra, rs, rr, rotation.look, runs, shown, logoPic, look, courtLook, fanLook, attackView, sheet, book, layouts, calls, internal, template, written, everyone, receivers, attackers, servers, sets, lineup, summary, boards, inks, sides, season, photos, teamTint, partData])
+  const [bands, putBands] = useReportBands(savedBands, onBands)
+  const html = useMemo(() => (kind === 'custom' ? page : withBands(page, bands, 'sheet')), [kind, page, bands])
   const [fitWidth, setFitWidth] = useState(true)
   const [manualZoom, setManualZoom] = useState(1)
   const [fitted, setFitted] = useState(1)
@@ -839,6 +844,11 @@ export function ServeScoutDialog({ matches: givenMatches, dvws, ourCodes: givenC
                 <div className="code-picks">
                   {codePicks.map(a => <AttackCodePicker key={a.key} name={`${a.jersey} ${a.name}`} pick={a.codePick!} changed={!!codeCharts[team]?.[a.key]} onChange={list => pickCodes(a.key, list)} />)}
                 </div>
+              </details>}
+              {kind !== 'custom' && <details className="preset-roles">
+                <summary>{t('ヘッダー・フッター')}</summary>
+                <p className="hint">{t('マッチレポートと「資料を作る」の資料に共通です（カスタムはひな形ごと）。プロジェクトに保存します')}</p>
+                <ReportBandsFields bands={bands} onChange={patch => { putBands(patch); setSaved(null) }} />
               </details>}
               <details className="preset-roles">
                 <summary title={t('DVW の選手表にポジションがないときは、ここで選びます')}>{t('ポジション（{0} 人）', roster.length)}{roster.some(p => !(roles[p.key] ?? p.role)) && <span className="muted small"> {t('— 未設定の選手がいます')}</span>}</summary>

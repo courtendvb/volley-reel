@@ -548,6 +548,22 @@ body[lang=it] .filters .field-label { width: 76px; } /* Italian: Fondamentale */
 .report-tools, .report-strip { min-width: 0; font-size: var(--fs-label); }
 .report-tools summary, .report-strip summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .report-tools .row, .report-tools .field { margin: 5px 0; }
+/* A report's header and footer: the same fields in the custom report's editor and the other reports' settings. */
+.band-fields { display: grid; gap: var(--space-5); font-size: var(--fs-label); color: var(--sub); }
+.band-field { display: grid; gap: var(--space-3); }
+.band-field + .band-field { border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.band-text, .band-grid > label:not(.check) { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.band-text textarea, .band-grid select, .band-grid input[type="number"] { width: 100%; min-width: 0; color: var(--text); font-size: var(--fs-body); font-family: inherit; }
+.band-text textarea { resize: vertical; }
+.band-logos { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.band-logo { display: inline-flex; align-items: center; gap: var(--space-2); }
+.band-logo img { height: 28px; max-width: 84px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.band-add { position: relative; overflow: hidden; cursor: pointer; padding: var(--space-2) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); }
+.band-add:hover { border-color: var(--primary); } .band-add:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.band-add input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; font-size: 0; }
+.band-more > summary { cursor: pointer; padding: var(--space-2) 0; }
+.band-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: end; padding-top: var(--space-2); }
+.band-colour { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } .band-colour label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .report-strip iframe { width: 100%; height: 154px; display: block; border: 0; }
 .report-save-state { font-size: var(--fs-caption); color: var(--sub); }
 .report-save-state[data-state=draft], .report-save-state[data-state=failed] { color: var(--danger-text); font-weight: 700; }

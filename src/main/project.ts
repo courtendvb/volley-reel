@@ -6,6 +6,7 @@ import { readTeamRuns } from '../shared/rotationRuns'
 import { readCodeCharts } from '../shared/attackCodeCharts'
 import { readLayouts } from '../shared/sheetSlots'
 import { readContents, readSavedReports } from '../shared/customReport'
+import { readBands, type ReportBands } from '../shared/reportBands'
 import { cleanLineColors, cleanPointScale, type ChartLineColors } from '../shared/chart'
 import { cleanGridOpacity, cleanStrikeHeights, cleanTabLook, type StrikeHeights, type TabLook } from '../shared/court'
 import { existsSync } from 'node:fs'
@@ -53,6 +54,7 @@ interface ProjectFile {
   attackCodeCharts?: ProjectSettings['attackCodeCharts']
   reportContent?: ProjectSettings['reportContent']
   reportSaved?: ProjectSettings['reportSaved']
+  reportBands?: ProjectSettings['reportBands']
   roles?: Record<string, PlayerRole> // only in projects from before positions were kept in the library: moved there on open
   overlay?: OverlayPatch
   range?: Partial<RangeDefaults>
@@ -107,6 +109,7 @@ export class Project {
       attackCodeCharts: readCodeCharts(saved.attackCodeCharts),
       reportContent: readContents(saved.reportContent),
       reportSaved: readSavedReports(saved.reportSaved),
+      reportBands: keptBands(saved.reportBands),
       roles: cleanRoles(saved.roles),
       ...(saved.overlay && typeof saved.overlay === 'object' ? { overlay: overlaySettings(saved.overlay) } : {}),
       ...(Object.keys(cleanRange(saved.range)).length ? { range: cleanRange(saved.range) } : {}),
@@ -250,7 +253,7 @@ export class Project {
       .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
     return {
       path: this.dir, name: this.file.name, matches, matchIds: [...this.file.matchIds],
-      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.codeTable ? { codeTable: this.file.codeTable } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.attackCodeCharts ? { attackCodeCharts: this.file.attackCodeCharts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
+      settings: { ourTeamCodes: this.file.ourTeamCodes, ...(this.file.gridOpacity ? { gridOpacity: this.file.gridOpacity } : {}),...(this.file.strikeHeights ? { strikeHeights: this.file.strikeHeights } : {}), ...(this.file.rotationRuns ? { rotationRuns: this.file.rotationRuns } : {}), ...(this.file.codeTable ? { codeTable: this.file.codeTable } : {}), ...(this.file.sheetLayouts ? { sheetLayouts: this.file.sheetLayouts } : {}), ...(this.file.attackCodeCharts ? { attackCodeCharts: this.file.attackCodeCharts } : {}), ...(this.file.reportContent ? { reportContent: this.file.reportContent } : {}), ...(this.file.reportSaved ? { reportSaved: this.file.reportSaved } : {}), ...(this.file.reportBands ? { reportBands: this.file.reportBands } : {}), ...(this.library.reportTemplates().length ? { reportTemplates: this.library.reportTemplates() } : {}), ...(Object.keys(this.library.roles()).length ? { roles: this.library.roles() } : {}), filters: [...this.library.savedFilters(), ...(this.file.filters ?? [])], ...(this.file.range ? { range: this.file.range } : {}),
         ...resolveShared(cleanShared(this.file as unknown as Record<string, unknown>), this.file.projectOnly, this.library.sharedSettings()), projectOnly: [...this.file.projectOnly] },
       shared: this.library.sharedSettings(),
       missing: this.library.missing(matches),
@@ -302,6 +305,7 @@ export class Project {
     this.file.attackCodeCharts = readCodeCharts(s.attackCodeCharts)
     this.file.reportContent = readContents(s.reportContent)
     this.file.reportSaved = readSavedReports(s.reportSaved)
+    this.file.reportBands = keptBands(s.reportBands)
     if (s.reportTemplates && JSON.stringify(s.reportTemplates) !== JSON.stringify(this.library.reportTemplates())) await this.library.setReportTemplates(s.reportTemplates)
     const roles = cleanRoles(s.roles) ?? {}
     if (JSON.stringify(roles) !== JSON.stringify(this.library.roles())) await this.library.setRoles(roles)
@@ -363,6 +367,11 @@ async function makeFolders(dir: string): Promise<void> {
   await mkdir(join(dir, 'videos', 'deleted'), { recursive: true })
 }
 
+
+function keptBands(v: unknown): ReportBands | undefined {
+  const bands = readBands(v)
+  return Object.keys(bands).length ? bands : undefined
+}
 
 function cleanCodes(codes: string[]): string[] {
   return [...new Set(codes.map(c => c.trim().toUpperCase()).filter(Boolean))]

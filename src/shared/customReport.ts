@@ -2,6 +2,8 @@
 // the form (which parts, in what order, how wide), kept in the library for every project and opponent;
 // what is written into it for one opponent (comments, pictures) is kept in the project. A template
 // names players by position or rank, so it works for the next opponent too. Pure: no files, no DOM.
+import { readBands, type ReportBands } from './reportBands'
+import { fontOf, FONTS, type FontId } from './reportFonts'
 import type { PlayerRole } from './types'
 import { readPartScope, type PartScope } from './reportPartScope'
 import { DEFAULT_LINES, PIE_PHASES, PIE_SPLITS, TREND_LINES, type PieSplit, type PiePhase, type TrendLine } from './reportCharts'
@@ -28,9 +30,7 @@ export const PART_GROUPS = [
 ] as const satisfies readonly { id: string; types: readonly BlockType[] }[]
 export type PartGroup = typeof PART_GROUPS[number]['id']
 export const WIDTHS = [1, 2, 3, 4] as const // of four columns
-// The typefaces on offer (all come with Windows); '' is the sheet's own.
-export const FONTS = { '': '', meiryo: 'Meiryo', yugothic: "'Yu Gothic UI', 'Yu Gothic'", mincho: "'Yu Mincho', serif", biz: "'BIZ UDPGothic'", arial: 'Arial, sans-serif', georgia: 'Georgia, serif' } as const
-export type FontId = keyof typeof FONTS
+export { FONTS, type FontId } from './reportFonts'
 export const FONT_PX = { min: 6, max: 40, heading: 12, text: 10 }
 export const IMAGE_SCALE = { min: 10, max: 100 }
 // A court part's height, % of its width (none: TALL.base, the 4:3 it always had).
@@ -182,7 +182,7 @@ export interface Block {
 // lineup: the lineup circles' colours (#rrggbb): the players (none: the team's colour, else dark), the setter and the liberos.
 export const LINEUP_ROLES = ['player', 'setter', 'libero'] as const
 export type LineupColors = Partial<Record<typeof LINEUP_ROLES[number], string>>
-export interface ReportTemplate { headerText?: string; footerText?: string; numbered?: boolean; id: string; name: string; font?: FontId; head?: string; lineup?: LineupColors; pages: Block[][] }
+export interface ReportTemplate extends ReportBands { id: string; name: string; font?: FontId; head?: string; lineup?: LineupColors; pages: Block[][] }
 export const HEAD_COLOR = '#E2E8F0'
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 // What one opponent's report has written in it: by block id (a chart's comment: `id:player key`). A photo or
@@ -226,7 +226,6 @@ export const DEFAULT_TEMPLATE: ReportTemplate = {
 }
 
 const text = (v: unknown, max?: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
-const fontOf = (v: unknown) => (typeof v === 'string' && v && Object.keys(FONTS).includes(v) ? v as FontId : undefined)
 const within = (v: unknown, r: { min: number; max: number }) => (typeof v === 'number' && Number.isFinite(v) && v >= r.min && v <= r.max ? v : undefined)
 function readBlock(v: unknown): Block | null {
   const b = (v ?? {}) as Partial<Block>
@@ -287,14 +286,14 @@ function lineupColors(v: unknown): LineupColors | undefined {
   const got = LINEUP_ROLES.flatMap(k => (isHexColor(l[k]) ? [[k, (l[k] as string).toUpperCase()] as const] : []))
   return got.length ? Object.fromEntries(got) : undefined
 }
-// The library's templates read back.
-export function readTemplates(v: unknown): ReportTemplate[] {
+// The library's templates read back. same: of a saved report's earlier version (reportBands.ts SAME_LOGO).
+export function readTemplates(v: unknown, same = false): ReportTemplate[] {
   if (!Array.isArray(v)) return []
   return v.flatMap(x => {
     const r = (x ?? {}) as Partial<ReportTemplate>
     if (!text(r.id, 40) || !Array.isArray(r.pages)) return []
     const pages = r.pages.slice(0, MAX_PAGES).map(p => (Array.isArray(p) ? p.map(readBlock).filter(b => b !== null) : []))
-    return [{ ...(text(r.headerText) ? { headerText: r.headerText } : {}), ...(text(r.footerText) ? { footerText: r.footerText } : {}), ...(r.numbered === true ? { numbered: true } : {}), id: r.id!, name: text(r.name) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), ...(lineupColors(r.lineup) ? { lineup: lineupColors(r.lineup) } : {}), pages: pages.length ? pages : [[]] }]
+    return [{ ...readBands(r, same), id: r.id!, name: text(r.name) ?? '', ...(fontOf(r.font) ? { font: fontOf(r.font) } : {}), ...(isHexColor(r.head) ? { head: r.head.toUpperCase() } : {}), ...(lineupColors(r.lineup) ? { lineup: lineupColors(r.lineup) } : {}), pages: pages.length ? pages : [[]] }]
   })
 }
 
@@ -324,7 +323,7 @@ function readVersions(value: unknown, id: string): ReportVersion[] {
   const versions: ReportVersion[] = []
   for (const v of value.slice(0, VERSION_LIMIT)) {
     if (!Number.isFinite(v?.at) || !Array.isArray(v.added) || !v.previous || typeof v.previous !== 'object') break
-    const template = v.template ? readTemplates([{ ...v.template, id }])[0] : undefined
+    const template = v.template ? readTemplates([{ ...v.template, id }], true)[0] : undefined
     if (v.template && !template) break
     versions.push({ at: v.at, ...(template ? { template } : {}), previous: readContents({ c: v.previous })?.c ?? {}, added: v.added.filter((k: unknown) => typeof k === 'string') })
   }

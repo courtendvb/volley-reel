@@ -21,6 +21,7 @@ import { t } from '../../../shared/i18n'
 import { errorText } from '../format'
 import { copyReportParts, copyReportTemplate, moveReportPage, moveReportPart, partDropAt, withoutReportParts, type ReportPaper } from '../../../shared/reportEdits'
 import { ReportPartPicker } from './ReportPartPicker'
+import { fontNames, ReportBandsFields } from './ReportBandsFields'
 import { ReportPresetPicker } from './ReportPresetPicker'
 import { exactPartMatches, partMatchKey, RECENT_COUNTS, readPartScope, supportsPartScope, supportsRallyScope, supportsReceptionScope, type PartScope } from '../../../shared/reportPartScope'
 import type { PartData, ScopedStats } from '../../../shared/reportScopedData'
@@ -38,7 +39,6 @@ const attackNames = (): Record<AttackColumn, string> => ({ n: t('打数'), share
 const serveNames = (): Record<ServeColumn, string> => ({ n: t('本数'), spin: t('スピンの割合'), ace: t('エース率'), half: t('/% の割合'), error: t('ミス率'), eff: t('効果率'), oppGood: t('相手の #+%'), bp: t('BP%'), run: t('平均ブレイク数') })
 const summaryNames = (): Record<SummaryColumn, string> => ({ atkN: t('アタック: 打数'), atkKill: t('アタック: 決定率'), atkEff: t('アタック: 効果率'), srvN: t('サーブ: 本数'), srvAce: t('サーブ: エース率'), srvErr: t('サーブ: ミス率'), recN: t('レセプション: 本数'), recGood: t('レセプション: #+ 率'), recErr: t('レセプション: /= 率') })
 const columnName = (type: BlockType, c: Column) => (type === 'playerSummary' ? summaryNames()[c as SummaryColumn] : type === 'attackTable' ? attackNames()[c as AttackColumn] : type === 'serveTable' ? serveNames()[c as ServeColumn] : receptionNames()[c as ReceptionColumn])
-const fontNames = (): Record<FontId, string> => ({ '': t('標準の書体'), meiryo: 'メイリオ', yugothic: '游ゴシック', mincho: '游明朝', biz: 'BIZ UDPゴシック', arial: 'Arial', georgia: 'Georgia' })
 export const rangeNames = (): Record<CourtRange, string> => ({ full: t('コート全体'), near: t('手前のコート'), far: t('奥のコート'), near3: t('手前から 3/4'), far3: t('奥から 3/4') })
 export const turnNames = (): Record<CourtTurn, string> => ({ front: t('正面から'), left: t('左斜め後ろから'), right: t('右斜め後ろから') })
 export const angleNames = (): Record<CourtAngle, string> => ({ top: t('角度: 上から'), tilt: t('角度: 斜め上から'), low: t('角度: 低めから'), eye: t('角度: 目線の高さから') })
@@ -749,14 +749,7 @@ export function CustomReportEditor({ templates, template, content, players: allP
       }} onClose={() => setShowPresets(false)} /> : <>
       <details className="report-tools">
         <summary>{t('PDFのヘッダー・フッター')}</summary>
-        {(['headerText', 'footerText'] as const).map(field => <label className="field" key={field}>
-          {field === 'headerText' ? t('ヘッダー') : t('フッター')}
-          <input data-draft key={history.epoch} defaultValue={template[field] ?? ''} onBlur={e => {
-            const value = e.target.value.trim() || undefined; e.target.value = value ?? ''
-            if (value !== template[field]) put({ ...template, [field]: value })
-          }} />
-        </label>)}
-        <label className="check"><input type="checkbox" checked={!!template.numbered} onChange={e => put({ ...template, numbered: e.target.checked || undefined })} /> {t('ページ番号と総ページ数')}</label>
+        <ReportBandsFields bands={template} numbered epoch={history.epoch} onChange={patch => put({ ...template, ...patch })} />
       </details>
       {current && <details className="report-tools">
         <summary>{t('変更履歴')} ({current.versions?.length ?? 0})</summary>
